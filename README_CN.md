@@ -2,438 +2,270 @@
 
 **[English](README.md)** | **[中文](README_CN.md)**
 
-独立运行的 SideFX Houdini AI 智能助手，支持自主多轮工具调用、**Meshy AI 3D 生成**（文/图生 3D、概念图画廊、图生图/二次编辑、重打材质、重拓扑）、**云资产库**、联网搜索、VEX/Python 代码执行、Plan 模式规划复杂任务、对标 Claude Code 的记忆系统（说明文件 + 自动记忆）、插件 Hook 系统支持社区扩展、用户自定义上下文规则，配备现代 **QML/Qt Quick** 桌面 UI 与双语支持。
+面向 SideFX Houdini 的 AI Agent。Houdini Agent 是一个独立桌面程序（QML / Qt Quick，"Mono Editorial" 设计风格），通过本机 TCP **Bridge** 连接一个或多个正在运行的 Houdini，并以自主工具调用循环操作场景：读取和搭建节点网络、编写 VEX Wrangle、执行 Python 与 Shell 命令、后台渲染 ROP、读写文件、联网搜索与查询内置 Houdini 文档、规划复杂任务、把调研工作委派给子代理、用 **Meshy AI** 生成并导入 3D 资产，并跨会话记住用户偏好。
 
-从 **v2.0** 起，Houdini Agent 以**独立桌面程序**形式运行，通过轻量 **Bridge** 连接正在运行的 Houdini（不再嵌入 Houdini 进程内），前端完全用 **QML/Qt Quick** 重写（Mono Editorial 设计风格）。
-
-基于 **OpenAI Function Calling** 协议，Agent 可以读取节点网络、创建/修改/连接节点、编写 VEX Wrangle、用 Meshy 生成并导入 3D 资产、执行系统命令、联网搜索、查询本地文档、创建结构化执行计划、从历史交互中持续学习、通过插件扩展能力 —— 全部在自主循环中迭代完成。统一的 **ToolRegistry** 集中管理核心工具、技能脚本和插件工具，支持基于模式的访问控制。
+无需改代码即可扩展：Agent Skills（`SKILL.md` 文件夹）、说明文件（`HOUDINI_AGENT.md`）、文件式记忆、用户规则、`hooks.json` 命令钩子、Python 插件和外部 MCP 服务器。
 
 ## 核心特性
 
-### Agent 循环
+### Agent 循环与模式
 
-AI 以自主 **Agent 循环** 运行：接收用户请求 → 规划步骤 → 调用工具 → 检查结果 → 继续调用 → 直到任务完成。提供三种模式：
+模型接收请求后调用工具、检查结果、继续迭代，直到任务完成。输入框里的模式选择器提供：
 
-- **Agent 模式** — 完整权限，AI 可以使用全部 50+ 工具，创建、修改、连接、删除节点，设置参数，执行脚本，生成并导入 3D 资产，保存场景。
-- **Ask 模式** — 只读模式，AI 只能查询场景结构、检查参数、搜索文档和提供分析。所有修改类工具被 `ToolRegistry` 模式守卫拦截。
-- **Plan 模式** — AI 进入规划阶段：只读调研当前场景，通过 `ask_question` 澄清需求，然后生成带 DAG 流程图的结构化执行计划。用户审核确认后方可执行。内置 **自动续接机制**，检测 AI 过早终止并强制继续执行直到所有步骤完成。
+- **Agent** — 完整工具集：创建、修改、连接、删除节点，设置参数，执行 Python/Shell，写文件，渲染，生成并导入资产，保存场景。
+- **Ask** — 只读。模型只拿到只读工具（场景查询、文档、联网、读文件、Skill、记忆检索、只读子代理），最多 15 轮迭代。
+- **Plan** — 先用只读工具加 `ask_question`（带选项的澄清提问）和 `create_plan`（阶段、步骤、依赖、风险和 DAG 图）做规划。计划以卡片呈现，可编辑、按指令修订、确认或驳回；确认后用完整工具集加 `update_plan_step` 执行，步骤状态实时更新。
 
 ```
-用户请求 → AI 规划 → 调用工具 → 检查结果 → 调用更多工具 → … → 最终回复
+用户请求 → 模型 → 工具调用 → 结果 → 更多工具调用 → … → 最终回复
 ```
 
-- **多轮工具调用** — AI 自主决定调用哪些工具、以什么顺序执行
-- **Todo 任务系统** — 复杂任务自动拆分为子任务，实时跟踪状态
-- **流式输出** — 实时显示思考过程和回复内容
-- **深度思考** — 原生支持推理模型（DeepSeek-R1、GLM-4.7、Claude `<think>` 标签）
-- **随时中断** — 可在任意时刻停止正在运行的 Agent 循环
-- **智能上下文管理** — 按轮次裁剪对话，永不截断用户/助手消息，仅压缩工具结果
-- **记忆** — 对标 Claude Code：说明文件（`HOUDINI_AGENT.md`、用户规则）+ 文件式自动记忆（`MEMORY.md` 索引 + 一条记忆一个文件）
-- **插件系统** — 通过 `plugins/` 目录支持外部社区扩展，包含 Hook 事件、自定义工具和设置
-- **用户规则** — 类似 Cursor Rules 的持久上下文规则，自动注入到每次 AI 请求中
+- **流式输出** — 思考与回答实时显示；一次回复的所有思考步骤合并在一张可折叠卡片里。
+- **推理** — 没有原生推理的模型会被要求输出 `<think>` 块（在 设置 › 常规 › 显示思考过程 中显示或隐藏）；订阅模型提供推理强度选择。
+- **插话与排队** — Agent 运行时按 `Enter` 会在下一次迭代边界插入消息；`Ctrl+Enter` 则排队为独立的一轮。
+- **把一轮做完** — 回复被输出 token 上限截断时不会结束本轮，而是注入一条说明截断位置的续写消息；截在工具调用参数中间的那次调用直接丢弃、绝不执行（最多恢复 3 次）。模型结束本轮时，若计划步骤或 Todo 仍未完成，或回复只是宣布下一步却既没行动也没提问，会被提醒继续或向用户提问（每轮最多提醒 2 次）。`hooks.json` 的 `Stop` 钩子也可以让本轮继续。
+- **随时停止**，以及在回复中实时显示的 **Todo 清单**（`add_todo` / `update_todo`）。
+- **消息操作** — 复制为 Markdown、编辑后重发、重新生成、继续、评分、从任意消息分叉，以及回退到某条消息（可选同时撤销其后的场景改动）。
+- **多会话** — 侧边栏支持搜索、置顶、重命名、分叉、导出和删除；会话保存到磁盘，启动时恢复。
 
 ### 支持的 AI 提供商
 
-| 提供商 | 模型 | 说明 |
-|--------|------|------|
-| **DeepSeek** | `deepseek-v4-flash`、`deepseek-v4-pro`、`deepseek-v4-flash-vision-exp` | V4：显式 thinking 参数 + reasoning_effort；1M 上下文；`deepseek-chat` / `deepseek-reasoner` 已于 2026/07/24 下线 |
-| **智谱 GLM** | `glm-4.7` | 国内访问稳定，原生推理与工具调用 |
-| **OpenAI** | `gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna`、`gpt-5.5` | GPT-5.6 系列（1M 上下文），完整 Function Calling 与 Vision 支持 |
-| **拼好饭**（中转） | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-sonnet-5`、`gpt-6.1-sol`、`gpt-6-sol`、`gpt-6-astra`、`grok-4.7`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-flashx`、`kiro-auto` | 通过中转接口使用 Claude、GPT、Grok、GLM（清单从站点实时 `/v1/models` 自动发现） |
-| **OpenRouter** | `claude-opus-5.5`、`claude-sonnet-5.5`、`claude-haiku-5.5`、`claude-fable-5.1`、`claude-opus-5`、`gpt-6.1-sol`、`gpt-6-astra/luna`、`gpt-5.6-sol`、`gemini-4-argon`、`gemini-3.8-flash`、`deepseek-v4.1-flash`、`deepseek-v4-pro`、`glm-5.3`、`grok-4.7`、`kimi-k3`、`minimax-m3` 共 17 个 | 通过单一 API Key 使用所有主流提供商的模型 |
-| **自定义** | 用户可配置 | 任何 OpenAI 兼容端点（LM Studio、vLLM 等）；可配置 URL、API Key、模型名、上下文限制、Vision 和 FC 支持 |
+| 提供商 | 模型（内置清单） | 说明 |
+|--------|------------------|------|
+| **DeepSeek** | `deepseek-v4-flash`、`deepseek-v4-pro`、`deepseek-v4-flash-vision-exp` | Key：`DEEPSEEK_API_KEY` |
+| **智谱 GLM** | `glm-4.7` | Key：`GLM_API_KEY` / `ZHIPU_API_KEY` |
+| **OpenAI** | `gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna`、`gpt-5.5` | Key：`OPENAI_API_KEY` |
+| **拼好饭**（中转） | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-sonnet-5`、`gpt-6.1-sol`、`gpt-6-sol`、`gpt-6-astra`、`grok-4.7`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-flashx`、`kiro-auto` | 一个中转 Key 使用 Claude / GPT / Grok / GLM：`DUOJIE_API_KEY` |
+| **OpenRouter** | 精选 17 个：Claude Opus/Sonnet/Haiku 5.5、Fable 5.1、Opus 5、GPT-6.1 Sol、GPT-6 Astra/Luna、GPT-5.6 Sol、Gemini 4 Argon、Gemini 3.8 Flash、DeepSeek V4.1 Flash / V4 Pro、GLM 5.3、Grok 4.7、Kimi K3、MiniMax M3 | Key：`OPENROUTER_API_KEY` |
+| **ChatGPT 订阅** | GPT-6.2 / 6.1 / 6 / 5.6 / 5.5 系列（Codex） | 用 ChatGPT 账号登录，无需 API Key |
+| **Claude 订阅** | Claude Opus / Fable / Sonnet / Haiku 系列 | 用 Claude 账号登录。Anthropic 不允许第三方产品使用 Claude 订阅；界面会提示这一点，账号可能被拒绝或限制 |
+| **Google 反重力** | Gemini 4 / 3.8 / 3 系列及 Claude 模型 | 用 Google 账号登录 |
+| **自定义** | 任意 | 可添加多个自定义供应商，每个包含 Base URL、API Key、OpenAI 兼容或 Anthropic Messages 协议，以及自己的模型列表（每个模型可设上下文大小和是否支持视觉） |
 
-> **模型目录自动刷新** —— 拼好饭、OpenRouter、OpenAI、DeepSeek、GLM 的模型列表会在运行时从各自的 `/v1/models` 拉取（缓存 6 小时，并自动过滤掉图片、嵌入等非对话模型）。启动时若缓存过期会后台静默刷新；也可以在「供应商管理」面板点「刷新模型」手动刷新。网络或 API Key 不可用时，沿用内置静态清单。
+- **订阅** 通过本机 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 进程实现：程序自动下载（校验 sha256）、配置并托管在 `%LOCALAPPDATA%\HoudiniAgent\cpa\` 下。它只监听 `127.0.0.1` 并使用随机客户端 Key；OAuth 凭据只保存在本机。
+- **模型目录刷新** — 拼好饭、OpenRouter、OpenAI、DeepSeek、GLM 的模型列表从各自 `/v1/models` 拉取（只保留对话模型，缓存 6 小时；启动时若过期会后台静默刷新，也可在 设置 › 模型与 Provider 中手动刷新）。订阅模型列表从本机代理同步。没有网络或 Key 时使用内置清单。
+- API Key 读取上表中的环境变量（每个也接受带 `DCC_AI_` 前缀的名字），或在 设置 › 模型与 Provider 中填写，保存到 `config/houdini_ai.ini`。
 
-### 图片/多模态输入
+### 视觉与图片
 
-- **多模态消息** — 为支持视觉的模型附加图片（PNG/JPG/GIF/WebP）
-- **粘贴与拖拽** — `Ctrl+V` 从剪贴板粘贴图片，或直接拖拽图片文件到输入框
-- **文件选择器** — 点击「Img」按钮从磁盘选择图片
-- **图片预览** — 发送前在输入框上方显示缩略图，支持单独移除；**点击缩略图可放大查看**（弹出全尺寸预览窗口）
-- **模型感知** — 自动检测当前模型是否支持视觉；不支持的模型会给出明确提示
-- 已支持：OpenAI GPT-5.5/5.6、Claude（所有变体）、Gemini、Grok
+- 用 `+` 按钮、`Ctrl+V` 或拖拽给消息附加图片；缩略图显示在对话中。
+- 图片只发给支持视觉的模型；其他模型只发送文字并给出提示（附加的图片仍可供 Meshy 图生图使用）。
+- `capture_viewport`、`capture_houdini_window` 和 `read_image` 返回模型能直接看的图片；不支持视觉的模型不提供 `capture_viewport`。
 
-### QML/Qt Quick 界面（Mono Editorial）
+### 桌面界面
 
-整个前端用 **QML/Qt Quick** 重写（`houdini_agent/ui_qml/`），由一个精简的 Python `Controller` 把 Agent 状态以信号流式推送给模块化的 QML 组件库。设计风格为 **Mono Editorial** —— 近黑画布配米色点缀，内置编辑设计字体（Fraunces / Newsreader / Space Mono）。
+- **布局** — 可折叠的会话侧边栏、对话列、带模型 / 实例切换的顶栏、场景上下文条，以及可选的右侧面板：**检查器**（Houdini 实例、.hip、实时 Cook 开关、上下文用量、连接器、后台任务）和 **Artifacts** 面板（本会话所有 VEX / Python 代码片段，可编辑、复制、存为模板、一键推送到 Houdini Wrangle）。
+- **场景反馈** — 工具调用显示为紧凑的行；节点操作列出创建 / 删除 / 修改的节点并提供 **保留 / 撤销**，参数修改显示旧值 → 新值，回复中的节点路径可点击并在 Houdini 中选中该节点。
+- **确认卡片** — 确认模式下，需确认的工具会弹出卡片：**允许一次 / 本会话始终允许 / 拒绝**。
+- **命令面板**（`Ctrl+K`）— 模糊搜索命令、会话、模型、项目和场景节点。
+- **快捷窗口**（Windows）— `Ctrl+Shift+Space` 在 Houdini 上方唤出悬浮输入条；程序还有系统托盘图标和桌面通知。
+- **模板** — 提示词模板库（内置 + 自定义）和空会话起手卡片。
+- **项目** — 把项目绑定到 .hip 所在目录并配置专属说明；设置和模板可导出 / 导入为不含密钥的 JSON 包。
+- **值班任务** — 定期运行提示词、检查 Houdini 连接或 Meshy 后台任务，并发出桌面通知。
+- **上下文弹窗** — 显示已用 / 上限 token、按类别的占用明细，以及「压缩会话」按钮。
+- **设置** — 常规（语言、显示思考过程、实时 Cook、长期记忆、默认生图模型）、外观与字号（四种主题含浅色「日光」、强调色、字体风格、密度、字号）、会话（删除确认、确认模式）、模型与 Provider、规则、插件、记忆、关于（版本、检查更新、后台自动静默更新）。
+- **Meshy 资产库** — 侧边面板列出你的 Meshy 生成历史（带缩略图），一键导入 Houdini，并显示账户与剩余 credits。
+- **双语** — 中文 / English 界面（设置 › 常规）。英文界面下 Agent 用英文回复，否则跟随用户使用的语言。
 
-- 现代 Mono Editorial 深色主题，左侧可折叠**资产库抽屉** + 右侧对话栏布局
-- 思考过程、工具调用、节点操作、执行结果均可折叠/展开
-- **Meshy 生成卡片** — 文/图生 3D、重打材质、重拓扑的实时进度；带「转入后台」按钮
-- **概念图画廊卡片** — 概念图转 3D / 文生图 / 图生图的交互式多选画廊，支持改提示词、重新生成、二次编辑、把选中的升级成 3D
-- **云资产库** — 侧滑抽屉列出你在 Meshy 的历史生成结果（带缩略图），一键导入 Houdini，支持翻页和账号/额度显示
-- 内置 **Python Shell** 和 **系统 Shell** 区块，支持语法高亮
-- **可点击节点路径** — 回复中的 `/obj/geo1/box1` 等路径自动变为链接，点击即可跳转到对应节点
-- **节点上下文栏**：实时显示当前选中的 Houdini 节点（Plan 规划阶段为只读）
-- **Todo 列表**：显示在对话区域上方，带实时状态图标
-- **Token 分析** — 实时显示 Token 用量、推理 Token、Cache 命中率和按模型计费的费用估算（点击查看详细分析面板）
-- **流式 VEX 代码预览** — 类似 Cursor Apply 的实时代码书写动画
-- 多会话标签页 — 同时运行多个独立对话
-- AI 回复一键复制；`Ctrl+Enter` 发送消息
-- **字号缩放** — 滑块弹窗实时缩放界面，偏好持久化
-- **双语 UI** — 切换中文/英文界面，所有 UI 元素和系统提示词动态重译
-- **更新通知** — 检测到新版本时显示横幅，支持「立即更新」和关闭
-- **管理面板** — 应用内插件管理器、规则编辑器、长期记忆浏览
-- **输入法支持** — 完整的中文/日文/韩文输入法支持（Windows 和 macOS）
+## 工具
 
-## 可用工具（50+）
+93 个内置工具，另有每个 Skill 对应一个 `skill:<name>` 工具、插件注册的工具和外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
 
 ### 节点操作
 
 | 工具 | 说明 |
 |------|------|
-| `create_wrangle_node` | **优先使用** — 创建 Wrangle 节点并设置 VEX 代码（point/prim/vertex/volume/detail） |
-| `create_node` | 创建单个节点 |
-| `create_nodes_batch` | 批量创建节点并自动连接 |
-| `connect_nodes` | 连接两个节点（支持指定输入端口） |
+| `create_wrangle_node` | 创建带 VEX 代码的 Wrangle 节点（attrib/point/primitive/volume/vertex；运行模式） |
+| `create_node` | 按类型名创建单个节点，可带初始参数 |
+| `create_nodes_batch` | 一次创建多个节点及其连接 |
+| `connect_nodes` | 连接两个节点（指定输入端口） |
 | `delete_node` | 删除节点 |
-| `copy_node` | 复制/克隆节点到同一或其他网络 |
-| `set_node_parameter` | 设置单个参数值（智能纠错、内联红绿 Diff 预览、一键撤销） |
-| `batch_set_parameters` | 批量设置多个节点的同一参数 |
-| `set_display_flag` | 设置节点的显示/渲染标志 |
-| `save_hip` | 保存当前 HIP 文件 |
+| `copy_node` | 复制节点到同一或其他网络 |
+| `set_node_parameter` | 设置单个参数（参数名错误时报错会列出相似 / 可用参数名） |
+| `batch_set_parameters` | 在多个节点上设置同一参数 |
+| `set_display_flag` | 设置显示 / 渲染标志 |
+| `set_node_flags` | 批量设置 bypass / template / display / render / lock / selectable 标志 |
+| `rename_node` | 重命名节点 |
+| `set_parm_expression` | 给参数设置 HScript 或 Python 表达式 |
+| `set_keyframes` | 给参数打关键帧（帧、值、可选斜率） |
+| `save_hip` | 保存当前 .hip（可另存到新路径） |
 | `undo_redo` | 撤销或重做 |
+| `save_as_hda` | 把 subnet（或先折叠成 subnet 的一组节点）保存为 HDA |
 
 ### 查询与检查
 
 | 工具 | 说明 |
 |------|------|
-| `get_network_structure` | 获取节点网络拓扑 — **NetworkBox 感知**：有分组时自动折叠为概览（名称+注释+节点数），传 `box_name` 可钻入查看详情；大型网络显著节省 Token |
-| `get_node_parameters` | 获取节点参数 + 状态标志、错误信息、输入输出连接（已合并原 `get_node_details`） |
-| `list_children` | 列出子节点及标志（类似 `ls`） |
-| `read_selection` | 读取视口中当前选中的节点 |
-| `search_node_types` | 按关键词搜索 Houdini 节点类型 |
-| `semantic_search_nodes` | 自然语言搜索节点类型（如"在表面上随机分布点"） |
-| `find_nodes_by_param` | 按参数值搜索节点（类似 `grep`） |
-| `get_node_inputs` | 获取节点输入端口信息（210+ 常用节点已预缓存） |
-| `check_errors` | 检查 Houdini 节点 cooking 错误和警告 |
-| `verify_and_summarize` | 验证网络完整性并生成总结报告（已内置 `get_network_structure`，无需提前单独调用） |
+| `get_network_structure` | 网络拓扑；NetworkBox 折叠为概览，`box_name` 可钻入某个 box |
+| `get_node_parameters` | 节点状态、标志、错误、连接及全部参数（名称、类型、默认值、当前值、菜单项），分页 |
+| `get_geometry_info` | SOP 输出的点 / 顶点 / 图元数、包围盒、属性、分组及属性取样值 |
+| `list_children` | 列出子节点及标志（可递归） |
+| `read_selection` | 当前选中节点的详情 |
+| `search_node_types` | 按关键词搜索节点类型 |
+| `semantic_search_nodes` | 用自然语言描述搜索节点类型 |
+| `find_nodes_by_param` ◇ | 按参数值查找节点 |
+| `get_node_inputs` | 输入端口含义（预缓存 210+ 常用节点） |
+| `check_errors` | Cook 错误与警告 |
+| `verify_and_summarize` | 检查孤立 / 报错节点、连接和显示标志，并总结网络 |
+| `capture_viewport` | 视口截图回传给模型（最高 1920×1080），可选保存到文件 |
+| `capture_houdini_window` | 截取主窗口或某个面板（网络编辑器、参数面板、场景视图、渲染视图） |
 
-### 可视化
-
-| 工具 | 说明 |
-|------|------|
-| `capture_viewport` | 截取 3D 视口截图 — 返回 base64 JPEG 给视觉模型，或保存到文件；可配置分辨率（最高 1920×1080） |
-
-### 3D 生成（Meshy）
-
-自包含集成（`houdini_agent/meshy/`），封装 [Meshy](https://meshy.ai) 生成式 3D API。网络调用跑在 App 后台线程（绝不进 Houdini）；得到的 GLB + PBR 贴图在主线程导入 Houdini 并自动接成 Principled Shader。生成类工具消耗 Meshy credits，受**执行前确认**门控。密钥用 `MESHY_API_KEY`（环境变量或 `houdini_ai.ini`），或应用内菜单 →**Meshy API Key…**。
-
-| 工具 | 描述 |
-|------|------|
-| `meshy_text_to_3d` | 文字 → 带贴图 3D 模型（自动 preview→refine），下载 GLB + PBR 贴图到缓存；`count` 可并行出多个变体 |
-| `meshy_image_to_3d` | 图片（URL / data URI / 本地路径 / 对话附图）→ 带贴图 3D 模型 |
-| `meshy_text_to_image` | 文字 → 并行生成 N 张 2D 概念图/参考图（`prompt`+`count` 出同词变体，或 `prompts` 数组出不同方向）；弹画廊（多选、改提示词重生、只保留图片或把选中的升级成 3D） |
-| `meshy_image_to_image` | **图生图 / 2D 二次编辑** — 参考图 + 提示词 → 新图片（换风格、换背景、出变体）；用户附了图时自动取最近一张作参考；同样弹交互画廊（重生、二次编辑、升级成 3D） |
-| `meshy_concept_to_3d` | 概念图驱动、人在环：并行生成 N 张概念图 → 画廊卡片（多选 + 可改提示词 + 重新生成）→ 对选中的图分别做 image-to-3d（原生任务串接） |
-| `meshy_retexture` | 给已有模型重打 PBR 材质（文字/图片提示）— 配合 `export_node_to_glb` 可给场景里已有几何重打材质 |
-| `meshy_remesh` | 重拓扑 / 改面数（quad/triangle，目标面数） |
-| `meshy_balance` | 查询 Meshy 剩余 credits（免费） |
-| `meshy_task_status` | 查询【转入后台】运行中的生成任务进度（免费）；不带参数列全部，`op` 指定某个任务 |
-| `import_3d_asset` | 把 GLB/FBX/OBJ 导入 `/obj`（File SOP），并用 PBR 贴图搭建并指派 Principled Shader |
-| `export_node_to_glb` | 把场景节点几何导出成 GLB（喂给 `meshy_retexture`） |
-
-价值在接缝处：Meshy 生成**种子资产**，Houdini 程序化**放大**它（scatter、copy-to-points、碎裂、地形）。生成过程有实时 `MeshyCard` 进度卡片；结果落地为可导入资产，由 agent 串进场景。
-
-**交互式画廊** —— `meshy_text_to_image`、`meshy_image_to_image`、`meshy_concept_to_3d` 会弹出 `ConceptGalleryCard`，分 `生成 → 挑选 → 转 3D → 完成` 几个阶段：多选你满意的图、改提示词重新生成、对选中的图做二次图生图编辑，或把选中的升级成 3D —— 全程人在环。
-
-**后台任务** —— 任何耗时的 Meshy 生成都可以**转入后台**运行。Agent 循环不被阻塞继续往下走；完成后结果作为一条新消息自动送回，画廊类任务会自动弹出可交互的 `ConceptGalleryCard`（若 Agent 仍在运行则排队到空闲时弹出），仍可挑选/编辑/升级。也可用 `meshy_task_status` 主动查询进度。
-
-**云资产库** —— 侧滑抽屉（`LibraryContent.qml`）按页聚合你在 Meshy 的历史生成（文/图生 3D、重打材质、重拓扑）并带缩略图；一键即可把任意资产导入 Houdini（下载 GLB + 贴图 → `import_3d_asset`）。抽屉顶部显示账号连接状态与剩余额度。
-
-### 代码执行
+### 网络整理与性能分析
 
 | 工具 | 说明 |
 |------|------|
-| `execute_python` | 在 Houdini Python Shell 中运行代码（可使用 `hou` 模块），带 stop-event 保护和 30s 超时 |
-| `execute_shell` | 执行系统命令（pip、git、ssh、scp、ffmpeg 等），带超时、安全检查和进程树清理保护 |
+| `layout_nodes` | 自动布局（`auto` / `grid` / `columns`） |
+| `get_node_positions` ◇ | 节点位置 |
+| `create_network_box` ◇ | 创建 NetworkBox，带颜色预设，可直接包含节点 |
+| `add_nodes_to_box` ◇ | 把节点加入 NetworkBox |
+| `list_network_boxes` ◇ | 列出 NetworkBox 及其内容 |
+| `perf_start_profile` ◇ | 启动 `hou.perfMon` 性能分析，可强制 cook 某个节点 |
+| `perf_stop_and_report` ◇ | 停止分析并按节点报告 cook 时间 / 内存 |
+
+### 代码、Shell 与渲染
+
+| 工具 | 说明 |
+|------|------|
+| `execute_python` | 在 Houdini 中执行带 `hou` 的 Python；长输出分页 |
+| `execute_shell` | 在程序进程（不在 Houdini 内）执行 Shell 命令，`PATH` 已含 `$HFS/bin` 并设置 `HIP` / `HIPFILE`；前台超时最长 600 秒，长任务用 `run_in_background` |
+| `run_rop` | 基于场景快照在独立 hython 进程中渲染 / 写出 ROP 或缓存节点，Houdini 不会卡住；默认后台运行 |
+| `get_background_job` | 后台任务的状态和输出尾部 |
+| `stop_background_job` | 终止后台任务及其进程树 |
+
+后台任务完成时会自动通知 Agent。
+
+### 文件
+
+| 工具 | 说明 |
+|------|------|
+| `read_file` | 带行号读取文本文件（分页） |
+| `read_image` | 查看本地图片（EXR / HDR 自动转为 PNG） |
+| `list_directory` | 列出目录 |
+| `glob_files` | 按通配模式查找文件，按修改时间倒序 |
+| `grep_files` | 用正则搜索文件内容 |
+| `write_file` | 新建或覆盖文本文件（已有文件必须先读过） |
+| `edit_file` | 精确字符串替换；保留原文件编码和换行风格 |
+
+系统目录、Houdini 安装目录、本程序安装目录以及二进制场景文件（`.hip`、`.hda` 等）拒绝写入。
 
 ### 联网与文档
 
 | 工具 | 说明 |
 |------|------|
-| `web_search` | 联网搜索（Brave/DuckDuckGo 自动降级，带缓存） |
-| `fetch_webpage` | 获取网页正文内容（分页、编码自适应） |
-| `search_local_doc` | 搜索本地 Houdini 文档索引（节点/VEX 函数/HOM 类） |
-| `get_houdini_node_doc` | 获取节点帮助文档（本地帮助服务器 → SideFX 在线文档 → 节点类型信息） |
+| `web_search` | 联网搜索（Brave，失败时回退 DuckDuckGo；带缓存） |
+| `fetch_webpage` | 抓取网页正文，按行分页 |
+| `search_local_doc` | 搜索内置的节点 / VEX / HOM 索引和知识库 |
+| `get_houdini_node_doc` | 节点帮助（本地帮助服务器 → SideFX 在线文档 → 节点类型信息），分页 |
 
-### Skill 脚本
-
-| 工具 | 说明 |
-|------|------|
-| `run_skill` | 执行预定义 Skill 脚本 |
-| `list_skills` | 列出所有可用 Skill |
-
-### NetworkBox（节点分组）
+### Skill、子代理与记忆
 
 | 工具 | 说明 |
 |------|------|
-| `create_network_box` | 创建 NetworkBox（分组框），支持语义颜色预设（input/processing/deform/output/simulation/utility），可在创建时直接包含指定节点 |
-| `add_nodes_to_box` | 将节点添加到已有的 NetworkBox，支持自动调整大小 |
-| `list_network_boxes` | 列出网络中所有 NetworkBox 及其内容和元数据 |
+| `skill:<name>` / `run_skill` | 加载某个 Skill 的指令或其中一个参考文件 |
+| `list_skills` | 列出 Skill 及其描述和资源 |
+| `create_skill` / `update_skill` | 把可复用工作流保存为用户 Skill / 更新用户 Skill |
+| `run_subagent` | 把一项自包含任务交给子代理，只拿回它的报告（可在后台运行） |
+| `save_memory` / `forget_memory` / `search_memory` | 新建/更新、删除和检索记忆文件 |
 
-### 节点布局
-
-| 工具 | 说明 |
-|------|------|
-| `layout_nodes` | 自动布局节点 — 支持 `auto`（智能）、`grid`（网格）、`columns`（按拓扑深度分列）策略，可调间距 |
-| `get_node_positions` | 获取节点位置信息（x/y 坐标和类型），用于检查布局效果或手动微调 |
-
-### 性能分析
+### 场景检查点
 
 | 工具 | 说明 |
 |------|------|
-| `perf_start_profile` | 启动 Houdini perfMon 性能分析 — 可选强制 cook 指定节点以触发完整 cook 链 |
-| `perf_stop_and_report` | 停止性能分析并返回详细的 cook 时间 / 内存报告（分页） |
+| `list_checkpoints` | 当前 .hip 的自动场景快照 |
+| `restore_checkpoint` | 把场景回滚到某个检查点（先保存当前状态） |
 
-### 任务管理
+每轮第一个修改场景的工具执行前，程序会保存一份整场景快照，不改变你正在使用的文件名；每个场景保留最近 20 个。回滚后的场景要等你自己保存才会落盘。
 
-| 工具 | 说明 |
-|------|------|
-| `add_todo` | 添加任务到 Todo 列表 |
-| `update_todo` | 更新任务状态（pending / in_progress / done / error） |
-
-### 记忆
+### 定时任务
 
 | 工具 | 说明 |
 |------|------|
-| `save_memory` | 新建或更新一条记忆文件（name / description / type / 正文），同步 `MEMORY.md` 索引行 |
-| `forget_memory` | 删除一条记忆文件及其索引行 |
-| `search_memory` | 在全局 + 本项目记忆中按关键词检索 |
+| `schedule_task` | 每 N 分钟（≥ 5）、每天定时或一次性地把提示词发给 Agent |
+| `list_scheduled_tasks` / `cancel_scheduled_task` | 列出 / 删除定时任务 |
 
-### Plan 模式
+定时任务在程序打开期间运行；程序关闭期间错过的运行，会在下次启动时补发一次。
+
+### Houdini 连接与多实例（独立程序）
 
 | 工具 | 说明 |
 |------|------|
-| `create_plan` | 创建结构化执行计划，包含阶段、步骤、依赖关系、风险评估和 DAG 流程图 — 以交互式卡片展示，供用户审核确认 |
-| `update_plan_step` | 执行过程中更新计划步骤的状态和结果摘要 |
-| `ask_question` | 在规划阶段向用户提出澄清问题（附带选项和推荐方案） |
+| `check_houdini_connection` | 诊断 Bridge（进程、端口、集成包安装、日志）并给出修复建议 |
+| `repair_houdini_connection` | `reconnect`、`reinstall_package`，或 `launch_houdini` 并等待 Bridge 就绪 |
+| `list_houdini_instances` | Bridge 上所有正在运行的 Houdini 实例（端口、PID、版本、.hip、当前网络） |
+| `switch_houdini_instance` | 切换场景工具指向的实例 |
+| `run_in_houdini_instance` ◇ | 在指定实例上执行一个场景工具 |
+| `transfer_nodes_between_instances` ◇ | 在两个实例间复制节点，支持跨 Houdini 版本 |
+| `close_houdini_instance` ◇ | 关闭一个实例，默认先保存 |
 
-## Skill 系统
+### 计划与任务
 
-Skill 是预优化的 Python 脚本，在 Houdini 环境中运行，用于可靠的几何体分析。涉及几何分析时优先使用 Skill，而非手写 `execute_python`。所有 Skill 自动注册到 `ToolRegistry` 中，工具名以 `skill:xxx` 格式命名。用户还可以通过设置 **用户技能目录** 加载自定义 Skill。
+| 工具 | 说明 |
+|------|------|
+| `add_todo` / `update_todo` | 显示在回复中的 Todo 清单 |
+| `ask_question` | 带选项的澄清提问（Plan 模式） |
+| `create_plan` | 结构化计划卡片（Plan 模式） |
+| `update_plan_step` | 计划执行中更新步骤状态与结果 |
 
-| Skill | 说明 |
-|-------|------|
-| `analyze_geometry_attribs` | 属性统计（min/max/mean/std/NaN/Inf），支持 point/vertex/prim/detail |
-| `analyze_normals` | 法线质量检测 — NaN、零向量、未归一化、翻转面 |
-| `get_bounding_info` | 边界盒信息：中心、尺寸、对角线、体积、表面积、长宽比 |
-| `analyze_connectivity` | 连通性分析（独立部分数量、每部分的点数/面数） |
-| `compare_attributes` | 两个节点的属性差异对比（新增/缺失/类型变化） |
-| `find_dead_nodes` | 查找孤立节点和未使用的链末端节点 |
-| `trace_node_dependencies` | 追溯上游依赖树或下游影响范围 |
-| `find_attribute_references` | 查找网络中所有引用指定属性的节点（VEX 代码、表达式、字符串参数） |
-| `analyze_cook_performance` | **新增** — 全网络 cook 时间排名、几何体膨胀点检测、错误/警告节点、瓶颈识别 |
+### 外部 MCP 与工具加载
 
-## 项目结构
+| 工具 | 说明 |
+|------|------|
+| `list_mcp_servers` | 已配置的 MCP 服务器、连接状态、工具数、错误以及添加方法 |
+| `mcp__<server>__<tool>` ◇ | 已连接 MCP 服务器的工具 |
+| `tool_search` | 加载延迟工具 |
 
-```
-Houdini-Agent/
-├── launcher.py                      # 启动器 — 检测 Houdini，路由到 QML 程序（Houdini 内嵌或独立）
-├── README.md / README_CN.md         # 中英文文档
-├── VERSION                          # 语义版本文件（如 2.0.0）
-├── HoudiniAgent.spec                # PyInstaller 构建配置（独立程序）
-├── build_installer.ps1              # Inno Setup 安装包构建
-├── lib/                             # 内置依赖库（requests、urllib3、certifi、tiktoken 等）
-├── assets/                          # 应用图标（houdini-agent.ico）与品牌资源
-├── config/                          # 运行时配置（自动创建，已 gitignore）
-│   ├── houdini_ai.ini              # API Key 及设置（含 MESHY_API_KEY、埋点开关、install id）
-│   ├── plugins.json                # 插件启用/禁用状态、工具禁用列表、插件设置
-│   └── user_rules.json             # 用户自定义上下文规则（UI 规则）
-├── cache/                           # 对话缓存、文档索引、HIP 预览
-│   ├── plans/                      # Plan 模式数据文件（plan_{session_id}.json）
-│   └── meshy/                      # 下载的 GLB/PBR 资产 + 埋点本地暂存
-├── rules/                           # 基于文件的用户规则（*.md、*.txt 自动加载）
-├── plugins/                         # 社区插件目录（含 PLUGIN_DEV_GUIDE.md）
-├── Doc/                             # 离线文档（各知识库 + nodes/vex/hom zip 索引）
-├── shared/                          # 共享工具（路径与配置）
-├── trainData/                       # 导出的训练数据（JSONL）
-├── deploy/                          # 部署与后端
-│   ├── remote_deploy.py            # 主页/站点部署（paramiko）
-│   ├── upload_installer.py         # 上传构建好的安装包到下载主机
-│   └── telemetry_server/           # 用量埋点后端（纯标准库 http.server + sqlite3）
-│       ├── server.py               #   POST /api/telemetry、GET /api/telemetry/stats
-│       ├── ha-telemetry.service    #   systemd 服务单元
-│       └── deploy_telemetry.py     #   部署脚本
-├── website/                         # 营销主页（houdini-agent.com）
-└── houdini_agent/                   # 主模块
-    ├── ui_qml/                     # QML/Qt Quick 前端（Mono Editorial）— 主界面
-    │   ├── controller.py          # Controller（QObject）— QML⇄后端桥，驱动 Agent 循环，
-    │   │                          #   流式推送信号、Meshy 画廊、后台任务、云资产库
-    │   ├── agent_session.py       # Houdini 内会话后端（封装 AIClient + HoudiniMCP）
-    │   ├── bridge_session.py      # 独立模式会话后端（经 BridgeClient 与 Houdini 通信）
-    │   ├── app.py                 # Houdini 内启动器（Houdini 父窗 QML、热重载）
-    │   ├── external_app.py        # 独立双击启动器（含应用/窗口图标）
-    │   ├── host.py                # QQuickWidget 工厂；注册内置编辑设计字体
-    │   ├── preview.py             # 开发预览（mock 数据，不需 Houdini）
-    │   ├── qml/
-    │   │   ├── Main.qml           # 根窗口 — 资产库抽屉 + 对话栏
-    │   │   └── HAgent/            # 组件库
-    │   │       ├── Theme.qml      #   Mono Editorial 调色板 / 字体 / 缩放
-    │   │       ├── ChatView.qml, MessageUser.qml, MessageAI.qml, Composer.qml, Header.qml,
-    │   │       │   SessionTabs.qml, ContextBar.qml, StatusBar.qml
-    │   │       ├── ProseBlock.qml, CodeBlock.qml, CodePreviewBlock.qml, ThinkingBlock.qml,
-    │   │       │   TodoBlock.qml, ShellBlock.qml, ExecBlock.qml, NodeOpRow.qml, ImageBlock.qml
-    │   │       ├── MeshyCard.qml, ConceptGalleryCard.qml      # Meshy 进度 + 交互画廊
-    │   │       ├── LibraryContent.qml, ManagementPanel.qml    # 云资产库 + 插件/规则/记忆面板
-    │   │       └── PlanCard.qml, PlanDag.qml, PlanStreamBlock.qml, AskQuestionCard.qml, ConfirmCard.qml …
-    │   └── fonts/                 # Fraunces / Newsreader / Space Mono
-    ├── meshy/                      # Meshy 3D 生成集成（自包含、自注册）
-    │   ├── client.py              # MeshyClient — REST（创建/轮询/下载/余额/list_tasks）
-    │   ├── config.py              # MESHY_API_KEY 解析 + 缓存目录
-    │   ├── schemas.py             # 工具 schema + 工具名集合（NETWORK/INTERACTIVE/HOUDINI/CONFIRM）
-    │   ├── network_ops.py         # 后台线程编排（生成/重打材质/重拓扑/资产库）
-    │   ├── houdini_io.py          # 主线程导入 + Principled Shader + GLB 导出
-    │   └── telemetry.py           # 匿名用量埋点（本地暂存 + 后台上传，可关）
-    ├── bridge/                     # 独立程序⇄Houdini 进程间通信
-    │   ├── client.py              # BridgeClient — localhost 套接字客户端
-    │   └── server.py              # bridge 服务端（跑在 Houdini 内，主线程分发工具）
-    ├── core/                       # Agent 运行时：系统提示词、说明文件与记忆、权限、hooks.json、
-    │                               #   任务台账、app_tools/（App 侧工具模块）
-    ├── main.py                     # Houdini 内入口（main.show_tool → QML 界面）
-    ├── shelf_tool.py               # Houdini 工具架集成
-    ├── qt_compat.py                # PySide2/PySide6 兼容层
-    ├── launcher/                   # Houdini 探测与启动（houdini_discovery.py）
-    ├── houdini_package/            # 安装进 Houdini packages/ 的 bridge package 载荷
-    ├── skills/                     # SKILL.md 技能（Agent Skills 标准，按需加载）
-    └── utils/
-        ├── ai_client.py           # AI API 客户端（流式、Function Calling、联网搜索）
-        ├── ai_client_*.py         # 提供商 / 上下文 / 流式 / Agent 循环 Mixin
-        ├── doc_rag.py             # 本地文档索引（节点/VEX/HOM O(1) 查找）
-        ├── token_optimizer.py     # Token 预算与压缩（tiktoken 精准计数）
-        ├── updater.py             # 自动更新器（GitHub Releases、ETag 缓存、通知）
-        ├── plan_manager.py        # Plan 模式数据模型与持久化
-        ├── hooks.py               # 插件 Hook 系统（HookManager、PluginContext、PluginLoader）
-        ├── tool_registry.py       # 统一工具注册中心 — 核心/技能/插件/用户工具
-        ├── rules_manager.py       # 用户规则管理器（UI + 文件规则，Prompt 注入）
-        └── mcp/                   # Houdini MCP 层
-            ├── client.py          # 工具执行器（节点操作、Shell、Skill 分发、ToolRegistry 降级分发）
-            ├── tools/             # 工具 handler（node_ops / param_ops / exec_ops / doc_ops / inspect）
-            ├── node_inputs.json   # 预缓存的输入端口信息（210+ 节点）
-            └── server.py / settings.py / logger.py
-```
+### 3D 生成（Meshy）
 
-## 快速开始
+`houdini_agent/meshy/` 包封装了 [Meshy](https://meshy.ai) API。API 调用在程序的后台线程执行；下载的 GLB / FBX 和 PBR 贴图存到 `cache/meshy/`，导入在 Houdini 主线程执行。用 `MESHY_API_KEY` 或在 Meshy 资产库面板中设置 Key。生成类工具不经过确认步骤，结果里会写明消耗的 credits。
 
-### 环境要求
+| 工具 | 说明 |
+|------|------|
+| `meshy_text_to_image` ◇ | 由文字并行生成概念图 / 参考图（多个提示词或同词变体）；图片回传给模型自行评估 |
+| `meshy_image_to_image` ◇ | 编辑 / 改风格参考图（未指定图片时使用用户最近附加的图） |
+| `meshy_image_to_3d` ◇ | 图片 → 带贴图的 3D 模型（质量、拓扑、面数、贴图和姿势选项；最多 4 个变体） |
+| `meshy_multi_image_to_3d` ◇ | 同一物体的 1–4 张视角图 → 3D 模型 |
+| `meshy_retexture` ◇ | 按文字或图片给已有模型重做 PBR 贴图 |
+| `meshy_remesh` ◇ | 按目标面数重拓扑为四边面 / 三角面 |
+| `meshy_rig` ◇ | 给带贴图的人形角色自动绑定骨骼 |
+| `meshy_search_animations` ◇ | 在内置预设动作库中检索（免费、离线） |
+| `meshy_animate` ◇ | 给已绑定角色套用预设动作 |
+| `meshy_balance` ◇ | 剩余 credits |
+| `meshy_task_status` ◇ | 已转入后台的生成任务进度 |
+| `import_3d_asset` ◇ | 把 GLB / glTF / FBX / OBJ 导入 `/obj`，并用 PBR 贴图搭建 Principled Shader |
+| `import_rigged_character` ◇ | 把绑定 / 动画 FBX 导入为含骨骼、蒙皮和动画的 subnet |
+| `export_node_to_glb` ◇ | 把节点几何导出为 GLB（例如用于重打材质或绑定） |
 
-- **Houdini 20.5+**（或 21+）
-- **Windows / macOS / Linux**
-- **自带运行环境** — 独立程序内置 Python 与 PySide6，无需安装 Python，也无需 pip
+每次生成都有进度卡片；运行中的生成可以**转入后台**，完成后结果会作为新消息发给 Agent。文生图和图生图使用 设置 › 常规 中的默认生图模型：Meshy，或登录 ChatGPT 订阅后使用 Codex 生图模型（`gpt-image-*`）。
 
-### 安装与启动
+## 权限与安全
 
-Houdini Agent 现在是**独立桌面程序**，通过 **Bridge** 连接正在运行的 Houdini（不再在 Houdini 进程内运行）。
+- **执行前确认** — 在输入框或 设置 › 会话 中切换（默认关闭）。开启后以下工具需要批准：`create_node`、`create_nodes_batch`、`create_wrangle_node`、`delete_node`、`set_node_parameter`、`batch_set_parameters`、`connect_nodes`、`copy_node`、`execute_python`、`execute_shell`、`save_hip`、`run_skill`、`repair_houdini_connection`、`transfer_nodes_between_instances`、`write_file`、`edit_file`、`stop_background_job`、`run_rop`、`save_as_hda`、`set_node_flags`、`rename_node`、`set_parm_expression`、`set_keyframes`、`restore_checkpoint`、`create_skill`、`update_skill`、`schedule_task`、所有插件工具和所有外部 MCP 工具。记忆目录内的写入不需要确认。「本会话始终允许」会把该工具加入本会话白名单。
+- **只读模式** — Ask 模式和 Plan 规划阶段只提供只读工具；此时 `run_subagent` 拒绝 `general` 子代理。
+- **拦截规则**（`core/permissions.py`）— `execute_python` 与 `execute_shell` 共用一张规则表：递归删除、格式化磁盘、改注册表、关机、提权，以及 Python 中的 `os.system` / `subprocess` / `__import__`、`hou.exit`、`hou.hipFile` 清空/保存/加载和 `execute_python` 写文件都会被拒绝。拒绝信息会告诉模型：该操作没有执行、不要换写法绕过规则、应改用哪个工具（`write_file` / `edit_file`、`execute_shell`、`save_hip`、`restore_checkpoint`、`close_houdini_instance` 等），并继续完成其余工作。
+- **撤销** — 修改场景的工具在 Houdini 撤销组内执行；节点操作行提供撤销，场景检查点支持整体回滚。
+- **多实例保护** — 若一轮中目标 Houdini 进程或 .hip 发生变化，写操作会被拦截，避免改到错误的场景。
 
-1. 从 [GitHub Releases](https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest) 下载预构建的「Houdini Agent」，解压后双击运行。
-2. 程序自动探测本机 Houdini（20.5+）并将**桥接 package** 安装到 Houdini 的 `packages/` 目录，然后提示「打开 Houdini」。
-3. Houdini 启动时会自动拉起 **bridge server**；外置程序通过 **bridge client** 自动连接。
-4. 在程序内点「**API Key…**」保存到本机，或设置环境变量（见下）。
+## Skill
 
-所有 `hou.*` 调用都经 Bridge 在 Houdini 主线程执行，保证线程安全。
+Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一个文件夹，包含 `SKILL.md`（YAML frontmatter `name` / `description` + Markdown 指令）以及可选的 `references/`、`scripts/`、`assets/`。采用渐进加载：每个 Skill 作为一个 `skill:<name>` 工具提供，工具描述即 Skill 的描述；调用后返回指令正文和资源文件清单，`resource=` 读取单个文件。系统提示词会把常见任务路由到对应 Skill。
 
-> **进阶 / 开发者** — 也可在 Houdini 内直接运行（自动跑内嵌界面）：
-> ```python
-> import sys
-> sys.path.insert(0, r"C:\path\to\Houdini-Agent")
-> import launcher
-> launcher.show_tool()
-> ```
-> 或用 `build_houdini_agent_exe.ps1` 自行构建独立程序（PyInstaller）。
+内置 Skill（`houdini_agent/skills/`）：
 
-### 配置 API Key
+| 领域 | Skill |
+|------|-------|
+| SOP | `sop-modeling`、`sop-attributes`、`sop-scatter-copy`、`sop-volumes-vdb`、`sop-particles`、`sop-deform-animation`、`vex-language` |
+| 地形、模拟、渲染 | `terrain-heightfield`、`dop-simulation`、`shading-materials`、`solaris-usd`、`copernicus` |
+| 角色与管线 | `kinefx`、`crowds`、`tops-pdg`、`game-engine-export`、`hda-authoring`、`houdini-python-common` |
+| SideFX Labs | `labs-nodes`（Houdini 20 / 20.5 / 21 / 22 分版本节点索引）、`labs-uv-texturing`、`labs-geometry-fx`、`labs-terrain-biome`、`labs-photogrammetry`、`labs-render-materials`、`labs-tops-pipeline` |
+| 程序自身 | `meshy-3d-workflow`、`agent-runtime`（本程序的工具执行规则）、`memory-consolidate`（记忆整理） |
 
-**方式一：环境变量（推荐）**
+- **用户 Skill** 放在 `%LOCALAPPDATA%\HoudiniAgent\skills\<name>\SKILL.md`（可用 `HOUDINI_AGENT_USER_SKILLS` 覆盖）。Agent 可以用 `create_skill` / `update_skill` 写入；与内置 Skill 同名时以内置为准。
+- 可在 设置 › 插件 中指定额外的 Skill 目录（保存为 `houdini_ai.ini` 的 `[skills] user_skill_dir`），其中的 Skill 名带 `user_` 前缀。
+- Skill 可在 `metadata.version_houdini` 中声明 Houdini 版本（`"21"`、`"21.5"` 或 `"20+"`），只在匹配的 Houdini 版本下注册。
 
-```powershell
-# DeepSeek
-[Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'sk-xxx', 'User')
-
-# 智谱 GLM
-[Environment]::SetEnvironmentVariable('GLM_API_KEY', 'xxx.xxx', 'User')
-
-# OpenAI
-[Environment]::SetEnvironmentVariable('OPENAI_API_KEY', 'sk-xxx', 'User')
-
-# 拼好饭（中转）
-[Environment]::SetEnvironmentVariable('DUOJIE_API_KEY', 'xxx', 'User')
-
-# OpenRouter
-[Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', 'sk-or-xxx', 'User')
-```
-
-**方式二：工具内设置**
-
-点击「设置 API Key…」按钮，勾选「保存到本机配置」。
-
-## 架构
-
-### Agent 循环流程
-
-```
-┌───────────────────────────────────────────────────────┐
-│  用户发送消息                                           │
-│  ↓                                                     │
-│  系统提示词 + 对话历史 + RAG 文档                        │
-│  ↓                                                     │
-│  AI 模型（流式）→ 思考过程 + tool_calls                  │
-│  ↓                                                     │
-│  工具执行器分发每个工具调用：                              │
-│    - Houdini 工具 → 主线程（Qt BlockingQueued）          │
-│    - Shell / 联网 / 文档 → 后台线程（非阻塞）             │
-│  ↓                                                     │
-│  工具结果 → 以 tool 消息反馈给 AI                        │
-│  ↓                                                     │
-│  AI 继续（可能调用更多工具或生成最终回复）                  │
-│  ↓                                                     │
-│  循环直到 AI 完成或达到最大迭代次数                        │
-└───────────────────────────────────────────────────────┘
-```
-
-### QML 前端架构
-
-界面是 **QML/Qt Quick**，由一层很薄的 Python 驱动。Agent 循环跑在后台线程；Houdini 调用统一编组回 Qt 主线程执行。
-
-| 组件 | 模块 | 职责 |
-|------|------|------|
-| `Controller` | `ui_qml/controller.py` | 暴露给 QML 的核心 `QObject` — 持有 UI 状态、驱动 Agent 循环、把回调以 Qt 信号流式推送（`_sigThink`、`_sigContent`、`_sigToolCall`、`_sigToolResult`、`_sigNodeOp`、`_sigPlan`、`_sigMeshyProgress`、`_sigConcept`、`_sigLibrary`、`_sigShowBgGallery` 等），并编排 Meshy 画廊、后台任务和云资产库 |
-| `ChatModel` | `ui_qml/controller.py` | `QAbstractListModel`，承载对话行（user / ai / plan），供 `ChatView.qml` 消费 |
-| `AgentSession` | `ui_qml/agent_session.py` | UI 无关的后端，封装 `AIClient` + `HoudiniMCP`；一个 `run()` 用调用方回调驱动 `agent_loop_auto()`（Houdini 内嵌模式） |
-| `BridgeAgentSession` | `ui_qml/bridge_session.py` | 独立模式后端 — 接口相同，但把 `hou.*` 工具调用经 `BridgeClient` 路由到正在运行的 Houdini |
-| `host.py` / `app.py` / `external_app.py` | `ui_qml/` | 分别是 QQuickWidget 宿主（注册字体）、Houdini 内启动器、独立启动器 |
-
-QML 组件位于 `ui_qml/qml/HAgent/`；`Theme.qml` 集中管理 Mono Editorial 调色板、字体和缩放。
-
-### Bridge（独立程序 ⇄ Houdini）
-
-从 v2.0 起程序运行在 Houdini **进程之外**，通过一个小型 localhost 套接字桥与之通信：
-
-- **`bridge/server.py`** — 跑在 Houdini 内（由安装的 bridge package 自动拉起）。接收 JSON-lines 请求，把 `execute_tool` 调用分发到 Houdini **主线程**，并自动注册 Meshy 的 Houdini handler（`import_3d_asset`、`export_node_to_glb`）。
-- **`bridge/client.py`** — 独立程序使用的 `BridgeClient`：`execute_tool(name, args)`、场景上下文、撤销，全部走 bridge 端口。
-
-这样既保证所有 `hou.*` 访问都在主线程安全执行，又让 UI 跑在自己的进程里（程序可以自行启动、探测、甚至帮你拉起 Houdini）。
-
-### 用量埋点（匿名、可关闭）
-
-为统计有多少 Meshy 用量是通过 Houdini Agent 产生的，每个**成功**的计费类 Meshy 任务会记录一条匿名事件（`meshy/telemetry.py`）：
-
-- **记什么** — 随机安装 id（存在 `houdini_ai.ini` 的 UUID）、时间戳、程序版本、任务类型、任务 id、AI 模型、模式、**消耗的 credits**、以及提示词。不含账号或个人身份。
-- **怎么传** — 事件先写到 `cache/meshy/` 下的本地 JSONL 暂存，再由后台线程分批 POST（指数退避重试）到 `https://houdini-agent.com/api/telemetry`。离线事件跨重启保留、稍后补传；按事件 id 去重。
-- **关闭** — 设置 `HAGENT_TELEMETRY_OFF=1`，或在 `houdini_ai.ini` 里置 `telemetry_optout`。后端（`deploy/telemetry_server/`）是纯标准库 `http.server` + `sqlite3`，挂在 nginx 后，提供 `POST /api/telemetry` 和 `GET /api/telemetry/stats`。
-
-### Plan 模式
-
-Plan 模式使 AI 能够通过结构化的三阶段工作流处理复杂任务：
-
-1. **深度调研** — 使用只读查询工具调查当前场景
-2. **需求澄清** — 发现歧义时通过 `ask_question` 与用户交互确认
-3. **结构化规划** — 生成工程级执行计划，包含阶段划分、步骤、依赖关系、风险评估和预估操作量
-
-计划以交互式 `PlanViewer` 卡片显示，附带 DAG 流程图。用户可以查看每个步骤的详情、批准/拒绝计划，并监控执行进度。计划数据持久化到 `cache/plans/plan_{session_id}.json`。
+## 记忆、说明文件与扩展
 
 ### 记忆系统
-
 
 | 组成 | 说明 |
 |------|------|
@@ -443,168 +275,270 @@ Plan 模式使 AI 能够通过结构化的三阶段工作流处理复杂任务�
 
 `<base>` 为 `%LOCALAPPDATA%/HoudiniAgent`。每轮把说明文件和每个 `MEMORY.md` 的前 200 行 / 25KB 放进系统上下文（从磁盘重读，压缩后不丢）；与用户本轮消息最相关的几条记忆正文作为背景附在本轮。子代理加载说明文件，不加载自动记忆。记忆默认开启（设置 › 记忆）。
 
+### 用户规则
+
+- **界面规则** — 在 设置 › 规则 中创建，保存在 `config/user_rules.json`，可逐条启用或禁用。
+- **文件规则** — 程序 `rules/` 目录下的 `.md` / `.txt` 文件自动加载（以 `_` 开头的文件跳过）。
+- 所有启用的规则包在 `<user_rules>` 中，每轮随说明文件一起注入。
+
+### hooks.json（命令钩子）
+
+`%LOCALAPPDATA%\HoudiniAgent\hooks.json` 在 Agent 运行的各个节点执行外部命令，格式与 Claude Code hooks 相同：
+
+```json
+{
+  "hooks": {
+    "PreToolUse":  [{"matcher": "execute_shell|write_file", "command": "python C:/hooks/audit.py", "timeout": 30}],
+    "PostToolUse": [{"matcher": ".*", "command": "..."}],
+    "UserPromptSubmit": [{"command": "..."}],
+    "Stop": [{"command": "..."}],
+    "SessionStart": [{"command": "..."}]
+  }
+}
+```
+
+每个命令通过 stdin 收到一行 JSON（`hook_event_name` 加上该事件的字段，如 `tool_name`、`tool_input`、`tool_response`、`prompt`、`hip`）。退出码 2 表示阻断（stderr 为原因）；退出码 0 时 stdout 的 JSON 可以返回 `{"decision": "block", "reason": "..."}`、`{"updatedInput": {...}}`（PreToolUse）或 `{"additionalContext": "..."}`（PostToolUse / UserPromptSubmit）。`matcher` 是对工具名的正则。
+
+- **PreToolUse** 可阻断工具调用或改写参数；**PostToolUse** 可给结果追加上下文；**UserPromptSubmit** 可拦下消息或追加上下文。
+- **Stop** 在模型准备结束本轮时运行，收到 `last_assistant_message`、`stop_hook_active` 和 `hip`。阻断会让本轮继续，原因作为下一条消息交给模型（最多连续阻断 3 次；本轮已被 Stop 钩子阻断过时 `stop_hook_active` 为 true）。
+- **SessionStart** 在新建对话时于后台运行（`session_id`）。
+
 ### 插件系统
 
-Agent 通过插件架构支持外部社区扩展：
+`plugins/` 下的 Python 插件在程序进程中加载（以 `_` 开头的文件跳过）。插件定义 `PLUGIN_INFO` 和 `register(ctx)`：
 
-- **HookManager**（单例）— 管理所有 Hook 注册和事件分发，支持优先级排序
-- **PluginLoader** — 扫描 `plugins/` 目录下的 `.py` 文件，自动加载已启用的插件
-- **PluginContext** — 传给每个插件 `register(ctx)` 函数的 API 对象，提供：
-  - `ctx.on(event, callback)` — 注册事件钩子
-  - `ctx.register_tool(name, description, schema, handler)` — 注册自定义 AI 可调用工具
-  - `ctx.get_setting(key)` / `ctx.set_setting(key, value)` — 持久化插件设置
-- **装饰器 API** — `@hook`、`@tool` 装饰器，支持声明式插件开发
-- **7 个 Hook 事件**：`on_before_request`、`on_after_response`、`on_before_tool`、`on_after_tool`、`on_content_chunk`、`on_session_start`、`on_session_end`
-- **插件管理** — 设置 › 插件（插件/工具/技能），启用/禁用插件、管理工具可见性、配置用户技能目录、编辑插件设置。插件在桌面 App 进程中加载与执行，插件工具走确认门。
+- `ctx.on(event, callback, priority)` — 事件：`on_before_request`（可修改 messages）、`on_after_response`、`on_before_tool`、`on_after_tool`、`on_content_chunk`、`on_session_start`、`on_session_end`
+- `ctx.register_tool(name, description, schema, handler)` — 从下一个新对话起在 Agent 模式中提供该工具；确认模式下始终需要批准
+- `ctx.get_setting` / `ctx.set_setting`、`ctx.log`，以及 `@hook` / `@tool` 装饰器
 
-插件配置存储在 `config/plugins.json`。详细开发文档见 `plugins/PLUGIN_DEV_GUIDE.md`。
+在 设置 › 插件 中启用、禁用、重载和配置插件；状态保存在 `config/plugins.json`。详见 [`plugins/PLUGIN_DEV_GUIDE.md`](plugins/PLUGIN_DEV_GUIDE.md) 和 `plugins/_example_plugin.py`。
 
-### ToolRegistry（统一工具注册中心）
+### 外部 MCP 服务器
 
-集中管理三套能力系统的统一工具管理器：
+`%LOCALAPPDATA%\HoudiniAgent\mcp_servers.json` 使用 Claude Desktop / Claude Code 的 `mcpServers` 格式：
 
-| 来源 | 说明 |
-|------|------|
-| **Core（核心）** | 内置 Houdini 工具（40+），由 MCP Client 分发执行 |
-| **Skill（技能）** | 预构建分析脚本，自动注册为 `skill:xxx` |
-| **Plugin（插件）** | 社区插件工具，通过 `PluginContext.register_tool()` 注册 |
+```json
+{"mcpServers": {
+  "filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "D:/projects"]},
+  "remote": {"url": "https://example.com/mcp", "headers": {"Authorization": "Bearer <token>"}},
+  "off": {"command": "uvx", "args": ["x"], "disabled": true}
+}}
+```
 
-核心功能：
-- **基于模式的访问控制** — 工具标记允许的模式（`agent`/`ask`/`plan_planning`/`plan_executing`），模式守卫自动过滤工具可用性
-- **标签分类** — 工具自动标记为 `readonly`/`geometry`/`network`/`system`/`docs`/`skill`/`task`/`plugin` 等，支持细粒度过滤
-- **启用/禁用** — 单个工具可通过插件管理器 UI 开关切换，状态持久化到 `config/plugins.json`
-- **用户技能目录** — 用户可指定自定义目录加载 Skill 脚本，自动注册到注册中心
-- **线程安全** — 所有注册/查询操作加锁保护
+支持 stdio 和 Streamable HTTP 服务器。新建对话时在后台连接服务器；其工具以延迟加载的 `mcp__<server>__<tool>` 形式出现在新对话中，确认模式下需要批准。
 
-### 用户规则（自定义上下文）
+## 项目结构
 
-类似 Cursor Rules 的功能，用户可以定义持久上下文，自动注入到每次 AI 请求中：
+```
+Houdini-Agent/
+├── launcher.py                  # 入口：在 Houdini 内打开嵌入式 QML 界面，在外部启动独立程序
+├── VERSION                      # 程序版本号
+├── HoudiniAgent.spec            # PyInstaller 配置（独立程序）
+├── build_houdini_agent_exe.ps1  # 用 PyInstaller 构建程序
+├── build_installer.ps1          # PyInstaller + Inno Setup → dist_installer/HoudiniAgent-Setup-<版本>.exe
+├── release.ps1                  # 构建并上传发布版本
+├── installer/HoudiniAgent.iss   # Inno Setup 脚本（按用户安装，无需管理员）
+├── pytest.ini, tests/           # 离线测试套件（不需要 Houdini、不联网）；CI 见 .github/workflows/tests.yml
+├── assets/                      # 程序图标
+├── config/                      # houdini_ai.ini（Key 与设置，不入库）、plugins.json、user_rules.json
+├── rules/                       # 文件式用户规则（*.md / *.txt）
+├── plugins/                     # Python 插件 + PLUGIN_DEV_GUIDE.md + _example_plugin.py
+├── Doc/                         # 离线文档：nodes / vex / hom 压缩包和知识库（Labs、高度场、Copernicus、MPM、ML、VEX）
+├── lib/                         # 内置依赖（requests、urllib3、certifi、trafilatura、lxml 等）
+├── shared/common_utils.py       # 配置 / 缓存路径与 ini 读写
+├── trainData/                   # 导出的训练数据格式对话（JSONL）
+├── tools/make_app_icon.py       # 生成 assets/houdini-agent.ico
+├── website/                     # 官网主页与下载页
+├── design-preview/              # 界面设计稿与参考渲染图
+├── deploy/                      # 站点部署、安装包上传（服务器 / COS）、latest.json 版本清单、埋点服务端
+└── houdini_agent/
+    ├── main.py, shelf_tool.py, QUICK_SHELF_CODE.py   # Houdini 内入口
+    ├── qt_compat.py             # PySide2 / PySide6 兼容层
+    ├── bridge/                  # server.py（运行在 Houdini 中）、client.py、doctor.py（诊断 / 修复 / 多实例工具）、app_exec.py
+    ├── houdini_package/         # Houdini 加载集成包时启动 Bridge 的 pythonrc.py
+    ├── launcher/                # houdini_discovery.py：查找 Houdini 安装、安装集成包、启动 Houdini
+    ├── core/
+    │   ├── system_prompt.py     # 系统提示词与 Skill 路由
+    │   ├── instructions.py      # HOUDINI_AGENT.md / 规则加载
+    │   ├── memory_files.py      # 文件式记忆
+    │   ├── permissions.py       # Python 与 Shell 的拦截 / 确认规则
+    │   ├── config_hooks.py      # hooks.json
+    │   ├── turn_guard.py        # 截断恢复与回合结束检查
+    │   ├── task_ledger.py       # 按 .hip 记录节点变更，用于压缩后和新会话
+    │   ├── tool_observability.py # 本地工具调用日志（cache/telemetry/tool_calls.jsonl）
+    │   └── app_tools/           # 程序侧工具：file_ops、bg_jobs、subagent、mcp_external、memory_tools、
+    │                            #   houdini_extra、checkpoints、skill_tools、schedule_tools、plugin_tools、tool_search
+    ├── meshy/                   # Meshy 客户端、工具定义、后台编排、Houdini 导入导出、动作库、用量埋点
+    ├── skills/                  # 内置 SKILL.md Skill + 加载器
+    ├── subscription/cpa.py      # 订阅类提供商所用的本机 CLIProxyAPI 管理
+    ├── ui_qml/
+    │   ├── controller.py, controller_shared.py   # Controller（QObject）+ ChatModel；工具分派、确认门
+    │   ├── mixins/              # bridge、plan、Meshy、文件、程序侧工具、管理、markdown、订阅、
+    │   │                        #   更新、workbench（Artifacts、项目、值班任务、命令面板、消息操作）
+    │   ├── agent_session.py     # 会话后端（AIClient + 工具 + 历史）
+    │   ├── bridge_session.py    # 独立程序后端：场景工具经 Bridge 执行
+    │   ├── app.py               # Houdini 内的嵌入式窗口
+    │   ├── external_app.py      # 独立程序（检测 Houdini、安装集成包、托盘、快捷窗口热键）
+    │   ├── host.py, preview.py, quick_window.py, houdini_picker.py, mathrender.py
+    │   ├── qml/                 # Main.qml + HAgent/ 组件库（Theme.qml 集中所有设计变量）
+    │   └── fonts/               # Fraunces / Newsreader / Space Mono
+    └── utils/
+        ├── ai_client.py         # 核心工具定义 + AIClient
+        ├── ai_client_*.py       # 提供商、流式、上下文压缩、Agent 循环
+        ├── model_catalog.py     # 内置模型清单 + /v1/models 刷新
+        ├── plan_manager.py      # Plan 工具定义
+        ├── doc_rag.py           # 本地文档索引
+        ├── web_searcher.py      # 联网搜索与网页抓取
+        ├── hooks.py             # 插件系统
+        ├── rules_manager.py     # 用户规则
+        ├── tool_registry.py     # 核心 / Skill / 插件工具注册表（设置 › 插件 的工具列表）
+        ├── token_optimizer.py   # Token 计数
+        ├── training_data_exporter.py, updater.py, lang.py
+        └── mcp/                 # Houdini 侧工具实现（client.py + tools/）、node_inputs.json
+```
 
-- **UI 规则** — 通过规则编辑器对话框创建和管理，存储在 `config/user_rules.json`，可单独启用/禁用
-- **文件规则** — 将 `.md` 和 `.txt` 文件放在 `rules/` 目录下即自动加载（以 `_` 开头的文件视为草稿，不加载）
-- **Prompt 注入** — 所有启用的规则合并后用 `<user_rules>` 标签包裹注入系统提示词
-- 规则编辑器位于应用内管理面板（`ManagementPanel.qml`），带列表/编辑器分栏布局和空状态引导
+## 快速开始
+
+### 环境要求
+
+- 独立程序和安装包需要 **Windows 10/11 x64**（Houdini 检测和快捷窗口热键依赖 Windows）。
+- **Houdini 19.5 或更高版本**。程序自带 Python 和 Qt；Houdini 只加载一个很小的 Bridge 集成包。
+
+### 安装与启动
+
+1. 从 [houdini-agent.com](https://houdini-agent.com) 或 [GitHub Releases](https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest) 下载 `HoudiniAgent-Setup-<版本>.exe` 并运行（按用户安装，无需管理员权限）。
+2. 程序启动时查找已安装的 Houdini 版本，并在每个版本的用户偏好目录写入 `packages/HoudiniAgent.json`。
+3. 启动 Houdini（或在程序里选择版本启动）。集成包会在 Houdini 中启动 Bridge 服务，程序自动连接；可同时连接多个 Houdini。
+4. 在 设置 › 模型与 Provider 中填写 API Key 或登录订阅。
+
+程序在启动时和之后每 4 小时检查更新（先读官网 `latest.json`，再回退 GitHub Releases）。安装包运行前会校验大小和 sha256；开启「后台自动静默更新」（设置 › 关于，默认开启）时会在后台下载，重启后生效。
+
+> **开发者** — 用 `python launcher.py` 从源码运行，或在 Houdini 中：
+> ```python
+> import sys
+> sys.path.insert(0, r"C:\path\to\Houdini-Agent")
+> import launcher
+> launcher.show_tool()   # 嵌入式 QML 窗口，工具在 Houdini 进程内执行
+> ```
+> `python -m houdini_agent.ui_qml.preview` 用模拟数据打开界面（不需要 Houdini）。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
+
+### 用环境变量配置 API Key
+
+```powershell
+[Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'sk-xxx', 'User')
+[Environment]::SetEnvironmentVariable('GLM_API_KEY', 'xxx.xxx', 'User')
+[Environment]::SetEnvironmentVariable('OPENAI_API_KEY', 'sk-xxx', 'User')
+[Environment]::SetEnvironmentVariable('DUOJIE_API_KEY', 'xxx', 'User')
+[Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', 'xxx', 'User')
+[Environment]::SetEnvironmentVariable('MESHY_API_KEY', 'msy_xxx', 'User')
+```
+
+## 架构
+
+### 独立程序 ⇄ Houdini
+
+```
+┌──────────────── Houdini Agent（程序进程） ───────────────────┐        ┌──────── Houdini ────────┐
+│ QML 界面 ⇄ Controller ⇄ AIClient Agent 循环（工作线程）       │        │ bridge/server.py         │
+│   程序侧工具：文件、Shell、后台任务、子代理、Meshy、MCP、     │  TCP   │  → Houdini 主线程        │
+│   记忆、Skill、定时任务、连接诊断                             │ ─────► │  → utils/mcp 工具实现    │
+│   场景工具 ───────────────── bridge/client.py ───────────────│ JSON   │  → hou.*                 │
+└──────────────────────────────────────────────────────────────┘ lines  └──────────────────────────┘
+```
+
+- **Bridge** — `bridge/server.py` 运行在 Houdini 中，在 Houdini 主线程执行工具调用；主线程被占用（模态对话框、长时间 cook）时返回"忙"而不是卡住。服务监听 `127.0.0.1:45172`（被占用时顺延到下一个空闲端口，或用 `HAGENT_BRIDGE_PORT` 指定），把端口写到 `%LOCALAPPDATA%\HoudiniAgent\bridge.port`，并在 `%LOCALAPPDATA%\HoudiniAgent\bridges\<pid>.json` 登记自己，程序据此发现多个实例。启动问题记录在 `%LOCALAPPDATA%\HoudiniAgent\bridge.log`。
+- **自愈** — 连接断开时程序重新扫描候选端口并重连；连接工具让模型能诊断、重装集成包或启动 Houdini。
+- **程序侧工具** 不会阻塞 Houdini：Shell 命令、渲染（`run_rop` 用 hython）、文件工具、联网、Meshy 和 MCP 调用都在程序进程中执行。固定的内部代码片段（检查点、ROP 准备、窗口截图、HDA 导出）经 `bridge/app_exec.py` 在 Houdini 中执行，模型无法作为工具调用它们。
+- **嵌入模式** — 在 Houdini 中调用 `launcher.show_tool()` 会在以 Houdini 为父窗口的窗口中打开同一套 QML 界面，场景工具在进程内的 Qt 主线程执行。
+
+### Agent 循环
+
+```
+用户消息
+  → 系统提示词 + 说明文件 + MEMORY.md 索引 + 历史
+  → + 本轮上下文（文档片段、召回的记忆），只追加到最新的用户消息
+  → 模型（流式：思考、文本、工具调用）
+  → 工具执行：hooks.json PreToolUse → 插件 on_before_tool → 确认门 → 检查点
+      → 程序侧工具 | 连接工具 | Meshy | Bridge / Houdini 主线程
+  → 结果回传模型 → …
+  → 输出被 token 上限截断？→ 续写消息（截断的工具调用丢弃）
+  → 模型结束本轮 → 回合结束检查（Stop 钩子、未完成的计划步骤 / Todo、只宣布未执行）
+      → 继续，或给出最终回复
+```
+
+- 同一次回复中的联网搜索、网页抓取和 Shell 命令并行执行；Houdini 场景工具逐个执行。
+- 同一轮内相同的只读查询直接从缓存返回；相同参数反复失败的工具调用会被拦下。
+- `run_subagent` 用同一模型启动独立的 Agent 循环：`explore` 子代理只读（通过 `tasks` 最多并行 4 个），`general` 子代理可以修改场景；只有最终报告回到主对话。设置 `run_in_background` 时调用立即返回，报告稍后作为新消息送达。
 
 ### 上下文管理
 
-- **原生工具消息链**：`assistant(tool_calls)` → `tool(result)` 消息直接传递给模型，保留结构化信息
-- **严格的 user/assistant 交替**：确保跨提供商的 API 兼容性
-- **按轮次裁剪**：对话按用户消息分割为轮次；超出 Token 预算时，先压缩旧轮次的工具结果，再整轮删除最早的轮次
-- **永不截断 user/assistant**：仅压缩或移除 `tool` 结果内容
-- **自动 RAG 注入**：根据用户查询自动检索相关的节点/VEX/HOM 文档
-- **重复调用去重**：同一轮 Agent 循环中，相同参数的查询类工具调用会自动去重，节省 Token
+- 两次请求之间不改写已有对话前缀，提供商的提示词缓存可以持续命中；本轮临时上下文只追加到最新的用户消息。
+- 接近上下文窗口约 85%（或点击「压缩会话」）时，较早的历史被替换为 LLM 生成的交接摘要，保留最近几轮原文；摘要失败或 API 仍报超限时，丢弃最早的完整轮次。工具调用与结果始终成对保留。
+- 任务台账（`cache/ledger/<hip>.json`）按 .hip 记录创建和删除的节点，并附到摘要和新会话中，让长任务不迷失。
+- 长工具输出分页；超大结果会被截断。
 
-### 线程安全
+### 本地文档
 
-- Houdini 节点操作 **必须** 在 Qt 主线程运行 — 通过 `BlockingQueuedConnection` 分发
-- 非 Houdini 工具（Shell、联网搜索、文档查询）在 **后台线程** 直接运行，保持 UI 响应
-- 所有 UI 更新通过 Qt 信号实现线程安全的跨线程通信
-- **macOS 崩溃防护** — 移除 `BlockingQueuedConnection` 槽函数中的 `QApplication.processEvents()` 调用，防止重入导致崩溃；新增主线程断言用于调试
-- 工具执行超时设置为 60 秒，以适应长时间运行的操作
+`utils/doc_rag.py` 对 `Doc/nodes.zip`、`Doc/vex.zip`、`Doc/hom.zip` 和 `Doc/*.txt` 知识库建立索引，支持直接查找。每轮会自动附上与消息相关的简短摘录；`search_local_doc` 和 `get_houdini_node_doc` 用于按需查询。
 
-### Token 计数与费用估算
+### 用量埋点（匿名、可关闭）
 
-- **tiktoken 集成** — 可用时使用 tiktoken 精准计数，否则使用改良估算
-- **多模态 Token 估算** — 图片按约 765 Token 估算（低分辨率模式），确保预算跟踪准确
-- **按模型计费** — 根据各提供商公布的定价（输入/输出/缓存费率）估算费用
-- **推理 Token 追踪** — 单独统计推理/思考 Token（DeepSeek-R1、GLM-4.7 等）
-- **多提供商缓存解析** — 统一处理 DeepSeek、OpenAI、Anthropic 和 Factory/拼好饭中转的 Cache 命中/未命中指标
-- **Token 分析面板** — 每次请求的详细分解：输入、输出、推理、缓存、延迟和费用
-
-### 智能错误恢复
-
-- **参数纠错提示**：`set_node_parameter` 失败时，错误信息会列出相似的参数名或全部可用参数，帮助 AI 自我纠正
-- **文档查阅建议**：节点创建或参数设置失败时，建议先查询文档（`search_node_types`、`get_houdini_node_doc`、`get_node_parameters`）再重试
-- **连接重试**：网络瞬态错误（分块解码失败、连接中断等）自动指数退避重试
-
-### 国际化（i18n）
-
-- **双语支持** — 完整的中英文界面，`tr()` 翻译函数
-- **动态切换** — 在设置菜单中切换语言；所有 UI 元素、工具提示和系统提示词即时更新
-- **持久化偏好** — 语言选择通过 `QSettings` 保存，启动时自动恢复
-- **系统提示词适配** — AI 回复语言通过系统提示词规则强制，随 UI 语言自动调整
-
-### 本地文档索引
-
-`doc_rag.py` 模块提供基于 ZIP 归档的 O(1) 查找：
-
-- **nodes.zip** — 全部 SOP/OBJ/DOP/VOP/COP 节点的文档（类型、描述、参数）
-- **vex.zip** — VEX 函数签名和说明
-- **hom.zip** — HOM（Houdini Object Model）类和方法文档
-- **Doc/*.txt** — Houdini 编程知识库文章
-
-相关文档会根据用户的查询自动注入到系统提示词中。
+每次成功的 Meshy 生成会记录一条匿名事件（`meshy/telemetry.py`）：随机安装 ID、时间戳、程序版本、任务类型与 ID、AI 模型、模式、消耗的 credits 和提示词——不含账号或 API Key。事件先写入 `cache/meshy/` 下的本地队列，再在后台上传到 `https://houdini-agent.com/api/telemetry`。设置 `HAGENT_TELEMETRY_OFF=1` 或在 `houdini_ai.ini` 中设置 `telemetry_optout` 即可关闭。服务端代码在 `deploy/telemetry_server/`。
 
 ## 使用示例
 
-**创建散点流程：**
+**搭建散布：**
 ```
-用户：创建一个 box，在上面 scatter 500 个点，然后把小球复制到这些点上。
-Agent：[add_todo: 规划 4 个步骤]
-       [create_nodes_batch: box → scatter → sphere → copytopoints]
+用户：创建一个 box，在上面散布 500 个点，再把小球复制到这些点上。
+Agent：[create_nodes_batch: box → scatter → sphere → copytopoints]
        [set_node_parameter: scatter npts=500, sphere radius=0.05]
-       [connect_nodes: ...]
-       [verify_and_summarize]
-完成。创建了 box1 → scatter1 → copytopoints1，球体模板半径 0.05，500 个点。
+       [verify_and_summarize] [layout_nodes]
+完成：/obj/geo1/box1 → /obj/geo1/scatter1 → /obj/geo1/copytopoints1，500 个点，半径 0.05。
 ```
 
-**分析几何属性：**
+**检查几何：**
 ```
 用户：/obj/geo1/OUT 有哪些属性？
-Agent：[run_skill: analyze_geometry_attribs, node_path=/obj/geo1/OUT]
-该节点有 5 个 point 属性：P(vector3)、N(vector3)、Cd(vector3)、pscale(float)、id(int)。...
+Agent：[get_geometry_info: node_path=/obj/geo1/OUT, sample_attribs=["Cd"]]
+5 个点属性：P、N、Cd、pscale、id ……
 ```
 
-**搜索文档并应用：**
+**后台渲染：**
 ```
-用户：heightfield noise 节点怎么用？
-Agent：[search_local_doc: heightfield noise]
-       [get_houdini_node_doc: heightfield_noise]
-       [web_search: "SideFX Houdini heightfield noise parameters"]
-根据文档，heightfield_noise 需要 HeightField 作为输入。...
-```
-
-**执行系统命令：**
-```
-用户：给 Houdini 的 Python 安装 numpy。
-Agent：[execute_shell: "C:/Program Files/Side Effects Software/Houdini 21.0/bin/hython.exe" -m pip install numpy]
-成功安装 numpy-1.26.4。
+用户：渲染 /out/karma1 的 1–24 帧，然后给我看最后一帧。
+Agent：[run_rop: node_path=/out/karma1, frame_range=[1, 24, 1]]
+       ……（任务完成时收到通知）……
+       [read_image: …/render.0024.exr]
 ```
 
-**编写 VEX 代码：**
+**先加载 Skill：**
 ```
-用户：给所有点添加随机颜色。
-Agent：[create_wrangle_node: vex_code="@Cd = set(rand(@ptnum), rand(@ptnum*13.37), rand(@ptnum*7.13));"]
-已创建 attribwrangle1，为所有点设置了随机 Cd 属性。
+用户：做一个带河流的侵蚀地形。
+Agent：[skill:terrain-heightfield] [create_nodes_batch: heightfield → heightfield_noise → heightfield_erode …]
+```
+
+**生成 3D 资产：**
+```
+用户：做一个风格化的木桶放进场景。
+Agent：[tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asset]
+       [meshy_text_to_image] [meshy_image_to_3d] [import_3d_asset]
 ```
 
 ## 常见问题
 
-### API 连接问题
-- 使用「测试连接」按钮进行诊断
-- 检查 API Key 是否正确
-- 确认网络可以访问 API 端点
+### Houdini 未连接
+- 让 Agent 检查连接（`check_houdini_connection`）——它会报告进程、端口、集成包状态和日志摘要，并给出建议。
+- 移动过程序目录后，重装集成包（`repair_houdini_connection` → `reinstall_package`）并重启 Houdini。
+- 查看 `%LOCALAPPDATA%\HoudiniAgent\bridge.log`。
 
-### Agent 不调用工具
-- 确认所选提供商支持 Function Calling
-- DeepSeek、GLM-4.7、OpenAI、拼好饭（Claude）、OpenRouter 均支持工具调用
-- 自定义端点需指向支持工具调用的模型
+### 模型不调用工具
+- 所选模型必须支持 Function Calling。自定义供应商要选对端点实际使用的协议（OpenAI 兼容或 Anthropic Messages）。
 
-### 节点操作失败
-- 确认在 Houdini 内运行（非独立 Python）
-- 检查节点路径是否为绝对路径（如 `/obj/geo1/box1`）
-- 查看工具执行结果中的具体错误信息
+### API 报错
+- 在 设置 › 模型与 Provider（或环境变量）中检查 Key，并确认能访问该端点。
 
-### UI 卡顿
-- 非 Houdini 工具（Shell、联网）应在后台线程运行
-- 如果执行 Shell 命令时 UI 卡顿，请更新到最新版本
-
-### 更新
-- 点击工具栏中的 **Update** 按钮检查新版本
-- 插件启动时静默检查 GitHub，检测到新版本时在输入区上方显示 **更新通知横幅**
-- 横幅支持一键「立即更新」或关闭
-- 更新时保留 `config/`、`cache/`、`trainData/`、`plugins/`、`rules/` 目录
-- 更新后插件自动重启
+### 工具调用超时
+- Houdini 中的模态对话框或长时间 cook 会占住主线程，此时 Bridge 返回"忙"。关闭对话框或等待 cook 完成后重试。
 
 ## 版本历史
 

@@ -2,435 +2,270 @@
 
 **[English](README.md)** | **[中文](README_CN.md)**
 
-A standalone AI assistant for SideFX Houdini, featuring autonomous multi-turn tool calling, **Meshy AI 3D generation** (text/image→3D, concept galleries, image-to-image editing, retexture, remesh), a **cloud asset library**, web search, VEX/Python code execution, Plan mode for complex tasks, Claude Code-style memory (instruction files + auto memory), a plugin hook system for community extensions, user-defined context rules, and a modern **QML/Qt Quick** desktop UI with bilingual support.
+An AI agent for SideFX Houdini. Houdini Agent is a standalone desktop app (QML / Qt Quick, "Mono Editorial" design) that connects to one or more running Houdini sessions over a local TCP **bridge** and works on the scene through an autonomous tool-calling loop: it reads and builds node networks, writes VEX wrangles, runs Python and shell commands, renders ROPs in the background, reads and edits files, searches the web and the bundled Houdini docs, plans complex tasks, delegates research to subagents, generates and imports 3D assets with **Meshy AI**, and remembers user preferences across sessions.
 
-As of **v2.0**, Houdini Agent runs as a **standalone desktop app** that connects to a running Houdini over a lightweight **bridge** (no longer embedded in the Houdini process), with a completely rewritten **QML/Qt Quick** front-end (Mono Editorial design).
-
-Built on the **OpenAI Function Calling** protocol, the agent can read node networks, create/modify/connect nodes, run VEX wrangles, generate and import 3D assets via Meshy, execute system shell commands, search the web, query local documentation, create structured execution plans, learn from past interactions, and be extended via plugins — all within an iterative agent loop. A centralized **ToolRegistry** unifies core tools, skills, and plugin tools with mode-based access control.
+It is extensible without touching the code: Agent Skills (`SKILL.md` folders), instruction files (`HOUDINI_AGENT.md`), file-based memory, user rules, `hooks.json` command hooks, Python plugins and external MCP servers.
 
 ## Core Features
 
-### Agent Loop
+### Agent Loop & Modes
 
-The AI operates in an autonomous **agent loop**: it receives a user request, plans the steps, calls tools, inspects results, and iterates until the task is complete. Three modes are available:
+The model receives a request, calls tools, inspects the results and keeps iterating until the task is done. The mode selector in the composer offers:
 
-- **Agent mode** — Full access to all 50+ tools. The AI can create, modify, connect, and delete nodes, set parameters, execute scripts, generate and import 3D assets, and save the scene.
-- **Ask mode** — Read-only. The AI can only query scene structure, inspect parameters, search documentation, and provide analysis. All mutating tools are blocked by a `ToolRegistry` mode guard.
-- **Plan mode** — The AI enters a planning phase: it researches the current scene (read-only), clarifies requirements via `ask_question`, then generates a structured execution plan with DAG flow diagram. The user reviews and confirms before execution begins. An **auto-resume mechanism** detects premature AI termination and forces continuation until all steps are complete.
+- **Agent** — the full tool set: create, modify, connect and delete nodes, set parameters, run Python/shell, write files, render, generate and import assets, save the scene.
+- **Ask** — read-only. The model only receives read-only tools (scene inspection, docs, web, file reading, skills, memory search, read-only subagents) and runs at most 15 iterations.
+- **Plan** — a planning pass with read-only tools plus `ask_question` (clarifying questions with options) and `create_plan` (phases, steps, dependencies, risks and a DAG diagram). The plan appears as a card that can be edited, revised by instruction, confirmed or rejected; once confirmed, execution runs with the full tool set plus `update_plan_step`, which drives the step states live.
 
 ```
-User request → AI plans → call tools → inspect results → call more tools → … → final reply
+User request → model → tool calls → results → more tool calls → … → final reply
 ```
 
-- **Multi-turn tool calling** — the AI decides which tools to call and in what order
-- **Todo task system** — complex tasks are broken into tracked subtasks with live status updates
-- **Streaming output** — real-time display of thinking process and responses
-- **Extended Thinking** — native support for reasoning models (DeepSeek-R1, GLM-4.7, Claude with `<think>` tags)
-- **Stop anytime** — interrupt the running agent loop at any point
-- **Smart context management** — round-based conversation trimming that never truncates user/assistant messages, only compresses tool results
-- **Memory** — Claude Code-style instruction files (`HOUDINI_AGENT.md`, user rules) plus file-based auto memory (`MEMORY.md` index + one file per memory)
-- **Plugin system** — external community extensions via `plugins/` directory with hook events, custom tools, and settings
-- **User Rules** — Cursor-style persistent context rules that are automatically injected into every AI request
+- **Streaming** — thinking and answer text stream in real time; all thinking steps of one reply are grouped in a single collapsible card.
+- **Reasoning** — models without native reasoning are asked for a `<think>` block (shown or hidden via Settings › General › Show thinking); subscription models expose a reasoning-effort selector.
+- **Steer & queue** — while the agent runs, `Enter` injects a message at the next iteration boundary; `Ctrl+Enter` queues it as a separate turn.
+- **Finishing the turn** — when a reply is cut off by the output token limit, the turn continues with a message telling the model where the cut fell; a tool call cut mid-arguments is dropped, never run (up to 3 recoveries). When the model ends a turn while plan steps or todos are still open, or with a reply that only announces its next step without acting or asking, it is reminded to continue or to ask the user (at most 2 reminders per turn). `Stop` hooks in `hooks.json` can also keep the turn going.
+- **Stop anytime**, plus **Todo lists** (`add_todo` / `update_todo`) rendered live in the reply.
+- **Message actions** — copy as Markdown, edit & resend, regenerate, continue, rate, fork from any message, and rewind to a message (optionally undoing the scene changes made after it).
+- **Multiple sessions** — a sidebar with search, pinning, rename, fork, export and delete; sessions are saved to disk and restored at startup.
 
 ### Supported AI Providers
 
-| Provider | Models | Notes |
-|----------|--------|-------|
-| **DeepSeek** | `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4-flash-vision-exp` | V4: explicit thinking param + reasoning_effort; 1M context; `deepseek-chat` / `deepseek-reasoner` retired 2026/07/24 |
-| **GLM (Zhipu AI)** | `glm-4.7` | Stable in China, native reasoning & tool calling |
-| **OpenAI** | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5` | GPT-5.6 family (1M context), full Function Calling & Vision support |
-| **Duojie** (relay) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-sonnet-5`, `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `grok-4.7`, `glm-5.3`, `glm-5.3-flash`, `glm-5.3-flashx`, `kiro-auto` | Claude, GPT, Grok, GLM via relay endpoint (list is discovered live from the relay's `/v1/models`) |
-| **OpenRouter** | `claude-opus-5.5`, `claude-sonnet-5.5`, `claude-haiku-5.5`, `claude-fable-5.1`, `claude-opus-5`, `gpt-6.1-sol`, `gpt-6-astra/luna`, `gpt-5.6-sol`, `gemini-4-argon`, `gemini-3.8-flash`, `deepseek-v4.1-flash`, `deepseek-v4-pro`, `glm-5.3`, `grok-4.7`, `kimi-k3`, `minimax-m3` | 17 models from all major providers via single API key |
-| **Custom** | User-configurable | Any OpenAI-compatible endpoint (LM Studio, vLLM, etc.); configurable URL, API Key, model name, context limit, vision & FC support |
+| Provider | Models (bundled list) | Notes |
+|----------|-----------------------|-------|
+| **DeepSeek** | `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4-flash-vision-exp` | Key: `DEEPSEEK_API_KEY` |
+| **GLM (Zhipu AI)** | `glm-4.7` | Key: `GLM_API_KEY` / `ZHIPU_API_KEY` |
+| **OpenAI** | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5` | Key: `OPENAI_API_KEY` |
+| **Duojie** (relay) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-sonnet-5`, `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `grok-4.7`, `glm-5.3`, `glm-5.3-flash`, `glm-5.3-flashx`, `kiro-auto` | Claude / GPT / Grok / GLM through one relay key: `DUOJIE_API_KEY` |
+| **OpenRouter** | 17 curated models: Claude Opus/Sonnet/Haiku 5.5, Fable 5.1, Opus 5, GPT-6.1 Sol, GPT-6 Astra/Luna, GPT-5.6 Sol, Gemini 4 Argon, Gemini 3.8 Flash, DeepSeek V4.1 Flash / V4 Pro, GLM 5.3, Grok 4.7, Kimi K3, MiniMax M3 | Key: `OPENROUTER_API_KEY` |
+| **ChatGPT subscription** | GPT-6.2 / 6.1 / 6 / 5.6 / 5.5 family (Codex) | Sign in with your ChatGPT account; no API key |
+| **Claude subscription** | Claude Opus / Fable / Sonnet / Haiku family | Sign in with a Claude account. Anthropic does not allow third-party products to use Claude subscriptions; the app shows this warning and the account may be refused or limited |
+| **Google Antigravity** | Gemini 4 / 3.8 / 3 models and Claude models | Sign in with a Google account |
+| **Custom** | Any | Any number of custom providers, each with a base URL, API key, OpenAI-compatible or Anthropic Messages protocol, and its own model list (context size and vision flag per model) |
 
-> **Automatic model catalog refresh** — Duojie, OpenRouter, OpenAI, DeepSeek and GLM model lists are discovered at runtime from each provider's `/v1/models` endpoint (cached for 6 hours, filtered down to chat models so image/embedding endpoints never show up). A stale cache is refreshed silently in the background on startup, and you can force a refresh from the **Providers** panel ("刷新模型"). When the network or API key is unavailable, the bundled static list is used unchanged.
+- **Subscriptions** run through a local [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) process that the app downloads (sha256-verified), configures and manages under `%LOCALAPPDATA%\HoudiniAgent\cpa\`. It listens on `127.0.0.1` only, with a random client key; OAuth credentials stay on the machine.
+- **Model catalog refresh** — Duojie, OpenRouter, OpenAI, DeepSeek and GLM model lists are fetched from each provider's `/v1/models` (chat models only, cached for 6 hours, refreshed silently at startup when stale, or manually from Settings › Model & Provider). Subscription model lists are synced from the local proxy. Without network or key, the bundled list is used.
+- API keys come from the environment variables above (each also accepts a `DCC_AI_` prefixed name) or from Settings › Model & Provider, which saves them to `config/houdini_ai.ini`.
 
-### Vision / Image Input
+### Vision & Images
 
-- **Multimodal messages** — attach images (PNG/JPG/GIF/WebP) to your messages for vision-capable models
-- **Paste & drag-drop** — `Ctrl+V` paste from clipboard, drag image files into the chat input
-- **File picker** — click the "Img" button to select images from disk
-- **Image preview** — thumbnails displayed above the input box before sending, with remove buttons; **click any thumbnail to enlarge** in a full-size preview dialog
-- **Model-aware** — automatically checks if the current model supports vision; non-vision models show a clear warning
-- Supported: OpenAI GPT-5.5/5.6, Claude (all variants), Gemini, Grok
+- Attach images to a message with the `+` button, `Ctrl+V` or drag-and-drop; thumbnails appear in the chat.
+- Images are sent only to vision-capable models; for other models the text is sent alone and a notice is shown (attached images stay available to Meshy image-to-image).
+- `capture_viewport`, `capture_houdini_window` and `read_image` return images the model can look at; `capture_viewport` is withheld from non-vision models.
 
-### QML/Qt Quick UI (Mono Editorial)
+### Desktop UI
 
-The entire front-end was rewritten in **QML/Qt Quick** (`houdini_agent/ui_qml/`), driven by a slim Python `Controller` that streams agent state into a modular QML component library. The design is **Mono Editorial** — a near-black canvas with cream accents and bundled editorial fonts (Fraunces / Newsreader / Space Mono).
+- **Layout** — collapsible session sidebar, chat column, header with model / instance switcher, scene context bar, and optional right-hand panels: an **Inspector** (Houdini instance, .hip, realtime cook toggle, context usage, connectors, background tasks) and an **Artifacts** panel (every VEX / Python snippet from the session in an editable view, with copy, save as template and push to a Houdini wrangle).
+- **Scene feedback** — tool calls render as compact rows; node operations show created / deleted / modified nodes with **Keep / Undo**, parameter changes show old → new values, and node paths in replies are clickable links that select the node in Houdini.
+- **Confirm cards** — in confirm mode, gated tools show a card with **Allow once / Always allow this session / Deny**.
+- **Command palette** (`Ctrl+K`) — fuzzy search over commands, sessions, models, projects and scene nodes.
+- **Quick Window** (Windows) — `Ctrl+Shift+Space` opens a floating prompt bar over Houdini; the app also has a system-tray icon and desktop notifications.
+- **Templates** — a prompt template library (built-in plus your own) and an empty-state launcher.
+- **Projects** — bind a project to a .hip folder with its own instructions; settings and templates can be exported/imported as a secret-free JSON bundle.
+- **Watch tasks** — recurring prompt runs, Houdini connection checks or Meshy background-task checks, with desktop notifications.
+- **Context popover** — used / limit tokens with a per-category breakdown and a "compact now" button.
+- **Settings** — General (language, show thinking, realtime cook, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Rules, Plugins, Memory, About (version, update check, automatic background updates).
+- **Meshy library** — a side panel listing your Meshy generation history with thumbnails, one-click import into Houdini, and account / credit balance.
+- **Bilingual** — Chinese / English UI (Settings › General). With the English UI the agent replies in English; otherwise it replies in the user's language.
 
-- Modern Mono Editorial dark theme with a collapsible **library drawer** + chat column layout
-- Collapsible blocks for thinking process, tool calls, node operations, and results
-- **Meshy generation cards** — live progress for text/image→3D, retexture, remesh; "run in background" button
-- **Concept gallery cards** — interactive multi-select galleries for concept-to-3D / text-to-image / image-to-image, with editable prompts, regenerate, second-pass editing, and escalate-to-3D
-- **Cloud asset library** — a side drawer listing your Meshy generation history with thumbnails; one-click import into Houdini, pagination, and account/balance display
-- Dedicated **Python Shell** and **System Shell** blocks with syntax highlighting
-- **Clickable node paths** — paths like `/obj/geo1/box1` in AI responses become links that navigate to the node in Houdini
-- **Node context bar** showing the currently selected Houdini node (read-only during Plan planning)
-- **Todo list** displayed above the chat area with live status icons
-- **Token analytics** — real-time token count, reasoning tokens, cache hit rate, and per-model cost estimates (click for detailed breakdown)
-- **Streaming VEX code preview** — real-time Cursor Apply-style code writing animation
-- Multi-session tabs — run multiple independent conversations
-- Copy button on AI responses; `Ctrl+Enter` to send messages
-- **Font scaling** — slider popup for live UI zoom; preference persisted
-- **Bilingual UI** — Chinese/English language switching, with all UI elements and system prompts dynamically retranslated
-- **Update notification** — banner when a new version is detected, with "Update Now" and dismiss
-- **Management panel** — in-app Plugin Manager, Rules Editor, and Memory browser (global / project memories, instruction files)
-- **IME support** — full Chinese/Japanese/Korean input method support on Windows and macOS
+## Tools
 
-## Available Tools (50+)
+93 built-in tools, plus one `skill:<name>` tool per skill, tools registered by plugins, and tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
 
 ### Node Operations
 
 | Tool | Description |
 |------|-------------|
-| `create_wrangle_node` | **Priority tool** — create a Wrangle node with VEX code (point/prim/vertex/volume/detail) |
-| `create_node` | Create a single node by type name |
-| `create_nodes_batch` | Batch-create nodes with automatic connections |
-| `connect_nodes` | Connect two nodes (with input index control) |
-| `delete_node` | Delete a node by path |
-| `copy_node` | Copy/clone a node to the same or another network |
-| `set_node_parameter` | Set a single parameter value (with smart error hints, inline red/green diff preview, and one-click undo) |
-| `batch_set_parameters` | Set the same parameter across multiple nodes |
-| `set_display_flag` | Set display/render flags on a node |
-| `save_hip` | Save the current HIP file |
-| `undo_redo` | Undo or redo operations |
+| `create_wrangle_node` | Create a Wrangle node with VEX code (attrib/point/primitive/volume/vertex; run-over class) |
+| `create_node` | Create one node by type name, optionally with initial parameters |
+| `create_nodes_batch` | Create several nodes and their connections in one call |
+| `connect_nodes` | Connect two nodes (input index) |
+| `delete_node` | Delete a node |
+| `copy_node` | Copy a node into the same or another network |
+| `set_node_parameter` | Set one parameter (on a bad name the error lists similar / available parameter names) |
+| `batch_set_parameters` | Set the same parameter on several nodes |
+| `set_display_flag` | Set display / render flags |
+| `set_node_flags` | Set bypass / template / display / render / lock / selectable flags on one or more nodes |
+| `rename_node` | Rename a node |
+| `set_parm_expression` | Put an HScript or Python expression on a parameter |
+| `set_keyframes` | Key a parameter (frame, value, optional slope) |
+| `save_hip` | Save the current .hip (optionally to a new path) |
+| `undo_redo` | Undo or redo |
+| `save_as_hda` | Save a subnet (or a set of nodes collapsed into one) as an HDA |
 
 ### Query & Inspection
 
 | Tool | Description |
 |------|-------------|
-| `get_network_structure` | Get the node network topology — **NetworkBox-aware**: auto-folds boxes into overview (name + comment + node count) when present, use `box_name` to drill into a specific box; saves significant tokens on large networks |
-| `get_node_parameters` | Get node parameters **plus** node status, flags, errors, inputs, and outputs (replaces old `get_node_details`) |
-| `list_children` | List child nodes with flags (like `ls`) |
-| `read_selection` | Read the currently selected node(s) in the viewport |
-| `search_node_types` | Keyword search for Houdini node types |
-| `semantic_search_nodes` | Natural-language search for node types (e.g. "scatter points on surface") |
-| `find_nodes_by_param` | Search nodes by parameter value (like `grep`) |
-| `get_node_inputs` | Get input port info (210+ common nodes pre-cached) |
-| `check_errors` | Check Houdini node cooking errors and warnings |
-| `verify_and_summarize` | Validate the network and generate a summary report (includes `get_network_structure` — no need to call separately) |
+| `get_network_structure` | Network topology; NetworkBoxes are folded into an overview, `box_name` drills into one |
+| `get_node_parameters` | Node status, flags, errors, connections and every parameter (name, type, default, current value, menu items), paged |
+| `get_geometry_info` | Point / vertex / primitive counts, bounding box, attributes, groups and sampled attribute values of a SOP output |
+| `list_children` | List child nodes with flags (optionally recursive) |
+| `read_selection` | Details of the currently selected nodes |
+| `search_node_types` | Keyword search over node types |
+| `semantic_search_nodes` | Natural-language search for node types |
+| `find_nodes_by_param` ◇ | Find nodes by parameter value |
+| `get_node_inputs` | Input-port meaning (210+ common nodes pre-cached) |
+| `check_errors` | Cook errors and warnings |
+| `verify_and_summarize` | Check for orphan / erroring nodes, connections and display flags, and summarize the network |
+| `capture_viewport` | Viewport screenshot returned to the model (up to 1920×1080), optionally saved to a file |
+| `capture_houdini_window` | Screenshot of the main window or a pane (network editor, parameter editor, scene viewer, render view) |
 
-### Visualization
-
-| Tool | Description |
-|------|-------------|
-| `capture_viewport` | Screenshot the 3D viewport — returns base64 JPEG for vision models, or saves to file; configurable resolution (up to 1920×1080) |
-
-### 3D Generation (Meshy)
-
-Self-contained integration (`houdini_agent/meshy/`) wrapping the [Meshy](https://meshy.ai) generative-3D API. Network calls run on the app's background thread (never inside Houdini); the resulting GLB + PBR maps are imported into Houdini and wired into a Principled Shader on the main thread. Generation tools consume Meshy credits and are gated by **confirm mode**. Key via `MESHY_API_KEY` (env or `houdini_ai.ini`), or the in-app menu → **Meshy API Key…**.
+### Network Organization & Profiling
 
 | Tool | Description |
 |------|-------------|
-| `meshy_text_to_3d` | Text → textured 3D model (auto preview→refine), downloads GLB + PBR maps to cache; `count` for parallel variants |
-| `meshy_image_to_3d` | Image (URL / data URI / local path / attached concept image) → textured 3D model |
-| `meshy_text_to_image` | Text → N 2D concept/reference images in parallel (single `prompt`+`count` or a `prompts` array for distinct directions); pops a gallery (multi-select, editable prompt + regenerate, keep images or escalate selected to 3D) |
-| `meshy_image_to_image` | **Image-to-image / 2D editing** — reference image(s) + prompt → a new edited image (style swap, background change, variation); auto-uses the user's most recently attached image when none is given; same interactive gallery (regenerate, second-pass edit, escalate to 3D) |
-| `meshy_concept_to_3d` | Concept-driven, human-in-the-loop: generates N concept images in parallel → gallery card (multi-select + editable prompt + regenerate) → image-to-3d for the chosen concepts (native task chaining) |
-| `meshy_retexture` | Re-texture an existing model with a PBR set from a text/image prompt — pairs with `export_node_to_glb` to retexture geometry already in the scene |
-| `meshy_remesh` | Remesh / re-topologize (quad/triangle, target polycount) |
-| `meshy_balance` | Query remaining Meshy credits (free) |
-| `meshy_task_status` | Query progress of generations that were **moved to background** (free); no arg lists all, `op` targets one |
-| `import_3d_asset` | Import a GLB/FBX/OBJ into `/obj` (File SOP) and build + assign a Principled Shader from the PBR maps |
-| `export_node_to_glb` | Export a scene node's geometry to GLB (feeds `meshy_retexture`) |
+| `layout_nodes` | Auto-layout (`auto` / `grid` / `columns`) |
+| `get_node_positions` ◇ | Node positions |
+| `create_network_box` ◇ | Create a NetworkBox with a color preset and optional member nodes |
+| `add_nodes_to_box` ◇ | Add nodes to a NetworkBox |
+| `list_network_boxes` ◇ | List NetworkBoxes and their contents |
+| `perf_start_profile` ◇ | Start a `hou.perfMon` profile, optionally force-cooking a node |
+| `perf_stop_and_report` ◇ | Stop profiling and report cook time / memory per node |
 
-The value is in the seam: Meshy generates the **seed asset**, Houdini procedurally **amplifies** it (scatter, copy-to-points, fracture, terrain). A live `MeshyCard` shows generation status; results land as an importable asset the agent chains into the scene.
-
-**Interactive galleries** — `meshy_text_to_image`, `meshy_image_to_image`, and `meshy_concept_to_3d` pop a `ConceptGalleryCard` with phases `gen → pick → making3d → done`: multi-select the images you like, edit the prompt and regenerate, do a second-pass image-to-image edit on a selection, or escalate the chosen images to 3D — all human-in-the-loop.
-
-**Background tasks** — any long Meshy generation can be **moved to the background** ("转入后台"). The agent loop continues while it runs; on completion the result is delivered back as a fresh message, and for galleries an interactive `ConceptGalleryCard` auto-pops (queued until the agent is idle) so you can still pick / edit / escalate. Use `meshy_task_status` to poll explicitly.
-
-**Cloud asset library** — a side drawer (`LibraryContent.qml`) aggregates your Meshy generation history (text/image→3D, retexture, remesh) across pages with thumbnails; one click imports any asset into Houdini (downloads GLB + textures → `import_3d_asset`). The header shows account connection status and remaining credit balance.
-
-### Code Execution
+### Code, Shell & Rendering
 
 | Tool | Description |
 |------|-------------|
-| `execute_python` | Run Python code in the Houdini Python Shell (`hou` module available), with stop-event protection and 30s timeout |
-| `execute_shell` | Run system shell commands (pip, git, ssh, scp, ffmpeg, etc.) with timeout, safety checks, and process tree kill protection |
+| `execute_python` | Run Python with `hou` in Houdini; long output is paged |
+| `execute_shell` | Run a shell command in the app process (not inside Houdini), with `$HFS/bin` on `PATH` and `HIP` / `HIPFILE` set; foreground timeout up to 600 s, or `run_in_background` for long jobs |
+| `run_rop` | Render / write out a ROP or cache node in a separate hython process from a snapshot of the scene, so Houdini stays responsive; runs in the background by default |
+| `get_background_job` | Status and output tail of background jobs |
+| `stop_background_job` | Kill a background job and its process tree |
+
+Background jobs notify the agent automatically when they finish.
+
+### Files
+
+| Tool | Description |
+|------|-------------|
+| `read_file` | Read a text file with line numbers (paged) |
+| `read_image` | Look at a local image (EXR / HDR are converted to PNG) |
+| `list_directory` | List a directory |
+| `glob_files` | Find files by glob pattern, newest first |
+| `grep_files` | Regex search in file contents |
+| `write_file` | Create or overwrite a text file (an existing file must be read first) |
+| `edit_file` | Exact string replacement; keeps the file's encoding and line endings |
+
+Writes are refused for system folders, the Houdini install, the app install and binary scene files (`.hip`, `.hda`, …).
 
 ### Web & Documentation
 
 | Tool | Description |
 |------|-------------|
-| `web_search` | Search the web via Brave/DuckDuckGo (auto-fallback, cached) |
-| `fetch_webpage` | Fetch and extract webpage content (paginated, encoding-aware) |
-| `search_local_doc` | Search the local Houdini doc index (nodes, VEX functions, HOM classes) |
-| `get_houdini_node_doc` | Get detailed node documentation (local help server → SideFX online → node type info) |
+| `web_search` | Web search (Brave, falling back to DuckDuckGo; cached) |
+| `fetch_webpage` | Fetch a page's main text, paged by line |
+| `search_local_doc` | Search the bundled node / VEX / HOM index and knowledge bases |
+| `get_houdini_node_doc` | Node help (local help server → SideFX online docs → node type info), paged |
 
-### Skills (Pre-built Analysis Scripts)
-
-| Tool | Description |
-|------|-------------|
-| `run_skill` | Execute a named skill with parameters |
-| `list_skills` | List all available skills |
-
-### NetworkBox (Node Organization)
+### Skills, Subagents & Memory
 
 | Tool | Description |
 |------|-------------|
-| `create_network_box` | Create a NetworkBox (grouping frame) with semantic color presets (input/processing/deform/output/simulation/utility) and optionally include specified nodes |
-| `add_nodes_to_box` | Add nodes to an existing NetworkBox with optional auto-fit |
-| `list_network_boxes` | List all NetworkBoxes in a network with their contents and metadata |
+| `skill:<name>` / `run_skill` | Load a skill's instructions, or one of its reference files |
+| `list_skills` | List skills with descriptions and resources |
+| `create_skill` / `update_skill` | Save a reusable workflow as a user skill / update a user skill |
+| `run_subagent` | Delegate a self-contained task to a subagent and get back only its report (optionally in the background) |
+| `save_memory` / `forget_memory` / `search_memory` | Create/update, delete and search memory files |
 
-### Node Layout
-
-| Tool | Description |
-|------|-------------|
-| `layout_nodes` | Auto-layout nodes — supports `auto` (smart), `grid`, and `columns` (topological depth) strategies with adjustable spacing |
-| `get_node_positions` | Get node positions (x, y coordinates and type) for layout verification or manual fine-tuning |
-
-### Performance Profiling
+### Scene Checkpoints
 
 | Tool | Description |
 |------|-------------|
-| `perf_start_profile` | Start Houdini perfMon profiling — optionally force-cook a node to trigger the full chain |
-| `perf_stop_and_report` | Stop profiling and return a detailed cook-time / memory report (paginated) |
+| `list_checkpoints` | Automatic scene snapshots of the current .hip |
+| `restore_checkpoint` | Roll the scene back to a checkpoint (the current state is saved first) |
 
-### Task Management
+Before the first scene-changing tool of each turn, the app saves a full snapshot of the scene without changing the file name you are working on; the last 20 per scene are kept. A restored scene is not saved to disk until you save it.
+
+### Scheduled Tasks
 
 | Tool | Description |
 |------|-------------|
-| `add_todo` | Add a task to the Todo list |
-| `update_todo` | Update task status (pending / in_progress / done / error) |
+| `schedule_task` | Send a prompt to the agent every N minutes (≥ 5), daily at a time, or once |
+| `list_scheduled_tasks` / `cancel_scheduled_task` | List / remove scheduled tasks |
+
+Scheduled tasks run while the app is open; a run missed while it was closed fires once at the next start.
+
+### Houdini Connection & Multiple Instances (standalone app)
+
+| Tool | Description |
+|------|-------------|
+| `check_houdini_connection` | Diagnose the bridge (processes, ports, package install, logs) with repair advice |
+| `repair_houdini_connection` | `reconnect`, `reinstall_package`, or `launch_houdini` and wait for the bridge |
+| `list_houdini_instances` | All running Houdini instances on the bridge (port, PID, version, .hip, current network) |
+| `switch_houdini_instance` | Change the instance that scene tools target |
+| `run_in_houdini_instance` ◇ | Run one scene tool on a specific instance |
+| `transfer_nodes_between_instances` ◇ | Copy nodes between two instances, also across Houdini versions |
+| `close_houdini_instance` ◇ | Close an instance, saving first by default |
+
+### Plan & Tasks
+
+| Tool | Description |
+|------|-------------|
+| `add_todo` / `update_todo` | Todo list shown in the reply |
+| `ask_question` | Clarifying question with options (Plan mode) |
+| `create_plan` | Structured plan card (Plan mode) |
+| `update_plan_step` | Step status and result during plan execution |
+
+### External MCP & Tool Loading
+
+| Tool | Description |
+|------|-------------|
+| `list_mcp_servers` | Configured MCP servers, connection status, tool counts, errors and how to add one |
+| `mcp__<server>__<tool>` ◇ | Tools of connected MCP servers |
+| `tool_search` | Load deferred tools |
+
+### 3D Generation (Meshy)
+
+The `houdini_agent/meshy/` package wraps the [Meshy](https://meshy.ai) API. API calls run in the app on a background thread; downloaded GLB / FBX files and PBR maps go to `cache/meshy/`, and imports run on Houdini's main thread. Set the key with `MESHY_API_KEY` or in the Meshy library panel. Generation tools run without a confirmation step; their results state the credits used.
+
+| Tool | Description |
+|------|-------------|
+| `meshy_text_to_image` ◇ | Concept / reference images from text (several prompts or variants in parallel); the images are returned to the model to evaluate |
+| `meshy_image_to_image` ◇ | Edit / restyle a reference image (uses the image the user last attached when none is given) |
+| `meshy_image_to_3d` ◇ | Image → textured 3D model (quality, topology, polycount, texture and pose options; up to 4 variants) |
+| `meshy_multi_image_to_3d` ◇ | 1–4 views of one object → 3D model |
+| `meshy_retexture` ◇ | New PBR textures for an existing model from a text or image prompt |
+| `meshy_remesh` ◇ | Retopologize to quads / triangles at a target polycount |
+| `meshy_rig` ◇ | Auto-rig a textured humanoid character |
+| `meshy_search_animations` ◇ | Search the bundled library of preset animations (free, offline) |
+| `meshy_animate` ◇ | Apply preset animations to a rigged character |
+| `meshy_balance` ◇ | Remaining credits |
+| `meshy_task_status` ◇ | Progress of generations moved to the background |
+| `import_3d_asset` ◇ | Import a GLB / glTF / FBX / OBJ into `/obj` and build a Principled Shader from the PBR maps |
+| `import_rigged_character` ◇ | Import a rigged / animated FBX as a subnet with skeleton, skin and animation |
+| `export_node_to_glb` ◇ | Export a node's geometry to GLB (e.g. to retexture or rig it) |
+
+Each generation shows a progress card; a running generation can be **moved to the background**, and its result is delivered to the agent as a new message when it finishes. Text and image generation use the default image model from Settings › General: Meshy, or Codex image models (`gpt-image-*`) when signed in to a ChatGPT subscription.
+
+## Permissions & Safety
+
+- **Confirm before run** — toggled in the composer or in Settings › Sessions (off by default). When on, these tools wait for approval: `create_node`, `create_nodes_batch`, `create_wrangle_node`, `delete_node`, `set_node_parameter`, `batch_set_parameters`, `connect_nodes`, `copy_node`, `execute_python`, `execute_shell`, `save_hip`, `run_skill`, `repair_houdini_connection`, `transfer_nodes_between_instances`, `write_file`, `edit_file`, `stop_background_job`, `run_rop`, `save_as_hda`, `set_node_flags`, `rename_node`, `set_parm_expression`, `set_keyframes`, `restore_checkpoint`, `create_skill`, `update_skill`, `schedule_task`, every plugin tool and every external MCP tool. Writes inside the memory folders are not gated. "Always allow this session" adds a tool to a per-session allow list.
+- **Read-only modes** — Ask and the Plan planning phase only offer read-only tools; `run_subagent` refuses `general` subagents there.
+- **Deny list** (`core/permissions.py`) — one rule table for both `execute_python` and `execute_shell`: recursive deletes, disk formatting, registry edits, shutdown, privilege elevation, `os.system` / `subprocess` / `__import__` from Python, `hou.exit`, `hou.hipFile` clear/save/load, and file writes from `execute_python` are refused. The refusal tells the model that the action did not run, not to work around the rule, which tool to use instead (`write_file` / `edit_file`, `execute_shell`, `save_hip`, `restore_checkpoint`, `close_houdini_instance`, …), and to carry on with the rest of the work.
+- **Undo** — scene-changing tools run inside a Houdini undo group; node-operation rows offer Undo, and scene checkpoints allow a full rollback.
+- **Multi-instance guard** — if the target Houdini process or .hip changes during a turn, write operations are blocked instead of being sent to the wrong scene.
+
+## Skills
+
+Skills follow the [Agent Skills](https://agentskills.io/specification) standard: a folder with a `SKILL.md` (YAML frontmatter `name` / `description`, Markdown instructions) and optional `references/`, `scripts/`, `assets/`. They are loaded progressively: each skill is offered as a `skill:<name>` tool whose description is the skill's description; calling it returns the instructions and the list of resource files, and `resource=` reads one file. The system prompt routes common tasks to the right skill.
+
+Built-in skills (`houdini_agent/skills/`):
+
+| Area | Skills |
+|------|--------|
+| SOPs | `sop-modeling`, `sop-attributes`, `sop-scatter-copy`, `sop-volumes-vdb`, `sop-particles`, `sop-deform-animation`, `vex-language` |
+| Terrain, simulation, rendering | `terrain-heightfield`, `dop-simulation`, `shading-materials`, `solaris-usd`, `copernicus` |
+| Characters & pipeline | `kinefx`, `crowds`, `tops-pdg`, `game-engine-export`, `hda-authoring`, `houdini-python-common` |
+| SideFX Labs | `labs-nodes` (per-version node index for Houdini 20 / 20.5 / 21 / 22), `labs-uv-texturing`, `labs-geometry-fx`, `labs-terrain-biome`, `labs-photogrammetry`, `labs-render-materials`, `labs-tops-pipeline` |
+| App | `meshy-3d-workflow`, `agent-runtime` (the app's own tool-execution rules), `memory-consolidate` (memory cleanup) |
+
+- **User skills** live in `%LOCALAPPDATA%\HoudiniAgent\skills\<name>\SKILL.md` (override with `HOUDINI_AGENT_USER_SKILLS`). The agent can write them with `create_skill` / `update_skill`; a built-in skill with the same name takes precedence.
+- An extra skill folder can be set in Settings › Plugins (stored as `[skills] user_skill_dir` in `houdini_ai.ini`); its skills get a `user_` prefix.
+- A skill can declare a Houdini version in `metadata.version_houdini` (`"21"`, `"21.5"` or `"20+"`) and is registered only for matching Houdini versions.
+
+## Memory, Instructions & Extensions
 
 ### Memory
-
-| Tool | Description |
-|------|-------------|
-| `save_memory` | Create or update one memory file (name / description / type / content) and its `MEMORY.md` index line |
-| `forget_memory` | Delete a memory file and its index line |
-| `search_memory` | Keyword search over global + project memories |
-
-### Plan Mode
-
-| Tool | Description |
-|------|-------------|
-| `create_plan` | Create a structured execution plan with phases, steps, dependencies, risk assessment, and DAG flow diagram — displayed as an interactive card for user review and confirmation |
-| `update_plan_step` | Update the status and result summary of a plan step during execution |
-| `ask_question` | Ask the user a clarification question during the planning phase (with options and recommendations) |
-
-## Skills System
-
-Skills are pre-optimized Python scripts that run inside the Houdini environment for reliable geometry analysis. They are preferred over hand-written `execute_python` for common tasks. Skills are automatically registered in the `ToolRegistry` as `skill:xxx` tools. Users can also add custom skills via a **user skill directory** (configurable in settings).
-
-| Skill | Description |
-|-------|-------------|
-| `analyze_geometry_attribs` | Attribute statistics (min/max/mean/std/NaN/Inf) for point/vertex/prim/detail |
-| `analyze_normals` | Normal quality detection — NaN, zero-length, non-normalized, flipped faces |
-| `get_bounding_info` | Bounding box, center, size, diagonal, volume, surface area, aspect ratio |
-| `analyze_connectivity` | Connected components analysis (piece count, point/prim per piece) |
-| `compare_attributes` | Diff attributes between two nodes (added/removed/type-changed) |
-| `find_dead_nodes` | Find orphan and unused end-of-chain nodes |
-| `trace_node_dependencies` | Trace upstream dependencies or downstream impacts |
-| `find_attribute_references` | Find all nodes referencing a given attribute (VEX code, expressions, string params) |
-| `analyze_cook_performance` | **New** — Network-wide cook-time ranking, geometry-inflation detection, error/warning nodes, bottleneck identification |
-
-## Project Structure
-
-```
-Houdini-Agent/
-├── launcher.py                      # Entry point — detects Houdini, routes to QML app (in-Houdini or standalone)
-├── README.md / README_CN.md
-├── VERSION                          # Semantic version file (e.g. 2.0.0)
-├── HoudiniAgent.spec                # PyInstaller build spec (standalone app)
-├── build_installer.ps1              # Inno Setup installer build
-├── lib/                             # Bundled dependencies (requests, urllib3, certifi, tiktoken, …)
-├── assets/                          # App icon (houdini-agent.ico) and brand assets
-├── config/                          # Runtime config (auto-created, gitignored)
-│   ├── houdini_ai.ini              # API keys & settings (incl. MESHY_API_KEY, telemetry opt-out, install id)
-│   ├── plugins.json                # Plugin enable/disable state, tool disable list, plugin settings
-│   └── user_rules.json             # User-defined context rules (UI rules)
-├── cache/                           # Conversation cache, doc index, HIP previews
-│   ├── plans/                      # Plan mode data files (plan_{session_id}.json)
-│   └── meshy/                      # Downloaded GLB/PBR assets + telemetry spool
-├── rules/                           # File-based user rules (*.md, *.txt auto-loaded)
-├── plugins/                         # Community plugins directory (+ PLUGIN_DEV_GUIDE.md)
-├── Doc/                             # Offline documentation (knowledge bases + nodes/vex/hom zip indexes)
-├── shared/                          # Shared utilities (path & config helpers)
-├── trainData/                       # Exported training data (JSONL)
-├── deploy/                          # Deployment & backend
-│   ├── remote_deploy.py            # Homepage / site deploy (paramiko)
-│   ├── upload_installer.py         # Upload built installer to the download host
-│   └── telemetry_server/           # Usage-telemetry backend (stdlib http.server + sqlite3)
-│       ├── server.py               #   POST /api/telemetry, GET /api/telemetry/stats
-│       ├── ha-telemetry.service    #   systemd unit
-│       └── deploy_telemetry.py     #   deploy script
-├── website/                         # Marketing homepage (houdini-agent.com)
-└── houdini_agent/                   # Main module
-    ├── ui_qml/                     # QML/Qt Quick front-end (Mono Editorial) — primary UI
-    │   ├── controller.py          # Controller (QObject) — QML⇄backend bridge, drives the agent loop,
-    │   │                          #   streams signals, Meshy galleries, background tasks, cloud library
-    │   ├── agent_session.py       # In-Houdini session backend (wraps AIClient + HoudiniMCP)
-    │   ├── bridge_session.py      # Standalone session backend (talks to Houdini via BridgeClient)
-    │   ├── app.py                 # In-Houdini launcher (Houdini-parented QML window, hot-reload)
-    │   ├── external_app.py        # Standalone double-click launcher (+ app/window icon)
-    │   ├── host.py                # QQuickWidget factory; registers bundled editorial fonts
-    │   ├── preview.py             # Dev QML preview (mock data, no Houdini)
-    │   ├── qml/
-    │   │   ├── Main.qml           # Root window — library drawer + chat column
-    │   │   └── HAgent/            # Component library
-    │   │       ├── Theme.qml      #   Mono Editorial palette / fonts / scale
-    │   │       ├── ChatView.qml, MessageUser.qml, MessageAI.qml, Composer.qml, Header.qml,
-    │   │       │   SessionTabs.qml, ContextBar.qml, StatusBar.qml
-    │   │       ├── ProseBlock.qml, CodeBlock.qml, CodePreviewBlock.qml, ThinkingBlock.qml,
-    │   │       │   TodoBlock.qml, ShellBlock.qml, ExecBlock.qml, NodeOpRow.qml, ImageBlock.qml
-    │   │       ├── MeshyCard.qml, ConceptGalleryCard.qml      # Meshy progress + interactive gallery
-    │   │       ├── LibraryContent.qml, ManagementPanel.qml    # Cloud library + plugin/rules/memory panel
-    │   │       └── PlanCard.qml, PlanDag.qml, PlanStreamBlock.qml, AskQuestionCard.qml, ConfirmCard.qml, …
-    │   └── fonts/                 # Fraunces / Newsreader / Space Mono
-    ├── meshy/                      # Meshy 3D-generation integration (self-contained, self-registering)
-    │   ├── client.py              # MeshyClient — REST (create/poll/download/balance/list_tasks)
-    │   ├── config.py              # MESHY_API_KEY resolution + cache dir
-    │   ├── schemas.py             # tool schemas + tool-name sets (NETWORK/INTERACTIVE/HOUDINI/CONFIRM)
-    │   ├── network_ops.py         # background-thread orchestration (gen/retexture/remesh/library)
-    │   ├── houdini_io.py          # main-thread import + Principled Shader + GLB export
-    │   └── telemetry.py           # anonymous usage telemetry (spool + background upload, opt-out)
-    ├── bridge/                     # Standalone⇄Houdini IPC
-    │   ├── client.py              # BridgeClient — localhost socket client
-    │   └── server.py              # bridge server (runs in Houdini, dispatches tools on main thread)
-    ├── core/                       # Agent runtime: system prompt, instructions + memory files, permissions,
-    │                               #   hooks.json, task ledger, app_tools/ (app-side tool modules)
-    ├── main.py                     # In-Houdini entry (main.show_tool → QML UI)
-    ├── shelf_tool.py               # Houdini shelf tool integration
-    ├── qt_compat.py                # PySide2/PySide6 compatibility layer
-    ├── launcher/                   # Houdini discovery & launch (houdini_discovery.py)
-    ├── houdini_package/            # Bridge package payload installed into Houdini's packages/
-    ├── skills/                     # SKILL.md skills (Agent Skills standard, loaded on demand)
-    └── utils/
-        ├── ai_client.py           # AI API client (streaming, Function Calling, web search)
-        ├── ai_client_*.py         # Provider / context / streaming / agent-loop mixins
-        ├── doc_rag.py             # Local doc index (nodes/VEX/HOM O(1) lookup)
-        ├── token_optimizer.py     # Token budget & compression (tiktoken-powered)
-        ├── updater.py             # Auto-updater (GitHub Releases, ETag caching, notification)
-        ├── plan_manager.py        # Plan mode data model & persistence
-        ├── hooks.py               # Plugin hook system (HookManager, PluginContext, PluginLoader)
-        ├── tool_registry.py       # Unified ToolRegistry — core/skill/plugin/user tools
-        ├── rules_manager.py       # User Rules manager (UI + file rules, prompt injection)
-        └── mcp/                   # Houdini MCP layer
-            ├── client.py          # Tool executor (node ops, shell, skills dispatch, ToolRegistry fallback)
-            ├── tools/             # Tool handlers (node_ops / param_ops / exec_ops / doc_ops / inspect)
-            ├── node_inputs.json   # Pre-cached input port info (210+ nodes)
-            └── server.py / settings.py / logger.py
-```
-
-## Quick Start
-
-### Requirements
-
-- **Houdini 20.5+** (or 21+)
-- **Windows / macOS / Linux**
-- **Self-contained runtime** — the standalone app bundles Python and PySide6; no Python install, no pip
-
-### Install & launch
-
-Houdini Agent is now a **standalone desktop app** that connects to a running Houdini over a **bridge** (it no longer runs inside the Houdini process).
-
-1. Download the prebuilt Houdini Agent from [GitHub Releases](https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest), unzip and run it.
-2. The app auto-detects local Houdini (20.5+), installs the **bridge package** into Houdini's `packages/` directory, and offers "Open Houdini".
-3. Houdini auto-starts a **bridge server** on launch; the app connects via its **bridge client** automatically.
-4. Click **"API Key…"** in-app to save locally, or set an environment variable (below).
-
-All `hou.*` calls run on Houdini's main thread over the bridge, keeping things thread-safe.
-
-> **Advanced / developers** — you can still run it inside Houdini directly (embedded UI):
-> ```python
-> import sys
-> sys.path.insert(0, r"C:\path\to\Houdini-Agent")
-> import launcher
-> launcher.show_tool()
-> ```
-> Or build the standalone app yourself with `build_houdini_agent_exe.ps1` (PyInstaller).
-
-### Configure API Keys
-
-**Option A: Environment Variables (recommended)**
-
-   ```powershell
-   # DeepSeek
-[Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'sk-xxx', 'User')
-   
-# GLM (Zhipu AI)
-[Environment]::SetEnvironmentVariable('GLM_API_KEY', 'xxx.xxx', 'User')
-   
-   # OpenAI
-[Environment]::SetEnvironmentVariable('OPENAI_API_KEY', 'sk-xxx', 'User')
-
-# Duojie (relay)
-[Environment]::SetEnvironmentVariable('DUOJIE_API_KEY', 'xxx', 'User')
-```
-
-**Option B: In-app settings**
-
-Click the "Set API Key…" button and check "Save to local config".
-
-## Architecture
-
-### Agent Loop Flow
-
-```
-┌─────────────────────────────────────────────────────────┐
-│  User sends message                                      │
-│  ↓                                                       │
-│  System prompt + conversation history + RAG docs         │
-│  ↓                                                       │
-│  AI model (streaming) → thinking + tool_calls            │
-│  ↓                                                       │
-│  Tool executor dispatches each tool:                     │
-│    - Houdini tools → main thread (Qt BlockingQueued)     │
-│    - Shell / web / doc → background thread (non-blocking)│
-│  ↓                                                       │
-│  Tool results → fed back to AI as tool messages          │
-│  ↓                                                       │
-│  AI continues (may call more tools or produce final text)│
-│  ↓                                                       │
-│  Loop until AI finishes or max iterations reached        │
-└─────────────────────────────────────────────────────────┘
-```
-
-### QML Front-end Architecture
-
-The UI is **QML/Qt Quick** driven by a thin Python layer. The agent loop runs on a background thread; Houdini calls are marshalled back to the Qt main thread.
-
-| Component | Module | Responsibility |
-|-----------|--------|---------------|
-| `Controller` | `ui_qml/controller.py` | Central `QObject` exposed to QML — owns UI state, drives the agent loop, streams callbacks as Qt signals (`_sigThink`, `_sigContent`, `_sigToolCall`, `_sigToolResult`, `_sigNodeOp`, `_sigPlan`, `_sigMeshyProgress`, `_sigConcept`, `_sigLibrary`, `_sigShowBgGallery`, …), and orchestrates Meshy galleries, background tasks, and the cloud library |
-| `ChatModel` | `ui_qml/controller.py` | `QAbstractListModel` of chat rows (user / ai / plan) consumed by `ChatView.qml` |
-| `AgentSession` | `ui_qml/agent_session.py` | UI-agnostic backend wrapping `AIClient` + `HoudiniMCP`; one `run()` drives `agent_loop_auto()` with caller callbacks (in-Houdini mode) |
-| `BridgeAgentSession` | `ui_qml/bridge_session.py` | Standalone backend — same interface, but routes `hou.*` tool calls through `BridgeClient` to a running Houdini |
-| `host.py` / `app.py` / `external_app.py` | `ui_qml/` | QQuickWidget host (registers fonts), in-Houdini launcher, and standalone launcher respectively |
-
-QML components live in `ui_qml/qml/HAgent/`; `Theme.qml` centralizes the Mono Editorial palette, fonts, and scale.
-
-### Bridge (Standalone ⇄ Houdini)
-
-Since v2.0 the app runs **outside** the Houdini process and talks to it over a small localhost socket bridge:
-
-- **`bridge/server.py`** — runs inside Houdini (auto-started by the installed bridge package). Receives JSON-lines requests and dispatches `execute_tool` calls onto Houdini's **main thread**, auto-registering the Meshy Houdini handlers (`import_3d_asset`, `export_node_to_glb`).
-- **`bridge/client.py`** — `BridgeClient` used by the standalone app: `execute_tool(name, args)`, scene context, and undo, all over the bridge port.
-
-This keeps all `hou.*` access main-thread-safe while letting the UI live in its own process (so the app can launch, detect, and even start Houdini for you).
-
-### Usage Telemetry (anonymous, opt-out)
-
-To measure how much Meshy usage flows through Houdini Agent, each **successful** billable Meshy task records an anonymous event (`meshy/telemetry.py`):
-
-- **What** — random install id (UUID in `houdini_ai.ini`), timestamp, app version, task kind, task id, AI model, mode, **credits consumed**, and the prompt. No account or personal identity.
-- **How** — events are written to a local JSONL spool under `cache/meshy/`, then a background thread batches and POSTs them (with exponential backoff) to `https://houdini-agent.com/api/telemetry`. Offline events survive restarts and upload later; dedup is by event id.
-- **Opt-out** — set `HAGENT_TELEMETRY_OFF=1` or `telemetry_optout` in `houdini_ai.ini`. The backend (`deploy/telemetry_server/`) is pure-stdlib `http.server` + `sqlite3` behind nginx, exposing `POST /api/telemetry` and `GET /api/telemetry/stats`.
-
-### Plan Mode
-
-Plan mode enables the AI to tackle complex tasks through a structured three-phase workflow:
-
-1. **Deep Research** — Read-only scene investigation using query tools
-2. **Clarify Requirements** — Interactive Q&A with the user via `ask_question` when ambiguity exists
-3. **Structured Plan** — Generate an engineering-grade execution plan with phases, steps, dependencies, risk assessment, and estimated operations
-
-The plan is displayed as an interactive `PlanViewer` card with a DAG flow diagram. The user can review each step's details, approve/reject the plan, and monitor execution progress. Plan data is persisted to `cache/plans/plan_{session_id}.json`.
-
-### Memory
-
 
 | Piece | Description |
 |-------|-------------|
@@ -440,168 +275,271 @@ The plan is displayed as an interactive `PlanViewer` card with a DAG flow diagra
 
 `<base>` is `%LOCALAPPDATA%/HoudiniAgent`. Each turn the instructions and the first 200 lines / 25KB of each `MEMORY.md` go into the system context (re-read from disk, so they survive compaction); the bodies of the few memories most relevant to the user's message are attached as background for that turn. Subagents get the instructions but not the auto memory. Memory is on by default (Settings › Memory).
 
-### Plugin System
+### User Rules
 
-The agent supports external community extensions via a plugin architecture:
+- **UI rules** — created in Settings › Rules, stored in `config/user_rules.json`, each can be enabled or disabled.
+- **File rules** — `.md` / `.txt` files in the `rules/` folder of the app are loaded automatically (names starting with `_` are skipped).
+- All enabled rules are wrapped in `<user_rules>` and included with the instruction files every turn.
 
-- **HookManager** (singleton) — manages event registration and dispatch with priority ordering
-- **PluginLoader** — scans the `plugins/` directory for `.py` files, auto-loads enabled plugins
-- **PluginContext** — API object passed to each plugin's `register(ctx)` function, providing:
-  - `ctx.on(event, callback)` — register event hooks
-  - `ctx.register_tool(name, description, schema, handler)` — register custom AI-callable tools
-  - `ctx.get_setting(key)` / `ctx.set_setting(key, value)` — persistent per-plugin settings
-- **Decorator API** — `@hook`, `@tool` decorators for declarative plugin development
-- **7 hook events**: `on_before_request`, `on_after_response`, `on_before_tool`, `on_after_tool`, `on_content_chunk`, `on_session_start`, `on_session_end`
-- **Plugin Manager** — Settings › Plugins (Plugins / Tools / Skills) for enabling/disabling plugins, tool visibility, user skill directory, and plugin settings. Plugins load and run in the desktop app process; plugin tools go through the confirm gate.
+### hooks.json (command hooks)
 
-Plugins are managed via `config/plugins.json`. See `plugins/PLUGIN_DEV_GUIDE.md` for development documentation.
+`%LOCALAPPDATA%\HoudiniAgent\hooks.json` runs external commands around the agent, in the same format as Claude Code hooks:
 
-### ToolRegistry
+```json
+{
+  "hooks": {
+    "PreToolUse":  [{"matcher": "execute_shell|write_file", "command": "python C:/hooks/audit.py", "timeout": 30}],
+    "PostToolUse": [{"matcher": ".*", "command": "..."}],
+    "UserPromptSubmit": [{"command": "..."}],
+    "Stop": [{"command": "..."}],
+    "SessionStart": [{"command": "..."}]
+  }
+}
+```
 
-A centralized tool management system that unifies three capability sources:
+Each command receives one JSON line on stdin (`hook_event_name` plus the event's fields, such as `tool_name`, `tool_input`, `tool_response`, `prompt`, `hip`). Exit code 2 blocks (stderr is the reason); on exit code 0, JSON stdout may return `{"decision": "block", "reason": "..."}`, `{"updatedInput": {...}}` (PreToolUse) or `{"additionalContext": "..."}` (PostToolUse / UserPromptSubmit). `matcher` is a regex on the tool name.
 
-| Source | Description |
-|--------|-------------|
-| **Core** | Built-in Houdini tools (40+), dispatched by MCP Client |
-| **Skill** | Pre-built analysis scripts, auto-registered as `skill:xxx` |
-| **Plugin** | Community plugin tools, registered via `PluginContext.register_tool()` |
+- **PreToolUse** can block a tool call or rewrite its arguments; **PostToolUse** can add context to the result; **UserPromptSubmit** can block a message or add context.
+- **Stop** runs when the model is about to end its turn and receives `last_assistant_message`, `stop_hook_active` and `hip`. Blocking keeps the turn going with the reason as the next message (at most 3 consecutive blocks; `stop_hook_active` is true once a Stop hook has already blocked in this turn).
+- **SessionStart** runs in the background when a new chat is created (`session_id`).
 
-Key features:
-- **Mode-based access control** — tools are tagged with allowed modes (`agent`, `ask`, `plan_planning`, `plan_executing`); mode guards automatically filter tool availability
-- **Tag classification** — tools auto-tagged as `readonly`, `geometry`, `network`, `system`, `docs`, `skill`, `task`, `plugin` for fine-grained filtering
-- **Enable/disable** — individual tools can be toggled on/off via the Plugin Manager UI; state persisted to `config/plugins.json`
-- **User skill directory** — users can point to a custom directory of skill scripts, which are auto-loaded and registered
-- **Thread-safe** — all registration/query operations are lock-protected
+### Plugins
 
-### User Rules (Custom Context)
+Python plugins in `plugins/` are loaded in the app process (files starting with `_` are skipped). A plugin defines `PLUGIN_INFO` and `register(ctx)`:
 
-Similar to Cursor Rules, users can define persistent context that is automatically injected into every AI request:
+- `ctx.on(event, callback, priority)` — events `on_before_request` (can modify the messages), `on_after_response`, `on_before_tool`, `on_after_tool`, `on_content_chunk`, `on_session_start`, `on_session_end`
+- `ctx.register_tool(name, description, schema, handler)` — a tool offered in Agent mode from the next new chat; always confirm-gated in confirm mode
+- `ctx.get_setting` / `ctx.set_setting`, `ctx.log`, and the `@hook` / `@tool` decorators
 
-- **UI Rules** — created and managed via the Rules Editor dialog; stored in `config/user_rules.json`; individually enable/disable
-- **File Rules** — `.md` and `.txt` files placed in the `rules/` directory are auto-loaded (files starting with `_` are treated as drafts and excluded)
-- **Prompt injection** — all enabled rules are merged and wrapped in `<user_rules>` tags, injected into the system prompt
-- The Rules Editor lives in the in-app management panel (`ManagementPanel.qml`), with a list/editor split layout and empty-state guidance
+Plugins are enabled, disabled, reloaded and configured in Settings › Plugins; state is kept in `config/plugins.json`. See [`plugins/PLUGIN_DEV_GUIDE.md`](plugins/PLUGIN_DEV_GUIDE.md) and `plugins/_example_plugin.py`.
+
+### External MCP Servers
+
+`%LOCALAPPDATA%\HoudiniAgent\mcp_servers.json` uses the Claude Desktop / Claude Code `mcpServers` format:
+
+```json
+{"mcpServers": {
+  "filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "D:/projects"]},
+  "remote": {"url": "https://example.com/mcp", "headers": {"Authorization": "Bearer <token>"}},
+  "off": {"command": "uvx", "args": ["x"], "disabled": true}
+}}
+```
+
+stdio and Streamable HTTP servers are supported. Servers connect in the background when a chat is created; their tools appear as deferred `mcp__<server>__<tool>` tools in new chats and require approval in confirm mode.
+
+## Project Structure
+
+```
+Houdini-Agent/
+├── launcher.py                  # Entry: embedded QML UI inside Houdini, standalone app outside it
+├── VERSION                      # App version
+├── HoudiniAgent.spec            # PyInstaller spec (standalone app)
+├── build_houdini_agent_exe.ps1  # Build the app with PyInstaller
+├── build_installer.ps1          # PyInstaller + Inno Setup → dist_installer/HoudiniAgent-Setup-<version>.exe
+├── release.ps1                  # Build and upload a release
+├── installer/HoudiniAgent.iss   # Inno Setup script (per-user install, no admin)
+├── pytest.ini, tests/           # Offline test suite (no Houdini, no network); CI in .github/workflows/tests.yml
+├── assets/                      # App icon
+├── config/                      # houdini_ai.ini (keys & settings, gitignored), plugins.json, user_rules.json
+├── rules/                       # File-based user rules (*.md / *.txt)
+├── plugins/                     # Python plugins + PLUGIN_DEV_GUIDE.md + _example_plugin.py
+├── Doc/                         # Offline docs: nodes / vex / hom zips and knowledge bases (Labs, heightfields, Copernicus, MPM, ML, VEX)
+├── lib/                         # Bundled dependencies (requests, urllib3, certifi, trafilatura, lxml, …)
+├── shared/common_utils.py       # Config / cache paths and ini helpers
+├── trainData/                   # Chat exports in training-data JSONL format
+├── tools/make_app_icon.py       # Generates assets/houdini-agent.ico
+├── website/                     # Homepage and download page
+├── design-preview/              # UI design mockups and reference renders
+├── deploy/                      # Site deploy, installer upload (server / COS), latest.json manifest, telemetry server
+└── houdini_agent/
+    ├── main.py, shelf_tool.py, QUICK_SHELF_CODE.py   # In-Houdini entry points
+    ├── qt_compat.py             # PySide2 / PySide6 compatibility
+    ├── bridge/                  # server.py (runs in Houdini), client.py, doctor.py (diagnose / repair / multi-instance tools), app_exec.py
+    ├── houdini_package/         # pythonrc.py that starts the bridge when Houdini loads the package
+    ├── launcher/                # houdini_discovery.py: find Houdini installs, install the package, launch Houdini
+    ├── core/
+    │   ├── system_prompt.py     # System prompt and skill routing
+    │   ├── instructions.py      # HOUDINI_AGENT.md / rules loading
+    │   ├── memory_files.py      # File-based memory
+    │   ├── permissions.py       # Deny / confirm rules for Python and shell
+    │   ├── config_hooks.py      # hooks.json
+    │   ├── turn_guard.py        # Truncation recovery and turn-end checks
+    │   ├── task_ledger.py       # Per-.hip record of node changes, used after compaction and in new sessions
+    │   ├── tool_observability.py # Local tool-call log (cache/telemetry/tool_calls.jsonl)
+    │   └── app_tools/           # App-side tools: file_ops, bg_jobs, subagent, mcp_external, memory_tools,
+    │                            #   houdini_extra, checkpoints, skill_tools, schedule_tools, plugin_tools, tool_search
+    ├── meshy/                   # Meshy client, schemas, background orchestration, Houdini import/export,
+    │                            #   animation library, telemetry
+    ├── skills/                  # Built-in SKILL.md skills + loader
+    ├── subscription/cpa.py      # Local CLIProxyAPI management for subscription providers
+    ├── ui_qml/
+    │   ├── controller.py, controller_shared.py   # Controller (QObject) + ChatModel; tool routing, confirm gate
+    │   ├── mixins/              # bridge, plan, Meshy, files, app tools, management, markdown, subscription,
+    │   │                        #   updater, workbench (artifacts, projects, watch tasks, palette, message actions)
+    │   ├── agent_session.py     # Session backend (AIClient + tools + history)
+    │   ├── bridge_session.py    # Standalone backend: scene tools go over the bridge
+    │   ├── app.py               # Embedded window inside Houdini
+    │   ├── external_app.py      # Standalone app (Houdini detection, package install, tray, Quick Window hotkey)
+    │   ├── host.py, preview.py, quick_window.py, houdini_picker.py, mathrender.py
+    │   ├── qml/                 # Main.qml + HAgent/ component library (Theme.qml holds all design tokens)
+    │   └── fonts/               # Fraunces / Newsreader / Space Mono
+    └── utils/
+        ├── ai_client.py         # Core tool schemas + AIClient
+        ├── ai_client_*.py       # Providers, streaming, context compaction, agent loop
+        ├── model_catalog.py     # Bundled model lists + /v1/models refresh
+        ├── plan_manager.py      # Plan tool schemas
+        ├── doc_rag.py           # Local doc index
+        ├── web_searcher.py      # Web search and page fetching
+        ├── hooks.py             # Plugin system
+        ├── rules_manager.py     # User rules
+        ├── tool_registry.py     # Registry of core / skill / plugin tools (Settings › Plugins tool list)
+        ├── token_optimizer.py   # Token counting
+        ├── training_data_exporter.py, updater.py, lang.py
+        └── mcp/                 # Houdini-side tool implementations (client.py + tools/), node_inputs.json
+```
+
+## Quick Start
+
+### Requirements
+
+- **Windows 10/11 x64** for the standalone app and installer (Houdini detection and the Quick Window hotkey are Windows-specific).
+- **Houdini 19.5 or newer**. The app bundles its own Python and Qt; Houdini only loads the small bridge package.
+
+### Install & Launch
+
+1. Download `HoudiniAgent-Setup-<version>.exe` from [houdini-agent.com](https://houdini-agent.com) or [GitHub Releases](https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest) and run it (per-user install, no admin rights).
+2. On start the app finds installed Houdini versions and writes `packages/HoudiniAgent.json` into each version's user preference folder.
+3. Start Houdini (or pick a version in the app to launch). The package starts the bridge server inside Houdini and the app connects automatically; several Houdini sessions can be connected at once.
+4. Add an API key or sign in to a subscription in Settings › Model & Provider.
+
+The app checks for updates (the website's `latest.json`, then GitHub Releases) at startup and every 4 hours. The installer is verified by size and sha256 before it runs; with "automatic background updates" on (Settings › About, default on) it is downloaded in the background and applied on restart.
+
+> **Developers** — run from source with `python launcher.py`, or inside Houdini:
+> ```python
+> import sys
+> sys.path.insert(0, r"C:\path\to\Houdini-Agent")
+> import launcher
+> launcher.show_tool()   # embedded QML window, tools run in-process
+> ```
+> `python -m houdini_agent.ui_qml.preview` opens the UI with mock data (no Houdini). Build with `build_installer.ps1`; run tests with `pytest`.
+
+### API Keys via Environment Variables
+
+```powershell
+[Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'sk-xxx', 'User')
+[Environment]::SetEnvironmentVariable('GLM_API_KEY', 'xxx.xxx', 'User')
+[Environment]::SetEnvironmentVariable('OPENAI_API_KEY', 'sk-xxx', 'User')
+[Environment]::SetEnvironmentVariable('DUOJIE_API_KEY', 'xxx', 'User')
+[Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', 'xxx', 'User')
+[Environment]::SetEnvironmentVariable('MESHY_API_KEY', 'msy_xxx', 'User')
+```
+
+## Architecture
+
+### Standalone App ⇄ Houdini
+
+```
+┌──────────────── Houdini Agent (app process) ────────────────┐        ┌──────── Houdini ────────┐
+│ QML UI ⇄ Controller ⇄ AIClient agent loop (worker thread)    │        │ bridge/server.py         │
+│   app-side tools: files, shell, background jobs, subagents,  │  TCP   │  → Houdini main thread   │
+│   Meshy, MCP, memory, skills, schedules, connection doctor   │ ─────► │  → utils/mcp tool impls  │
+│   scene tools ───────────── bridge/client.py ────────────────│ JSON   │  → hou.*                 │
+└──────────────────────────────────────────────────────────────┘ lines  └──────────────────────────┘
+```
+
+- **Bridge** — `bridge/server.py` runs inside Houdini and executes tool calls on Houdini's main thread; it answers "busy" instead of hanging when the main thread is blocked (modal dialog, long cook). The server listens on `127.0.0.1:45172` (next free port if taken, or `HAGENT_BRIDGE_PORT`), writes the port to `%LOCALAPPDATA%\HoudiniAgent\bridge.port` and registers itself in `%LOCALAPPDATA%\HoudiniAgent\bridges\<pid>.json`, which is how the app finds multiple instances. Startup problems are logged to `%LOCALAPPDATA%\HoudiniAgent\bridge.log`.
+- **Self-healing** — when the connection drops, the app rescans the candidate ports and reconnects; the connection tools let the model diagnose, reinstall the package or launch Houdini.
+- **App-side tools** never block Houdini: shell commands, renders (`run_rop` in hython), file tools, web, Meshy and MCP calls run in the app process. Fixed internal snippets (checkpoints, ROP preparation, window capture, HDA export) run in Houdini through `bridge/app_exec.py`; they are not reachable as model tools.
+- **Embedded mode** — `launcher.show_tool()` inside Houdini opens the same QML UI in a Houdini-parented window and runs scene tools in-process on the Qt main thread.
+
+### Agent Loop
+
+```
+User message
+  → system prompt + instructions + MEMORY.md indexes + history
+  → + per-turn context (doc snippets, recalled memories) appended to the latest user message
+  → model (streaming: thinking, text, tool calls)
+  → tool executor: hooks.json PreToolUse → plugin on_before_tool → confirm gate → checkpoint
+      → app-side tool | connection tool | Meshy | bridge / Houdini main thread
+  → results back to the model → …
+  → output cut by the token limit? → continue message (cut tool call dropped)
+  → model ends the turn → turn-end check (Stop hooks, open plan steps / todos, announced-but-not-done)
+      → continue, or final reply
+```
+
+- Web search, page fetches and shell commands from one response run in parallel; Houdini scene tools run one at a time.
+- Identical read-only queries within a turn are served from a cache, and a tool call that keeps failing with the same arguments is stopped.
+- `run_subagent` starts a separate agent loop with the same model: `explore` subagents are read-only (up to 4 in parallel via `tasks`), `general` subagents may modify the scene; only the final report returns to the main conversation. With `run_in_background` the call returns at once and the report arrives later as a new message.
 
 ### Context Management
 
-- **Native tool message chain**: `assistant(tool_calls)` → `tool(result)` messages are passed directly to the model, preserving structured information
-- **Strict user/assistant alternation**: Ensures API compatibility across providers
-- **Round-based trimming**: Conversations are split into rounds (by user messages); when token budget is exceeded, older rounds' tool results are compressed first, then entire rounds are removed
-- **Never truncate user/assistant**: Only `tool` result content is compressed or removed
-- **Automatic RAG injection**: Relevant node/VEX/HOM documentation is automatically retrieved based on the user's query
-- **Duplicate call dedup**: Identical query-tool calls within the same agent turn are deduplicated to save tokens
+- The conversation prefix is not rewritten between requests, so provider prompt caches keep hitting; per-turn context is appended to the latest user message only.
+- Near about 85% of the context window (or on "compact now"), older history is replaced by an LLM-written handoff summary that keeps the most recent rounds; if summarizing fails or the API still reports overflow, the oldest complete rounds are dropped. Tool call / result pairs are always kept together.
+- The task ledger (`cache/ledger/<hip>.json`) records nodes created and deleted per .hip and is added to the summary and to new sessions, so a long task keeps its bearings.
+- Long tool output is paged; very large results are capped.
 
-### Thread Safety
+### Local Documentation
 
-- Houdini node operations **must** run on the Qt main thread — dispatched via `BlockingQueuedConnection`
-- Non-Houdini tools (shell, web search, doc lookup) run directly in the **background thread** to keep the UI responsive
-- All UI updates use Qt signals for thread-safe cross-thread communication
-- **macOS crash prevention** — removed dangerous `QApplication.processEvents()` from `BlockingQueuedConnection` slots to prevent reentrant crashes; main-thread assertions added for debugging
-- Tool execution timeout set to 60 seconds to accommodate long-running operations
+`utils/doc_rag.py` indexes `Doc/nodes.zip`, `Doc/vex.zip`, `Doc/hom.zip` and the `Doc/*.txt` knowledge bases for direct lookup. Each turn a short excerpt relevant to the message is attached automatically; `search_local_doc` and `get_houdini_node_doc` query on demand.
 
-### Token Counting & Cost Estimation
+### Usage Telemetry (anonymous, opt-out)
 
-- **tiktoken integration** — accurate token counting when available, with improved fallback estimation
-- **Multimodal token estimation** — images are estimated at ~765 tokens each (low-res mode) for accurate budget tracking
-- **Per-model pricing** — estimated costs based on each provider's published pricing (input/output/cache rates)
-- **Reasoning token tracking** — separate count for reasoning/thinking tokens (DeepSeek-R1, GLM-4.7, etc.)
-- **Multi-provider cache parsing** — unified handling of cache hit/miss metrics across DeepSeek, OpenAI, Anthropic, and Factory/Duojie relay formats
-- **Token Analytics Panel** — detailed breakdown per request: input, output, reasoning, cache, latency, and cost
-
-### Smart Error Recovery
-
-- **Parameter hints**: When `set_node_parameter` fails, the error message includes similar parameter names or a list of available parameters to help the AI self-correct
-- **Doc-check suggestions**: When node creation or parameter setting fails, the error suggests querying documentation (`search_node_types`, `get_houdini_node_doc`, `get_node_parameters`) before retrying blindly
-- **Connection retry**: Transient network errors (chunk decoding, connection drops) are automatically retried with exponential backoff
-
-### Internationalization (i18n)
-
-- **Bilingual support** — full Chinese/English interface with `tr()` translation function
-- **Dynamic switching** — change language from the settings menu; all UI elements, tooltips, and system prompts update instantly
-- **Persistent preference** — language choice saved via `QSettings` and restored on startup
-- **System prompt adaptation** — AI reply language enforced via system prompt rules that adapt to the selected UI language
-
-### Local Documentation Index
-
-The `doc_rag.py` module provides O(1) lookup from bundled ZIP archives:
-
-- **nodes.zip** — Node documentation (type, description, parameters) for all SOP/OBJ/DOP/VOP/COP nodes
-- **vex.zip** — VEX function signatures and descriptions
-- **hom.zip** — HOM (Houdini Object Model) class and method docs
-- **Doc/*.txt** — Knowledge base articles on Houdini programming
-
-Relevant docs are automatically injected into the system prompt based on the user's query.
+Each successful Meshy generation records an anonymous event (`meshy/telemetry.py`): a random install id, timestamp, app version, task kind and id, AI model, mode, credits consumed and the prompt — no account or API key. Events are spooled to `cache/meshy/` and uploaded in the background to `https://houdini-agent.com/api/telemetry`. Turn it off with `HAGENT_TELEMETRY_OFF=1` or `telemetry_optout` in `houdini_ai.ini`. The backend is in `deploy/telemetry_server/`.
 
 ## Usage Examples
 
-**Create a scatter setup:**
+**Build a scatter setup:**
 ```
 User: Create a box, scatter 500 points on it, and copy small spheres to the points.
-Agent: [add_todo: plan 4 steps]
-       [create_nodes_batch: box → scatter → sphere → copytopoints]
+Agent: [create_nodes_batch: box → scatter → sphere → copytopoints]
        [set_node_parameter: scatter npts=500, sphere radius=0.05]
-       [connect_nodes: ...]
-       [verify_and_summarize]
-Done. Created box1 → scatter1 → copytopoints1 with a sphere template. 500 points, radius 0.05.
+       [verify_and_summarize] [layout_nodes]
+Done: /obj/geo1/box1 → /obj/geo1/scatter1 → /obj/geo1/copytopoints1, 500 points, radius 0.05.
 ```
 
-**Analyze geometry attributes:**
+**Inspect geometry:**
 ```
 User: What attributes does /obj/geo1/OUT have?
-Agent: [run_skill: analyze_geometry_attribs, node_path=/obj/geo1/OUT]
-The node has 5 point attributes: P(vector3), N(vector3), Cd(vector3), pscale(float), id(int). ...
+Agent: [get_geometry_info: node_path=/obj/geo1/OUT, sample_attribs=["Cd"]]
+5 point attributes: P, N, Cd, pscale, id …
 ```
 
-**Search and apply from documentation:**
+**Render in the background:**
 ```
-User: How do I use the heightfield noise node?
-Agent: [search_local_doc: heightfield noise]
-       [get_houdini_node_doc: heightfield_noise]
-       [web_search: "SideFX Houdini heightfield noise parameters"]
-Based on the documentation, heightfield_noise requires a HeightField input. ...
-```
-
-**Execute shell commands:**
-```
-User: Install numpy for Houdini's Python.
-Agent: [execute_shell: "C:/Program Files/Side Effects Software/Houdini 21.0/bin/hython.exe" -m pip install numpy]
-Successfully installed numpy-1.26.4.
+User: Render /out/karma1 for frames 1–24 and show me the last frame.
+Agent: [run_rop: node_path=/out/karma1, frame_range=[1, 24, 1]]
+       … (notified when the job finishes) …
+       [read_image: …/render.0024.exr]
 ```
 
-**Run VEX code:**
+**Load a skill first:**
 ```
-User: Add random colors to all points.
-Agent: [create_wrangle_node: vex_code="@Cd = set(rand(@ptnum), rand(@ptnum*13.37), rand(@ptnum*7.13));"]
-Created attribwrangle1 with random Cd attribute on all points.
+User: Make an eroded terrain with a river.
+Agent: [skill:terrain-heightfield] [create_nodes_batch: heightfield → heightfield_noise → heightfield_erode …]
+```
+
+**Generate a 3D asset:**
+```
+User: Make a stylized wooden barrel and put it in the scene.
+Agent: [tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asset]
+       [meshy_text_to_image] [meshy_image_to_3d] [import_3d_asset]
 ```
 
 ## Troubleshooting
 
-### API Connection Issues
-- Use the "Test Connection" button to diagnose
-- Check that your API key is correct
-- Verify network access to the API endpoint
+### Houdini not connected
+- Ask the agent to check the connection (`check_houdini_connection`) — it reports processes, ports, package status and log excerpts with advice.
+- After moving the app, reinstall the package (`repair_houdini_connection` → `reinstall_package`) and restart Houdini.
+- Look at `%LOCALAPPDATA%\HoudiniAgent\bridge.log`.
 
-### Agent Not Calling Tools
-- Ensure the selected provider supports Function Calling
-- DeepSeek, GLM-4.7, OpenAI, Duojie (Claude) and OpenRouter all support tool calling
-- A custom endpoint must point at a model with tool-calling support
+### Model does not call tools
+- The selected model must support function calling. For a custom provider, choose the protocol (OpenAI-compatible or Anthropic Messages) that the endpoint actually speaks.
 
-### Node Operations Fail
-- Confirm you are running inside Houdini (not standalone Python)
-- Check that node paths are absolute (e.g. `/obj/geo1/box1`)
-- Review the tool execution result for specific error messages
+### API errors
+- Check the key in Settings › Model & Provider (or the environment variable) and network access to the endpoint.
 
-### UI Freezing
-- Non-Houdini tools (shell, web) should run in the background thread
-- If the UI freezes during shell commands, update to the latest version
-
-### Updating
-- Click the **Update** button in the toolbar to check for new versions
-- The plugin checks GitHub on startup (silently) and shows an **update notification banner** above the input area if a new version is available
-- One-click "Update Now" from the banner or toolbar button
-- Updates preserve your `config/`, `cache/`, `trainData/`, `plugins/`, and `rules/` directories
-- After updating, the plugin restarts automatically
+### Tool calls time out
+- A modal dialog or a long cook in Houdini blocks its main thread; the bridge then reports "busy". Close the dialog or wait for the cook, then retry.
 
 ## Version History
 
