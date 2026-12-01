@@ -300,7 +300,16 @@ def _run_skillmd(name, rec, resource=""):
             out += ("\n\n## 可用资源（用 resource 参数按需读取）\n"
                     + "\n".join("- %s" % x for x in listing))
         return {"success": True, "result": out[:20000]}
-    # 安全读取：只允许 skill 目录内、一层相对路径
+    # 安全读取：只允许 skill 目录内、一层相对路径；
+    # 跨 skill 共享资源用 "@<skill-name>/..." 显式语法（如版本索引集中在
+    # labs-nodes，各 labs 功能 skill 共享它的 references，不物理复制 5 份）。
+    if resource.startswith("@"):
+        ref_skill = resource[1:].split("/", 1)[0]
+        ref_rec = _registry.get(ref_skill)
+        if ref_rec is None or ref_rec.get("dir") is None:
+            return {"success": False, "error": "引用的 skill 不存在: %s" % ref_skill}
+        base = ref_rec["dir"]
+        resource = resource[1:].split("/", 1)[1] if "/" in resource[1:] else ""
     target = (base / resource).resolve()
     try:
         target.relative_to(base.resolve())

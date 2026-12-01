@@ -63,7 +63,10 @@ def build_system_prompt(with_thinking: bool = True,
                   "houdini-python-common", "hda-authoring", "agent-runtime",
                   "labs-nodes", "sop-modeling", "sop-attributes",
                   "sop-scatter-copy", "sop-volumes-vdb", "sop-particles",
-                  "sop-deform-animation", "meshy-3d-workflow"}
+                  "sop-deform-animation", "meshy-3d-workflow",
+                  "labs-uv-texturing", "labs-geometry-fx", "labs-terrain-biome",
+                  "labs-photogrammetry", "labs-render-materials",
+                  "labs-tops-pipeline"}
         extra = [(n, e) for n, e in md_skills if n not in routed]
         if extra:
             header = ("\nInstructional Skills (Agent Skills standard): when the task matches "
@@ -108,7 +111,8 @@ Task → skill routing (load the skill FIRST — it has the authoritative refere
 - Particles → `skill:sop-particles`; deformers / retime / blendshapes → `skill:sop-deform-animation`.
 - HOM/Python API → `skill:houdini-python-common`; HDA APIs → `skill:hda-authoring`.
 - AI 3D asset generation (concept images → 3D → rig → animate → import) → `skill:meshy-3d-workflow`.
-- Odd tool failures → `skill:agent-runtime`. Labs reuse-first → `skill:labs-nodes` (references/ = full per-version node index).
+- SideFX Labs reuse-first (huge free HDA library — check BEFORE building anything): UV/baking → `skill:labs-uv-texturing`; hard-surface/mesh-fix/FX/game-caches → `skill:labs-geometry-fx`; roads/biome/real-world-terrain → `skill:labs-terrain-biome`; photo-reconstruction → `skill:labs-photogrammetry`; materials/Karma/flowmap → `skill:labs-render-materials`; TOPs caching/pipeline → `skill:labs-tops-pipeline`. Full per-version node index → `skill:labs-nodes`.
+- Odd tool failures → `skill:agent-runtime`.
 
 Files & images (app-side tools, no Houdini needed):
 - `read_image(path)` — view a local image (render output, screenshots); it's attached to the result so you SEE it. EXR/HDR auto-converts.
