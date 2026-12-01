@@ -295,7 +295,10 @@ Rectangle {
 
         // Always-on-Top Pin & Mini Side-Dock (standalone frameless desktop mode)
         Rectangle {
-            visible: header.isFrameless && header.width >= 460
+            objectName: "hdrPinBtn"
+            // 阈值看【窗口】宽度而不是 Header 自身：Inspector 开着时 Header 被压窄，
+            // 按 header.width 判断会让 pin/mini 在宽窗口下"神秘消失"（被遮挡隐藏）。
+            visible: header.isFrameless && header.Window.width >= 460
             property bool pinned: !!(header.isFrameless && windowHost.pinnedOnTop)
             Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: Theme.radSm
             color: pinned ? Theme.accentSoft : (pinMa.containsMouse ? Theme.surface2 : "transparent")
@@ -329,7 +332,8 @@ Rectangle {
         }
 
         Rectangle {
-            visible: header.isFrameless && header.width >= 500
+            objectName: "hdrMiniBtn"
+            visible: header.isFrameless && header.Window.width >= 500
             property bool mini: !!(header.isFrameless && windowHost.miniMode)
             Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: Theme.radSm
             color: mini ? Theme.accentSoft : (miniMa.containsMouse ? Theme.surface2 : "transparent")
