@@ -78,6 +78,9 @@ TOOLS = [
                               "description": "explore=只读调查（默认）；general=可执行修改"},
             "tasks": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_PARALLEL,
                       "description": "可选：多个相互独立的只读子任务简报，并行各派一个 explore 子代理（最多 4 个）"},
+            "run_in_background": {"type": "boolean", "description":
+                                  "true=后台运行：立即返回，子代理完成后报告会作为新消息自动发给你（不要轮询）。"
+                                  "适合你在这期间还有别的事可做时"},
         }, "required": ["prompt"]}}},
 ]
 READONLY = {"run_subagent"}
@@ -300,6 +303,28 @@ def handle(ctx, name: str, kw: dict):
     if _stop_requested(ctx):
         return {"success": False, "error": "stopped"}
 
+    if kw.get("run_in_background"):
+        tag = label or (tasks[0] if tasks else prompt)[:30]
+
+        def _bg():
+            try:
+                out = _execute(ctx, prompt, tasks, subagent_type, label)
+                text = out.get("result") or out.get("error") or ""
+                status = "完成" if out.get("success") else "失败"
+            except Exception as e:
+                text, status = "子代理异常: %s" % e, "失败"
+            fn = getattr(ctx, "app_enqueue_feedback", None)
+            if fn is not None:
+                fn("【后台子代理%s】%s\n%s" % (status, tag, text), "子代理 " + tag)
+
+        threading.Thread(target=_bg, name="subagent-bg", daemon=True).start()
+        return {"success": True, "result":
+                "已在后台派出子代理（%s）。它完成后报告会作为新消息自动发给你；现在可以继续做别的事，"
+                "或直接结束本轮等待。" % tag}
+    return _execute(ctx, prompt, tasks, subagent_type, label)
+
+
+def _execute(ctx, prompt, tasks, subagent_type, label):
     if not tasks:
         r = _guarded_run(ctx, prompt, subagent_type, label)
         out = {"success": bool(r.get("ok")),

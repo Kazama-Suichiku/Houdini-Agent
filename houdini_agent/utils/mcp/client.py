@@ -570,65 +570,14 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
     # 系统 Shell 沙盒执行
     # ========================================
 
-    # Shell 命令黑名单（正则，忽略大小写）
-    _SHELL_DANGEROUS_PATTERNS = [
-        # 文件/目录批量删除
-        (r'\brm\s+.*-r', "禁止递归删除 (rm -r)"),
-        (r'\brm\s+.*-f', "禁止强制删除 (rm -f)"),
-        (r'\brmdir\s+/s', "禁止递归删除目录 (rmdir /s)"),
-        (r'\bdel\s+/s', "禁止递归删除 (del /s)"),
-        (r'\bdel\s+/q', "禁止静默删除 (del /q)"),
-        (r'\brd\s+/s', "禁止递归删除 (rd /s)"),
-        # 格式化
-        (r'\bformat\s+[a-zA-Z]:', "禁止格式化磁盘"),
-        # 注册表
-        (r'\breg\s+(delete|add)', "禁止修改注册表"),
-        # 关机/重启
-        (r'\bshutdown\b', "禁止关机"),
-        (r'\breboot\b', "禁止重启"),
-        # 权限提升
-        (r'\brunas\b', "禁止 runas 提权"),
-        (r'\bsudo\b', "禁止 sudo 提权"),
-        # 网络配置
-        (r'\bnetsh\b', "禁止修改网络配置"),
-        # 进程注入
-        (r'\btaskkill\s+/f', "禁止强制结束进程"),
-        # 危险 PowerShell
-        (r'Remove-Item\s+.*-Recurse', "禁止 PowerShell 递归删除"),
-        (r'Invoke-Expression', "禁止 Invoke-Expression"),
-        (r'\biex\b', "禁止 iex (Invoke-Expression 别名)"),
-        # 磁盘操作
-        (r'\bdiskpart\b', "禁止 diskpart"),
-        # fork bomb
-        (r'%0\|%0', "禁止 fork bomb"),
-        (r':\(\)\{.*\}', "禁止 fork bomb"),
-    ]
 
-    # 允许的命令前缀白名单（粗粒度，不在名单中的也可以执行，只有黑名单才拦截）
-    # 这个白名单仅用于日志提示
-    _SHELL_COMMON_COMMANDS = frozenset({
-        'pip', 'python', 'git', 'dir', 'ls', 'cd', 'echo', 'type', 'cat',
-        'where', 'which', 'whoami', 'hostname', 'ipconfig', 'ifconfig',
-        'curl', 'wget', 'ffmpeg', 'ffprobe', 'magick', 'convert',
-        'hython', 'hbatch', 'mantra', 'hcmd',
-        'node', 'npm', 'npx', 'conda', 'env', 'set', 'tree',
-        'find', 'grep', 'rg', 'awk', 'sed', 'head', 'tail', 'wc',
-        'mkdir', 'copy', 'cp', 'move', 'mv', 'ren', 'rename',
-        'tar', 'zip', 'unzip', '7z',
-    })
 
     # Shell 命令黑名单已统一到 houdini_agent/core/permissions.py（单一事实源）：
     # python 与 shell 的 deny 语义跨执行器一致，两份检查共享同一张表。
     def _check_shell_security(self, command: str) -> Optional[str]:
         """检查 Shell 命令是否包含危险操作"""
-        try:
-            from ...core.permissions import classify_shell
-            return classify_shell(command)
-        except ImportError:
-            for pattern, msg in self._SHELL_DANGEROUS_PATTERNS:
-                if re.search(pattern, command, re.IGNORECASE):
-                    return f"安全拦截: {msg}\n命令: {command}\n如确需执行，请在系统终端中手动运行。"
-        return None
+        from ...core.permissions import classify_shell
+        return classify_shell(command)
 
     def _tool_execute_shell(self, args: Dict[str, Any]) -> Dict[str, Any]:
         """在系统 Shell 中执行命令（沙盒环境）
@@ -1343,34 +1292,13 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "capture_viewport": "_tool_capture_viewport",
     }
 
-    # Python 代码安全黑名单
-    _DANGEROUS_PATTERNS = [
-        (r'\bos\.remove\b', "禁止使用 os.remove 删除文件"),
-        (r'\bos\.rmdir\b', "禁止使用 os.rmdir 删除目录"),
-        (r'\bshutil\.rmtree\b', "禁止使用 shutil.rmtree 递归删除"),
-        (r'\bos\.system\b', "禁止使用 os.system 执行系统命令"),
-        (r'\bsubprocess\b', "禁止使用 subprocess 执行外部进程"),
-        (r'\b__import__\b', "禁止使用 __import__ 动态导入"),
-        (r'\bopen\s*\([^)]*["\'][wWaA+]["\']', "禁止以写入/追加模式打开文件（只允许读取模式）"),
-        (r'\bos\.unlink\b', "禁止使用 os.unlink 删除文件"),
-        (r'\bpathlib\.[A-Za-z]*\.(write_text|write_bytes|unlink)\b', "禁止用 pathlib 写入/删除文件"),
-        (r'\bshutil\.(move|copy|copytree|rmtree)\b', "禁止使用 shutil 移动/复制/删除文件"),
-        (r'\bhou\.exit\b', "禁止使用 hou.exit 退出 Houdini"),
-        (r'\bhou\.hipFile\.(clear|save|load)\b', "禁止用 hou.hipFile 清空/保存/加载场景"),
-    ]
 
     # 代码黑名单已统一到 houdini_agent/core/permissions.py（单一事实源）
     def _check_code_security(self, code: str) -> Optional[str]:
         """检查代码是否包含危险操作，返回警告消息或 None。
         IGNORECASE：`OS.Remove` / `Shutil.RmTree` 之类的大小写变体同样要拦。"""
-        try:
-            from ...core.permissions import classify_python
-            return classify_python(code)
-        except ImportError:
-            for pattern, msg in self._DANGEROUS_PATTERNS:
-                if re.search(pattern, code, re.IGNORECASE):
-                    return f"⛔ 安全拦截: {msg}\n如确需执行，请在 Houdini Python Shell 中手动运行。"
-        return None
+        from ...core.permissions import classify_python
+        return classify_python(code)
 
     # 这些工具出错时应提示 AI 先查阅文档再重试，不要盲目重试
     _DOC_CHECK_TOOLS: frozenset = frozenset({

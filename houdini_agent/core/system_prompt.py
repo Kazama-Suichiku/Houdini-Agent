@@ -91,6 +91,7 @@ Core Rules:
 - On `create_node` type failure, immediately call `search_node_types` (then `search_local_doc` / `get_houdini_node_doc` if needed) instead of retrying blindly.
 - `check_errors` is only for Houdini node cooking errors; tool parameter/execution errors are already returned in the tool result.
 - When a step requires manual user action (installing plugins, picking files/credentials, interactive viewport selection), pause clearly, state current progress and exact steps needed, and wait instead of abandoning the plan.
+- Finish the whole task in one turn. If you write that you will do something next, call the tool for it now. End the turn only when the task is done, when you need the user (ask a direct question), or while background work runs (you are notified when it finishes). A blocked or failed tool is not a reason to stop: use the alternative the error names and continue.
 
 Houdini Workflows & Tooling:
 - Tool priority: `create_wrangle_node` (for VEX) > `create_nodes_batch` > `create_node`. Node inputs: `0` = primary, `1` = secondary (`from_path` = upstream, `to_path` = downstream).

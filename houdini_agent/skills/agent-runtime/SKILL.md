@@ -36,9 +36,11 @@ Rejected BEFORE execution (case-insensitive): `os.remove`, `os.unlink`,
 `os.rmdir`, `shutil.rmtree/move/copy/copytree`, `os.system`, `subprocess`,
 `__import__`, `open(..., "w"/"a"/"x"/"+")`, `pathlib.…write_text/
 write_bytes/unlink`, `hou.exit`, `hou.hipFile.clear/save/load`.
-Blocked calls return a ⛔ message telling you to do it manually in Houdini's
-Python Shell — do NOT retry the same code; split the task (e.g. write files
-via execute_shell where allowed, or ask the user).
+A blocked call returns a ⛔ message: the code did NOT run. Do not rewrite it
+to get around the rule (another spelling, another tool, a shell one-liner).
+Use the tool the message names instead — files: `write_file` / `edit_file`;
+external commands: `execute_shell`; saving: `save_hip`; scene rollback:
+`restore_checkpoint` — and keep going with the rest of the task.
 
 ## execute_shell
 

@@ -67,13 +67,38 @@ CONFIRM_PATTERNS = [
 ]
 
 
+# 被拦截时告诉模型该改用什么（按拦截原因里的关键词匹配）。
+# 拦截文本的写法对齐 Claude Code：明确“没有执行”、不要换写法绕过、指出正确的工具、
+# 其余不依赖它的工作继续做——否则模型常常在这里停下等用户。
+_ALTERNATIVES = (
+    (("写入", "写文件", "write_text", "write_bytes", "追加"),
+     "写文件请用 write_file（整文件）或 edit_file（局部修改）工具。"),
+    (("移动/复制",), "复制/移动文件请用 execute_shell 的 copy / move 命令。"),
+    (("删除", "rmtree", "del"), "删除文件不由 Agent 执行：继续其余工作，结束时告诉用户要删除哪些文件、为什么。"),
+    (("os.system", "subprocess"), "运行外部命令请用 execute_shell 工具（长任务加 run_in_background=true）。"),
+    (("hipFile",), "保存场景用 save_hip；回到之前的场景状态用 list_checkpoints / restore_checkpoint。"),
+    (("hou.exit",), "关闭 Houdini 用 close_houdini_instance。"),
+    (("__import__",), "直接用普通 import 语句。"),
+)
+
+
+def _denial(msg: str, what: str) -> str:
+    alt = ""
+    for keys, hint in _ALTERNATIVES:
+        if any(k in msg for k in keys):
+            alt = hint
+            break
+    return ("⛔ 安全拦截: %s——%s没有执行。不要换一种写法或换一个工具绕过这条规则。%s"
+            "如果还有不依赖这一步的工作，继续做完；确实绕不开时，结束时告诉用户需要他手动做什么。"
+            % (msg, what, alt))
+
+
 def classify_python(code: str) -> Optional[str]:
     """python 代码权限检查：deny 命中返回拦截文本，否则 None。
-    confirm 级别的写操作在 python 里仍 deny——execute_python 的定位是
-    "操作 Houdini 场景"，落盘请用 execute_shell（有确认门兜底）。"""
+    execute_python 的定位是“操作 Houdini 场景”：写文件走 write_file/edit_file。"""
     for pattern, msg in DENY_PATTERNS:
         if re.search(pattern, code, re.IGNORECASE):
-            return "⛔ 安全拦截: %s\n如确需执行，请在 Houdini Python Shell 中手动运行。" % msg
+            return _denial(msg, "这段代码")
     return None
 
 
@@ -83,7 +108,7 @@ def classify_shell(command: str) -> Optional[str]:
     本身在 CONFIRM_TOOLS 里，打开确认模式即覆盖）。"""
     for pattern, msg in DENY_PATTERNS:
         if re.search(pattern, command, re.IGNORECASE):
-            return "安全拦截: %s\n命令: %s\n如确需执行，请在系统终端中手动运行。" % (msg, command)
+            return _denial(msg, "命令 `%s` " % command[:200])
     return None
 
 

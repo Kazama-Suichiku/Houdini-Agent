@@ -1079,6 +1079,11 @@ class Controller(
             _ghm().fire("on_session_start", session_id=sid)
         except Exception:
             pass
+        try:
+            from ..core import config_hooks as _ch
+            _ch.fire_async("SessionStart", {"session_id": sid})
+        except Exception:
+            pass
         self._sessions.append({"id": sid, "title": title or "新对话",
                                "rows": [], "history": [], "updated": time.time(),
                                "pinned": False, "parent_id": parent_id or "",
@@ -2778,6 +2783,7 @@ class Controller(
         self._ai_row = self._model.append({"type": "ai", "payload": {"bm": self._bm, "ts": time.time()}})
         self._reset_run_state()
         self._turn_id = uuid.uuid4().hex[:10]   # 检查点按轮次去重
+        self._turn_guard = {"nudges": 0, "stop_blocks": 0}
         self._cook_suspended = False
         self._t0 = time.monotonic()
         s = self._token_stats
@@ -2977,7 +2983,9 @@ class Controller(
                  "on_iteration_start": lambda i: self._sigStatus.emit("generating"),
                  "on_compaction": cb_compaction,
                  # 真 steer：迭代边界被 agent loop 调用，原子取出待注入消息（注入后清空）
-                 "on_steer": self._take_steer_inject},
+                 "on_steer": self._take_steer_inject,
+                 # 回合结束检查：Stop hook / 计划或 Todo 未完成 / 只宣布不执行 → 注入提醒继续
+                 "on_turn_end": self._on_turn_end},
                 context_limit=(context_limit if context_limit else CONTEXT_LIMITS.get(model, 128000)),
                 enable_thinking=True,
                 # 订阅渠道（ChatGPT / Claude）走原生推理，不再要求模型在正文里写 <think>
@@ -4029,12 +4037,6 @@ class Controller(
 
     @Slot(str)
     def _ui_done(self, err, stopped=False):
-        try:
-            from ..core import config_hooks as _ch
-            _ch.fire_async("Stop", {"error": err or "", "stopped": bool(stopped),
-                                    "hip": self.app_active_hip()})
-        except Exception:
-            pass
         self._set_running(False)
         self._stopping = False
         self.stoppingChanged.emit()

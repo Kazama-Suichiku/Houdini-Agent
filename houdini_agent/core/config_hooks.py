@@ -9,13 +9,15 @@
       "PreToolUse":  [{"matcher": "execute_shell|write_file", "command": "python C:/hooks/audit.py", "timeout": 30}],
       "PostToolUse": [{"matcher": ".*", "command": "..."}],
       "UserPromptSubmit": [{"command": "..."}],
-      "Stop": [{"command": "..."}]
+      "Stop": [{"command": "..."}],
+      "SessionStart": [{"command": "..."}]
     }
   }
 
 协议（与 Claude Code 一致的子集）：
 - 命令通过 stdin 收到一行 JSON：{"hook_event_name", "tool_name", "tool_input", "tool_response", "prompt", "hip"}
-- 退出码 2 → 阻断（PreToolUse 拦下工具调用 / UserPromptSubmit 拦下提问），stderr 作为原因反馈给模型/用户
+- 退出码 2 → 阻断（PreToolUse 拦下工具调用 / UserPromptSubmit 拦下提问 / Stop 不让回合结束、
+  原因作为下一条消息交给模型继续；Stop 每回合最多连续阻止 3 次），stderr 作为原因
 - 退出码 0 且 stdout 是 JSON：
     {"decision": "block", "reason": "..."}                       阻断
     {"updatedInput": {...}}                                      PreToolUse 改写工具参数
@@ -186,6 +188,24 @@ def user_prompt_submit(prompt: str, hip: str = "") -> Tuple[Optional[str], Optio
         elif out:
             notes.append(out)
     return blocked, ("\n".join(notes) or None)
+
+
+def stop_check(last_text: str, hip: str = "", stop_hook_active: bool = False) -> Optional[str]:
+    """Stop：模型准备结束回合时同步运行。退出码 2 或 {"decision": "block", "reason": ...}
+    → 返回原因（模型据此继续）；否则 None。stop_hook_active=True 表示本回合已被 Stop hook
+    阻止过——hook 应据此避免无限循环（与 Claude Code 相同的约定）。"""
+    for h in _load().get("Stop", []):
+        code, out, err = _run(h, {"hook_event_name": "Stop", "last_assistant_message": last_text,
+                                  "stop_hook_active": bool(stop_hook_active), "hip": hip})
+        if code == 2:
+            return err or out or "Stop hook 要求继续"
+        if code != 0:
+            print("[config_hooks] Stop hook 非阻断错误:", code, err[:300])
+            continue
+        d = _parse(out)
+        if d and str(d.get("decision", "")).lower() == "block":
+            return str(d.get("reason") or "Stop hook 要求继续")
+    return None
 
 
 def fire_async(event: str, payload: dict) -> None:

@@ -8,6 +8,62 @@ from ..controller_shared import Slot
 
 
 class ControllerPlanMixin:
+    # ---- 回合结束检查（agent loop 的 on_turn_end，在 worker 线程调用）----
+    _DONE_STATES = ("done", "completed", "complete", "skipped", "cancelled", "canceled", "error", "failed")
+
+    def _pending_plan_steps(self):
+        if getattr(self, "_plan_phase", "") != "executing":
+            return []
+        steps = (getattr(self, "_plan_payload", None) or {}).get("steps") or []
+        return [str(s.get("title") or s.get("label") or s.get("id"))
+                for s in steps if str(s.get("status") or "pending").lower() not in self._DONE_STATES]
+
+    def _pending_todos(self):
+        blk = getattr(self, "_todo_block", None) or {}
+        return [str(it.get("text") or it.get("id")) for it in list(blk.get("items") or [])
+                if str(it.get("status") or "pending").lower() not in self._DONE_STATES]
+
+    def _running_background(self):
+        out = []
+        try:
+            from houdini_agent.core.app_tools import bg_jobs
+            out += [j.label for j in bg_jobs.manager().list() if j.running]
+        except Exception:
+            pass
+        for op, t in list((getattr(self, "_meshy_bg", None) or {}).items()):
+            if not t.get("done"):
+                out.append("Meshy " + str(t.get("label") or op[:8]))
+        return out
+
+    def _on_turn_end(self, final_text):
+        """模型准备结束回合时调用；返回字符串 = 注入为 user 消息并继续，None = 正常结束。"""
+        g = getattr(self, "_turn_guard", None)
+        if g is None:
+            g = self._turn_guard = {"nudges": 0, "stop_blocks": 0}
+        from houdini_agent.core import turn_guard as tg
+        # 1) Stop hook（hooks.json）：可阻止结束，原因交给模型继续处理
+        try:
+            from houdini_agent.core import config_hooks as ch
+            if ch.has_hooks("Stop"):
+                if g["stop_blocks"] >= tg.MAX_STOP_HOOK_BLOCKS:
+                    print("[turn_guard] Stop hook 已连续阻止 %d 次，忽略并结束回合" % g["stop_blocks"])
+                else:
+                    reason = ch.stop_check(final_text, self.app_active_hip(),
+                                           stop_hook_active=g["stop_blocks"] > 0)
+                    if reason:
+                        g["stop_blocks"] += 1
+                        return "[Stop hook] " + reason
+        except Exception as e:
+            print("[turn_guard] Stop hook 失败:", e)
+        # 2) 计划 / Todo 未完成、或只宣布下一步却没行动
+        if g["nudges"] >= tg.MAX_NUDGES:
+            return None
+        msg = tg.nudge_message(final_text, self._pending_plan_steps(), self._pending_todos(),
+                               self._running_background())
+        if msg:
+            g["nudges"] += 1
+        return msg
+
     def _handle_todo(self, tool_name, kwargs):
         self._sigTodo.emit(json.dumps({
             "id": kwargs.get("todo_id", ""), "text": kwargs.get("text", ""),

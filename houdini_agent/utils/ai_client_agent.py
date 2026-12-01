@@ -363,7 +363,7 @@ class AIClientAgentMixin:
                           on_tool_result: Optional[Callable[[str, dict, dict], None]] = None,
                           on_tool_args_delta: Optional[Callable[[str, str, str], None]] = None,
                           on_iteration_start: Optional[Callable[[int], None]] = None,
-                          on_plan_incomplete: Optional[Callable[[], Optional[str]]] = None,
+                          on_turn_end: Optional[Callable[[str], Optional[str]]] = None,
                           on_steer: Optional[Callable[[], Optional[str]]] = None,
                           on_compaction: Optional[Callable[[dict], None]] = None,
                           context_limit: int = 128000,
@@ -381,11 +381,10 @@ class AIClientAgentMixin:
             on_tool_result: 工具结果回调 (name, args, result) -> None
             on_iteration_start: 每轮 API 请求开始时的回调 (iteration) -> None
                                 用于 UI 显示 "Generating..." 等待状态
-            on_plan_incomplete: Plan 未完成检测回调 () -> Optional[str]
-                                当 AI 返回纯文本（无 tool_calls）时调用此回调。
-                                如果 Plan 尚有未完成步骤，返回一条提醒消息字符串，
-                                agent loop 会将其注入为 user 消息并继续迭代。
-                                如果 Plan 已全部完成或不需要续接，返回 None。
+            on_turn_end: 回合结束检查 (final_text) -> Optional[str]
+                                AI 返回纯文本（无 tool_calls）准备结束时调用。返回一条消息
+                                （Stop hook 阻止 / 计划或 Todo 未完成 / 只宣布不执行）时，
+                                loop 把它作为 user 消息注入并继续；返回 None 则正常结束。
             context_limit: 上下文 token 上限（默认 128000），用于主动压缩判断
 
         Returns:
@@ -446,8 +445,16 @@ class AIClientAgentMixin:
 
         # ★ 消息清洗 dirty 标志（避免每轮都 O(n) 遍历消息列表）
         _needs_sanitize = True
+        # ★ 回合守卫：输出截断恢复次数 / 截断在工具调用里时待注入的说明
+        from ..core import turn_guard as _tg
+        _truncation_recoveries = 0
+        _pending_guard_note = None
 
         while iteration < max_iterations:
+            if _pending_guard_note:
+                working_messages.append({'role': 'user', 'content': _pending_guard_note})
+                _pending_guard_note = None
+                _needs_sanitize = True
             # 检查停止请求
             if self._stop_event.is_set():
                 return {
@@ -492,6 +499,7 @@ class AIClientAgentMixin:
             round_thinking = ""
             round_thinking_blocks = []
             round_tool_calls = []
+            round_finish = None
             should_retry = False  # 错误恢复标志
             should_abort = False  # 不可恢复错误标志
             abort_error = ""
@@ -775,6 +783,7 @@ class AIClientAgentMixin:
                 elif chunk_type == 'done':
                     # 成功收到响应 → 重置服务端错误重试计数
                     server_error_retries = 0
+                    round_finish = chunk.get('finish_reason')
                     _actual = self._record_api_call_usage(
                         total_usage, call_records, chunk.get('usage', {}),
                         model, iteration, _call_start, has_tool_calls=len(round_tool_calls) > 0,
@@ -806,30 +815,44 @@ class AIClientAgentMixin:
                     'usage': total_usage
                 }
 
+            # ★ 输出被 token 上限截断：不是回合结束（对齐 Claude Code）。
+            # 截在工具调用里的那次调用参数不完整——丢弃、绝不执行。
+            if _tg.is_truncated(round_finish):
+                round_tool_calls, _broken = _tg.split_broken_tool_calls(round_tool_calls)
+                if _broken:
+                    print(f"[AI Client] ✂ 输出截断，丢弃不完整的工具调用: {_broken}")
+                if not round_tool_calls and _truncation_recoveries < _tg.MAX_TRUNCATION_RECOVERIES:
+                    _truncation_recoveries += 1
+                    full_content += round_content
+                    if round_content:
+                        working_messages.append({'role': 'assistant', 'content': round_content})
+                    working_messages.append({'role': 'user', 'content': _tg.truncation_message(
+                        bool(_broken), round_content, round_thinking, _truncation_recoveries)})
+                    _needs_sanitize = True
+                    _round_content_started = False
+                    print(f"[AI Client] ✂ 输出截断恢复 {_truncation_recoveries}/{_tg.MAX_TRUNCATION_RECOVERIES}")
+                    continue
+                if _broken:
+                    _pending_guard_note = _tg.TRUNC_TOOL
+
             # 如果没有工具调用，完成
             if not round_tool_calls:
-                # ★ Plan 续接检测：AI 输出了纯文本，但 Plan 可能还有未完成步骤
-                # 通过回调询问 UI 层 Plan 是否已完成
-                _plan_resume_msg = None
-                if on_plan_incomplete and iteration > 1:
+                # ★ 回合结束检查：Stop hook / 计划或 Todo 未完成 / 只宣布下一步却没行动
+                _resume_msg = None
+                if on_turn_end:
                     try:
-                        _plan_resume_msg = on_plan_incomplete()
+                        _resume_msg = on_turn_end(round_content or '')
                     except Exception as _pe:
-                        print(f"[AI Client] on_plan_incomplete error: {_pe}")
+                        print(f"[AI Client] on_turn_end error: {_pe}")
 
-                if _plan_resume_msg:
-                    # Plan 尚未完成 → 将 AI 的当前回复存入历史，注入提醒消息，继续循环
-                    print(f"[AI Client] ★ Plan 续接：AI 提前终止，注入提醒消息继续执行")
+                if _resume_msg:
+                    print(f"[AI Client] ★ 回合结束检查要求继续：{_resume_msg[:80]}")
                     full_content += round_content
-
-                    # 1. 将 AI 的纯文本回复作为 assistant 消息存入 working_messages
                     _assistant_msg = {'role': 'assistant', 'content': round_content or ''}
                     if round_thinking:
                         _assistant_msg['reasoning_content'] = round_thinking
                     working_messages.append(_assistant_msg)
-
-                    # 2. 注入 "Plan 未完成" 的提醒消息作为 user 消息
-                    working_messages.append({'role': 'user', 'content': _plan_resume_msg})
+                    working_messages.append({'role': 'user', 'content': _resume_msg})
                     _needs_sanitize = True
                     _round_content_started = False
                     continue  # 继续 while 循环，开始新一轮 API 请求
@@ -1538,7 +1561,7 @@ class AIClientAgentMixin:
                               on_tool_result: Optional[Callable[[str, dict, dict], None]] = None,
                               on_tool_args_delta: Optional[Callable[[str, str, str], None]] = None,
                               on_iteration_start: Optional[Callable[[int], None]] = None,
-                              on_plan_incomplete: Optional[Callable[[], Optional[str]]] = None,
+                              on_turn_end: Optional[Callable[[str], Optional[str]]] = None,
                               on_compaction: Optional[Callable[[dict], None]] = None,
                               context_limit: int = 128000,
                               initial_actual_tokens: int = 0,
@@ -1609,6 +1632,7 @@ class AIClientAgentMixin:
         server_error_retries = 0    # 连续服务端错误重试计数
         max_server_retries = 3      # 最多重试 3 次服务端错误
 
+        _json_trunc_recoveries = 0
         while iteration < max_iterations:
             if self._stop_event.is_set():
                 return {
@@ -1621,6 +1645,7 @@ class AIClientAgentMixin:
             iteration += 1
             _call_start = time.time()  # 记录本次 API 调用起始时间（对齐 Cursor 延迟统计）
             round_content = ""
+            json_round_finish = None
 
             # ★ Steer（运行中插队）：与流式循环同语义——注入为 user 消息，不打断当前轮
             if on_steer is not None:
@@ -1775,6 +1800,7 @@ class AIClientAgentMixin:
                 elif chunk_type == 'done':
                     # 成功收到响应 → 重置服务端错误重试计数
                     server_error_retries = 0
+                    json_round_finish = chunk.get('finish_reason')
                     _actual = self._record_api_call_usage(
                         total_usage, call_records, chunk.get('usage', {}),
                         model, iteration, _call_start, has_tool_calls=False,
@@ -1793,6 +1819,18 @@ class AIClientAgentMixin:
             # 解析 JSON 工具调用
             tool_calls = self._parse_json_tool_calls(cleaned_content)
 
+            # ★ 输出截断：不当作回合结束，注入续写提示（最多 3 次）
+            from ..core import turn_guard as _tg
+            if (not tool_calls and _tg.is_truncated(json_round_finish)
+                    and _json_trunc_recoveries < _tg.MAX_TRUNCATION_RECOVERIES):
+                _json_trunc_recoveries += 1
+                if cleaned_content.strip():
+                    working_messages.append({'role': 'assistant', 'content': cleaned_content})
+                working_messages.append({'role': 'user', 'content': _tg.truncation_message(
+                    '{"' in cleaned_content, cleaned_content, '', _json_trunc_recoveries)})
+                json_round_finish = None
+                continue
+
             # 如果没有工具调用，检查是否完成
             if not tool_calls:
                 # 清理后的内容添加到full_content（只添加一次，避免重复）
@@ -1805,18 +1843,18 @@ class AIClientAgentMixin:
                     # 有工具调用历史但无内容，继续循环等待总结
                     continue
 
-                # ★ Plan 续接检测（JSON 模式）
-                _plan_resume_msg = None
-                if on_plan_incomplete and iteration > 1:
+                # ★ 回合结束检查（JSON 模式）
+                _resume_msg = None
+                if on_turn_end:
                     try:
-                        _plan_resume_msg = on_plan_incomplete()
+                        _resume_msg = on_turn_end(cleaned_content or '')
                     except Exception as _pe:
-                        print(f"[AI Client] on_plan_incomplete error (json mode): {_pe}")
+                        print(f"[AI Client] on_turn_end error (json mode): {_pe}")
 
-                if _plan_resume_msg:
-                    print(f"[AI Client] ★ Plan 续接 (JSON mode)：AI 提前终止，注入提醒消息继续执行")
+                if _resume_msg:
+                    print(f"[AI Client] ★ 回合结束检查要求继续 (JSON mode)")
                     working_messages.append({'role': 'assistant', 'content': cleaned_content or ''})
-                    working_messages.append({'role': 'user', 'content': _plan_resume_msg})
+                    working_messages.append({'role': 'user', 'content': _resume_msg})
                     continue
 
                 total_usage['cache_hit_rate'] = self._compute_cache_hit_rate(total_usage)
