@@ -6,7 +6,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def test_confirm_and_readonly_sets():
-    from houdini_agent.ui_qml.controller_shared import CONFIRM_TOOLS, _is_readonly_tool
+    from houdini_agent.ui.controller_shared import CONFIRM_TOOLS, _is_readonly_tool
     assert "run_skill" not in CONFIRM_TOOLS          # 只读 Markdown
     assert "close_houdini_instance" in CONFIRM_TOOLS  # 会关掉用户的 Houdini
     assert _is_readonly_tool("list_houdini_instances")

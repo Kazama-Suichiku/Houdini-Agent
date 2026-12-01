@@ -93,7 +93,7 @@ DEFERRED: set = set()
 def _readonly_checker():
     """优先用 controller_shared._is_readonly_tool（已加载时）；否则用兜底集合。
     不在模块顶层 import controller_shared——它在导入时会加载 app_tools，会循环。"""
-    cs = sys.modules.get("houdini_agent.ui_qml.controller_shared")
+    cs = sys.modules.get("houdini_agent.ui.controller_shared")
     fn = getattr(cs, "_is_readonly_tool", None) if cs is not None else None
     if callable(fn):
         return fn

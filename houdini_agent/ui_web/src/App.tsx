@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useApp, useCtl } from "./store";
+import { useApp } from "./store";
 import { useSignal } from "./hooks";
 import { ToastHost, pushToast, Spinner } from "./components/ui";
 import { Titlebar } from "./components/shell/Titlebar";
@@ -7,42 +7,44 @@ import { Sidebar } from "./components/sidebar/Sidebar";
 import { ChatHeader } from "./components/header/ChatHeader";
 import { Transcript } from "./components/transcript/Transcript";
 import { Composer } from "./components/composer/Composer";
+import { EmptyHome } from "./components/home/EmptyHome";
 import { SidePanel } from "./components/panels/SidePanel";
 import { DialogsHost } from "./components/dialogs/DialogsHost";
 import { CommandPalette } from "./components/palette/CommandPalette";
 
-/** 把 Controller 的外观设置映射到 <html data-*>（theme.css 据此切换令牌） */
-function ThemeSync() {
-  const appTheme = useCtl<string>("appTheme") || "graphite";
-  const accent = useCtl<string>("accentKey") || "clay";
-  const font = useCtl<string>("fontFamilyKey") || "editorial";
-  const density = useCtl<string>("densityKey") || "standard";
-  const scale = useCtl<number>("fontScale") || 1;
+/** 窄窗（< 860px，Houdini 内的停靠面板常见宽度）：侧栏默认收起，打开时作为浮层抽屉 */
+const NARROW = "(max-width: 860px)";
+
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
   useEffect(() => {
-    const r = document.documentElement;
-    const light = appTheme === "day";
-    r.dataset.theme = light ? "light" : "dark";
-    r.dataset.tone = light ? "" : appTheme;
-    r.dataset.accent = accent;
-    r.dataset.font = font;
-    r.dataset.density = density;
-    r.style.setProperty("--scale", String(scale));
-  }, [appTheme, accent, font, density, scale]);
-  return null;
+    const mq = window.matchMedia(NARROW);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return narrow;
 }
 
 export function App() {
   const ready = useApp((s) => s.ready);
   const hasWindow = useApp((s) => !!s.win);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const empty = useApp((s) => s.rows.length === 0);
+  const narrow = useNarrow();
+  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia(NARROW).matches);
+  const toggleSidebar = () => setSidebarOpen((o) => !o);
 
+  // 进入窄窗时收起侧栏，回到宽窗时恢复停靠
+  useEffect(() => setSidebarOpen(!narrow), [narrow]);
+  // 窄窗下切换会话后自动收起抽屉
+  useSignal("sessionsChanged", () => narrow && setSidebarOpen(false));
   useSignal("toast", (text: string) => pushToast(String(text)));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !e.shiftKey) {
         e.preventDefault();
-        setSidebarOpen((o) => !o);
+        toggleSidebar();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -58,14 +60,18 @@ export function App() {
   }
   return (
     <div className="app">
-      <ThemeSync />
-      {hasWindow && <Titlebar sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((o) => !o)} />}
-      <div className="app-body">
+      {hasWindow && <Titlebar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} />}
+      <div className={narrow ? "app-body is-narrow" : "app-body"}>
         {sidebarOpen && <Sidebar onCollapse={() => setSidebarOpen(false)} />}
+        {sidebarOpen && narrow && <div className="app-scrim" onClick={() => setSidebarOpen(false)} />}
         <main className="app-main">
-          <ChatHeader sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((o) => !o)} />
-          <Transcript />
-          <Composer />
+          <ChatHeader sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} />
+          {empty ? <EmptyHome /> : (
+            <>
+              <Transcript />
+              <Composer />
+            </>
+          )}
         </main>
         <SidePanel />
       </div>

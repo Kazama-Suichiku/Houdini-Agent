@@ -865,7 +865,7 @@ def _normalize_task(kind, task):
         "kind": kind,
         "status": status,
         "prompt": str(prompt),
-        # 优先本地缩略图，否则用云端 URL（QML Image 可直接加载 http）
+        # 优先本地缩略图，否则用云端 URL（界面可直接加载 http 图片）
         "thumbnail": local_thumb or task.get("thumbnail_url") or "",
         "glb_url": glb_url,
         "local_glb": local_glb,

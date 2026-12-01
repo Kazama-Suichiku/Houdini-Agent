@@ -1,0 +1,120 @@
+/* Markdown 排版：助手正文衬线体，标题/表格/引用/行内代码参照 Claude 阅读体验。只用 theme.css 令牌。 */
+
+.md { color: var(--text); overflow-wrap: anywhere; min-width: 0; }
+.md-prose { font-family: var(--font-serif); font-size: var(--fs-lg); line-height: var(--lh-prose); }
+.md-compact { font-family: var(--font-ui); font-size: var(--fs-sm); line-height: 1.6; }
+
+.md > :first-child { margin-top: 0 !important; }
+.md > :last-child { margin-bottom: 0 !important; }
+.md p { margin: 0 0 0.85em; }
+.md-compact p { margin-bottom: 0.6em; }
+
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 {
+  font-family: var(--font-serif); font-weight: 600; color: var(--text);
+  line-height: 1.3; margin: 1.3em 0 0.5em; letter-spacing: -0.005em;
+}
+.md-compact h1, .md-compact h2, .md-compact h3, .md-compact h4, .md-compact h5 { font-family: var(--font-ui); }
+.md h1 { font-size: 1.45em; }
+.md h2 { font-size: 1.28em; }
+.md h3 { font-size: 1.14em; }
+.md h4 { font-size: 1.04em; }
+.md h5, .md h6 { font-size: 1em; color: var(--text-2); }
+
+.md strong, .md b { font-weight: 650; }
+.md a.md-link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; cursor: pointer; }
+.md a.md-link:hover { text-decoration-color: var(--accent); }
+
+/* 节点路径：等宽 + 虚下划线，点击在 Houdini 中定位 */
+.md a.md-node-link, .md code.md-node-code {
+  font-family: var(--font-mono); font-size: 0.86em; color: var(--accent);
+  text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  cursor: pointer; border-radius: 3px; padding: 0 1px;
+}
+.md a.md-node-link:hover, .md code.md-node-code:hover { background: var(--accent-soft); border-bottom-style: solid; }
+.md code.md-node-code { background: transparent; border-top: none; border-left: none; border-right: none; }
+
+.md ul, .md ol { margin: 0 0 0.85em; padding-left: 1.5em; }
+.md li { margin: 0.25em 0; padding-left: 0.2em; }
+.md li > p { margin: 0.2em 0; }
+.md li::marker { color: var(--text-muted); }
+.md ul ul, .md ol ol, .md ul ol, .md ol ul { margin: 0.2em 0 0.3em; }
+.md li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.3em; }
+.md input[type="checkbox"] { margin: 0 0.45em 0 0; accent-color: var(--accent); vertical-align: -1px; }
+
+.md blockquote {
+  margin: 0 0 0.9em; padding: 0.1em 0 0.1em 1em;
+  border-left: 3px solid var(--border-strong); color: var(--text-2);
+}
+.md hr { border: none; border-top: 1px solid var(--border); margin: 1.4em 0; }
+
+/* 行内代码 */
+.md :not(pre) > code {
+  font-family: var(--font-mono); font-size: 0.84em;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 5px; padding: 0.08em 0.36em; color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* 表格 */
+.md-table-wrap { overflow-x: auto; margin: 0.4em 0 1em; border: 1px solid var(--border); border-radius: var(--r-md); }
+.md table { border-collapse: collapse; width: 100%; font-family: var(--font-ui); font-size: var(--fs-sm); line-height: 1.5; }
+.md th, .md td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.md th { font-weight: 600; background: var(--surface-2); color: var(--text); }
+.md tr:last-child td { border-bottom: none; }
+.md td + td, .md th + th { border-left: 1px solid var(--border); }
+
+.md img { max-width: 100%; border-radius: var(--r-md); }
+.md .katex { font-size: 1.05em; }
+.md .katex-display { margin: 0.6em 0 1em; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+
+/* 旧富文本中 Qt 渲染的公式 / 小字号 */
+.md-legacy h3, .md-legacy h4, .md-legacy h5 { margin-top: 1em; }
+
+/* ---------- 代码卡 ---------- */
+.md-code {
+  margin: 0.5em 0 1em; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--code-bg); overflow: hidden; font-family: var(--font-ui);
+}
+.md-code-head {
+  display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-muted);
+}
+.md-code-lang { font-family: var(--font-mono); letter-spacing: 0.02em; }
+.md-code-live { font-size: var(--fs-xs); }
+.md-code-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.md-code-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
+  border: none; background: transparent; color: var(--text-muted); border-radius: var(--r-sm);
+  cursor: pointer; font-size: var(--fs-xs);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast);
+}
+.md-code-btn:hover { background: var(--surface-hover); color: var(--text); }
+.md-code-body {
+  margin: 0; padding: 12px 14px; overflow-x: auto; max-height: 560px; overflow-y: auto;
+  font-family: var(--font-mono); font-size: calc(var(--fs-sm) - 0.5px); line-height: 1.6;
+  color: var(--text); tab-size: 4; white-space: pre;
+}
+.md-code-body code { font-family: inherit; background: none; border: none; padding: 0; font-size: inherit; }
+
+/* 语法色：全部由主题令牌混合而来，随明暗 / 强调色切换 */
+.hljs-comment, .hljs-quote { color: var(--text-faint); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-meta .hljs-keyword { color: var(--accent); }
+.hljs-type, .hljs-built_in { color: color-mix(in srgb, var(--info) 75%, var(--text)); }
+.hljs-string, .hljs-regexp, .hljs-template-string { color: var(--ok); }
+.hljs-number, .hljs-symbol { color: var(--warn); }
+.hljs-title, .hljs-title.function_, .hljs-section { color: var(--info); }
+.hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-attribute, .hljs-params { color: color-mix(in srgb, var(--accent) 55%, var(--info)); }
+.hljs-meta { color: var(--text-muted); }
+.hljs-subst { color: var(--text); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 600; }
+
+/* 共用：流光文字（运行中的当前步骤） */
+.shimmer-text {
+  background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-muted) 40%, var(--text) 50%, var(--text-muted) 60%, var(--text-muted) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: md-shimmer 2.2s linear infinite;
+}
+@keyframes md-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { .shimmer-text { animation: none; color: var(--text-muted); } }

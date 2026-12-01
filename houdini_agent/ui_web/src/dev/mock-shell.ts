@@ -1,0 +1,222 @@
+// 浏览器 mock 模式下，侧栏 / 顶栏 / 输入框 / 首页 / 命令面板用的合成数据（全部虚构）。
+// 只在 mockMode 时由 components/sidebar/rpc.ts 动态引入；生产构建里不会被调用。
+// 会改状态的 Slot 在这里做最小模拟（发本地 state / signal 事件），方便调交互。
+import { emitLocal } from "../bridge";
+import { useApp } from "../store";
+
+const now = () => Date.now() / 1000;
+const H = 3600;
+const D = 86400;
+
+let sessions = [
+  { id: "a1", title: "带侵蚀的山地地形", updated: now() - 120, pinned: false, parent_id: "" },
+  { id: "b2", title: "Karma 渲染设置", updated: now() - 3 * D, pinned: true, parent_id: "" },
+  { id: "c3", title: "松树散布密度调整", updated: now() - 2 * H, pinned: false, parent_id: "" },
+  { id: "c4", title: "松树散布密度调整 (fork)", updated: now() - 1.5 * H, pinned: false, parent_id: "c3" },
+  { id: "d5", title: "RBD 破碎 + 约束网络", updated: now() - 1.2 * D, pinned: false, parent_id: "" },
+  { id: "e6", title: "USD 资产导出到 Solaris", updated: now() - 4 * D, pinned: false, parent_id: "" },
+  { id: "f7", title: "Pyro 爆炸缓存优化", updated: now() - 12 * D, pinned: false, parent_id: "" },
+  { id: "g8", title: "VEX 曲线等距重采样", updated: now() - 40 * D, pinned: false, parent_id: "" },
+];
+let active = 0;
+let queued: string[] = [];
+
+function rel(ts: number) {
+  const d = Math.max(0, now() - ts);
+  if (d < 60) return "刚刚";
+  if (d < H) return `${Math.floor(d / 60)} 分钟前`;
+  if (d < D) return `${Math.floor(d / H)} 小时前`;
+  if (d < 7 * D) return `${Math.floor(d / D)} 天前`;
+  return `${Math.floor(d / (7 * D))} 周前`;
+}
+
+function sessionItems() {
+  const byId = new Map(sessions.map((s, i) => [s.id, i]));
+  const kids = new Map<string, number[]>();
+  const roots: number[] = [];
+  sessions.forEach((s, i) => {
+    if (s.parent_id && byId.has(s.parent_id)) kids.set(s.parent_id, [...(kids.get(s.parent_id) || []), i]);
+    else roots.push(i);
+  });
+  const order = [...roots.filter((i) => sessions[i].pinned), ...roots.filter((i) => !sessions[i].pinned)];
+  const out: any[] = [];
+  const emit = (i: number, depth: number) => {
+    const s = sessions[i];
+    out.push({
+      idx: i, id: s.id, title: s.title, active: i === active, time: rel(s.updated), pinned: s.pinned,
+      parent_id: s.parent_id, depth, has_children: !!kids.get(s.id), updated: s.updated,
+    });
+    (kids.get(s.id) || []).forEach((c) => emit(c, Math.min(depth + 1, 2)));
+  };
+  order.forEach((i) => emit(i, 0));
+  return out;
+}
+
+const sig = (name: string, ...args: any[]) => setTimeout(() => emitLocal("signal", { target: "controller", name, args }), 0);
+const setCtl = (values: Record<string, any>) => setTimeout(() => emitLocal("state", { target: "controller", values }), 0);
+const toast = (t: string) => sig("toast", t);
+const ctl = () => useApp.getState().ctl;
+
+const PROVIDERS: Record<string, { label: string; models: string[]; sub?: boolean }> = {
+  claude_sub: { label: "Claude 订阅", models: ["claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5"], sub: true },
+  duojie: { label: "Duojie", models: ["claude-opus-5-5", "gpt-5.2", "gemini-3-pro"] },
+  deepseek: { label: "DeepSeek", models: ["deepseek-chat", "deepseek-reasoner"] },
+  codex: { label: "ChatGPT 订阅", models: ["gpt-5.2-codex", "gpt-5.2"], sub: true },
+};
+
+const MESHY = [
+  { ty: "TEXT → 3D", cat: "Meshy", t: "文字生成道具", body: "用 Meshy 生成一个{{物体:风化的石头灯笼}}，{{风格:写实}}风格，导入到 /obj。", note: "", scratch: true },
+  { ty: "IMAGE → 3D", cat: "Meshy", t: "参考图转模型", body: "把我附上的参考图转成 3D 模型，面数控制在 {{面数:3万}} 以内。", note: "需要先附一张图", scratch: true },
+  { ty: "CONCEPT", cat: "Meshy", t: "先出概念图再建模", body: "先画 {{数量:3}} 张{{物体:科幻补给箱}}概念图让我挑，再生成模型。", note: "", scratch: true },
+];
+const HOU = [
+  { ty: "", cat: "建模", t: "程序化楼梯", body: "做一段程序化楼梯，{{台阶:12}} 阶，总高 {{高度:3米}}。", note: "", scratch: false },
+  { ty: "", cat: "布局", t: "地面散布", body: "地面上撒 {{数量:200}} 个 {{对象:石头}}，旋转和大小都打乱。", note: "", scratch: false },
+  { ty: "", cat: "地形", t: "侵蚀山地", body: "做一块 {{尺寸:2km}} 的山地地形，带水力侵蚀。", note: "", scratch: false },
+  { ty: "", cat: "特效", t: "RBD 破碎", body: "把选中的几何体做 RBD 破碎，碎块 {{数量:50}} 个，从 {{高度:2米}} 落下。", note: "", scratch: false },
+  { ty: "", cat: "渲染", t: "Karma 三点布光", body: "给当前资产搭一套 Karma 三点布光并出一张预览。", note: "", scratch: false },
+];
+const plain = (b: string) => b.replace(/\{\{([^:}]+):?([^}]*)\}\}/g, (_m, n, d) => d || n);
+
+const NODES = ["/obj/terrain", "/obj/terrain/heightfield1", "/obj/terrain/hf_noise1", "/obj/terrain/hf_erode1",
+  "/obj/trees/scatter1", "/obj/trees/copytopoints1", "/out/karma1", "/stage/lights"];
+
+const handlers: Record<string, (args: any[]) => any> = {
+  sessionItems: () => sessionItems(),
+  switchSession: ([i]) => { if (i !== active) { active = i; sig("sessionsChanged"); } },
+  togglePinSession: ([i]) => { sessions[i].pinned = !sessions[i].pinned; sig("sessionsChanged"); },
+  renameSession: ([i, t]) => { sessions[i].title = t; sig("sessionsChanged"); },
+  deleteSession: ([i]) => {
+    if (sessions.length <= 1) return;
+    sessions.splice(i, 1);
+    if (active >= sessions.length) active = sessions.length - 1;
+    sig("sessionsChanged");
+  },
+  forkSession: ([i]) => {
+    const src = sessions[i < 0 ? active : i];
+    sessions.push({ id: Math.random().toString(16).slice(2, 10), title: src.title + " (fork)", updated: now(), pinned: false, parent_id: src.id });
+    active = sessions.length - 1;
+    sig("sessionsChanged");
+    toast("已分叉会话");
+  },
+  newSession: () => toast("（mock）新建会话"),
+  navSessionBack: () => toast("（mock）后退"),
+  navSessionForward: () => toast("（mock）前进"),
+  providerItems: () => Object.entries(PROVIDERS).map(([k, p]) => ({ label: p.label, val: k, checked: k === ctl().provider })),
+  builtinProviderItems: () => Object.entries(PROVIDERS).map(([k, p]) => ({ key: k, name: p.label, active: k === ctl().provider, models: p.models })),
+  customProviderItems: () => [{ id: "lan", name: "局域网 vLLM", base_url: "http://10.0.0.8:8000/v1", api_key: "", anthropic: false,
+    models: [{ name: "qwen3-coder-480b", context: 262144, vision: false }], active: ctl().provider === "custom:lan", configured: true }],
+  modelItems: () => {
+    const p = PROVIDERS[ctl().provider] || { models: [ctl().model] };
+    const items: any[] = p.models.map((m) => ({ label: m, val: m, checked: m === ctl().model }));
+    if ((p as any).sub) items.push({ sep: true }, { label: "账号：artist@example.com", val: "__sub_account__", checked: false });
+    return items;
+  },
+  effortItems: () => ["low", "medium", "high", "max"].map((v) => ({
+    label: { low: "低", medium: "中", high: "高", max: "最高" }[v] + (v === "medium" ? "（默认）" : ""), val: v, checked: v === ctl().reasoningEffort,
+  })),
+  setProvider: ([v]) => {
+    const p = PROVIDERS[v];
+    setCtl({ provider: v, providerLabel: p ? p.label : v, model: p ? p.models[0] : ctl().model });
+    return true;
+  },
+  setModel: ([v]) => { setCtl({ model: v }); return true; },
+  selectProviderModel: ([pk, m]) => {
+    const p = PROVIDERS[pk];
+    setCtl({ provider: pk, providerLabel: p ? p.label : pk.replace("custom:", ""), model: m });
+  },
+  setReasoningEffort: ([v]) => setCtl({ reasoningEffort: v, reasoningEffortLabel: "推理 · " + ({ low: "低", medium: "中", high: "高", max: "最高" } as any)[v] }),
+  refreshModels: () => {
+    setCtl({ modelsRefreshing: true });
+    setTimeout(() => setCtl({ modelsRefreshing: false, modelsUpdatedAt: new Date().toTimeString().slice(0, 5) }), 1200);
+  },
+  setMode: () => true,
+  setThink: ([on]) => setCtl({ showThinking: !!on }),
+  setConfirmMode: ([on]) => setCtl({ confirmMode: !!on }),
+  setAskDeleteSession: ([on]) => setCtl({ askDeleteSession: !!on }),
+  setAppTheme: ([v]) => setCtl({ appTheme: v }),
+  menuAction: ([a]) => {
+    if (a === "lang_zh" || a === "lang_en") setCtl({ lang: a === "lang_zh" ? "zh" : "en" });
+    else toast(`（mock）menuAction: ${a}`);
+  },
+  tokenStats: () => ({
+    requests: 14, input: 812000, output: 41000, reasoning: 9000, cache_read: 640000, cache_write: 52000, cache_miss: 120000,
+    total: 853000, avg_per_request: 60928, ctx_used: 18200, ctx_limit: 200000, ctx_text: "18.2k / 200.0k", ctx_pct: 0.091,
+    ctx_actual: 19650, cache_total: 812000, cache_hit_rate: 0.79, model: ctl().model, has_breakdown: true,
+    bd_messages: 7400, bd_system: 3900, bd_tools: 5200, bd_skills: 900, bd_memory: 800, bd_buffer: 30000, bd_free: 151800,
+    bd_tools_n: 48, bd_skills_n: 12, bd_memory_n: 2, bd_agents_n: 0, until_compact: 151800,
+  }),
+  houdiniInstanceItems: () => [
+    { label: "H21.0 · forest.hip", val: "18811", checked: true },
+    { label: "H20.5 · untitled.hip", val: "18812", checked: false },
+    { sep: true },
+    { label: "刷新实例列表", val: "__refresh__", checked: false },
+    { label: "启动另一个 Houdini…", val: "__launch__", checked: false },
+  ],
+  selectHoudiniInstance: ([v]) => {
+    if (v === "__refresh__") toast("（mock）刷新实例");
+    else if (v === "__launch__") sig("requestLaunchAnotherHoudini");
+    else setCtl({ activeInstanceLabel: v === "18812" ? "H20.5 · untitled.hip" : "H21.0 · forest.hip" });
+  },
+  overflowItems: () => [
+    { label: "设置…", val: "settings" }, { sep: true },
+    { label: "Meshy 资产库", val: "library" }, { label: "导出对话", val: "export" }, { label: "Token 分析", val: "tokens" },
+    { label: "压缩上下文", val: "optimize" }, { label: "缓存位置", val: "cache" }, { sep: true }, { label: "清空对话", val: "clear" },
+  ],
+  meshyMenuItems: () => [
+    { label: "打开 Meshy 官网", val: "home" }, { label: "我的工作台", val: "workspace" }, { label: "充值 / 定价", val: "pricing" },
+    { sep: true }, { label: "API Key 设置", val: "apikey" }, { label: "API 文档", val: "docs" },
+  ],
+  queuedPrompts: () => [...queued],
+  enqueuePrompt: ([t]) => { queued.push(t); sig("queueChanged"); toast(`已加入发送队列（共 ${queued.length} 条）`); },
+  removeQueuedPrompt: ([i]) => { queued.splice(i, 1); sig("queueChanged"); },
+  steerQueuedPrompt: ([i]) => { queued.splice(i, 1); sig("queueChanged"); toast("已转为插队"); },
+  send: ([t]) => {
+    if (ctl().running) { toast("（mock）已插队：" + t); return true; }
+    toast("（mock）发送：" + String(t).slice(0, 30));
+    return true;
+  },
+  stop: () => { setCtl({ stopping: true }); setTimeout(() => setCtl({ running: false, stopping: false, statusPhase: "" }), 1500); },
+  pendingImageUris: () => [],
+  slashCommands: () => [{ cmd: "/clear", desc: "清空对话" }, { cmd: "/new", desc: "新建会话" }],
+  runSlash: ([c]) => toast("（mock）" + c),
+  nodePaths: () => NODES,
+  starterMeshy: () => JSON.stringify(MESHY),
+  starterHou: () => JSON.stringify(HOU),
+  templateLibrary: () => JSON.stringify({ meshy: MESHY, hou: HOU, mine: [] }),
+  insertTemplate: ([b]) => sig("prefillComposer", plain(String(b))),
+  subscriptionStatus: () => ({ kind: "claude", title: "Claude 订阅", installed: true, accounts: [{ email: "artist@example.com", plan: "Max", file: "x" }] }),
+  commandPaletteItems: ([q]) => {
+    const all = [
+      { kind: "action", val: "new_session", title: "新建会话", sub: "创建空白对话", tag: "Action" },
+      { kind: "action", val: "fork_session", title: "分叉当前会话 (Fork)", sub: "复制历史并创建子分支", tag: "Action" },
+      { kind: "action", val: "toggle_find", title: "会话内查找 (Ctrl+F)", sub: "检索当前对话全部消息", tag: "Action" },
+      { kind: "action", val: "open_artifacts", title: "打开 Artifacts 产物面板", sub: "编辑 VEX/Python 并写入节点", tag: "Panel" },
+      { kind: "action", val: "open_library", title: "打开 Meshy 3D 资产库", sub: "云端 3D 资产一键导入", tag: "Panel" },
+      { kind: "action", val: "optimize", title: "智能压缩上下文", sub: "释放 Token 空间", tag: "Action" },
+      { kind: "action", val: "toggle_theme", title: "切换深色 / 浅色主题", sub: "noir ↔ day 即时切换", tag: "Theme" },
+      { kind: "action", val: "settings", title: "打开全局设置…", sub: "供应商、模型、外观、配置包", tag: "Config" },
+      ...sessionItems().map((s) => ({ kind: "session", val: String(s.idx), title: s.title, sub: s.active ? "当前会话" : s.time, tag: "Session" })),
+      ...(PROVIDERS[ctl().provider]?.models || []).map((m) => ({ kind: "model", val: m, title: m, sub: ctl().providerLabel, tag: "Model" })),
+      ...(q ? NODES.filter((n) => n.includes(String(q).toLowerCase())).map((n) => ({ kind: "node", val: n, title: n, sub: "在 Houdini 中定位选中节点", tag: "Node" })) : []),
+    ];
+    const s = String(q || "").toLowerCase();
+    return (s ? all.filter((i) => (i.title + " " + i.sub + " " + i.tag).toLowerCase().includes(s)) : all).slice(0, 24);
+  },
+  runPaletteItem: ([k, v]) => {
+    if (k === "session") handlers.switchSession([Number(v)]);
+    else if (k === "action" && ["toggle_find", "open_artifacts", "open_watch", "toggle_pin", "toggle_mini"].includes(v)) sig("paletteUiAction", v);
+    else toast(`（mock）runPaletteItem ${k}:${v}`);
+  },
+  keepAll: () => setCtl({ pendingOps: 0 }),
+  undoAll: () => setCtl({ pendingOps: 0 }),
+  triggerVoiceDictation: () => toast("（mock）Win+H"),
+  pasteImage: () => toast("剪贴板中没有图片"),
+};
+
+export function hasShellMock(method: string) {
+  return method in handlers;
+}
+export function shellMock(method: string, args: unknown[]) {
+  return handlers[method](args as any[]);
+}

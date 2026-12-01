@@ -31,7 +31,7 @@ def detect_dcc():
 def launch_houdini_agent():
     """启动 Houdini Agent
 
-    打开 QML / Qt Quick 界面。
+    打开 Agent 界面（QtWebEngine 加载 Web 前端）。
     """
     repo_root = os.path.dirname(os.path.abspath(__file__))
     tool_path = os.path.join(repo_root, "houdini_agent")
@@ -52,7 +52,7 @@ def launch_houdini_agent():
             start_bridge()
         except Exception:
             pass
-        from houdini_agent.ui_qml import app as qml_app
+        from houdini_agent.ui import app as qml_app
         importlib.reload(qml_app)
         return qml_app.show_tool()
     except Exception as e:
@@ -70,7 +70,7 @@ def launch_external_agent():
     if tool_path not in sys.path:
         sys.path.insert(0, tool_path)
     try:
-        from houdini_agent.ui_qml import external_app
+        from houdini_agent.ui import external_app
         return external_app.main()
     except Exception as e:
         print(f"Failed to launch external Houdini Agent: {e}")

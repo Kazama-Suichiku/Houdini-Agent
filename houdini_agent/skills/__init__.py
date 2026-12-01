@@ -116,7 +116,7 @@ def detect_houdini_version():
     v = os.environ.get("HOUDINI_AGENT_HOU_VERSION", "")
     if not v:
         try:
-            from houdini_agent.ui_qml.controller_shared import _KNOWN_HOU_VERSION
+            from houdini_agent.ui.controller_shared import _KNOWN_HOU_VERSION
             v = str(_KNOWN_HOU_VERSION or "")
         except Exception:
             v = ""

@@ -11,7 +11,7 @@ import pytest
 
 QtCore = pytest.importorskip("PySide6.QtCore")
 
-from houdini_agent.ui_qml import controller as C  # noqa: E402
+from houdini_agent.ui import controller as C  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -29,7 +29,7 @@ def _recorder(bm):
 
 
 def _bare_controller(tmp_path):
-    """不跑 __init__ 的 Controller：只测纯 Python 逻辑，不碰 QSettings / QML。"""
+    """不跑 __init__ 的 Controller：只测纯 Python 逻辑，不碰 QSettings / 界面。"""
     c = C.Controller.__new__(C.Controller)
     c._cache_dir = tmp_path
     c._saved_refs = {}

@@ -9,7 +9,7 @@
     handle(ctx, name, kwargs) -> dict | None
         命中返回结果 dict（{"success", "result"/"error", ...}），未命中返回 None。
 
-ctx 是 QML Controller（或测试里的替身），模块只通过下面这些成员访问它，
+ctx 是 UI Controller（或测试里的替身），模块只通过下面这些成员访问它，
 且全部用 getattr 容错：
     ctx.app_run_tool(name, **kwargs)     走完整执行链调用其它工具（含 bridge/主线程）
     ctx.app_houdini_python(code, timeout=None, undo_label="") -> {"success","stdout","value","error"}

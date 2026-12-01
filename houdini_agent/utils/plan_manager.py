@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Plan 模式的工具定义（OpenAI Function Calling 格式）：create_plan / update_plan_step / ask_question。
-计划卡片的状态由 QML 控制器（ui_qml/mixins/plan_mixin.py）维护。"""
+计划卡片的状态由控制器（ui/mixins/plan_mixin.py）维护。"""
 
 
 # ======================================================================

@@ -2,7 +2,7 @@
 """Detect Houdini 19.5+ installs and install the auto-load package.
 
 The external app talks to Houdini through the Bridge (pure Python, no Qt), so
-it can drive Houdini versions older than the QML-capable 21 line. Floor is
+it can drive Houdini versions older than the 21 line. Floor is
 19.5 (Python 3.9); 19.0 (Python 3.7) is intentionally excluded."""
 
 import json

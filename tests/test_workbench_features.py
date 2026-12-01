@@ -17,7 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 @pytest.fixture
 def ctrl(tmp_path):
     from PySide6.QtWidgets import QApplication
-    from houdini_agent.ui_qml.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import ChatModel, Controller
 
     app = QApplication.instance() or QApplication([])
     model = ChatModel()
@@ -62,7 +62,7 @@ def test_session_fork_rename_pin_and_persistence(ctrl):
     # Persist and restore into a fresh Controller.
     # _save_all 的会话写盘在后台线程（UI 不卡顿）；这里模拟"写完才关 App"的
     # 真实顺序：flush=True 同步等在途写完成，再由新 Controller restore。
-    from houdini_agent.ui_qml.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import ChatModel, Controller
     ctrl._save_all(flush=True)
     c2 = Controller(ChatModel(), use_backend=False)
     c2._cache_dir = ctrl._cache_dir
@@ -162,7 +162,7 @@ def test_find_in_chat(ctrl):
 
 
 def test_react_chronological_thinking_and_nodeop_grouping(ctrl):
-    from houdini_agent.ui_qml.controller import BlockModel
+    from houdini_agent.ui.controller import BlockModel
 
     ctrl._bm = BlockModel()
     ctrl._model.load([{"type": "ai", "payload": {"bm": ctrl._bm}}])
@@ -224,7 +224,7 @@ def test_react_chronological_thinking_and_nodeop_grouping(ctrl):
 
 
 def test_message_actions_checkpoints_and_artifacts(ctrl):
-    from houdini_agent.ui_qml.controller import BlockModel
+    from houdini_agent.ui.controller import BlockModel
 
     bm1 = BlockModel([
         {"kind": "prose", "text": "Created box", "html": "<p>Created box</p>"},

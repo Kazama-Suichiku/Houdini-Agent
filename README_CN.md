@@ -2,7 +2,7 @@
 
 **[English](README.md)** | **[中文](README_CN.md)**
 
-面向 SideFX Houdini 的 AI Agent。Houdini Agent 是一个独立桌面程序（QML / Qt Quick，"Mono Editorial" 设计风格），通过本机 TCP **Bridge** 连接一个或多个正在运行的 Houdini，并以自主工具调用循环操作场景：读取和搭建节点网络、编写 VEX Wrangle、执行 Python 与 Shell 命令、后台渲染 ROP、读写文件、联网搜索与查询内置 Houdini 文档、规划复杂任务、把调研工作委派给子代理、用 **Meshy AI** 生成并导入 3D 资产，并跨会话记住用户偏好。
+面向 SideFX Houdini 的 AI Agent。Houdini Agent 是一个独立桌面程序（Qt 外壳 + QtWebEngine 中的 Web 前端，布局参照 Claude 桌面端），通过本机 TCP **Bridge** 连接一个或多个正在运行的 Houdini，并以自主工具调用循环操作场景：读取和搭建节点网络、编写 VEX Wrangle、执行 Python 与 Shell 命令、后台渲染 ROP、读写文件、联网搜索与查询内置 Houdini 文档、规划复杂任务、把调研工作委派给子代理、用 **Meshy AI** 生成并导入 3D 资产，并跨会话记住用户偏好。
 
 无需改代码即可扩展：Agent Skills（`SKILL.md` 文件夹）、说明文件（`HOUDINI_AGENT.md`）、文件式记忆、用户规则、`hooks.json` 命令钩子、Python 插件和外部 MCP 服务器。
 
@@ -331,7 +331,7 @@ Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一�
 
 ```
 Houdini-Agent/
-├── launcher.py                  # 入口：在 Houdini 内打开嵌入式 QML 界面，在外部启动独立程序
+├── launcher.py                  # 入口：在 Houdini 内打开嵌入式界面，在外部启动独立程序
 ├── VERSION                      # 程序版本号
 ├── HoudiniAgent.spec            # PyInstaller 配置（独立程序）
 ├── build_houdini_agent_exe.ps1  # 用 PyInstaller 构建程序
@@ -371,7 +371,7 @@ Houdini-Agent/
     ├── meshy/                   # Meshy 客户端、工具定义、后台编排、Houdini 导入导出、动作库、用量埋点
     ├── skills/                  # 内置 SKILL.md Skill + 加载器
     ├── subscription/cpa.py      # 订阅类提供商所用的本机 CLIProxyAPI 管理
-    ├── ui_qml/
+    ├── ui/
     │   ├── controller.py, controller_shared.py   # Controller（QObject）+ ChatModel；工具分派、确认门
     │   ├── mixins/              # bridge、plan、Meshy、文件、程序侧工具、管理、markdown、订阅、
     │   │                        #   更新、workbench（Artifacts、项目、值班任务、命令面板、消息操作）
@@ -379,9 +379,9 @@ Houdini-Agent/
     │   ├── bridge_session.py    # 独立程序后端：场景工具经 Bridge 执行
     │   ├── app.py               # Houdini 内的嵌入式窗口
     │   ├── external_app.py      # 独立程序（检测 Houdini、安装集成包、托盘、快捷窗口热键）
-    │   ├── host.py, preview.py, quick_window.py, houdini_picker.py, mathrender.py
-    │   ├── qml/                 # Main.qml + HAgent/ 组件库（Theme.qml 集中所有设计变量）
-    │   └── fonts/               # Fraunces / Newsreader / Space Mono
+    │   ├── web_bridge.py, web_host.py   # QWebChannel 桥 + QtWebEngine 视图
+    │   └── quick_window.py, houdini_picker.py
+    ├── ui_web/                  # Web 前端：React + TypeScript（src/），构建为 dist/index.html；协议见 PROTOCOL.md
     └── utils/
         ├── ai_client.py         # 核心工具定义 + AIClient
         ├── ai_client_*.py       # 提供商、流式、上下文压缩、Agent 循环
@@ -418,9 +418,9 @@ Houdini-Agent/
 > import sys
 > sys.path.insert(0, r"C:\path\to\Houdini-Agent")
 > import launcher
-> launcher.show_tool()   # 嵌入式 QML 窗口，工具在 Houdini 进程内执行
+> launcher.show_tool()   # 嵌入式窗口，工具在 Houdini 进程内执行
 > ```
-> `python -m houdini_agent.ui_qml.preview` 用模拟数据打开界面（不需要 Houdini）。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
+> `python -m houdini_agent.ui.preview` 用模拟数据打开界面（不需要 Houdini）。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
 
 ### 用环境变量配置 API Key
 
@@ -439,7 +439,7 @@ Houdini-Agent/
 
 ```
 ┌──────────────── Houdini Agent（程序进程） ───────────────────┐        ┌──────── Houdini ────────┐
-│ QML 界面 ⇄ Controller ⇄ AIClient Agent 循环（工作线程）       │        │ bridge/server.py         │
+│ Web 界面 ⇄ QWebChannel ⇄ Controller ⇄ Agent 循环（工作线程）  │        │ bridge/server.py         │
 │   程序侧工具：文件、Shell、后台任务、子代理、Meshy、MCP、     │  TCP   │  → Houdini 主线程        │
 │   记忆、Skill、定时任务、连接诊断                             │ ─────► │  → utils/mcp 工具实现    │
 │   场景工具 ───────────────── bridge/client.py ───────────────│ JSON   │  → hou.*                 │
@@ -449,7 +449,7 @@ Houdini-Agent/
 - **Bridge** — `bridge/server.py` 运行在 Houdini 中，在 Houdini 主线程执行工具调用；主线程被占用（模态对话框、长时间 cook）时返回"忙"而不是卡住。服务监听 `127.0.0.1:45172`（被占用时顺延到下一个空闲端口，或用 `HAGENT_BRIDGE_PORT` 指定），把端口写到 `%LOCALAPPDATA%\HoudiniAgent\bridge.port`，并在 `%LOCALAPPDATA%\HoudiniAgent\bridges\<pid>.json` 登记自己，程序据此发现多个实例。启动问题记录在 `%LOCALAPPDATA%\HoudiniAgent\bridge.log`。
 - **自愈** — 连接断开时程序重新扫描候选端口并重连；连接工具让模型能诊断、重装集成包或启动 Houdini。
 - **程序侧工具** 不会阻塞 Houdini：Shell 命令、渲染（`run_rop` 用 hython）、文件工具、联网、Meshy 和 MCP 调用都在程序进程中执行。固定的内部代码片段（检查点、ROP 准备、窗口截图、HDA 导出）经 `bridge/app_exec.py` 在 Houdini 中执行，模型无法作为工具调用它们。
-- **嵌入模式** — 在 Houdini 中调用 `launcher.show_tool()` 会在以 Houdini 为父窗口的窗口中打开同一套 QML 界面，场景工具在进程内的 Qt 主线程执行。
+- **嵌入模式** — 在 Houdini 中调用 `launcher.show_tool()` 会在以 Houdini 为父窗口的窗口中打开同一套界面，场景工具在进程内的 Qt 主线程执行。
 
 ### Agent 循环
 
@@ -543,7 +543,7 @@ Agent：[tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_ass
 ## 版本历史
 
 - **v2.0.1** — **就地更新后正确进入新 QML 界面**：修复"更新到 2.0 却还是以前的 UI"。旧版(1.5.x)的 Houdini 内嵌自动更新通过 `houdini_agent.main.show_tool()` 重启，而 2.0.0 里它是旧 PySide 入口——就地更新的用户因此停在旧界面。现在 `main.show_tool()` 默认转发到内嵌 QML 界面（`HAGENT_UI=legacy` 可回退）；官网下载的仍是独立安装包（启动方式不同）。另修复打包后更新器误报"当前版本 0.0.0"（健壮的 VERSION 查找），并新增离线 pytest 测试套件 + CI。
-- **v2.0.0** — **独立程序 + QML 重写 + Meshy 全家桶**：Houdini Agent 变为**独立桌面程序**，通过全新的**套接字 Bridge**（`bridge/client.py` + `bridge/server.py`）连接正在运行的 Houdini —— 不再嵌入 Houdini 进程，所有 `hou.*` 调用仍保持主线程安全。前端**完全用 QML/Qt Quick 重写**（`houdini_agent/ui_qml/`），Mono Editorial 设计风格，由精简的 `Controller`（QObject）驱动 Agent 循环并把状态流式推送给模块化 QML 组件库，外加 `ChatModel`（`QAbstractListModel`）。**Meshy 工具扩到 11 个** —— 新增 `meshy_text_to_image`（并行概念图画廊，单一/多方向）、`meshy_image_to_image`（2D 图生图 / 二次编辑，自动取附带的图）、`meshy_task_status`（查询后台任务）；所有交互类工具都弹出 `ConceptGalleryCard`（多选、改提示词、重新生成、升级成 3D）。**后台任务** —— 任何耗时生成都可转入后台，结果作为新消息自动送回，Agent 空闲时画廊自动弹出。**云资产库** —— 侧滑抽屉聚合你在 Meshy 的历史生成（带缩略图、一键导入），并显示账号/额度。**匿名用量埋点**（可关闭）把每个任务消耗的 credits 上报到纯标准库后端（`deploy/telemetry_server/`）。新增品牌化应用/安装包图标；PyInstaller + Inno Setup 打包。
+- **v2.0.0** — **独立程序 + QML 重写 + Meshy 全家桶**：Houdini Agent 变为**独立桌面程序**，通过全新的**套接字 Bridge**（`bridge/client.py` + `bridge/server.py`）连接正在运行的 Houdini —— 不再嵌入 Houdini 进程，所有 `hou.*` 调用仍保持主线程安全。前端**完全用 QML/Qt Quick 重写**（`houdini_agent/ui/`），Mono Editorial 设计风格，由精简的 `Controller`（QObject）驱动 Agent 循环并把状态流式推送给模块化 QML 组件库，外加 `ChatModel`（`QAbstractListModel`）。**Meshy 工具扩到 11 个** —— 新增 `meshy_text_to_image`（并行概念图画廊，单一/多方向）、`meshy_image_to_image`（2D 图生图 / 二次编辑，自动取附带的图）、`meshy_task_status`（查询后台任务）；所有交互类工具都弹出 `ConceptGalleryCard`（多选、改提示词、重新生成、升级成 3D）。**后台任务** —— 任何耗时生成都可转入后台，结果作为新消息自动送回，Agent 空闲时画廊自动弹出。**云资产库** —— 侧滑抽屉聚合你在 Meshy 的历史生成（带缩略图、一键导入），并显示账号/额度。**匿名用量埋点**（可关闭）把每个任务消耗的 credits 上报到纯标准库后端（`deploy/telemetry_server/`）。新增品牌化应用/安装包图标；PyInstaller + Inno Setup 打包。
 - **v1.6.0** — **Meshy 3D 生成集成**：新增自包含 `houdini_agent/meshy/` 包，接入 Meshy 的文生/图生 3D、重打材质、重拓扑，外加 `import_3d_asset`（GLB 导入 + 用 PBR 贴图自动搭 Principled Shader）与 `export_node_to_glb`。网络调用跑在 App 后台线程；Houdini I/O 跑在主线程（in-process 或经 bridge）。生成类工具消耗 credits，受执行前确认门控。工具通过 `ToolRegistry` 的 handler 自注册——核心文件（`agent_session`/`bridge_session`/`controller`/`bridge.server`）只留最小引用钩子。新增 `MeshyCard` QML 卡片实时显示生成进度；应用内填 key 走 ⋯ → Meshy API Key…（`MESHY_API_KEY`）。
 - **v1.5.5** — **DeepSeek V4 API 适配 + JSON Output**：新增 `deepseek-v4-flash` / `deepseek-v4-pro` 模型，支持显式 `thinking` 参数和 `reasoning_effort`。旧模型（`deepseek-chat` / `deepseek-reasoner`）保留兼容（2026/07/24 废弃）。默认模型迁移至 `deepseek-v4-flash`。`chat_stream()` / `chat()` 新增 `response_format` 参数；反思模块使用 `json_object` 模式确保可靠的 JSON 输出。V4 模型定价、上下文限制和功能配置已添加。
 - **v1.5.4** — **长期记忆系统全局开关**：新增记忆系统启用/禁用开关。多项修复。

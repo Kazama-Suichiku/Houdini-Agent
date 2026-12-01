@@ -222,7 +222,7 @@ def test_sessions_can_skip_think_tag_prompt_and_controller_does_for_codex():
     # 纯文本检查：controller / 会话依赖 PySide6，CI 没装，不能 import
     import os
     import re
-    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "houdini_agent", "ui_qml")
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "houdini_agent", "ui")
     agent_src = open(os.path.join(root, "agent_session.py"), encoding="utf-8").read()
     assert re.search(r"def run\([^)]*think_tags=True", agent_src, re.S)
     assert "self.build_messages(enable_thinking and think_tags," in agent_src

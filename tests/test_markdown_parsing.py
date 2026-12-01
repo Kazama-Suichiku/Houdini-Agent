@@ -18,14 +18,14 @@ CJK_CODE = "# 河道深度从 6 渐变到 0\nfloat w = fit(abs(@P.x - meander), 
 
 @pytest.fixture(scope="module")
 def mm():
-    from houdini_agent.ui_qml.mixins.markdown_mixin import ControllerMarkdownMixin
+    from houdini_agent.ui.mixins.markdown_mixin import ControllerMarkdownMixin
     return ControllerMarkdownMixin
 
 
 def test_bare_fenced_narration_is_prose(mm):
     segs = mm._parse_answer("```" + NARR + "```")
     assert segs[0]["kind"] == "prose"
-    assert "Grid" in segs[0]["html"]
+    assert "Grid" in segs[0]["md"] and "html" not in segs[0]
 
 
 def test_bare_fenced_code_is_prose_too(mm):
@@ -82,7 +82,7 @@ def test_ascii_dense_narration_is_prose(mm):
 
 
 def test_stored_misclassified_blocks_upgraded(tmp_path):
-    from houdini_agent.ui_qml.controller import Controller
+    from houdini_agent.ui.controller import Controller
 
     # Skip Qt-heavy init: the upgrade path only needs the mixin methods.
     obj = Controller.__new__(Controller)
@@ -90,5 +90,5 @@ def test_stored_misclassified_blocks_upgraded(tmp_path):
               {"kind": "code", "lang": "vex", "code": CJK_CODE}]
     Controller._upgrade_stored_blocks(obj, blocks)
     assert blocks[0]["kind"] == "prose"          # bare fence repaired to prose
-    assert "Grid" in blocks[0]["html"]
+    assert "Grid" in blocks[0]["md"] and "html" not in blocks[0]
     assert blocks[1]["kind"] == "code"           # tagged code untouched

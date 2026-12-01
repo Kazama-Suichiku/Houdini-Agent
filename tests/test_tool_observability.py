@@ -37,7 +37,7 @@ def test_fail_rate_ordering():
 def test_controller_wrapper_records(qtbot=None):
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
-    from houdini_agent.ui_qml.controller import Controller, ChatModel
+    from houdini_agent.ui.controller import Controller, ChatModel
     ctl = Controller(ChatModel(), use_backend=False)
     ctl._tool_executor_inner = lambda name, **kw: {"success": name != "bad", "result": "x"}
     r = ctl._tool_executor("ok_tool")

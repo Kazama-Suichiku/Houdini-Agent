@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from houdini_agent.ui_qml.controller import Controller  # noqa: E402
+from houdini_agent.ui.controller import Controller  # noqa: E402
 
 
 class _Client:

@@ -2,7 +2,7 @@
 
 **[English](README.md)** | **[中文](README_CN.md)**
 
-An AI agent for SideFX Houdini. Houdini Agent is a standalone desktop app (QML / Qt Quick, "Mono Editorial" design) that connects to one or more running Houdini sessions over a local TCP **bridge** and works on the scene through an autonomous tool-calling loop: it reads and builds node networks, writes VEX wrangles, runs Python and shell commands, renders ROPs in the background, reads and edits files, searches the web and the bundled Houdini docs, plans complex tasks, delegates research to subagents, generates and imports 3D assets with **Meshy AI**, and remembers user preferences across sessions.
+An AI agent for SideFX Houdini. Houdini Agent is a standalone desktop app (Qt shell + a web front end in QtWebEngine, laid out like the Claude desktop app) that connects to one or more running Houdini sessions over a local TCP **bridge** and works on the scene through an autonomous tool-calling loop: it reads and builds node networks, writes VEX wrangles, runs Python and shell commands, renders ROPs in the background, reads and edits files, searches the web and the bundled Houdini docs, plans complex tasks, delegates research to subagents, generates and imports 3D assets with **Meshy AI**, and remembers user preferences across sessions.
 
 It is extensible without touching the code: Agent Skills (`SKILL.md` folders), instruction files (`HOUDINI_AGENT.md`), file-based memory, user rules, `hooks.json` command hooks, Python plugins and external MCP servers.
 
@@ -331,7 +331,7 @@ stdio and Streamable HTTP servers are supported. Servers connect in the backgrou
 
 ```
 Houdini-Agent/
-├── launcher.py                  # Entry: embedded QML UI inside Houdini, standalone app outside it
+├── launcher.py                  # Entry: embedded UI inside Houdini, standalone app outside it
 ├── VERSION                      # App version
 ├── HoudiniAgent.spec            # PyInstaller spec (standalone app)
 ├── build_houdini_agent_exe.ps1  # Build the app with PyInstaller
@@ -372,7 +372,7 @@ Houdini-Agent/
     │                            #   animation library, telemetry
     ├── skills/                  # Built-in SKILL.md skills + loader
     ├── subscription/cpa.py      # Local CLIProxyAPI management for subscription providers
-    ├── ui_qml/
+    ├── ui/
     │   ├── controller.py, controller_shared.py   # Controller (QObject) + ChatModel; tool routing, confirm gate
     │   ├── mixins/              # bridge, plan, Meshy, files, app tools, management, markdown, subscription,
     │   │                        #   updater, workbench (artifacts, projects, watch tasks, palette, message actions)
@@ -380,9 +380,9 @@ Houdini-Agent/
     │   ├── bridge_session.py    # Standalone backend: scene tools go over the bridge
     │   ├── app.py               # Embedded window inside Houdini
     │   ├── external_app.py      # Standalone app (Houdini detection, package install, tray, Quick Window hotkey)
-    │   ├── host.py, preview.py, quick_window.py, houdini_picker.py, mathrender.py
-    │   ├── qml/                 # Main.qml + HAgent/ component library (Theme.qml holds all design tokens)
-    │   └── fonts/               # Fraunces / Newsreader / Space Mono
+    │   ├── web_bridge.py, web_host.py   # QWebChannel bridge + QtWebEngine view
+    │   └── quick_window.py, houdini_picker.py
+    ├── ui_web/                  # Web front end: React + TypeScript (src/), built to dist/index.html; PROTOCOL.md
     └── utils/
         ├── ai_client.py         # Core tool schemas + AIClient
         ├── ai_client_*.py       # Providers, streaming, context compaction, agent loop
@@ -419,9 +419,9 @@ The app checks for updates (the website's `latest.json`, then GitHub Releases) a
 > import sys
 > sys.path.insert(0, r"C:\path\to\Houdini-Agent")
 > import launcher
-> launcher.show_tool()   # embedded QML window, tools run in-process
+> launcher.show_tool()   # embedded window, tools run in-process
 > ```
-> `python -m houdini_agent.ui_qml.preview` opens the UI with mock data (no Houdini). Build with `build_installer.ps1`; run tests with `pytest`.
+> `python -m houdini_agent.ui.preview` opens the UI with mock data (no Houdini). Build with `build_installer.ps1`; run tests with `pytest`.
 
 ### API Keys via Environment Variables
 
@@ -440,7 +440,7 @@ The app checks for updates (the website's `latest.json`, then GitHub Releases) a
 
 ```
 ┌──────────────── Houdini Agent (app process) ────────────────┐        ┌──────── Houdini ────────┐
-│ QML UI ⇄ Controller ⇄ AIClient agent loop (worker thread)    │        │ bridge/server.py         │
+│ Web UI ⇄ QWebChannel ⇄ Controller ⇄ agent loop (worker)       │        │ bridge/server.py         │
 │   app-side tools: files, shell, background jobs, subagents,  │  TCP   │  → Houdini main thread   │
 │   Meshy, MCP, memory, skills, schedules, connection doctor   │ ─────► │  → utils/mcp tool impls  │
 │   scene tools ───────────── bridge/client.py ────────────────│ JSON   │  → hou.*                 │
@@ -450,7 +450,7 @@ The app checks for updates (the website's `latest.json`, then GitHub Releases) a
 - **Bridge** — `bridge/server.py` runs inside Houdini and executes tool calls on Houdini's main thread; it answers "busy" instead of hanging when the main thread is blocked (modal dialog, long cook). The server listens on `127.0.0.1:45172` (next free port if taken, or `HAGENT_BRIDGE_PORT`), writes the port to `%LOCALAPPDATA%\HoudiniAgent\bridge.port` and registers itself in `%LOCALAPPDATA%\HoudiniAgent\bridges\<pid>.json`, which is how the app finds multiple instances. Startup problems are logged to `%LOCALAPPDATA%\HoudiniAgent\bridge.log`.
 - **Self-healing** — when the connection drops, the app rescans the candidate ports and reconnects; the connection tools let the model diagnose, reinstall the package or launch Houdini.
 - **App-side tools** never block Houdini: shell commands, renders (`run_rop` in hython), file tools, web, Meshy and MCP calls run in the app process. Fixed internal snippets (checkpoints, ROP preparation, window capture, HDA export) run in Houdini through `bridge/app_exec.py`; they are not reachable as model tools.
-- **Embedded mode** — `launcher.show_tool()` inside Houdini opens the same QML UI in a Houdini-parented window and runs scene tools in-process on the Qt main thread.
+- **Embedded mode** — `launcher.show_tool()` inside Houdini opens the same UI in a Houdini-parented window and runs scene tools in-process on the Qt main thread.
 
 ### Agent Loop
 
@@ -544,7 +544,7 @@ Agent: [tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asse
 ## Version History
 
 - **v2.0.1** — **In-place update now lands on the new QML UI**: Fixed "updated to 2.0 but still see the old UI". The legacy in-Houdini auto-updater (1.5.x) restarts via `houdini_agent.main.show_tool()`, which in 2.0.0 was the legacy PySide entry — so users who auto-updated in place stayed on the old UI. `main.show_tool()` now forwards to the embedded QML UI by default (`HAGENT_UI=legacy` to opt back); website downloads remain the standalone installer (different launch path). Also fixed the updater reporting "current version 0.0.0" when frozen (robust VERSION lookup), plus the offline pytest suite + CI.
-- **v2.0.0** — **Standalone app + QML rewrite + Meshy suite**: Houdini Agent becomes a **standalone desktop app** that connects to a running Houdini over a new **socket bridge** (`bridge/client.py` + `bridge/server.py`) — no longer embedded in the Houdini process; all `hou.*` calls stay main-thread-safe. The entire front-end was **rewritten in QML/Qt Quick** (`houdini_agent/ui_qml/`) with a Mono Editorial design, a slim `Controller` (QObject) driving the agent loop and streaming state to a modular QML component library, plus a `ChatModel` (`QAbstractListModel`). **Meshy suite expanded** to 11 tools — added `meshy_text_to_image` (parallel concept galleries, single/multi-direction), `meshy_image_to_image` (2D image-to-image / second-pass editing, auto-uses the attached image), and `meshy_task_status` (poll backgrounded tasks); all interactive tools pop a `ConceptGalleryCard` (multi-select, editable prompt, regenerate, escalate-to-3D). **Background tasks** — any long generation can be moved to the background; the result is auto-delivered as a fresh message and galleries auto-pop when the agent goes idle. **Cloud asset library** — a side drawer aggregating your Meshy generation history with thumbnails and one-click import, plus account/credit-balance display. **Anonymous usage telemetry** (opt-out) records per-task credit consumption to a pure-stdlib backend (`deploy/telemetry_server/`). New branded app/installer icon; PyInstaller + Inno Setup packaging.
+- **v2.0.0** — **Standalone app + QML rewrite + Meshy suite**: Houdini Agent becomes a **standalone desktop app** that connects to a running Houdini over a new **socket bridge** (`bridge/client.py` + `bridge/server.py`) — no longer embedded in the Houdini process; all `hou.*` calls stay main-thread-safe. The entire front-end was **rewritten in QML/Qt Quick** (`houdini_agent/ui/`) with a Mono Editorial design, a slim `Controller` (QObject) driving the agent loop and streaming state to a modular QML component library, plus a `ChatModel` (`QAbstractListModel`). **Meshy suite expanded** to 11 tools — added `meshy_text_to_image` (parallel concept galleries, single/multi-direction), `meshy_image_to_image` (2D image-to-image / second-pass editing, auto-uses the attached image), and `meshy_task_status` (poll backgrounded tasks); all interactive tools pop a `ConceptGalleryCard` (multi-select, editable prompt, regenerate, escalate-to-3D). **Background tasks** — any long generation can be moved to the background; the result is auto-delivered as a fresh message and galleries auto-pop when the agent goes idle. **Cloud asset library** — a side drawer aggregating your Meshy generation history with thumbnails and one-click import, plus account/credit-balance display. **Anonymous usage telemetry** (opt-out) records per-task credit consumption to a pure-stdlib backend (`deploy/telemetry_server/`). New branded app/installer icon; PyInstaller + Inno Setup packaging.
 - **v1.6.0** — **Meshy 3D generation integration**: New self-contained `houdini_agent/meshy/` package adding text/image→3D, retexture, and remesh via the Meshy API, plus `import_3d_asset` (GLB import + auto Principled Shader from PBR maps) and `export_node_to_glb`. Network calls run app-side on the background thread; Houdini I/O runs on the main thread (in-process or over the bridge). Generation tools consume credits and are gated by confirm mode. Tools self-register via `ToolRegistry` handlers — core files (`agent_session`/`bridge_session`/`controller`/`bridge.server`) carry only minimal reference hooks. New `MeshyCard` QML block streams live generation progress; in-app key entry via ⋯ → Meshy API Key… (`MESHY_API_KEY`).
 - **v1.5.5** — **DeepSeek V4 API adaptation + JSON Output**: New `deepseek-v4-flash` / `deepseek-v4-pro` models with explicit `thinking` parameter and `reasoning_effort` support. Old models (`deepseek-chat` / `deepseek-reasoner`) retained for compatibility (deprecated 2026/07/24). Default model migrated to `deepseek-v4-flash`. `chat_stream()` / `chat()` gain `response_format` parameter; reflection module uses `json_object` mode for reliable JSON output. V4 model pricing, context limits, and feature configs added.
 - **v1.5.4** — **Long-term memory global toggle**: Added enable/disable switch for the entire memory system. Multiple fixes.

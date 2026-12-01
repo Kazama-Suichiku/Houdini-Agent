@@ -156,7 +156,7 @@ def handle(ctx, name, kw):
     blocked = []
     if mode in ("Ask", "Plan"):
         try:
-            from houdini_agent.ui_qml.controller_shared import _is_readonly_tool
+            from houdini_agent.ui.controller_shared import _is_readonly_tool
         except Exception:
             _is_readonly_tool = None
         if _is_readonly_tool is not None:

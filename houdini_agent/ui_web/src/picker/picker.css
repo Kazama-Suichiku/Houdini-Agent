@@ -1,0 +1,27 @@
+html.route-picker, html.route-picker body { background: transparent !important; }
+.picker {
+  margin: 8px; height: calc(100% - 16px); display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl);
+  box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.picker-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 4px 22px; cursor: grab; user-select: none; }
+.picker-title { font-size: var(--fs-lg); font-weight: 600; }
+.picker-x { border: none; background: transparent; color: var(--text-muted); width: 28px; height: 28px; border-radius: var(--r-sm); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.picker-x:hover { background: var(--surface-hover); color: var(--text); }
+.picker-x svg { width: 16px; height: 16px; }
+.picker-desc { margin: 4px 22px 12px; font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.55; }
+.picker-list { flex: 1; overflow: auto; padding: 0 14px; display: flex; flex-direction: column; gap: 4px; }
+.picker-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; cursor: pointer;
+  padding: 10px 12px; border-radius: var(--r-md); border: 1px solid transparent; background: transparent;
+}
+.picker-item:hover { background: var(--surface-hover); }
+.picker-item.is-sel { border-color: var(--border-strong); background: var(--surface-2); }
+.picker-item-main { flex: 1; min-width: 0; }
+.picker-ver { font-weight: 600; font-size: var(--fs-md); }
+.picker-path { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.picker-check { width: 16px; height: 16px; color: var(--accent); }
+.picker-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.picker-empty-title { font-weight: 600; }
+.picker-empty-sub { font-size: var(--fs-sm); color: var(--text-muted); }
+.picker-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px 18px; }

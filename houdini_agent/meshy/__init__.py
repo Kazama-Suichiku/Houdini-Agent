@@ -54,18 +54,18 @@ _REGISTERED = False
 
 def _make_network_handler(name):
     """注册用的 handler：无进度回调的同步执行（legacy/registry 回退路径用）。
-    QML 主路径在 controller 里直接调 run_network 并带进度信号，不走这里。"""
+    界面主路径在 controller 里直接调 run_network 并带进度信号，不走这里。"""
     def _h(args):
         return run_network(name, args or {})
     return _h
 
 
 def _vision_fallback(name):
-    """生图工具的 registry 回退 handler：无 QML 控制器时无法回传视觉，明确报错。
-    QML 主路径在 controller 里直接编排（并行生成 + _viewport_image 注入）。"""
+    """生图工具的 registry 回退 handler：无界面控制器时无法回传视觉，明确报错。
+    界面主路径在 controller 里直接编排（并行生成 + _viewport_image 注入）。"""
     def _h(args):
         return {"success": False,
-                "error": "%s 需要桌面应用（QML 前端）才能运行——生成结果要以图片形式回传给 agent" % name}
+                "error": "%s 需要桌面应用才能运行——生成结果要以图片形式回传给 agent" % name}
     return _h
 
 
@@ -89,7 +89,7 @@ def register():
         sch = schema_by_name.get(name)
         if not sch:
             continue
-        # 生图工具结果要回传 agent 视觉，必须经 QML 控制器编排
+        # 生图工具结果要回传 agent 视觉，必须经界面控制器编排
         handler = (_vision_fallback(name) if name in VISION_RETURN_TOOLS
                    else _make_network_handler(name))
         reg.register(name, sch, handler=handler,

@@ -126,6 +126,8 @@
 :root[data-accent="celadon"] { --accent: #3f8a76; --accent-hover: #33725f; --accent-soft: rgba(63, 138, 118, 0.14); }
 :root[data-theme="dark"][data-accent="celadon"] { --accent: #79c2ac; --accent-hover: #91d0bc; --accent-soft: rgba(121, 194, 172, 0.16); }
 :root[data-accent="clay"] { --accent: #c96442; --accent-hover: #b4552f; }
+:root[data-accent="warm"] { --accent: #8a7a5c; --accent-hover: #75674d; --accent-soft: rgba(138, 122, 92, 0.14); }
+:root[data-theme="dark"][data-accent="warm"] { --accent: #e8e2d4; --accent-hover: #f4efe4; --accent-soft: rgba(232, 226, 212, 0.14); --accent-text: #1f1e1d; }
 
 /* 字体方案 */
 :root[data-font="modern"] { --font-serif: var(--font-ui); }

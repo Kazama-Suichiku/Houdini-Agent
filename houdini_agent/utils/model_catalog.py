@@ -2,7 +2,7 @@
 """
 动态模型目录：静态兜底 + 磁盘缓存 + 自动拉新（merge / enrich）。
 
-本模块为 ``ui_qml/controller.py`` 与 ``ui/header.py`` 提供统一的模型目录数据源：
+本模块为 ``ui/controller.py`` 与 ``ui/header.py`` 提供统一的模型目录数据源：
 
 - **静态兜底**：``STATIC_MODELS`` / ``STATIC_CONTEXT`` / ``STATIC_VISION`` / ``STATIC_FEATURES``
   是人工维护的目录（离线永远可用，顺序即推荐顺序，OpenRouter 保持精挑清单）。
@@ -530,7 +530,7 @@ def merged_models(provider: str, cache_path: Optional[str] = None) -> List[str]:
 
 def provider_model_ids(provider: str, cache_path: Optional[str] = None) -> List[str]:
     """``merged_models`` 的记忆化版本：按（缓存路径 + mtime）缓存结果，
-    供 QML 菜单频繁调用时不反复读盘。"""
+    供界面菜单频繁调用时不反复读盘。"""
     path = cache_path or default_cache_path()
     try:
         mtime_ns = os.stat(path).st_mtime_ns

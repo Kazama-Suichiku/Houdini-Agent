@@ -1,3 +1,546 @@
-export function Composer() {
-  return null;
+// 输入框（Claude 式圆角卡片）：图片缩略图、自增高文本框、底栏 [+][模式][Think][权限] …… [麦克风][模型][上下文][发送/停止]。
+// 运行中：Enter = steer（下一迭代边界注入），Ctrl+Enter = 排队为下一轮；排队项显示在卡片上方，可插队 / 撤回。
+// `/` 斜杠命令与 `@` 节点路径补全；prefillComposer 信号填充输入框。
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowUp, BookTemplate, Brain, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
+  Slash, Square, AtSign, X, Trash2, CornerDownLeft,
+} from "lucide-react";
+import { useCtl } from "../../store";
+import { t, useLang, useSignal } from "../../hooks";
+import { Button, Dialog, Menu, Popover, Spinner, Tooltip, cx, pushToast, type MenuItem } from "../ui";
+import { act, openDialog, query, useLocalEvent, useQuery } from "../sidebar/rpc";
+import { ContextIndicator } from "../header/ContextUsage";
+import { ModelPicker } from "./ModelPicker";
+import { useComposer, type Mode } from "./store";
+import "./composer.css";
+
+type Lang = "zh" | "en";
+interface CItem { text: string; sub: string }
+
+const MODES: Mode[] = ["Agent", "Ask", "Plan"];
+
+function modeHint(lang: Lang, m: Mode) {
+  return m === "Ask" ? t(lang, "只读：回答关于场景的问题，不修改场景", "Read-only: answers questions, never edits the scene")
+    : m === "Plan" ? t(lang, "先生成可确认的执行计划，再动手", "Drafts a plan for you to approve first")
+    : t(lang, "直接在 Houdini 里执行操作", "Acts directly in Houdini");
+}
+
+function placeholder(lang: Lang, m: Mode, running: boolean) {
+  if (running) return t(lang, "补充指示，Enter 插入当前任务 · Ctrl+Enter 排到下一轮", "Steer with Enter · Ctrl+Enter to queue next turn");
+  return m === "Ask" ? t(lang, "问一个关于场景的问题…（只读模式）", "Ask about the scene… (read-only)")
+    : m === "Plan" ? t(lang, "描述目标，先生成可确认的执行计划…", "Describe the goal; a plan comes first…")
+    : t(lang, "描述你想在场景里做的事…", "Describe what you want to do in the scene…");
+}
+
+/** 读取本地图片为 data URL */
+function readAsDataUrl(f: File): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result));
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(f);
+  });
+}
+
+export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "home"; autoFocus?: boolean }) {
+  const lang = useLang();
+  const running = !!useCtl<boolean>("running");
+  const stopping = !!useCtl<boolean>("stopping");
+  const imageCount = Number(useCtl<number>("imageCount")) || 0;
+  const think = useCtl<boolean>("showThinking") !== false;
+  const confirmMode = !!useCtl<boolean>("confirmMode");
+  const { mode, setMode, draft, setDraft } = useComposer();
+  const [text, setTextState] = useState(draft);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [comp, setComp] = useState<{ trig: "@" | "/"; start: number; items: CItem[]; sel: number } | null>(null);
+  const cache = useRef<{ nodes?: { t: number; v: string[] }; slash?: CItem[] }>({});
+
+  const setText = useCallback((s: string) => {
+    setTextState(s);
+    setDraft(s);
+  }, [setDraft]);
+
+  const [imgs] = useQuery<string[]>("pendingImageUris", [], {
+    initial: [], deps: [imageCount], map: (r) => (Array.isArray(r) ? r : []),
+  });
+  const [queued] = useQuery<string[]>("queuedPrompts", [], {
+    initial: [], deps: [running], signals: ["queueChanged"], map: (r) => (Array.isArray(r) ? r : []),
+  });
+
+  // 自增高
+  useLayoutEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    const max = Math.round(window.innerHeight * 0.4);
+    ta.style.height = Math.min(max, ta.scrollHeight) + "px";
+    ta.style.overflowY = ta.scrollHeight > max ? "auto" : "hidden";
+  }, [text]);
+
+  useEffect(() => {
+    if (autoFocus) taRef.current?.focus();
+  }, [autoFocus]);
+
+  const focusEnd = () => requestAnimationFrame(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  });
+
+  const prefill = (s: string) => {
+    if (mode !== "Agent") {
+      act("setMode", "Agent").then((ok) => ok !== false && setMode("Agent"));
+    }
+    setText(String(s ?? ""));
+    setComp(null);
+    focusEnd();
+  };
+  useSignal("prefillComposer", prefill);
+  useLocalEvent("ui:prefill", (d) => prefill(typeof d === "string" ? d : d?.text || ""));
+  useLocalEvent("ui:focus-composer", () => focusEnd());
+
+  /* ---------- 发送 ---------- */
+
+  const submit = async (queue = false) => {
+    const v = text;
+    if (!v.trim()) return;
+    setComp(null);
+    if (queue && running) {
+      await act("enqueuePrompt", v);
+      setText("");
+      return;
+    }
+    const ok = await act<boolean>("send", v);
+    if (ok !== false) setText("");
+  };
+
+  /* ---------- 补全 ---------- */
+
+  const loadItems = async (trig: "@" | "/", pref: string): Promise<CItem[]> => {
+    const p = pref.toLowerCase();
+    if (trig === "@") {
+      const c = cache.current.nodes;
+      let nodes = c && Date.now() - c.t < 5000 ? c.v : null;
+      if (!nodes) {
+        nodes = await query<string[]>("nodePaths").catch(() => []) || [];
+        cache.current.nodes = { t: Date.now(), v: nodes };
+      }
+      return nodes.filter((n) => n.toLowerCase().includes(p)).slice(0, 20).map((n) => ({ text: n, sub: "" }));
+    }
+    if (!cache.current.slash) {
+      const r = await query<{ cmd: string; desc: string }[]>("slashCommands").catch(() => []);
+      cache.current.slash = (r || []).map((x) => ({ text: x.cmd, sub: x.desc }));
+    }
+    return cache.current.slash.filter((c) => !p || c.text.startsWith("/" + p));
+  };
+
+  const updateCompleter = async (value: string, pos: number) => {
+    const before = value.slice(0, pos);
+    const m = before.match(/(^|\s)([@/])([^\s@/]*)$/);
+    if (!m) {
+      setComp(null);
+      return;
+    }
+    const trig = m[2] as "@" | "/";
+    if (trig === "/" && before.slice(0, before.length - m[3].length - 1).trim() !== "") {
+      // 斜杠命令只在输入开头触发（避免 /obj/... 路径误触发）
+      setComp(null);
+      return;
+    }
+    const items = await loadItems(trig, m[3]);
+    if (taRef.current && taRef.current.value !== value) return;
+    if (!items.length) setComp(null);
+    else setComp({ trig, start: pos - m[3].length - 1, items, sel: 0 });
+  };
+
+  const applyCompletion = (val: string) => {
+    if (!comp) return;
+    const ta = taRef.current;
+    const end = ta ? ta.selectionStart : text.length;
+    if (comp.trig === "/") {
+      setText(text.slice(0, comp.start) + text.slice(end));
+      setComp(null);
+      act("runSlash", val);
+      return;
+    }
+    const nv = text.slice(0, comp.start) + val + " " + text.slice(end);
+    setText(nv);
+    setComp(null);
+    const caret = comp.start + val.length + 1;
+    requestAnimationFrame(() => {
+      ta?.focus();
+      ta?.setSelectionRange(caret, caret);
+    });
+  };
+
+  const insertTrigger = (ch: "@" | "/") => {
+    const ta = taRef.current;
+    const pos = ta ? ta.selectionStart : text.length;
+    const pre = text.slice(0, pos);
+    const sep = pre && !/\s$/.test(pre) ? " " : "";
+    const nv = ch === "/" ? ch + text : pre + sep + ch + text.slice(pos);
+    const caret = ch === "/" ? 1 : pos + sep.length + 1;
+    setText(nv);
+    requestAnimationFrame(() => {
+      ta?.focus();
+      ta?.setSelectionRange(caret, caret);
+      updateCompleter(nv, caret);
+    });
+  };
+
+  /* ---------- 键盘 ---------- */
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (comp && comp.items.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const d = e.key === "ArrowDown" ? 1 : -1;
+        setComp({ ...comp, sel: (comp.sel + d + comp.items.length) % comp.items.length });
+        return;
+      }
+      if ((e.key === "Enter" && !e.shiftKey && !e.ctrlKey) || e.key === "Tab") {
+        e.preventDefault();
+        applyCompletion(comp.items[comp.sel].text);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setComp(null);
+        return;
+      }
+    }
+    if (e.key === "Enter") {
+      if (e.shiftKey) return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) submit(running);
+      else submit(false);
+    }
+  };
+
+  /* ---------- 图片 ---------- */
+
+  const attachFiles = async (files: File[]) => {
+    const imgsF = files.filter((f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp|gif)$/i.test(f.name));
+    if (!imgsF.length) return;
+    for (const f of imgsF) {
+      try {
+        act("attachImage", await readAsDataUrl(f));
+      } catch {
+        pushToast(t(lang, "读取图片失败", "Could not read image"), "error");
+      }
+    }
+  };
+
+  const onPaste = (e: React.ClipboardEvent) => {
+    const files = Array.from(e.clipboardData?.files || []).filter((f) => /^image\//.test(f.type));
+    const hasImage = files.length > 0 || Array.from(e.clipboardData?.items || []).some((i) => i.type.startsWith("image/"));
+    if (!hasImage) return;
+    e.preventDefault();
+    // 后端直接读系统剪贴板（与 QML 版一致），不依赖页面拿到文件路径
+    act("pasteImage");
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const uris = (e.dataTransfer.getData("text/uri-list") || "").split(/\r?\n/).filter((u) => u && !u.startsWith("#"));
+    const fileUris = uris.filter((u) => u.startsWith("file:"));
+    if (fileUris.length) {
+      fileUris.forEach((u) => act("attachImage", u));
+      return;
+    }
+    attachFiles(Array.from(e.dataTransfer.files || []));
+  };
+
+  /* ---------- 渲染 ---------- */
+
+  const canSend = text.trim().length > 0;
+  const plusItems: MenuItem[] = [
+    { key: "img", label: t(lang, "添加图片…", "Add images…"), icon: <ImageIcon />, onSelect: () => fileRef.current?.click() },
+    { key: "paste", label: t(lang, "粘贴剪贴板图片", "Paste image from clipboard"), icon: <ClipboardPaste />, shortcut: "Ctrl+V",
+      onSelect: () => act("pasteImage") },
+    ...(imageCount > 0 ? [{ key: "clear", label: t(lang, `移除全部图片（${imageCount}）`, `Remove all images (${imageCount})`), icon: <Trash2 />,
+      onSelect: () => act("clearImages") }] : []),
+    { key: "sep", label: "", separator: true },
+    { key: "tpl", label: t(lang, "插入模板…", "Insert template…"), icon: <BookTemplate />, onSelect: () => openDialog("templates") },
+    { key: "at", label: t(lang, "引用节点路径", "Reference a node path"), icon: <AtSign />, hint: "@", onSelect: () => insertTrigger("@") },
+    { key: "slash", label: t(lang, "斜杠命令", "Slash commands"), icon: <Slash />, hint: "/", onSelect: () => insertTrigger("/") },
+  ];
+
+  return (
+    <div className={cx("cp", `cp-${variant}`)}>
+      <div className="cp-col">
+        {variant === "dock" && <UpdateBanner lang={lang} />}
+        {variant === "dock" && <PendingBar lang={lang} />}
+        {queued.length > 0 && (
+          <div className="cp-queue">
+            {queued.map((q, i) => (
+              <div key={i + q} className="cp-qchip">
+                <span className="cp-qchip-n">{t(lang, "排队", "Queued")} #{i + 1}</span>
+                <span className="cp-qchip-text" title={q}>{q}</span>
+                <Tooltip label={t(lang, "插队：下一次迭代时注入当前任务", "Steer now: inject at the next step")}>
+                  <button className="cp-qchip-btn" onClick={() => act("steerQueuedPrompt", i)}>
+                    <CornerDownLeft /> {t(lang, "插队", "Steer")}
+                  </button>
+                </Tooltip>
+                <Tooltip label={t(lang, "撤回", "Withdraw")}>
+                  <button className="cp-qchip-x" aria-label={t(lang, "撤回", "Withdraw")} onClick={() => act("removeQueuedPrompt", i)}><X /></button>
+                </Tooltip>
+              </div>
+            ))}
+          </div>
+        )}
+        {variant === "dock" && <StatusLine lang={lang} />}
+
+        <div className={cx("cp-card", dragOver && "is-drag")}
+          onDragOver={(e) => {
+            if (Array.from(e.dataTransfer.types).includes("Files") || Array.from(e.dataTransfer.types).includes("text/uri-list")) {
+              e.preventDefault();
+              setDragOver(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false);
+          }}
+          onDrop={onDrop}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              e.preventDefault();
+              taRef.current?.focus();
+            }
+          }}>
+          {imgs.length > 0 && (
+            <div className="cp-thumbs">
+              {imgs.map((u, i) => (
+                <div key={i} className="cp-thumb">
+                  <img src={u} alt="" onClick={() => setPreview(u)} />
+                  <button className="cp-thumb-x" aria-label={t(lang, "移除图片", "Remove image")} onClick={() => act("removeImage", i)}><X /></button>
+                </div>
+              ))}
+            </div>
+          )}
+          <textarea ref={taRef} className="cp-input" rows={1} value={text}
+            placeholder={placeholder(lang, mode, running)}
+            onChange={(e) => {
+              setText(e.target.value);
+              updateCompleter(e.target.value, e.target.selectionStart);
+            }}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            onBlur={() => window.setTimeout(() => setComp(null), 150)} />
+
+          <div className="cp-bar">
+            <div className="cp-bar-l">
+              <PlusMenu lang={lang} items={plusItems} badge={imageCount} />
+              <ModeMenu lang={lang} mode={mode} onPick={(m) => act("setMode", m).then((ok) => ok !== false && setMode(m))} />
+              <Tooltip label={think ? t(lang, "显示思考过程：开", "Show thinking: on") : t(lang, "显示思考过程：关", "Show thinking: off")}>
+                <button className={cx("cp-pill", "cp-toggle", think && "is-on")} onClick={() => act("setThink", !think)}>
+                  <Brain /><span>Think</span>
+                </button>
+              </Tooltip>
+              <Tooltip label={confirmMode
+                ? t(lang, "修改 Houdini 场景前会先询问确认（点击切换）", "Asks before changing the Houdini scene (click to toggle)")
+                : t(lang, "自动执行场景工具（点击开启执行前确认）", "Runs scene tools automatically (click to ask first)")}>
+                <button className={cx("cp-pill", "cp-toggle", confirmMode && "is-on")} onClick={() => act("setConfirmMode", !confirmMode)}>
+                  {confirmMode ? <ShieldCheck /> : <ShieldOff />}
+                  <span className="cp-hide-sm">{confirmMode ? t(lang, "执行前确认", "Ask first") : t(lang, "跳过确认", "Auto-run")}</span>
+                </button>
+              </Tooltip>
+            </div>
+            <div className="cp-bar-r">
+              <Tooltip label={t(lang, "语音听写（Win+H）", "Voice dictation (Win+H)")}>
+                <button className="cp-icon" aria-label={t(lang, "语音听写", "Dictation")}
+                  onClick={() => { taRef.current?.focus(); act("triggerVoiceDictation"); }}>
+                  <Mic />
+                </button>
+              </Tooltip>
+              <ModelPicker />
+              {variant === "dock" && <ContextIndicator showText={false} placement="top-end" />}
+              <SendButton lang={lang} running={running} stopping={stopping} canSend={canSend}
+                onSend={() => submit(false)} onStop={() => act("stop")} />
+            </div>
+          </div>
+        </div>
+        {variant === "dock" && (
+          <div className="cp-foot">
+            {running
+              ? t(lang, "Enter 插入当前任务 · Ctrl+Enter 排到下一轮 · Shift+Enter 换行", "Enter steers · Ctrl+Enter queues · Shift+Enter newline")
+              : t(lang, "Agent 可能会出错，修改场景前请留意确认。", "The agent can make mistakes. Review scene changes.")}
+          </div>
+        )}
+      </div>
+
+      {comp && (
+        <CompleterPopover key={comp.trig + comp.items.length} anchor={taRef.current} comp={comp} onPick={applyCompletion}
+          onHover={(i) => setComp({ ...comp, sel: i })} />
+      )}
+
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" multiple hidden
+        onChange={(e) => {
+          attachFiles(Array.from(e.target.files || []));
+          e.target.value = "";
+        }} />
+
+      <Dialog open={!!preview} onClose={() => setPreview(null)} width="auto" className="cp-preview">
+        {preview && <img src={preview} alt="" />}
+      </Dialog>
+    </div>
+  );
+}
+
+/* ---------- 子组件 ---------- */
+
+function PlusMenu({ lang, items, badge }: { lang: Lang; items: MenuItem[]; badge: number }) {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <Tooltip label={t(lang, "添加图片、模板、节点引用…", "Add images, templates, node refs…")}>
+        <button className={cx("cp-icon", "cp-plus", open && "is-open", badge > 0 && "has-badge")}
+          aria-label={t(lang, "添加", "Add")}
+          onClick={(e) => { setAnchor(e.currentTarget); setOpen((o) => !o); }}>
+          <Plus />
+          {badge > 0 && <span className="cp-badge">{badge}</span>}
+        </button>
+      </Tooltip>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} placement="top-start">
+        <Menu items={items} onClose={() => setOpen(false)} />
+      </Popover>
+    </>
+  );
+}
+
+function ModeMenu({ lang, mode, onPick }: { lang: Lang; mode: Mode; onPick: (m: Mode) => void }) {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const items: MenuItem[] = MODES.map((m) => ({
+    key: m, label: m, hint: modeHint(lang, m), checked: m === mode, onSelect: () => onPick(m),
+  }));
+  return (
+    <>
+      <button className={cx("cp-pill", "cp-mode", mode !== "Agent" && "is-alt", open && "is-open")}
+        onClick={(e) => { setAnchor(e.currentTarget); setOpen((o) => !o); }}>
+        <span>{mode}</span>
+        <ChevronDown className="cp-chev" />
+      </button>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} placement="top-start" className="cp-mode-pop">
+        <Menu items={items} onClose={() => setOpen(false)} />
+      </Popover>
+    </>
+  );
+}
+
+function SendButton({ lang, running, stopping, canSend, onSend, onStop }: {
+  lang: Lang; running: boolean; stopping: boolean; canSend: boolean; onSend: () => void; onStop: () => void;
+}) {
+  if (running) {
+    return (
+      <div className="cp-send-group">
+        {canSend && (
+          <Tooltip label={t(lang, "插入当前任务（Enter）", "Steer current run (Enter)")} shortcut="Enter">
+            <button className="cp-send is-steer" aria-label={t(lang, "插入当前任务", "Steer")} onClick={onSend}><ArrowUp /></button>
+          </Tooltip>
+        )}
+        <Tooltip label={stopping ? t(lang, "正在停止…", "Stopping…") : t(lang, "停止", "Stop")}>
+          <button className={cx("cp-send", "is-stop", stopping && "is-stopping")} disabled={stopping}
+            aria-label={t(lang, "停止", "Stop")} onClick={onStop}>
+            {stopping ? <Spinner size={14} /> : <Square />}
+          </button>
+        </Tooltip>
+      </div>
+    );
+  }
+  return (
+    <Tooltip label={t(lang, "发送", "Send")} shortcut="Enter">
+      <button className="cp-send" disabled={!canSend} aria-label={t(lang, "发送", "Send")} onClick={onSend}><ArrowUp /></button>
+    </Tooltip>
+  );
+}
+
+function CompleterPopover({ anchor, comp, onPick, onHover }: {
+  anchor: HTMLElement | null; comp: { trig: "@" | "/"; items: CItem[]; sel: number };
+  onPick: (v: string) => void; onHover: (i: number) => void;
+}) {
+  const lang = useLang();
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = listRef.current?.querySelector(".is-sel") as HTMLElement | null;
+    el?.scrollIntoView({ block: "nearest" });
+  }, [comp.sel]);
+  return (
+    <Popover open onClose={() => {}} anchor={anchor} placement="top-start" className="cp-comp">
+      <div className="cp-comp-head">
+        {comp.trig === "@" ? t(lang, "节点路径", "Node paths") : t(lang, "命令", "Commands")}
+        <span>↑↓ · Enter / Tab</span>
+      </div>
+      <div ref={listRef} className="cp-comp-list">
+        {comp.items.map((it, i) => (
+          <button key={it.text} className={cx("cp-comp-item", i === comp.sel && "is-sel")}
+            onMouseDown={(e) => { e.preventDefault(); onPick(it.text); }}
+            onMouseEnter={() => onHover(i)}>
+            <span className="cp-comp-text">{it.text}</span>
+            {it.sub && <span className="cp-comp-sub">{it.sub}</span>}
+          </button>
+        ))}
+      </div>
+    </Popover>
+  );
+}
+
+function StatusLine({ lang }: { lang: Lang }) {
+  const phase = useCtl<string>("statusPhase") || "";
+  const stopping = !!useCtl<boolean>("stopping");
+  if (!phase && !stopping) return null;
+  let label: ReactNode = "";
+  if (stopping) label = t(lang, "正在停止…（等当前工具完成或超时）", "Stopping… (waiting for the current tool)");
+  else if (phase === "thinking") label = t(lang, "思考中…", "Thinking…");
+  else if (phase === "generating") label = t(lang, "生成中…", "Generating…");
+  else if (phase === "planning") label = t(lang, "规划中…", "Planning…");
+  else if (phase.startsWith("tool:")) label = <><span className="cp-status-tool">{phase.slice(5)}</span> …</>;
+  else label = phase;
+  return (
+    <div className="cp-status">
+      <span className="cp-status-dot" />
+      <span>{label}</span>
+    </div>
+  );
+}
+
+function PendingBar({ lang }: { lang: Lang }) {
+  const n = Number(useCtl<number>("pendingOps")) || 0;
+  if (n <= 0) return null;
+  return (
+    <div className="cp-pending">
+      <span>{n} {t(lang, "个场景操作待确认", "scene operations pending")}</span>
+      <Button size="sm" variant="ghost" onClick={() => act("undoAll")}>{t(lang, "全部撤销", "Undo all")}</Button>
+      <Button size="sm" variant="secondary" onClick={() => act("keepAll")}>{t(lang, "全部保留", "Keep all")}</Button>
+    </div>
+  );
+}
+
+function UpdateBanner({ lang }: { lang: Lang }) {
+  const text = useCtl<string>("updateText") || "";
+  const state = useCtl<string>("updateState") || "";
+  const progress = Number(useCtl<number>("updateProgress")) || 0;
+  if (!text) return null;
+  const busy = state === "downloading" || state === "installing";
+  return (
+    <div className="cp-update">
+      <span className="cp-update-text">{text}{busy && progress > 0 ? ` ${Math.round(progress)}%` : ""}</span>
+      {(state === "available" || state === "staged") && (
+        <Button size="sm" variant="secondary" onClick={() => act("startUpdate")}>
+          {state === "staged" ? t(lang, "立即重启", "Restart now") : t(lang, "立即更新", "Update now")}
+        </Button>
+      )}
+      {!busy && (
+        <button className="cp-update-x" aria-label={t(lang, "关闭", "Dismiss")} onClick={() => act("dismissUpdate")}><X /></button>
+      )}
+    </div>
+  );
 }

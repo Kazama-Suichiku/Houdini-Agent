@@ -51,7 +51,8 @@ def test_hooks_has_no_qt_widget_api():
 
 
 def test_legacy_ui_is_gone():
-    for m in ("houdini_agent.ui", "houdini_agent.core.main_window",
+    for m in ("houdini_agent.ui.ai_tab", "houdini_agent.ui_qml", "houdini_agent.ui.host",
+              "houdini_agent.ui.mathrender", "houdini_agent.core.main_window",
               "houdini_agent.core.agent_runner", "houdini_agent.utils.ultra_optimizer"):
         with pytest.raises(ImportError):
             importlib.import_module(m)

@@ -47,7 +47,12 @@ export function connect(): Promise<Snapshot> {
   return import("./dev/fixture").then((m) => m.mockSnapshot());
 }
 
-function rawCall(target: "controller" | "window", method: string, args: unknown[]): Promise<any> {
+/** 调用任意已暴露对象（controller / window / 宿主额外注册的如 quick）上的 Slot */
+export function callTarget<T = any>(target: string, method: string, ...args: unknown[]): Promise<T> {
+  return rawCall(target, method, args);
+}
+
+function rawCall(target: string, method: string, args: unknown[]): Promise<any> {
   if (!backend) {
     if (mockMode) {
       return import("./dev/fixture").then((m) => m.mockCall(target, method, args));

@@ -599,7 +599,7 @@ def is_dir_writable(path) -> bool:
 
 
 # 轻量化业务差异包（HoudiniAgent-Patch-<ver>.zip）覆盖范围：
-# 仅打包频繁变动的 Python/QML/bridge_payload/VERSION（~1.5 MB），
+# 仅打包频繁变动的 Python/Web 前端/bridge_payload/VERSION（~1.5 MB），
 # 其余 ~108 MB 的 PySide6/Python/exe 冻结运行时通过 RUNTIME_HASH 校验一致性。
 PATCH_LAYER_ITEMS = (
     "_internal/VERSION",

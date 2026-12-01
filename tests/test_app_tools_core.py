@@ -50,7 +50,7 @@ def test_framework_collects_modules():
 
 
 def test_readonly_helper_includes_skills():
-    from houdini_agent.ui_qml.controller_shared import _is_readonly_tool, CONFIRM_TOOLS
+    from houdini_agent.ui.controller_shared import _is_readonly_tool, CONFIRM_TOOLS
     assert _is_readonly_tool("run_skill")
     assert _is_readonly_tool("skill:terrain-heightfield")
     assert _is_readonly_tool("get_geometry_info")

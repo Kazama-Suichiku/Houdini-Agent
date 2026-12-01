@@ -1,7 +1,7 @@
 # Houdini Agent Web UI — architecture & protocol
 
 The desktop UI is a React + TypeScript app (`src/`) built by Vite into one
-self-contained file, `dist/index.html`, which `houdini_agent/ui_qml/web_host.py`
+self-contained file, `dist/index.html`, which `houdini_agent/ui/web_host.py`
 loads in a `QWebEngineView` (standalone app and inside Houdini alike).
 All application logic stays in Python (`Controller` + mixins); the page is a view.
 
@@ -18,7 +18,7 @@ npm run build      # writes dist/index.html (commit it: the app loads it directl
 Live against the real app: start it with `HAGENT_WEB_DEV=http://localhost:5173`
 and the view loads the Vite dev server (hot reload) instead of `dist/`.
 
-## Bridge (`ui_qml/web_bridge.py` ⇄ `src/bridge.ts`)
+## Bridge (`ui/web_bridge.py` ⇄ `src/bridge.ts`)
 
 QWebChannel object `hagent`, fully reflective — nothing is wired per feature.
 
@@ -35,9 +35,8 @@ Row: `{index, type: "user"|"ai"|"plan", payload, blocks}`. For `ai` rows the
 per-message BlockModel is flattened into `blocks`; each block is the dict the
 Controller builds (`kind` = thinking, thinking_group, exec, prose, code,
 codepreview, todo, nodeop, nodeop_group, image, concept, meshy, confirm, askq,
-compaction, queued, …). The QML components under `ui_qml/qml/HAgent/` that
-rendered each kind are the reference for field meanings and for which slot an
-action calls.
+compaction, queued, …). Renderers live in `src/components/transcript/`;
+the Python that builds each kind is in `houdini_agent/ui/controller.py` and `mixins/`.
 
 ## Front-end conventions
 
@@ -50,3 +49,11 @@ action calls.
   Menu/Popover, Dialog, Switch, Button, Spinner, pushToast).
 - Design tokens only from `styles/theme.css` (CSS variables); no hard-coded colors.
 - One folder per area; each area owns its CSS file next to its components.
+
+## Page routes
+
+| Hash | Host | Component |
+|------|------|-----------|
+| (none) | `ui/app.py`, `ui/external_app.py` | `App` — main window |
+| `#quick` | `ui/quick_window.py` (extra target `quick`) | `quick/QuickWindow` |
+| `#picker` | `ui/houdini_picker.py` (controller target = picker bridge) | `picker/HoudiniPicker` |

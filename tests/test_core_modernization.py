@@ -269,7 +269,7 @@ def test_modularized_controller_exposes_all_mixin_slots_and_local_dispatch():
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PySide6.QtCore import QCoreApplication
     _app = QCoreApplication.instance() or QCoreApplication([])
-    from houdini_agent.ui_qml.controller import Controller, ChatModel
+    from houdini_agent.ui.controller import Controller, ChatModel
 
     ctl = Controller(ChatModel(), use_backend=False)
     mo = ctl.metaObject()
@@ -292,7 +292,7 @@ def test_modularized_controller_exposes_all_mixin_slots_and_local_dispatch():
 def test_bridge_write_target_blocks_write_after_auto_heal_to_different_hip():
     pytest.importorskip('PySide6')
     from types import SimpleNamespace
-    from houdini_agent.ui_qml.mixins.bridge_mixin import ControllerBridgeMixin
+    from houdini_agent.ui.mixins.bridge_mixin import ControllerBridgeMixin
 
     class _FakeBridge:
         def __init__(self, target):

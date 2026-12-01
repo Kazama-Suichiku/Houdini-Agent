@@ -1,3 +1,403 @@
-export function Sidebar(_: { onCollapse: () => void }) {
-  return <aside style={{ width: "var(--sidebar-width)", background: "var(--bg-sidebar)" }} />;
+// 左侧会话栏（Claude 桌面端式）：应用名 + 收起、「新对话」、搜索、导航入口、
+// 置顶 / 按日期分组的最近会话（分叉子会话缩进）、底部账号行 + 设置菜单。
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Blocks, BookTemplate, Box, Brain, ChevronDown, Clock, Code2, Download, FolderKanban, GitFork, Info, MoreHorizontal,
+  PanelLeftClose, Pencil, Pin, PinOff, Plus, Puzzle, RefreshCw, ScrollText, Search, Settings, Trash2, Type, UserRound, X, Zap,
+} from "lucide-react";
+import { callWindow } from "../../bridge";
+import { useApp, useCtl } from "../../store";
+import { t, useLang, useSignal } from "../../hooks";
+import { Button, Dialog, IconButton, Menu, Popover, Spinner, Tooltip, cx, type MenuItem } from "../ui";
+import { act, openDialog, openPanel, query, useSessions, type SessionItem } from "./rpc";
+import "./sidebar.css";
+
+type Lang = "zh" | "en";
+
+/* ---------- 日期分组 ---------- */
+
+/** 距上次更新的秒数（sessionItems 的 updated 是 epoch 秒） */
+function ageSeconds(it: SessionItem): number {
+  return it.updated ? Math.max(0, Date.now() / 1000 - it.updated) : 1e9;
+}
+
+function bucketOf(age: number): 0 | 1 | 2 | 3 {
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+  const ts = Date.now() / 1000 - age;
+  if (ts >= startToday) return 0;
+  if (ts >= startToday - 86400) return 1;
+  if (ts >= startToday - 7 * 86400) return 2;
+  return 3;
+}
+
+interface Chunk { root: SessionItem; items: SessionItem[]; age: number }
+
+/** sessionItems 已按「父 → 子」平铺；把每个根和紧随其后的子会话打成一组，分组时整体移动 */
+function chunksOf(items: SessionItem[]): Chunk[] {
+  const out: Chunk[] = [];
+  for (const it of items) {
+    if (it.depth > 0 && out.length) {
+      const c = out[out.length - 1];
+      c.items.push(it);
+      c.age = Math.min(c.age, ageSeconds(it));
+    } else out.push({ root: it, items: [it], age: ageSeconds(it) });
+  }
+  return out;
+}
+
+/* ---------- 侧栏 ---------- */
+
+export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
+  const lang = useLang();
+  const sessions = useSessions();
+  const hasWindow = useApp((st) => !!st.win);
+  const running = !!useCtl<boolean>("running");
+  const askDelete = useCtl<boolean>("askDeleteSession") !== false;
+  const [q, setQ] = useState("");
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const [toDelete, setToDelete] = useState<SessionItem | null>(null);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const searchRef = useRef<HTMLInputElement>(null);
+  const { width, startDrag } = useResizableWidth();
+
+  const groups = useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    if (ql) {
+      return [{ key: "search", label: t(lang, "搜索结果", "Results"),
+        items: sessions.filter((s) => (s.title || "").toLowerCase().includes(ql)).map((s) => ({ ...s, depth: 0 })) }];
+    }
+    const chunks = chunksOf(sessions);
+    const pinned = chunks.filter((c) => c.root.pinned);
+    const rest = chunks.filter((c) => !c.root.pinned);
+    const labels = [t(lang, "今天", "Today"), t(lang, "昨天", "Yesterday"), t(lang, "7 天内", "Previous 7 days"), t(lang, "更早", "Older")];
+    const buckets: Chunk[][] = [[], [], [], []];
+    rest.forEach((c) => buckets[bucketOf(c.age)].push(c));
+    const gs: { key: string; label: string; items: SessionItem[] }[] = [];
+    if (pinned.length) gs.push({ key: "pinned", label: t(lang, "置顶", "Pinned"), items: pinned.flatMap((c) => c.items) });
+    buckets.forEach((b, i) => {
+      if (b.length) gs.push({ key: "b" + i, label: labels[i], items: b.sort((a, c) => a.age - c.age).flatMap((c) => c.items) });
+    });
+    return gs;
+  }, [sessions, q, lang]);
+
+  const doDelete = (it: SessionItem) => {
+    if (askDelete) setToDelete(it);
+    else act("deleteSession", it.idx);
+  };
+  const empty = groups.every((g) => g.items.length === 0);
+
+  return (
+    <aside className="sb" style={{ width }}>
+      {/* 独立窗口模式下标题栏已有应用名与侧栏开关，这里不重复 */}
+      {hasWindow ? <div className="sb-top-gap" /> : (
+        <div className="sb-top">
+          <span className="sb-brand">Houdini Agent</span>
+          <IconButton size="sm" icon={<PanelLeftClose />} label={t(lang, "收起侧栏", "Close sidebar")} shortcut="Ctrl+B"
+            side="bottom" onClick={onCollapse} />
+        </div>
+      )}
+
+      <div className="sb-actions">
+        <Tooltip label={t(lang, "新对话", "New chat")} shortcut="Ctrl+Shift+O" side="right">
+          <button className="sb-new" onClick={() => act("newSession")}>
+            <span className="sb-new-icon"><Plus /></span>
+            <span>{t(lang, "新对话", "New chat")}</span>
+          </button>
+        </Tooltip>
+        <label className="sb-search">
+          <Search />
+          <input ref={searchRef} value={q} placeholder={t(lang, "搜索对话…", "Search chats…")}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setQ("");
+                searchRef.current?.blur();
+              }
+            }} />
+          {q && (
+            <button className="sb-search-clear" aria-label={t(lang, "清除", "Clear")} onClick={() => setQ("")}><X /></button>
+          )}
+        </label>
+      </div>
+
+      <nav className="sb-nav">
+        <NavItem icon={<FolderKanban />} label={t(lang, "项目", "Projects")} onClick={() => openDialog("project")} />
+        <NavItem icon={<BookTemplate />} label={t(lang, "模板库", "Templates")} onClick={() => openDialog("templates")} />
+        <NavItem icon={<Box />} label={t(lang, "Meshy 资产库", "Meshy library")} onClick={() => openPanel("library")} />
+        <NavItem icon={<Code2 />} label="Artifacts" onClick={() => openPanel("artifacts")} />
+        <NavItem icon={<Clock />} label={t(lang, "值班任务", "Watch tasks")} onClick={() => openPanel("watch")} />
+      </nav>
+
+      <div className="sb-list">
+        {empty ? (
+          <div className="sb-empty">{q ? t(lang, "没有匹配的对话", "No matching chats") : t(lang, "还没有对话", "No chats yet")}</div>
+        ) : groups.map((g) => (
+          <section key={g.key} className="sb-group">
+            <button className="sb-group-label" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: !c[g.key] }))}>
+              <span>{g.label}</span>
+              <ChevronDown className={cx("sb-group-chev", collapsed[g.key] && "is-collapsed")} />
+            </button>
+            {!collapsed[g.key] && g.items.map((it) => (
+              <SessionRow key={it.id} it={it} lang={lang} running={running && it.active}
+                canDelete={sessions.length > 1}
+                renaming={renaming === it.idx}
+                onRename={() => setRenaming(it.idx)}
+                onRenameDone={(title) => {
+                  setRenaming(null);
+                  if (title != null && title.trim() && title.trim() !== it.title) act("renameSession", it.idx, title.trim());
+                }}
+                onDelete={() => doDelete(it)} />
+            ))}
+          </section>
+        ))}
+      </div>
+
+      <AccountRow lang={lang} />
+
+      <DeleteDialog lang={lang} item={toDelete} onClose={() => setToDelete(null)} />
+      <div className="sb-resize" onMouseDown={startDrag} />
+    </aside>
+  );
+}
+
+function NavItem({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button className="sb-nav-item" onClick={onClick}>
+      <span className="sb-nav-icon">{icon}</span>
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function SessionRow({ it, lang, running, renaming, canDelete, onRename, onRenameDone, onDelete }: {
+  it: SessionItem; lang: Lang; running: boolean; renaming: boolean; canDelete: boolean;
+  onRename: () => void; onRenameDone: (title: string | null) => void; onDelete: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const title = it.title || t(lang, "新对话", "New chat");
+  const items: MenuItem[] = [
+    { key: "pin", label: it.pinned ? t(lang, "取消置顶", "Unpin") : t(lang, "置顶", "Pin"), icon: it.pinned ? <PinOff /> : <Pin />,
+      onSelect: () => act("togglePinSession", it.idx) },
+    { key: "rename", label: t(lang, "重命名", "Rename"), icon: <Pencil />, onSelect: onRename },
+    { key: "fork", label: t(lang, "分叉会话", "Fork chat"), icon: <GitFork />, onSelect: () => act("forkSession", it.idx) },
+    { key: "export", label: t(lang, "导出对话", "Export chat"), icon: <Download />,
+      onSelect: async () => {
+        if (!it.active) await act("switchSession", it.idx);
+        act("menuAction", "export");
+      } },
+    { key: "sep", label: "", separator: true },
+    { key: "del", label: t(lang, "删除", "Delete"), icon: <Trash2 />, danger: true, disabled: !canDelete, onSelect: onDelete },
+  ];
+  return (
+    <div className={cx("sb-row", it.active && "is-active", menuOpen && "is-menu")}
+      style={{ paddingLeft: 10 + it.depth * 16 }}
+      onClick={() => !renaming && !it.active && act("switchSession", it.idx)}
+      onDoubleClick={onRename}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenuOpen(true);
+      }}>
+      {it.depth > 0 && <GitFork className="sb-row-fork" />}
+      {renaming ? (
+        <RenameInput initial={title} onDone={onRenameDone} />
+      ) : (
+        <span className="sb-row-title" title={title}>{title}</span>
+      )}
+      {running && <span className="sb-row-run"><Spinner size={11} /></span>}
+      {!renaming && (
+        <button ref={moreRef} className="sb-row-more" aria-label={t(lang, "更多", "More")}
+          onClick={(e) => {
+            e.stopPropagation();
+            setMenuOpen((o) => !o);
+          }}>
+          <MoreHorizontal />
+        </button>
+      )}
+      <Popover open={menuOpen} onClose={() => setMenuOpen(false)} anchor={moreRef.current} placement="bottom-start">
+        <div onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <Menu items={items} onClose={() => setMenuOpen(false)} />
+        </div>
+      </Popover>
+    </div>
+  );
+}
+
+function RenameInput({ initial, onDone }: { initial: string; onDone: (v: string | null) => void }) {
+  const [v, setV] = useState(initial);
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (val: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(val);
+  };
+  return (
+    <input ref={ref} className="sb-rename" value={v} onChange={(e) => setV(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onBlur={() => finish(v)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") finish(v);
+        else if (e.key === "Escape") finish(null);
+      }} />
+  );
+}
+
+function DeleteDialog({ lang, item, onClose }: { lang: Lang; item: SessionItem | null; onClose: () => void }) {
+  const [dontAsk, setDontAsk] = useState(false);
+  useEffect(() => setDontAsk(false), [item]);
+  return (
+    <Dialog open={!!item} onClose={onClose} width={420} title={t(lang, "删除对话", "Delete chat")}
+      footer={<>
+        <Button variant="ghost" onClick={onClose}>{t(lang, "取消", "Cancel")}</Button>
+        <Button variant="danger" autoFocus onClick={() => {
+          if (!item) return;
+          if (dontAsk) act("setAskDeleteSession", false);
+          act("deleteSession", item.idx);
+          onClose();
+        }}>{t(lang, "删除", "Delete")}</Button>
+      </>}>
+      <p className="sb-del-text">
+        {t(lang, "确定删除「", "Delete “")}<b>{item?.title}</b>{t(lang, "」吗？此操作无法撤销。", "”? This can’t be undone.")}
+      </p>
+      <label className="sb-del-check">
+        <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
+        {t(lang, "以后删除不再询问（可在 设置 › 会话 中恢复）", "Don’t ask again (re-enable in Settings › Sessions)")}
+      </label>
+    </Dialog>
+  );
+}
+
+/* ---------- 底部账号行 ---------- */
+
+function AccountRow({ lang }: { lang: Lang }) {
+  const providerLabel = useCtl<string>("providerLabel") || "";
+  const provider = useCtl<string>("provider") || "";
+  const model = useCtl<string>("model") || "";
+  const version = useCtl<string>("appVersion") || "";
+  const theme = useCtl<string>("appTheme") || "graphite";
+  const updateState = useCtl<string>("updateState") || "";
+  const hasWindow = useApp((s) => !!s.win);
+  const [sub, setSub] = useState<{ email?: string; plan?: string } | null>(null);
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  const loadSub = () => {
+    query<any>("subscriptionStatus").then((st) => {
+      // subscriptionStatus 在非订阅 provider 下会回落到 codex；只在标题与当前 provider 一致时展示
+      if (st && st.kind && st.title && providerLabel.startsWith(st.title)) {
+        const a = (st.accounts || [])[0];
+        setSub(a ? { email: a.email, plan: a.plan } : { email: "" });
+      } else setSub(null);
+    }).catch(() => setSub(null));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(loadSub, [provider, providerLabel]);
+  useSignal("subscriptionChanged", loadSub);
+
+  const subLine = sub
+    ? (sub.email ? `${sub.plan ? sub.plan + " · " : ""}${sub.email}` : t(lang, "订阅未登录", "Not signed in"))
+    : model;
+  const themes: [string, string][] = [
+    ["day", t(lang, "日光", "Day")], ["graphite", t(lang, "石墨", "Graphite")],
+    ["noir", t(lang, "墨黑", "Noir")], ["midnight", t(lang, "午夜", "Midnight")],
+  ];
+  const updateHint = updateState === "available" ? t(lang, "有新版本", "Update available")
+    : updateState === "staged" ? t(lang, "重启即可更新", "Restart to update") : undefined;
+  const top: MenuItem[] = [
+    { key: "settings", label: t(lang, "设置", "Settings"), icon: <Settings />, shortcut: "Ctrl+,", onSelect: () => openDialog("settings") },
+    { key: "prov", label: t(lang, "模型与供应商", "Models & providers"), icon: <Blocks />, onSelect: () => openDialog("providers") },
+    ...(sub ? [{ key: "subacc", label: t(lang, "订阅账号", "Subscription account"), icon: <UserRound />, onSelect: () => openDialog("subscription") }] : []),
+    { key: "font", label: t(lang, "字体与字号", "Font & size"), icon: <Type />, onSelect: () => openDialog("font") },
+    { key: "sep2", label: "", separator: true },
+    { key: "rules", label: t(lang, "规则 (Rules)", "Rules"), icon: <ScrollText />, onSelect: () => openDialog("rules") },
+    { key: "plugins", label: t(lang, "插件与工具", "Plugins & tools"), icon: <Puzzle />, onSelect: () => openDialog("plugins") },
+    { key: "memory", label: t(lang, "长期记忆", "Memory"), icon: <Brain />, onSelect: () => openDialog("memory") },
+  ];
+  const bottom: MenuItem[] = [
+    ...(hasWindow ? [{ key: "quick", label: t(lang, "快速输入窗口", "Quick entry window"), icon: <Zap />,
+      onSelect: () => { callWindow("openQuickWindow").catch(() => {}); } }] : []),
+    { key: "update", label: t(lang, "检查更新", "Check for updates"), icon: <RefreshCw />, hint: updateHint,
+      onSelect: () => act("menuAction", "update") },
+    { key: "about", label: t(lang, "关于 Houdini Agent", "About Houdini Agent") + (version ? `  v${version}` : ""), icon: <Info />,
+      onSelect: () => openDialog("about") },
+  ];
+  const close = () => setOpen(false);
+
+  return (
+    <div className="sb-account">
+      <button ref={btnRef} className={cx("sb-account-btn", open && "is-open")} onClick={() => setOpen((o) => !o)}>
+        <span className="sb-avatar">{(providerLabel || "H").trim().charAt(0).toUpperCase()}</span>
+        <span className="sb-account-text">
+          <span className="sb-account-name">{providerLabel || "Houdini Agent"}</span>
+          <span className="sb-account-sub">{subLine}</span>
+        </span>
+        {updateHint && <span className="sb-update-dot" />}
+        <Settings className="sb-account-gear" />
+      </button>
+      <Popover open={open} onClose={close} anchor={btnRef.current} placement="top-start" className="sb-account-menu">
+        {sub?.email && <div className="sb-acc-email">{sub.email}</div>}
+        <Menu items={top} onClose={close} />
+        <div className="ui-menu-sep" />
+        <div className="sb-seg-row">
+          <span className="sb-seg-label">{t(lang, "主题", "Theme")}</span>
+          <div className="sb-seg">
+            {themes.map(([v, l]) => (
+              <button key={v} className={cx("sb-seg-btn", theme === v && "is-on")} onClick={() => act("setAppTheme", v)}>{l}</button>
+            ))}
+          </div>
+        </div>
+        <div className="sb-seg-row">
+          <span className="sb-seg-label">{t(lang, "语言", "Language")}</span>
+          <div className="sb-seg">
+            <button className={cx("sb-seg-btn", lang === "zh" && "is-on")} onClick={() => act("menuAction", "lang_zh")}>中文</button>
+            <button className={cx("sb-seg-btn", lang === "en" && "is-on")} onClick={() => act("menuAction", "lang_en")}>English</button>
+          </div>
+        </div>
+        <div className="ui-menu-sep" />
+        <Menu items={bottom} onClose={close} />
+      </Popover>
+    </div>
+  );
+}
+
+/* ---------- 宽度拖拽 ---------- */
+
+function useResizableWidth() {
+  const [width, setWidth] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem("hagent.sidebarWidth"));
+      return v >= 220 && v <= 420 ? v : 272;
+    } catch {
+      return 272;
+    }
+  });
+  const startDrag = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = width;
+    let last = w0;
+    const move = (ev: MouseEvent) => {
+      last = Math.max(220, Math.min(420, w0 + ev.clientX - x0));
+      setWidth(last);
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.classList.remove("is-col-resizing");
+      try {
+        localStorage.setItem("hagent.sidebarWidth", String(last));
+      } catch { /* 私有模式等：忽略 */ }
+    };
+    document.body.classList.add("is-col-resizing");
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  return { width, startDrag };
 }

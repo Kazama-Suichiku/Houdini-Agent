@@ -1,0 +1,109 @@
+// 对话区开发用合成数据：覆盖全部块类型（npm run dev 后访问 /?mock=transcript）。内容均为虚构。
+import type { Row } from "../types";
+
+const now = Math.floor(Date.now() / 1000);
+
+const svg = (hue: number, label: string) =>
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},45%,62%)"/><stop offset="1" stop-color="hsl(${hue + 40},40%,30%)"/></linearGradient></defs><rect width="640" height="400" fill="url(#g)"/><text x="32" y="368" font-family="sans-serif" font-size="28" fill="white" opacity="0.85">${label}</text></svg>`,
+  );
+
+export const mockRows: Row[] = [
+  { index: 0, type: "user", payload: { text: "做一个带侵蚀的山地地形，再按坡度撒松树。参考图在附件里。", ts: now - 3600, images: [svg(120, "ref 1"), svg(200, "ref 2")] }, blocks: [] },
+  {
+    index: 1, type: "ai", payload: { ts: now - 3590, done_ts: now - 3540, duration_s: 48.3, tool_calls: 7, turn_tokens: 18400 },
+    blocks: [
+      {
+        kind: "exec", label: "已运行 5 个工具",
+        tools: [
+          { state: "think", name: "思考", arg: "先看看 /obj 下有没有现成的网络", time: "3.4s", detail: "先看看 **/obj** 下有没有现成的网络。如果是空的，就走 HeightField 全流程：\n\n1. heightfield 底板\n2. noise 叠加山体\n3. erode 做水力 + 热侵蚀" },
+          { state: "ok", name: "get_network_structure", arg: "/obj", time: "0.2s", detail: "## /obj\n（空网络）" },
+          { state: "ok", name: "run_skill", arg: "terrain-heightfield", time: "0.1s", detail: "已加载 skill 正文 4.2k 字" },
+          { state: "think", name: "思考", arg: "底板 2km，分辨率 2m", time: "1.8s", detail: "底板 2km × 2km，网格 2m 够用；侵蚀迭代先给 40 次看速度。" },
+          { state: "ok", name: "create_nodes_batch", arg: "heightfield → noise → erode", time: "1.4s", detail: "创建 5 个节点：\n/obj/terrain/heightfield1\n/obj/terrain/hf_noise1\n/obj/terrain/hf_erode1\n/obj/terrain/hf_scatter1\n/obj/terrain/OUT" },
+          { state: "warn", name: "set_node_parameter", arg: "hf_erode1 / iterations", time: "0.3s", detail: "参数名不存在：iterations（应为 erodability）" },
+          { state: "ok", name: "execute_python", arg: "读取 erodability", time: "0.0s", detail: "0.35" },
+        ],
+        shells: [
+          { shellKind: "execute_python", code: "n = hou.node('/obj/terrain/hf_erode1')\nprint(n.parm('erodability').eval())", output: "0.35", error: "", success: true },
+        ],
+      },
+      { kind: "nodeop_group", ops: [
+        { kind: "nodeop", opId: "m1", badge: "+5", text: "创建了 5 个节点", paths: "/obj/terrain/heightfield1 · /obj/terrain/hf_noise1 · /obj/terrain/hf_erode1" },
+        { kind: "nodeop", opId: "m2", badge: "~", text: "erodability", old: "0.2", new: "0.35", paths: "/obj/terrain/hf_erode1" },
+        { kind: "nodeop", opId: "m3", badge: "-1", text: "删除了 1 个节点", paths: "/obj/terrain/_tmp_probe" },
+      ] },
+      { kind: "prose", md: "地形已经搭好。网络结构如下：\n\n| 节点 | 作用 | 关键参数 |\n|---|---|---|\n| `heightfield1` | 2km × 2km 底板 | grid 2m |\n| `hf_noise1` | 山体噪声 | amp 180 |\n| `hf_erode1` | 水力 + 热侵蚀 | erodability 0.35 |\n\n### 侵蚀强度\n\n侵蚀量大致按 $E = k \\cdot A^{m} S^{n}$ 计算，这里 $k = 0.35$。如果想要更深的冲沟，可以在 /obj/terrain/hf_erode1 上把 **erodability** 提到 0.5，或者：\n\n- 增加迭代次数（更慢）\n- 降低 *thermal* 角度，让碎石堆更平缓\n  - 嵌套项：同时调低 cut angle\n\n> 提示：侵蚀是整个流程里最耗时的一步，调参时先把分辨率降到 4m。\n\n$$\n\\frac{\\partial h}{\\partial t} = U - k A^m S^n\n$$\n\n- [x] 底板\n- [x] 侵蚀\n- [ ] 散布松树\n\n参考 [HeightField 文档](https://www.sidefx.com/docs/houdini/heightfields/index.html)。" },
+      { kind: "code", lang: "vex", code: "// 按坡度给松树密度\nfloat slope = volumesample(1, \"slope\", @P);\nf@density = fit(slope, 0, 35, 1, 0);\nif (@density < 0.05) removepoint(0, @ptnum);" },
+      { kind: "code", lang: "python", code: "import hou\nfor n in hou.node('/obj/terrain').children():\n    print(n.path(), n.type().name())" },
+      { kind: "image", src: svg(30, "viewport") },
+    ],
+  },
+  { index: 2, type: "user", payload: { text: "松树太密了，减一半。另外把雪线加上", ts: now - 1800 }, blocks: [] },
+  {
+    index: 3, type: "ai", payload: { ts: now - 1795, duration_s: 21.0, tool_calls: 3, turn_tokens: 6100, rated: 1 },
+    blocks: [
+      { kind: "thinking_group", total_dur: "6.2s", segments: 2, collapsed: true, steps: [
+        { kind: "thinking_step", dur: "4.0s", preview: "密度减半直接改 scatter 的 density 缩放", text: "密度减半直接改 scatter 的 density 缩放即可，不用动 VEX。" },
+        { kind: "thinking_step", dur: "2.2s", preview: "雪线用高度 + 坡度混合", text: "雪线用高度 + 坡度混合做一个 mask，然后在材质里混合。" },
+      ] },
+      { kind: "todo", items: [
+        { id: "1", text: "调低散布密度", status: "done" },
+        { id: "2", text: "高度 + 坡度做雪线 mask", status: "in_progress" },
+        { id: "3", text: "重新 cook 并截图确认", status: "pending" },
+      ] },
+      { kind: "nodeop", opId: "n9", badge: "~", text: "density_scale", old: "0.8", new: "0.4", paths: "/obj/terrain/hf_scatter1" },
+      { kind: "confirm", cid: "c1", name: "delete_node", arg: "/obj/terrain/old_trees", state: "pending" },
+      { kind: "confirm", cid: "c0", name: "create_node", arg: "geo · geo1", state: "confirmed" },
+      { kind: "askq", qid: "q1", state: "pending", questions: [
+        { id: "season", prompt: "雪线希望出现在什么高度？", options: [{ id: "low", label: "低（~800m）" }, { id: "mid", label: "中（~1400m）" }, { id: "high", label: "高（~2000m）" }] },
+        { id: "extra", prompt: "还需要哪些附加效果？", allow_multiple: true, options: [{ id: "fog", label: "山谷雾" }, { id: "rock", label: "裸岩" }, { id: "river", label: "河流" }] },
+      ] },
+      { kind: "queued", text: "顺便把相机挪到东南方向", pos: 0 },
+      { kind: "queued", text: "雪再厚一点", pos: -1 },
+      { kind: "queued", text: "算了不要河流", pos: -2 },
+      { kind: "prose", md: "密度已经从 0.8 降到 0.4，雪线 mask 正在做。" },
+    ],
+  },
+  { index: 4, type: "user", payload: { text: "生成几张松林概念图，然后做个 3D 松树", ts: now - 900 }, blocks: [] },
+  {
+    index: 5, type: "ai", payload: { ts: now - 895, duration_s: 96.4, tool_calls: 2 },
+    blocks: [
+      { kind: "concept", token: "concept1", phase: "done", prompt: "阿尔卑斯松林，晨雾，体积光，写实", images: [{ image: svg(100, "1") }, { image: svg(140, "2") }, { image: svg(160, "3") }, { image: svg(90, "4") }], selected: [], progress: 100, note: "生成结果 · 4 张，已回传给你挑选", count: 4, mode: "image", model: "nano-banana" },
+      { kind: "meshy", op: "op-77", tool: "meshy_image_to_3d", stage: "纹理烘焙", progress: 62, status: "IN_PROGRESS", done: false, ok: true, thumb: "", summary: "", backgroundable: true },
+      { kind: "meshy", op: "op-76", tool: "meshy_rig", stage: "完成", progress: 100, status: "SUCCEEDED", done: true, ok: true, thumb: "", summary: "已完成绑定：骨骼 24 根，已导入到 /obj/pine_rig" },
+      { kind: "compaction", before: "852.6k", after: "34.8k", used_llm: true, label: "852.6k → 34.8k tokens · LLM" },
+      { kind: "prose", md: "已停止（队列已清空）", notice: "stopped" },
+    ],
+  },
+  {
+    index: 6, type: "plan", payload: {
+      title: "森林场景完整流程", overview: "从地形到渲染的 5 步计划：地形、散布、材质、灯光、Karma 渲染。", complexity: "medium",
+      estimated_total_operations: 42, status: "draft", badge: "5 steps · medium", revision: 1,
+      steps: [
+        { id: "s1", label: "地形与侵蚀", title: "地形与侵蚀", state: "pending", risk: "low", detail: "HeightField 底板 + 噪声 + 侵蚀", tools: ["create_nodes_batch"], depends_on: [] },
+        { id: "s2", label: "松树散布", title: "松树散布", state: "pending", risk: "medium", detail: "按坡度和高度控制密度", sub_steps: ["scatter", "copy to points"], depends_on: ["s1"] },
+        { id: "s3", label: "雪线材质", title: "雪线材质", state: "pending", risk: "low", depends_on: ["s1"] },
+        { id: "s4", label: "灯光", title: "灯光", state: "pending", risk: "low", depends_on: ["s2", "s3"] },
+        { id: "s5", label: "Karma 渲染", title: "Karma 渲染", state: "pending", risk: "high", expected_result: "1080p 预览图", depends_on: ["s4"] },
+      ],
+      architecture: { nodes: [], connections: [], groups: [] },
+    }, blocks: [],
+  },
+  { index: 7, type: "user", payload: { text: "按计划执行", ts: now - 60 }, blocks: [] },
+  {
+    index: 8, type: "ai", payload: { ts: now - 55 },
+    blocks: [
+      { kind: "planstream", title: "灯光细化", overview: "补光与体积雾", steps: [{ title: "主光" }, { title: "补光" }, { title: "体积雾" }], architecture: { nodes: [], connections: [] } },
+      { kind: "exec", label: "正在运行 2 个工具…", tools: [
+        { state: "think", name: "思考", arg: "先建主光再调体积", time: "2.0s", detail: "先建主光再调体积。" },
+        { state: "ok", name: "create_node", arg: "/stage · distantlight", time: "0.4s", detail: "ok" },
+        { state: "run", name: "capture_viewport", arg: "1280×720", time: "", detail: "" },
+      ], shells: [] },
+      { kind: "codepreview", code: "float h = @P.y;\nf@snow = smooth(1200, 1500, h);\nf@snow *= 1 - fit(f@slope, 25, 45, 0, 1);" },
+      { kind: "mystery_kind", foo: 1 },
+      { kind: "prose", md: "错误：上游接口超时（504）", notice: "error", hint: "网络不稳定时可以稍后点「重新生成」再试。" },
+    ],
+  },
+];

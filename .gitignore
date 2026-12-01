@@ -31,7 +31,6 @@ trainData/
 # Temp/backup files
 *_backup.py
 *_new.py
-tests/qml_golden/*_current.png
 
 # Legacy directory (renamed to houdini_agent)
 HOUDINI_HIP_MANAGER/
