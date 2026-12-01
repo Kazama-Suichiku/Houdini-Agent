@@ -9,11 +9,13 @@ from pathlib import Path
 os.environ.setdefault("QML_DISABLE_DISK_CACHE", "1")
 
 try:
-    from PySide6.QtCore import QSettings, QTimer, QObject, Signal
-    from PySide6.QtWidgets import QApplication, QMainWindow
+    from PySide6.QtCore import QSettings, QTimer, QObject, Signal, Slot, Property, Qt, QEvent
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtWidgets import QApplication, QMainWindow, QSystemTrayIcon, QMenu
 except ImportError:
-    from PySide2.QtCore import QSettings, QTimer, QObject, Signal
-    from PySide2.QtWidgets import QApplication, QMainWindow
+    from PySide2.QtCore import QSettings, QTimer, QObject, Signal, Slot, Property, Qt, QEvent
+    from PySide2.QtGui import QGuiApplication
+    from PySide2.QtWidgets import QApplication, QMainWindow, QSystemTrayIcon, QMenu
 
 from houdini_agent.bridge.client import BridgeClient
 from houdini_agent.launcher.houdini_discovery import (
@@ -26,10 +28,348 @@ from houdini_agent.ui_qml.houdini_picker import pick_houdini
 
 
 _GEO_ORG = ("HoudiniAI", "External")
+_IS_WIN = (os.name == "nt")
+
+# Win32 constants for native frameless window with Win11 DWM rounded corners & Aero Snap
+_WM_NCCALCSIZE = 0x0083
+_WM_NCHITTEST = 0x0084
+_WM_NCLBUTTONDOWN = 0x00A1
+_WM_HOTKEY = 0x0312
+_HOTKEY_QUICK_ID = 0x4841
+_MOD_CONTROL = 0x0002
+_MOD_SHIFT = 0x0004
+_MOD_NOREPEAT = 0x4000
+_VK_SPACE = 0x20
+_HWND_TOPMOST = -1
+_HWND_NOTOPMOST = -2
+_HTCAPTION = 2
+_HTLEFT = 10
+_HTRIGHT = 11
+_HTTOP = 12
+_HTTOPLEFT = 13
+_HTTOPRIGHT = 14
+_HTBOTTOM = 15
+_HTBOTTOMLEFT = 16
+_HTBOTTOMRIGHT = 17
+_SM_CXSIZEFRAME = 32
+_SM_CYSIZEFRAME = 33
+_SM_CXPADDEDBORDER = 92
+_SWP_NOSIZE = 0x0001
+_SWP_NOMOVE = 0x0002
+_SWP_NOZORDER = 0x0004
+_SWP_FRAMECHANGED = 0x0020
+_DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+_DWMWA_WINDOW_CORNER_PREFERENCE = 33
+_DWMWCP_ROUND = 2
+
+
+def _apply_win11_dwm(hwnd: int, dark: bool = True):
+    """Apply Windows 11 native rounded corners, drop shadow, and dark/light border tint."""
+    if not _IS_WIN or not hwnd:
+        return
+    try:
+        import ctypes
+
+        class _MARGINS(ctypes.Structure):
+            _fields_ = [("cxLeftWidth", ctypes.c_int), ("cxRightWidth", ctypes.c_int),
+                        ("cyTopHeight", ctypes.c_int), ("cyBottomHeight", ctypes.c_int)]
+
+        dwmapi = ctypes.windll.dwmapi
+        pref = ctypes.c_int(_DWMWCP_ROUND)
+        dwmapi.DwmSetWindowAttribute(
+            ctypes.c_void_p(hwnd), ctypes.c_uint(_DWMWA_WINDOW_CORNER_PREFERENCE),
+            ctypes.byref(pref), ctypes.sizeof(pref),
+        )
+        dark_val = ctypes.c_int(1 if dark else 0)
+        dwmapi.DwmSetWindowAttribute(
+            ctypes.c_void_p(hwnd), ctypes.c_uint(_DWMWA_USE_IMMERSIVE_DARK_MODE),
+            ctypes.byref(dark_val), ctypes.sizeof(dark_val),
+        )
+        # 1px bottom margin keeps native DWM drop shadow while WM_NCCALCSIZE removes title bar
+        margins = _MARGINS(0, 0, 0, 1)
+        dwmapi.DwmExtendFrameIntoClientArea(ctypes.c_void_p(hwnd), ctypes.byref(margins))
+    except Exception:
+        pass
+
+
+class WindowBridge(QObject):
+    """Exposed to QML as `windowHost` in standalone desktop mode (None inside Houdini pane)."""
+
+    maximizedChanged = Signal()
+    pinnedOnTopChanged = Signal()
+    miniModeChanged = Signal()
+
+    def __init__(self, win=None, parent=None):
+        super().__init__(parent)
+        self._win = win
+        self._pinned = False
+        self._mini = False
+        self._saved_geo = None
+        self._quick_opener = None
+
+    def attach(self, win):
+        self._win = win
+        self.maximizedChanged.emit()
+
+    @Property(bool, constant=True)
+    def frameless(self):
+        return True
+
+    def _is_maximized(self):
+        return bool(self._win is not None and self._win.isMaximized())
+
+    maximized = Property(bool, _is_maximized, notify=maximizedChanged)
+
+    def _is_pinned(self):
+        return bool(self._pinned)
+
+    pinnedOnTop = Property(bool, _is_pinned, notify=pinnedOnTopChanged)
+
+    def _is_mini(self):
+        return bool(self._mini)
+
+    miniMode = Property(bool, _is_mini, notify=miniModeChanged)
+
+    @Slot()
+    def startDrag(self):
+        if self._win is None:
+            return
+        try:
+            wh = self._win.windowHandle()
+            if wh is not None and hasattr(wh, "startSystemMove") and wh.startSystemMove():
+                return
+        except Exception:
+            pass
+        if _IS_WIN:
+            try:
+                import ctypes
+                hwnd = int(self._win.winId())
+                ctypes.windll.user32.ReleaseCapture()
+                ctypes.windll.user32.SendMessageW(hwnd, _WM_NCLBUTTONDOWN, _HTCAPTION, 0)
+            except Exception:
+                pass
+
+    @Slot()
+    def minimize(self):
+        if self._win is not None:
+            self._win.showMinimized()
+
+    @Slot()
+    def toggleMaximize(self):
+        if self._win is None:
+            return
+        if self._win.isMaximized():
+            self._win.showNormal()
+        else:
+            self._win.showMaximized()
+        self.maximizedChanged.emit()
+
+    @Slot()
+    def closeWindow(self):
+        if self._win is not None:
+            self._win.close()
+
+    @Slot(bool)
+    def setDarkMode(self, dark):
+        if self._win is not None and _IS_WIN:
+            try:
+                _apply_win11_dwm(int(self._win.winId()), dark=bool(dark))
+            except Exception:
+                pass
+
+    @Slot()
+    def togglePinOnTop(self):
+        if self._win is None:
+            return
+        self._pinned = not self._pinned
+        if _IS_WIN:
+            try:
+                import ctypes
+                hwnd = int(self._win.winId())
+                ctypes.windll.user32.SetWindowPos(
+                    hwnd,
+                    _HWND_TOPMOST if self._pinned else _HWND_NOTOPMOST,
+                    0, 0, 0, 0,
+                    _SWP_NOMOVE | _SWP_NOSIZE,
+                )
+            except Exception:
+                pass
+        else:
+            self._win.setWindowFlag(Qt.WindowStaysOnTopHint, self._pinned)
+            self._win.show()
+        self.pinnedOnTopChanged.emit()
+
+    @Slot()
+    def toggleMiniMode(self):
+        """Toggle 440px right-edge side-dock mode hugging Houdini viewport."""
+        if self._win is None:
+            return
+        if not self._mini:
+            if self._win.isMaximized():
+                self._win.showNormal()
+            self._saved_geo = self._win.saveGeometry()
+            try:
+                screen = QGuiApplication.primaryScreen()
+                if screen is not None:
+                    geo = screen.availableGeometry()
+                    w = min(440, geo.width())
+                    h = max(640, geo.height() - 24)
+                    self._win.setGeometry(geo.x() + geo.width() - w - 12, geo.y() + 12, w, h)
+                else:
+                    self._win.resize(440, 780)
+            except Exception:
+                self._win.resize(440, 780)
+            self._mini = True
+        else:
+            self._mini = False
+            if self._saved_geo is not None:
+                try:
+                    self._win.restoreGeometry(self._saved_geo)
+                except Exception:
+                    self._win.resize(1180, 780)
+            else:
+                self._win.resize(1180, 780)
+        self.miniModeChanged.emit()
+
+    @Slot()
+    def openQuickWindow(self):
+        if callable(self._quick_opener):
+            self._quick_opener()
 
 
 class ExternalWindow(QMainWindow):
+    """Native frameless desktop window (Windows 11 DWM rounded corners + Aero Snap + 8-edge resize)."""
+
+    def __init__(self, window_bridge=None, parent=None):
+        super().__init__(parent)
+        self._window_bridge = window_bridge
+        self._dwm_ready = False
+        self._hotkey_ready = False
+        self._on_quick_hotkey = None
+        if not _IS_WIN:
+            self.setWindowFlags(self.windowFlags() | Qt.FramelessWindowHint)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if _IS_WIN and not self._dwm_ready:
+            self._dwm_ready = True
+            try:
+                import ctypes
+                hwnd = int(self.winId())
+                _apply_win11_dwm(hwnd, dark=True)
+                ctypes.windll.user32.SetWindowPos(
+                    hwnd, 0, 0, 0, 0, 0,
+                    _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER | _SWP_FRAMECHANGED,
+                )
+            except Exception:
+                pass
+        if _IS_WIN and not self._hotkey_ready:
+            try:
+                import ctypes
+                hwnd = int(self.winId())
+                ok = ctypes.windll.user32.RegisterHotKey(
+                    hwnd, _HOTKEY_QUICK_ID, _MOD_CONTROL | _MOD_SHIFT | _MOD_NOREPEAT, _VK_SPACE
+                )
+                self._hotkey_ready = bool(ok)
+            except Exception:
+                self._hotkey_ready = False
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange and self._window_bridge is not None:
+            self._window_bridge.maximizedChanged.emit()
+
+    def nativeEvent(self, eventType, message):
+        if _IS_WIN and eventType in (b"windows_generic_MSG", "windows_generic_MSG"):
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                class _MSG(ctypes.Structure):
+                    _fields_ = [
+                        ("hWnd", wintypes.HWND),
+                        ("message", wintypes.UINT),
+                        ("wParam", wintypes.WPARAM),
+                        ("lParam", wintypes.LPARAM),
+                        ("time", wintypes.DWORD),
+                        ("pt", wintypes.POINT),
+                    ]
+
+                class _NCCALCSIZE_PARAMS(ctypes.Structure):
+                    _fields_ = [("rgrc", wintypes.RECT * 3), ("lppos", ctypes.c_void_p)]
+
+                msg = _MSG.from_address(int(message))
+                if msg.message == _WM_HOTKEY and msg.wParam == _HOTKEY_QUICK_ID:
+                    if callable(self._on_quick_hotkey):
+                        QTimer.singleShot(0, self._on_quick_hotkey)
+                    return True, 0
+
+                if msg.message == _WM_NCCALCSIZE and msg.wParam:
+                    user32 = ctypes.windll.user32
+                    if user32.IsZoomed(msg.hWnd):
+                        params = _NCCALCSIZE_PARAMS.from_address(msg.lParam)
+                        pad = user32.GetSystemMetrics(_SM_CXPADDEDBORDER)
+                        fx = user32.GetSystemMetrics(_SM_CXSIZEFRAME) + pad
+                        fy = user32.GetSystemMetrics(_SM_CYSIZEFRAME) + pad
+                        params.rgrc[0].left += fx
+                        params.rgrc[0].right -= fx
+                        params.rgrc[0].top += fy
+                        params.rgrc[0].bottom -= fy
+                    return True, 0
+
+                if msg.message == _WM_NCHITTEST:
+                    user32 = ctypes.windll.user32
+                    if not user32.IsZoomed(msg.hWnd):
+                        rect = wintypes.RECT()
+                        user32.GetWindowRect(msg.hWnd, ctypes.byref(rect))
+                        # Signed 16-bit screen coords (supports multi-monitor negative coords!)
+                        x = ctypes.c_short(msg.lParam & 0xFFFF).value
+                        y = ctypes.c_short((msg.lParam >> 16) & 0xFFFF).value
+                        b = 6
+                        left = x < rect.left + b
+                        right = x >= rect.right - b
+                        top = y < rect.top + b
+                        bottom = y >= rect.bottom - b
+                        if top and left:
+                            return True, _HTTOPLEFT
+                        if top and right:
+                            return True, _HTTOPRIGHT
+                        if bottom and left:
+                            return True, _HTBOTTOMLEFT
+                        if bottom and right:
+                            return True, _HTBOTTOMRIGHT
+                        if left:
+                            return True, _HTLEFT
+                        if right:
+                            return True, _HTRIGHT
+                        if top:
+                            return True, _HTTOP
+                        if bottom:
+                            return True, _HTBOTTOM
+            except Exception:
+                pass
+        return super().nativeEvent(eventType, message)
+
     def closeEvent(self, event):
+        if _IS_WIN and self._hotkey_ready:
+            try:
+                import ctypes
+                ctypes.windll.user32.UnregisterHotKey(int(self.winId()), _HOTKEY_QUICK_ID)
+            except Exception:
+                pass
+            self._hotkey_ready = False
+        try:
+            qw = getattr(self, "_quick_window", None)
+            if qw is not None:
+                qw.close()
+        except Exception:
+            pass
+        try:
+            tray = getattr(self, "_tray", None)
+            if tray is not None:
+                tray.hide()
+        except Exception:
+            pass
         try:
             QSettings(*_GEO_ORG).setValue("geometry", self.saveGeometry())
         except Exception:
@@ -330,7 +670,8 @@ def show_tool():
         controller.restore()
     except Exception:
         pass
-    view = host.create_view(controller=controller, model=model)
+    win_bridge = WindowBridge()
+    view = host.create_view(controller=controller, model=model, window_host=win_bridge)
 
     prev = getattr(app, "_hagent_external_window", None)
     if prev is not None:
@@ -340,11 +681,12 @@ def show_tool():
         except Exception:
             pass
 
-    win = ExternalWindow()
+    win = ExternalWindow(window_bridge=win_bridge)
+    win_bridge.attach(win)
     win.setWindowTitle("Houdini Agent")
     win.setStyleSheet("QMainWindow { background-color: #0d0d0d; }")
     win.setCentralWidget(view)
-    win.setMinimumSize(420, 760)
+    win.setMinimumSize(420, 640)
     geo = QSettings(*_GEO_ORG).value("geometry")
     restored = False
     if geo is not None:
@@ -353,7 +695,7 @@ def show_tool():
         except Exception:
             restored = False
     if not restored:
-        win.resize(440, 820)
+        win.resize(1180, 780)
 
     coord = ExternalCoordinator(win, controller, repo_root)
     try:
@@ -363,6 +705,67 @@ def show_tool():
         pass
     win._controller = controller
     win._coordinator = coord
+    win._quick_window = None
+
+    def _summon_quick():
+        try:
+            if win._quick_window is None:
+                from houdini_agent.ui_qml.quick_window import QuickPromptWindow
+                win._quick_window = QuickPromptWindow(controller, main_win=win)
+            win._quick_window.toggle_summon()
+        except Exception as exc:
+            print("[external] quick window failed:", exc)
+
+    def _bring_to_front():
+        try:
+            if win.isMinimized():
+                win.showNormal()
+            win.show()
+            win.raise_()
+            win.activateWindow()
+        except Exception:
+            pass
+
+    win._on_quick_hotkey = _summon_quick
+    win_bridge._quick_opener = _summon_quick
+
+    # Native System Tray + Desktop Completion Notifications
+    win._tray = None
+    try:
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            tray = QSystemTrayIcon(_app_icon(), win)
+            tray.setToolTip("Houdini Agent")
+            menu = QMenu()
+            act_show = menu.addAction("显示 Houdini Agent")
+            act_show.triggered.connect(_bring_to_front)
+            act_quick = menu.addAction("快速提问 (Ctrl+Shift+Space)")
+            act_quick.triggered.connect(_summon_quick)
+            menu.addSeparator()
+            act_pin = menu.addAction("切换窗口置顶")
+            act_pin.triggered.connect(win_bridge.togglePinOnTop)
+            act_mini = menu.addAction("切换迷你侧边停靠")
+            act_mini.triggered.connect(win_bridge.toggleMiniMode)
+            menu.addSeparator()
+            act_quit = menu.addAction("退出")
+            act_quit.triggered.connect(win.close)
+            tray.setContextMenu(menu)
+            tray.activated.connect(lambda reason: _bring_to_front() if reason == QSystemTrayIcon.Trigger else None)
+            tray.messageClicked.connect(_bring_to_front)
+            tray.show()
+            win._tray = tray
+            win._tray_menu = menu
+
+            def _on_notify(title, body):
+                try:
+                    if not win.isActiveWindow() or win.isMinimized():
+                        tray.showMessage(str(title or "Houdini Agent"), str(body or ""), _app_icon(), 4500)
+                except Exception:
+                    pass
+
+            controller.desktopNotify.connect(_on_notify)
+    except Exception:
+        pass
+
     win.show()
     win.raise_()
     win.activateWindow()

@@ -15,6 +15,7 @@ ChatView ChatView.qml
 MessageUser MessageUser.qml
 MessageAI MessageAI.qml
 ThinkingBlock ThinkingBlock.qml
+ThinkingGroupCard ThinkingGroupCard.qml
 ExecBlock ExecBlock.qml
 NodeOpRow NodeOpRow.qml
 CodeBlock CodeBlock.qml
@@ -41,3 +42,13 @@ ProviderManager ProviderManager.qml
 TrashIcon TrashIcon.qml
 EmptyState EmptyState.qml
 TemplateLibrary TemplateLibrary.qml
+SessionSidebar SessionSidebar.qml
+InspectorPanel InspectorPanel.qml
+NodeOpGroup NodeOpGroup.qml
+ArtifactPanel ArtifactPanel.qml
+CommandPalette CommandPalette.qml
+WatchPanel WatchPanel.qml
+ProjectDialog ProjectDialog.qml
+ActionIconButton ActionIconButton.qml
+singleton Tip Tip.qml
+TipHost TipHost.qml

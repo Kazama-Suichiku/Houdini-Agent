@@ -45,3 +45,6 @@ Thumbs.db
 # 运行时用户数据 / 构建日志（不入库）
 config/templates.json
 build_*.log
+
+# Session state archives
+.omo/

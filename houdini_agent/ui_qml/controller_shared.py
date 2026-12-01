@@ -70,7 +70,9 @@ PLAN_READONLY = {"get_network_structure", "get_node_parameters", "list_children"
                  "read_selection", "check_errors", "search_local_doc",
                  "get_houdini_node_doc", "web_search", "fetch_webpage",
                  "search_memory", "list_skills", "capture_viewport",
-                 "check_houdini_connection"}
+                 "check_houdini_connection",
+                 # app 侧本地只读工具（读图/读文件/列目录）
+                 "read_image", "read_file", "list_directory"}
 
 try:
     from houdini_agent.utils.plan_manager import (
@@ -90,26 +92,31 @@ CONFIRM_TOOLS = {"create_node", "create_nodes_batch", "create_wrangle_node", "de
 try:
     from houdini_agent import meshy as _meshy
     MESHY_NETWORK_TOOLS = set(_meshy.NETWORK_TOOLS)
-    MESHY_INTERACTIVE_TOOLS = set(_meshy.INTERACTIVE_TOOLS)
+    # 生图工具（结果以图片回传给 agent 自主决策；由 QML 控制器编排视觉注入）
+    MESHY_VISION_TOOLS = set(_meshy.VISION_RETURN_TOOLS)
     MESHY_BATCH_TOOLS = set(_meshy.BATCH_TOOLS)
     MESHY_MUTATING = set(_meshy.MUTATING_TOOLS)
     MESHY_LOCAL_TOOLS = set(getattr(_meshy, "LOCAL_TOOLS", set()))
+    # 【Meshy 确认门已移除】用户拍板全链路不拦（CONFIRM_TOOLS 现为空集）
     CONFIRM_TOOLS = CONFIRM_TOOLS | set(_meshy.CONFIRM_TOOLS)
 except Exception as _meshy_err:
     _meshy = None
     MESHY_NETWORK_TOOLS = set()
-    MESHY_INTERACTIVE_TOOLS = set()
+    MESHY_VISION_TOOLS = set()
     MESHY_BATCH_TOOLS = set()
     MESHY_MUTATING = set()
     MESHY_LOCAL_TOOLS = set()
     print("[controller] meshy integration unavailable:", _meshy_err)
 
+# 当前已知 Houdini 版本字符串（如 "22.0.509"，bridge ping 时写入；
+# 供 skills 按版本过滤注册使用）
+_KNOWN_HOU_VERSION = ""
+
 # 各 Meshy 工具的中文标签（卡片标题、后台任务通知用）
 MESHY_LABELS = {
-    "meshy_text_to_3d": "文生3D", "meshy_image_to_3d": "图生3D",
-    "meshy_text_to_image": "文生图", "meshy_image_to_image": "图生图",
+    "meshy_image_to_3d": "图生3D",
+    "meshy_text_to_image": "生成图片", "meshy_image_to_image": "图生图",
     "meshy_retexture": "重打材质", "meshy_remesh": "重拓扑",
-    "meshy_concept_to_3d": "概念图转3D",
     "meshy_rig": "自动绑定", "meshy_animate": "套动作",
 }
 

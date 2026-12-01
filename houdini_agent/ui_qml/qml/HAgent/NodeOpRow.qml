@@ -27,11 +27,11 @@ Item {
     Rectangle {
         id: box
         width: parent.width
-        height: inner.implicitHeight + 18
-        color: "transparent"
-        border.color: Theme.border
+        height: inner.implicitHeight + 16
+        color: Theme.surface
+        border.color: Theme.borderSoft
         border.width: 1
-        radius: Theme.radSm
+        radius: Theme.radMd
 
         Column {
             id: inner

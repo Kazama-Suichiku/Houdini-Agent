@@ -248,10 +248,25 @@ def test_ultra_optimizer_preserves_vex_comments():
 def test_canonical_system_prompt_is_slim_and_complete():
     p_think = build_system_prompt(with_thinking=True, language='zh')
     p_no = build_system_prompt(with_thinking=False, language='en')
-    assert AIClientContextMixin._estimate_text_tokens(p_think) < 1500
+    # v2.2+: prompt 是纯路由层——领域细节全在 Instructional Skills 里。
+    # 上限 1800；再加新领域时封装新 skill，不要往这里堆细节。
+    assert AIClientContextMixin._estimate_text_tokens(p_think) < 1800
     assert '<think>' in p_think and '<think>' not in p_no
-    for must_have in ('/obj/', '0=Detail', 'verify_and_summarize', 'layout_nodes', 'create_network_box', 'labs::'):
+    for must_have in ('/obj/', 'verify_and_summarize', 'layout_nodes',
+                      'create_network_box', 'labs::',
+                      'skill:terrain-heightfield', 'skill:hda-authoring',
+                      'skill:vex-language', 'skill:shading-materials',
+                      'skill:dop-simulation', 'skill:game-engine-export',
+                      'skill:houdini-python-common', 'skill:agent-runtime',
+                      'skill:solaris-usd', 'skill:kinefx', 'skill:crowds',
+                      'skill:tops-pdg', 'skill:copernicus',
+                      'Task → skill routing'):
         assert must_have in p_think, must_have
+    # 领域细节正文不得回流系统提示（渐进披露）——参数/节点语义属于 skill；
+    # skills 索引里允许出现 skill 名与关键词（路由需要）。
+    for moved_out in ('heightfield_convert', 'baseBumpAndNormal_enable',
+                      '0=Detail', 'shop_materialpath'):
+        assert moved_out not in p_think, moved_out
 
 
 # ── 5. Modularized Controller smoke test ────────────────────────────────────

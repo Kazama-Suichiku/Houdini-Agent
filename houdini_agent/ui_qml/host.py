@@ -40,10 +40,12 @@ def register_fonts():
                 QFontDatabase.addApplicationFont(str(p))
             except Exception as e:
                 print("[host] font load failed:", ttf, e)
-    # CJK + generic fallbacks (the bundled fonts are Latin-only)
-    QFont.insertSubstitutions("Fraunces",   ["Georgia", "Microsoft YaHei", "Songti SC", "serif"])
-    QFont.insertSubstitutions("Newsreader", ["Georgia", "Microsoft YaHei", "Songti SC", "serif"])
-    QFont.insertSubstitutions("Space Mono", ["Consolas", "Courier New", "monospace"])
+    # CJK + generic fallbacks (never fall back to jagged SimSun serif on Windows)
+    QFont.insertSubstitutions("Inter",      ["Microsoft YaHei UI", "Segoe UI", "PingFang SC", "sans-serif"])
+    QFont.insertSubstitutions("Segoe UI",   ["Microsoft YaHei UI", "PingFang SC", "sans-serif"])
+    QFont.insertSubstitutions("Fraunces",   ["Microsoft YaHei UI", "Segoe UI", "Georgia", "sans-serif"])
+    QFont.insertSubstitutions("Newsreader", ["Microsoft YaHei UI", "Segoe UI", "Georgia", "sans-serif"])
+    QFont.insertSubstitutions("Space Mono", ["Cascadia Mono", "Consolas", "Microsoft YaHei UI", "monospace"])
     _FONTS_REGISTERED = True
 
 
@@ -78,7 +80,7 @@ class _FrameIncubator(_QQmlIncubationController):
             self._timer.stop()
 
 
-def create_view(parent=None, controller=None, model=None):
+def create_view(parent=None, controller=None, model=None, window_host=None):
     """Build the QQuickWidget. Returns the widget (with ._controller/._model)."""
     register_fonts()
     if model is None:
@@ -101,10 +103,12 @@ def create_view(parent=None, controller=None, model=None):
     ctx = view.rootContext()
     ctx.setContextProperty("chatModel", model)
     ctx.setContextProperty("controller", controller)
+    ctx.setContextProperty("windowHost", window_host)
     view.setResizeMode(QQuickWidget.SizeRootObjectToView)
     view.setSource(QUrl.fromLocalFile(str(MAIN_QML)))
 
     # keep python refs alive
     view._controller = controller
     view._model = model
+    view._window_host = window_host
     return view

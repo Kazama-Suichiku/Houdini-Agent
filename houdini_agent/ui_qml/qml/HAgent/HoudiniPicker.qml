@@ -3,15 +3,24 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import HAgent
 
-// Standalone Houdini version picker — Mono Editorial styling, loaded as the
-// root object of a QQuickWidget (see ui_qml/houdini_picker.py). Talks to the
-// `picker` context object: picker.installs (list), choose(i), cancel(), beginMove().
+// Standalone Houdini version picker — unified Claude-Desktop rounded modal,
+// automatically synced with the user's light/dark Theme settings.
 Rectangle {
     id: root
-    color: Theme.bg
+    color: Theme.panel
     border.color: Theme.border
     border.width: 1
-    radius: Theme.radSm
+    radius: Theme.radLg
+    clip: true
+
+    Component.onCompleted: {
+        if (picker) {
+            if (picker.appTheme) Theme.mode = picker.appTheme
+            if (picker.accentKey) Theme.accentKey = picker.accentKey
+            if (picker.fontFamilyKey) Theme.typeKey = picker.fontFamilyKey
+            if (picker.fontScale) Theme.scale = picker.fontScale
+        }
+    }
 
     property int selectedIndex: (picker && picker.installs.length > 0) ? 0 : -1
     readonly property bool hasInstalls: picker && picker.installs.length > 0
@@ -29,10 +38,10 @@ Rectangle {
         anchors.margins: 22
         spacing: 12
 
-        // --- draggable chrome bar ---
+        // --- clean draggable header row (matches Claude Desktop modal) ---
         Item {
             Layout.fillWidth: true
-            implicitHeight: 22
+            implicitHeight: 28
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.ArrowCursor
@@ -41,22 +50,24 @@ Rectangle {
             RowLayout {
                 anchors.fill: parent
                 Text {
-                    text: "HOUDINI AGENT"
-                    color: Theme.textMute
-                    font.family: Theme.fontMono
-                    font.pixelSize: Theme.fMicro
-                    font.letterSpacing: Theme.trackLabel
+                    text: "选择要连接的 Houdini"
+                    color: Theme.textBright
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Theme.fLg
+                    font.weight: Font.DemiBold
                 }
                 Item { Layout.fillWidth: true }
-                Text {
-                    id: closeBtn
-                    text: "×"
-                    color: closeMa.containsMouse ? Theme.textBright : Theme.textMute
-                    font.pixelSize: Theme.fXl
+                Rectangle {
+                    width: 28; height: 28; radius: Theme.radSm
+                    color: closeMa.containsMouse ? Theme.surface2 : "transparent"
+                    Item {
+                        anchors.centerIn: parent; width: 10; height: 10
+                        Rectangle { anchors.centerIn: parent; width: 11; height: 1.2; radius: 0.6; rotation: 45; antialiasing: true; color: closeMa.containsMouse ? Theme.textBright : Theme.textMute }
+                        Rectangle { anchors.centerIn: parent; width: 11; height: 1.2; radius: 0.6; rotation: -45; antialiasing: true; color: closeMa.containsMouse ? Theme.textBright : Theme.textMute }
+                    }
                     MouseArea {
                         id: closeMa
                         anchors.fill: parent
-                        anchors.margins: -6
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: if (picker) picker.cancel()
@@ -65,39 +76,17 @@ Rectangle {
             }
         }
 
-        // --- eyebrow + title + body ---
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Rectangle { width: 18; height: 1; color: Theme.accentLine }
-            Text {
-                text: "CONNECT"
-                color: Theme.accent
-                font.family: Theme.fontMono
-                font.pixelSize: Theme.fMicro
-                font.letterSpacing: Theme.trackLabel
-            }
-        }
-        Text {
-            Layout.fillWidth: true
-            text: "选择要连接的 Houdini"
-            color: Theme.textBright
-            font.family: Theme.fontDisplay
-            font.pixelSize: Theme.fXl
-            font.weight: Font.Medium
-            wrapMode: Text.Wrap
-        }
         Text {
             Layout.fillWidth: true
             text: "完整的节点创建、场景读取与执行需要 Houdini Bridge。选择一个 Houdini 19.5 或更高版本，Agent 会自动启动并连接。"
             color: Theme.textDim
             font.family: Theme.fontBody
             font.pixelSize: Theme.fSm
-            lineHeight: 1.3
+            lineHeight: 1.45
             wrapMode: Text.Wrap
         }
 
-        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
 
         // --- install list ---
         ListView {
@@ -221,7 +210,7 @@ Rectangle {
                     id: openTxt
                     anchors.centerIn: parent
                     text: "打开 Houdini"
-                    color: Theme.bg
+                    color: "#ffffff"
                     font.family: Theme.fontBody
                     font.pixelSize: Theme.fSm
                     font.weight: Font.Medium

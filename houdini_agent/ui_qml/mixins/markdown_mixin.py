@@ -6,6 +6,40 @@ from ..controller_shared import _esc
 
 
 class ControllerMarkdownMixin:
+    @staticmethod
+    def _is_lang_tag(s):
+        """A fence's first line counts as a language tag only if it is a short
+        ASCII token (vex / py3 / c++ ...). CJK text there is narration."""
+        import re as _re
+        return bool(s) and bool(_re.fullmatch(r"[A-Za-z0-9+#._-]{1,16}", s))
+
+    @classmethod
+    def _parse_answer(cls, text):
+        """Split markdown into prose/code segments (ProseBlock / CodeBlock).
+
+        Deterministic contract (mirrored in the system prompt): a fenced block
+        is a CODE CARD only when its first line is a language tag
+        (```vex / ```python ...). Bare ``` fences are narration and render as
+        prose — no content sniffing, so Chinese reasoning narration can never
+        show up as an ugly unbounded code card again."""
+        import re as _re
+        segs = []
+        parts = _re.split(r"```", text)
+        for i, part in enumerate(parts):
+            if i % 2 == 0:
+                if part.strip():
+                    segs.append({"kind": "prose", "html": cls._md_html(part.strip("\n"))})
+            else:
+                lines = part.split("\n")
+                first = lines[0].strip()
+                if cls._is_lang_tag(first):
+                    code = "\n".join(lines[1:]).strip("\n")
+                    segs.append({"kind": "code", "lang": first, "code": code,
+                                 "html": cls._highlight(code, first)})
+                else:
+                    segs.append({"kind": "prose", "html": cls._md_html(part.strip("\n"))})
+        return segs or [{"kind": "prose", "html": cls._md_html(text)}]
+
     def _split(self, chunk):
         self._cbuf += chunk
         OPEN, CLOSE = "<think>", "</think>"
@@ -44,30 +78,6 @@ class ControllerMarkdownMixin:
         h = _esc(text.strip("\n"))
         h = _re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", h)
         return h.replace("\n", "<br>")
-
-    @classmethod
-    def _parse_answer(cls, text):
-        """Split markdown into prose/code segments (rendered by ProseBlock / CodeBlock)."""
-        import re as _re
-        segs = []
-        parts = _re.split(r"```", text)
-        for i, part in enumerate(parts):
-            if i % 2 == 0:
-                if part.strip():
-                    segs.append({"kind": "prose", "html": cls._md_html(part.strip("\n"))})
-            else:
-                lines = part.split("\n")
-                first = lines[0].strip()
-                if first and " " not in first and len(first) <= 16:
-                    lang = first
-                    code = "\n".join(lines[1:])
-                else:
-                    lang = ""
-                    code = part
-                code = code.strip("\n")
-                segs.append({"kind": "code", "lang": lang or "code", "code": code,
-                             "html": cls._highlight(code, lang)})
-        return segs or [{"kind": "prose", "html": cls._md_html(text)}]
 
     @staticmethod
     def _inline(s):

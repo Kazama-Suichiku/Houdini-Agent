@@ -8,23 +8,27 @@ from .controller_shared import (
 )
 from .mixins import (
     ControllerBridgeMixin,
+    ControllerFileToolsMixin,
     ControllerManagementMixin,
     ControllerMarkdownMixin,
     ControllerMeshyMixin,
     ControllerPlanMixin,
     ControllerSubscriptionMixin,
     ControllerUpdaterMixin,
+    ControllerWorkbenchMixin,
 )
 
 
 class Controller(
     ControllerBridgeMixin,
+    ControllerFileToolsMixin,
     ControllerManagementMixin,
     ControllerMarkdownMixin,
     ControllerMeshyMixin,
     ControllerPlanMixin,
     ControllerSubscriptionMixin,
     ControllerUpdaterMixin,
+    ControllerWorkbenchMixin,
     QObject,
 ):
     providerChanged = Signal()
@@ -104,17 +108,26 @@ class Controller(
     _sigPlan = Signal(str)     # plan payload json -> append a plan card row
     _sigPlanStep = Signal(str) # {step_id,status,summary} json -> update plan step
     _sigMeshyProgress = Signal(str)  # json -> create/update a Meshy generation card
-    _sigConcept = Signal(str)        # json -> create/update the concept-gallery card
+    _sigConcept = Signal(str)        # legacy: gallery removed; slot is a no-op
     _sigLibrary = Signal(str)        # json {items, append} -> store on main thread
     _sigMeshyAccount = Signal(str)   # json {connected, balance, error} -> main thread
     _sigDeliverBg = Signal()         # a backgrounded Meshy task finished -> feed agent
-    _sigShowBgGallery = Signal(str)  # token -> pop an interactive gallery after a bg concept run
+    # 画廊已移除：无 _sigShowBgGallery（后台生图完成走 _enqueue_bg_feedback → MeshyCard）
     libraryOpenChanged = Signal()
     libraryChanged = Signal()        # items list changed
     libraryLoadingChanged = Signal()
     meshyAccountChanged = Signal()   # connection / balance changed
+    navHistoryChanged = Signal()     # 会话前后导航栈变化
+    bgTasksChanged = Signal()        # 后台任务状态变化（右侧 Inspector 实时更新）
+    queueChanged = Signal()          # 运行中排队发送列表变化
+    artifactsChanged = Signal()      # 会话产物（VEX/Python/Code）变化
+    artifactOpenRequested = Signal() # 请求在右侧面板打开 Artifact 预览/编辑器
+    projectsChanged = Signal()       # 项目工作区（.hip 绑定）变化
+    watchTasksChanged = Signal()     # 定时/值班任务变化
+    paletteUiAction = Signal(str)    # 命令面板触发的纯 UI 动作
+    desktopNotify = Signal(str, str) # (title, body) -> 桌面托盘通知
     # worker -> main thread, BLOCKING (Houdini tool execution)
-    _sigToolExec = Signal(str, str)
+    _sigToolExec = Signal(str, str, str)   # tool_name, kwargs_json, token（结果配对防串扰）
     # worker -> main thread: 连接自愈/修复成功后刷新上下文条（场景路径/选择）
     _sigCtxRefresh = Signal()
     # worker -> main thread: 应用内更新状态机 (state, percent, message)
@@ -172,11 +185,12 @@ class Controller(
         self._meshy_account_busy = False
         # Meshy 后台任务
         self._meshy_bg = {}             # op -> 任务进度 dict（供 meshy_task_status 查询）
+        self._meshy_ledger_loaded = False
         self._meshy_bg_requests = {}    # op -> threading.Event（请求转入后台）
         self._meshy_bg_feedback = []    # 已完成、待投递给 agent 的结果文本
         self._meshy_bg_lock = threading.Lock()
-        self._bg_galleries = {}         # token -> 后台跑完待呈现/可交互的概念图画廊数据
-        self._pending_bg_galleries = [] # agent 忙时排队待弹出的画廊 token
+        self._bg_galleries = {}         # legacy: gallery removed, kept empty
+        self._pending_bg_galleries = [] # legacy: gallery removed, kept empty
         # 用量按会话记（随会话持久化），_load_active 时绑定到当前会话的 usage
         self._token_stats = self._new_token_stats()
         self._ctx_anchor = None     # 最近一次请求的真实上下文：{"tokens", "hist_len"}
@@ -266,10 +280,14 @@ class Controller(
         self._cache_dir = self._session_cache_dir()
         self._saved_refs = {}   # session id -> 上次写盘时的签名（只重写有变化的会话）
         self._migrate_legacy_sessions()
-        self._sessions = []     # [{id, title, rows, history}]
+        self._sessions = []     # [{id, title, rows, history, pinned, parent_id, updated}]
         self._active = 0
+        self._nav_history = []
+        self._nav_pos = -1
         self._add_session()
+        self._push_nav(self._sessions[0]["id"])
         self._bind_usage(self._sessions[0])
+        self._init_workbench()
 
         # streaming UI updates (queued onto main thread)
         self._sigThink.connect(self._ui_think)
@@ -286,11 +304,10 @@ class Controller(
         self._sigImage.connect(self._ui_image)
         self._sigTodo.connect(self._ui_todo)
         self._sigMeshyProgress.connect(self._ui_meshy_progress)
-        self._sigConcept.connect(self._ui_concept)
+        self._sigConcept.connect(self._ui_concept)   # legacy no-op slot
         self._sigLibrary.connect(self._ui_library)
         self._sigMeshyAccount.connect(self._ui_meshy_account)
         self._sigDeliverBg.connect(self._flush_bg_feedback)
-        self._sigShowBgGallery.connect(self._show_bg_gallery)
         self._sigShell.connect(self._ui_shell)
         self._sigStatus.connect(self._ui_status)
         self._sigPreview.connect(self._ui_preview)
@@ -589,11 +606,35 @@ class Controller(
     def _get_confirm(self): return self._confirm_mode
     confirmMode = Property(bool, _get_confirm, notify=confirmModeChanged)
 
+    @Slot(bool)
+    def setConfirmMode(self, on):
+        on = bool(on)
+        if on != self._confirm_mode:
+            self._confirm_mode = on
+            self._set_pref("confirm_mode", on)
+            self.confirmModeChanged.emit()
+            self.toast.emit(self.tr("执行前确认") if on else self.tr("已切换为跳过权限确认"))
+
     def _get_ask_delete(self): return self._ask_delete_session
     askDeleteSession = Property(bool, _get_ask_delete, notify=askDeleteSessionChanged)
 
     def _get_cook_realtime(self): return self._cook_realtime
     cookRealtime = Property(bool, _get_cook_realtime, notify=cookRealtimeChanged)
+
+    @Slot(bool)
+    def setCookRealtime(self, on):
+        on = bool(on)
+        if on != self._cook_realtime:
+            self._cook_realtime = on
+            self._set_pref("cook_realtime", on)
+            self.cookRealtimeChanged.emit()
+            self.toast.emit(self.tr("实时 Cook") + (" ON" if on else " OFF"))
+
+    def _get_can_go_back(self): return self._nav_pos > 0
+    canGoBack = Property(bool, _get_can_go_back, notify=navHistoryChanged)
+
+    def _get_can_go_forward(self): return 0 <= self._nav_pos < len(self._nav_history) - 1
+    canGoForward = Property(bool, _get_can_go_forward, notify=navHistoryChanged)
 
     def _get_auto_silent_update(self): return self._auto_silent_update
     autoSilentUpdate = Property(bool, _get_auto_silent_update, notify=autoSilentUpdateChanged)
@@ -618,6 +659,15 @@ class Controller(
 
     def _get_memory(self): return self._memory_enabled
     memoryEnabled = Property(bool, _get_memory, notify=memoryChanged)
+
+    @Slot(bool)
+    def setMemoryEnabled(self, on):
+        on = bool(on)
+        if on != self._memory_enabled:
+            self._memory_enabled = on
+            self._set_pref("memory_enabled", on)
+            self.memoryChanged.emit()
+            self.toast.emit(self.tr("长期记忆") + (" ON" if on else " OFF"))
 
     def _get_image_count(self): return len(self._pending_images)
     imageCount = Property(int, _get_image_count, notify=imagesChanged)
@@ -1014,10 +1064,44 @@ class Controller(
 
 
     # ---- multi-session ----
-    def _add_session(self, title=None):
+    def _add_session(self, title=None, parent_id=""):
         self._sessions.append({"id": uuid.uuid4().hex[:8], "title": title or "新对话",
                                "rows": [], "history": [], "updated": time.time(),
+                               "pinned": False, "parent_id": parent_id or "",
                                "provider": self._provider, "model": self._model_name})
+
+    def _push_nav(self, sid):
+        if not sid:
+            return
+        if 0 <= self._nav_pos < len(self._nav_history) and self._nav_history[self._nav_pos] == sid:
+            return
+        del self._nav_history[self._nav_pos + 1:]
+        self._nav_history.append(sid)
+        if len(self._nav_history) > 40:
+            self._nav_history = self._nav_history[-40:]
+        self._nav_pos = len(self._nav_history) - 1
+        self.navHistoryChanged.emit()
+
+    def _prune_nav(self):
+        live = {s["id"] for s in self._sessions}
+        new_hist = []
+        new_pos = -1
+        for i, sid in enumerate(self._nav_history):
+            if sid in live and (not new_hist or new_hist[-1] != sid):
+                new_hist.append(sid)
+            if i == self._nav_pos:
+                new_pos = len(new_hist) - 1
+        self._nav_history = new_hist
+        if self._sessions:
+            cur_id = self._sessions[self._active]["id"]
+            if new_pos < 0 or (new_pos < len(new_hist) and new_hist[new_pos] != cur_id):
+                if cur_id in new_hist:
+                    new_pos = len(new_hist) - 1 - new_hist[::-1].index(cur_id)
+                else:
+                    new_hist.append(cur_id)
+                    new_pos = len(new_hist) - 1
+        self._nav_pos = new_pos
+        self.navHistoryChanged.emit()
 
     def _serialize_rows(self):
         """Plain (JSON-safe) rows: AI block models -> block lists."""
@@ -1141,12 +1225,16 @@ class Controller(
     def _upgrade_stored_blocks(self, blocks):
         """历史消息是保存时就转好的富文本：加载时补上后来才有的渲染（就地修改）。
         - 回答里的 LaTeX 公式（加公式渲染之前保存的会话）
-        - 思考块的 **标题** 加粗（以前只存了纯文本）"""
+        - 思考块的 **标题** 加粗 + 首行预览（以前只存了纯文本）
+        - 被裸 ``` 围栏误存成 code 的中文叙述，重新分类为 prose（Claude 风格正文）
+        - 连续的 nodeop 块合并折叠为 nodeop_group（Claude Code 折叠卡片风格）"""
+        if not isinstance(blocks, list):
+            return
         try:
             from houdini_agent.ui_qml.mathrender import rerender_html
         except Exception:
             rerender_html = None
-        for b in blocks or []:
+        for b in blocks:
             if not isinstance(b, dict):
                 continue
             kind = b.get("kind")
@@ -1155,8 +1243,69 @@ class Controller(
                     b["html"] = rerender_html(b["html"])
                 except Exception as e:
                     print("[controller] re-render math failed:", e)
-            elif kind == "thinking" and b.get("text") and not b.get("html"):
-                b["html"] = self._think_html(b["text"])
+            elif kind == "thinking":
+                if b.get("text") and not b.get("html"):
+                    b["html"] = self._think_html(b["text"])
+                if b.get("text") and b.get("preview") is None:
+                    b["preview"] = self._think_preview(b["text"])
+            elif kind == "code" and (b.get("lang") or "") in ("", "code"):
+                # Bare-fenced blocks (no language tag) saved before the
+                # lang-tag contract: re-render as prose. Tagged code stays.
+                b["kind"] = "prose"
+                b["html"] = self._md_html(b.get("code") or "")
+                b["text"] = b.get("code") or ""
+                b.pop("lang", None)
+        # Absorb stored thinking blocks into ONE exec block as tool rows
+        # (Claude style): no standalone thinking cards. Adjacent non-tool
+        # blocks between thinking steps stay in place; the exec block is
+        # inserted at the FIRST thinking position.
+        has_thinking = any(isinstance(b, dict) and b.get("kind") == "thinking"
+                           for b in blocks)
+        if has_thinking:
+            exec_block = None
+            out = []
+            for b in blocks:
+                if isinstance(b, dict) and b.get("kind") == "thinking":
+                    if b.get("text") and not b.get("html"):
+                        b["html"] = self._think_html(b["text"])
+                    preview = self._think_preview(b.get("text") or "")
+                    row = {"state": "think", "name": "思考",
+                           "arg": preview, "time": str(b.get("dur") or ""),
+                           "detail": b.get("text") or ""}
+                    if exec_block is None:
+                        exec_block = {"kind": "exec", "label": "", "tools": [row], "shells": []}
+                        out.append(exec_block)
+                    else:
+                        exec_block["tools"].append(row)
+                else:
+                    out.append(b)
+            if exec_block is not None:
+                n_tools = sum(1 for r in exec_block["tools"] if r.get("state") != "think")
+                exec_block["label"] = "已运行 %d 个工具" % n_tools if n_tools else "思考过程"
+            blocks[:] = out
+
+        # Merge runs of 2+ consecutive legacy nodeop blocks into a single collapsible nodeop_group
+        merged = []
+        run = []
+
+        def flush_run():
+            if len(run) >= 2:
+                merged.append({"kind": "nodeop_group", "ops": list(run)})
+            elif len(run) == 1:
+                merged.append(run[0])
+            run.clear()
+
+        for b in blocks:
+            if isinstance(b, dict) and b.get("kind") == "nodeop":
+                run.append(b)
+            elif isinstance(b, dict) and b.get("kind") == "nodeop_group":
+                run.extend(b.get("ops") or [])
+            else:
+                flush_run()
+                merged.append(b)
+        flush_run()
+        if len(merged) != len(blocks):
+            blocks[:] = merged
 
     def _load_active(self):
         # 切换/新建会话时清掉上一会话残留的附带图片，避免它泄漏到新会话的图生图里。
@@ -1192,7 +1341,10 @@ class Controller(
         self._plan_row = None
         self._plan_payload = None
         self._plan_idmap = {}
+        if hasattr(self, "_session_allowed_tools"):
+            self._session_allowed_tools.clear()
         self._refresh_tokens()
+        self.artifactsChanged.emit()
 
     @staticmethod
     def _new_token_stats():
@@ -1219,10 +1371,51 @@ class Controller(
 
     @Slot(result="QVariantList")
     def sessionItems(self):
-        return [{"title": (self.tr(s["title"]) if s["title"] == "新对话" else s["title"]),
-                 "active": (i == self._active),
-                 "time": self._rel_time(s.get("updated"))}
-                for i, s in enumerate(self._sessions)]
+        # 组装成支持置顶 + 父子分叉缩进（Claude Desktop 风格）的平坦展示列表，
+        # 每项仍携带原始 idx 供 switchSession / forkSession / deleteSession 使用。
+        id_to_idx = {s["id"]: i for i, s in enumerate(self._sessions)}
+        children_by_parent = {}
+        roots = []
+        for i, s in enumerate(self._sessions):
+            pid = s.get("parent_id") or ""
+            if pid and pid in id_to_idx and pid != s["id"]:
+                children_by_parent.setdefault(pid, []).append(i)
+            else:
+                roots.append(i)
+
+        # 置顶优先，其余保持原序（新会话在后则按最近更新倒序或保持；这里保持置顶在前、非置顶逆序最近优先）
+        pinned_roots = [i for i in roots if self._sessions[i].get("pinned")]
+        normal_roots = [i for i in roots if not self._sessions[i].get("pinned")]
+        ordered_roots = pinned_roots + list(reversed(normal_roots))
+
+        out = []
+        visited = set()
+
+        def emit_item(i, depth):
+            if i in visited:
+                return
+            visited.add(i)
+            s = self._sessions[i]
+            out.append({
+                "idx": i,
+                "id": s["id"],
+                "title": (self.tr(s["title"]) if s["title"] == "新对话" else s["title"]),
+                "active": (i == self._active),
+                "time": self._rel_time(s.get("updated")),
+                "pinned": bool(s.get("pinned", False)),
+                "parent_id": s.get("parent_id") or "",
+                "depth": depth,
+                "has_children": bool(children_by_parent.get(s["id"])),
+            })
+            for ci in children_by_parent.get(s["id"], []):
+                emit_item(ci, min(depth + 1, 2))
+
+        for ri in ordered_roots:
+            emit_item(ri, 0)
+        for i in range(len(self._sessions)):
+            if i not in visited:
+                emit_item(i, 0)
+        return out
 
     @Slot(int)
     def switchSession(self, idx):
@@ -1234,8 +1427,43 @@ class Controller(
         self._snapshot_active()
         self._active = idx
         self._load_active()
+        self._push_nav(self._sessions[self._active]["id"])
         self.sessionsChanged.emit()
         self._save_all()
+
+    @Slot()
+    def navSessionBack(self):
+        if self._running or self._nav_pos <= 0:
+            return
+        target_id = self._nav_history[self._nav_pos - 1]
+        for i, s in enumerate(self._sessions):
+            if s["id"] == target_id:
+                self._snapshot_active()
+                self._active = i
+                self._nav_pos -= 1
+                self._load_active()
+                self.sessionsChanged.emit()
+                self.navHistoryChanged.emit()
+                self._save_all()
+                return
+        self._prune_nav()
+
+    @Slot()
+    def navSessionForward(self):
+        if self._running or self._nav_pos >= len(self._nav_history) - 1:
+            return
+        target_id = self._nav_history[self._nav_pos + 1]
+        for i, s in enumerate(self._sessions):
+            if s["id"] == target_id:
+                self._snapshot_active()
+                self._active = i
+                self._nav_pos += 1
+                self._load_active()
+                self.sessionsChanged.emit()
+                self.navHistoryChanged.emit()
+                self._save_all()
+                return
+        self._prune_nav()
 
     @Slot()
     def newSession(self):
@@ -1246,8 +1474,221 @@ class Controller(
         self._add_session()
         self._active = len(self._sessions) - 1
         self._load_active()
+        self._push_nav(self._sessions[self._active]["id"])
         self.sessionsChanged.emit()
         self._save_all()
+
+    @Slot(int)
+    def forkSession(self, idx):
+        """分叉会话（Claude Desktop Fork）：复制全部历史与上下文，并挂在原会话下形成父子关系。"""
+        if self._running:
+            self.toast.emit(self.tr("当前正在运行，不能分叉会话"))
+            return
+        if idx < 0 or idx >= len(self._sessions):
+            idx = self._active
+        self._snapshot_active()
+        src = self._sessions[idx]
+        base_title = src.get("title") or "新对话"
+        fork_title = base_title if base_title.endswith("(fork)") else (base_title + " (fork)")
+        fork_sess = {
+            "id": uuid.uuid4().hex[:8],
+            "title": fork_title,
+            "rows": copy.deepcopy(src.get("rows", [])),
+            "history": copy.deepcopy(src.get("history", [])),
+            "usage": copy.deepcopy(src.get("usage") or {}),
+            "updated": time.time(),
+            "pinned": False,
+            "parent_id": src.get("id") or "",
+            "provider": src.get("provider", self._provider),
+            "model": src.get("model", self._model_name),
+        }
+        self._sessions.append(fork_sess)
+        self._active = len(self._sessions) - 1
+        self._load_active()
+        self._push_nav(fork_sess["id"])
+        self.sessionsChanged.emit()
+        self._save_all()
+        self.toast.emit(self.tr("已分叉会话"))
+
+    @Slot(int, str)
+    def renameSession(self, idx, title):
+        if idx < 0 or idx >= len(self._sessions):
+            return
+        t = (title or "").strip()
+        if not t:
+            return
+        self._sessions[idx]["title"] = t
+        self._sessions[idx]["updated"] = time.time()
+        self.sessionsChanged.emit()
+        self._save_all()
+
+    @Slot(int)
+    def togglePinSession(self, idx):
+        if idx < 0 or idx >= len(self._sessions):
+            return
+        cur = bool(self._sessions[idx].get("pinned", False))
+        self._sessions[idx]["pinned"] = not cur
+        self.sessionsChanged.emit()
+        self._save_all()
+
+    @Slot(result="QVariantMap")
+    def inspectorState(self):
+        """聚合右侧 Claude-Desktop 风格 Inspector 面板所需的全部实时数据。"""
+        active_inst = None
+        for inst in (self._houdini_instances or []):
+            if inst.get("active"):
+                active_inst = inst
+                break
+        hip_path = (active_inst.get("hip_path") if active_inst else "") or ""
+        hip_name = (active_inst.get("hip_name") if active_inst else "") or ""
+        hip_dir = ""
+        if hip_path:
+            try:
+                hip_dir = str(Path(hip_path).parent)
+            except Exception:
+                hip_dir = ""
+
+        tstats = self.tokenStats() or {}
+        ctx_pct = float(tstats.get("ctx_pct") or 0.0)
+
+        meshy_acct = {}
+        try:
+            meshy_acct = self.meshyAccount() or {}
+        except Exception:
+            pass
+        meshy_connected = bool(meshy_acct.get("connected"))
+        meshy_balance = int(meshy_acct.get("balance", -1)) if meshy_acct.get("balance") is not None else -1
+
+        rules_cnt = plugins_cnt = skills_cnt = 0
+        try:
+            rules_cnt = sum(1 for r in (self.rulesItems() or []) if r.get("enabled", True))
+        except Exception:
+            pass
+        try:
+            plugins_cnt = sum(1 for p in (self.pluginItems() or []) if p.get("enabled", True))
+        except Exception:
+            pass
+        try:
+            skills_cnt = len(self.skillItems() or [])
+        except Exception:
+            pass
+
+        h_conn = self._get_houdini_connected_prop()
+        connector_count = (1 if h_conn else 0) + (1 if meshy_connected else 0) + plugins_cnt
+
+        bg_running = []
+        bg_done = 0
+        bg_fail = 0
+        try:
+            for t in list(self._meshy_bg.values()):
+                if not isinstance(t, dict):
+                    continue
+                if t.get("done"):
+                    bg_done += 1
+                    if t.get("ok") is False:
+                        bg_fail += 1
+                else:
+                    bg_running.append({
+                        "op": str(t.get("op") or ""),
+                        "label": str(t.get("label") or t.get("tool") or "Meshy"),
+                        "stage": str(t.get("stage") or ""),
+                        "progress": int(t.get("progress") or 0),
+                    })
+        except Exception:
+            pass
+
+        return {
+            "houdiniConnected": h_conn,
+            "instanceLabel": self._get_active_instance_label(),
+            "instanceCount": self._get_houdini_instance_count(),
+            "hipName": hip_name,
+            "hipPath": hip_path,
+            "hipDir": hip_dir,
+            "scenePath": self._scene_path,
+            "sceneSelection": self._scene_sel,
+            "ctxPct": max(0.0, min(1.0, ctx_pct)),
+            "ctxText": self._ctx_text,
+            "tokenText": self._token_text,
+            "meshyConnected": meshy_connected,
+            "meshyBalance": meshy_balance,
+            "rulesCount": rules_cnt,
+            "pluginsCount": plugins_cnt,
+            "skillsCount": skills_cnt,
+            "connectorCount": connector_count,
+            "running": self._running,
+            "statusPhase": self._status_phase,
+            "pendingOps": self._pending_ops,
+            "bgRunning": bg_running,
+            "bgDone": bg_done,
+            "bgFail": bg_fail,
+        }
+
+    @Slot()
+    def openHipFolder(self):
+        """在系统文件管理器中打开当前 .hip 工程目录（未打开工程时打开本地缓存目录）。"""
+        target = None
+        for inst in (self._houdini_instances or []):
+            if inst.get("active") and inst.get("hip_path"):
+                p = Path(inst["hip_path"]).parent
+                if p.exists():
+                    target = p
+                    break
+        if target is None and self._cache_dir and self._cache_dir.exists():
+            target = self._cache_dir
+        if target is None:
+            self.toast.emit(self.tr("未找到可打开的工程目录"))
+            return
+        try:
+            if sys.platform == "win32":
+                os.startfile(str(target))
+            else:
+                from houdini_agent.qt_compat import QUrl
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+        except Exception as e:
+            self.toast.emit(str(e))
+
+    @Slot(str, result="QVariantList")
+    def findInChat(self, query):
+        """会话内搜索（Ctrl+F）：返回所有命中的消息行号与摘要片段。"""
+        q = (query or "").strip().lower()
+        if not q:
+            return []
+        hits = []
+        for idx, it in enumerate(self._model._items):
+            rtype = it.get("type")
+            pay = it.get("payload") or {}
+            texts = []
+            if rtype == "user":
+                texts.append(str(pay.get("text") or ""))
+            elif rtype == "plan":
+                texts.append(str(pay.get("title") or ""))
+                for st in (pay.get("steps") or []):
+                    if isinstance(st, dict):
+                        texts.append(str(st.get("title") or st.get("description") or ""))
+            elif rtype == "ai":
+                bm = pay.get("bm")
+                blocks = bm.to_list() if bm else (pay.get("blocks") or [])
+                for b in blocks:
+                    if not isinstance(b, dict):
+                        continue
+                    if b.get("kind") == "nodeop_group":
+                        for op in (b.get("ops") or []):
+                            if isinstance(op, dict):
+                                for k in ("text", "paths", "old", "new"):
+                                    if op.get(k):
+                                        texts.append(str(op.get(k)))
+                    for k in ("text", "code", "cmd", "stdout", "stderr", "detail", "label", "summary", "paths"):
+                        v = b.get(k)
+                        if v:
+                            texts.append(str(v))
+            joined = "\n".join(texts)
+            pos = joined.lower().find(q)
+            if pos >= 0:
+                s = max(0, pos - 24)
+                e = min(len(joined), pos + len(q) + 36)
+                snippet = joined[s:e].replace("\n", " ").strip()
+                hits.append({"row": idx, "snippet": snippet})
+        return hits
 
     @Slot(bool)
     def setAskDeleteSession(self, on):
@@ -1671,6 +2112,7 @@ class Controller(
         cache_miss = int(s.get("cache_miss", 0) or 0)
         cache_denom = int(s.get("input", 0) or 0) or (cache_read + cache_write + cache_miss)
         hit_rate = (min(float(cache_read), float(cache_denom)) / float(cache_denom)) if cache_denom > 0 else 0.0
+        bd = self._estimate_breakdown() or {}
         return {
             "requests": s["requests"], "input": s["input"], "output": s["output"],
             "reasoning": s["reasoning"], "cache_read": cache_read,
@@ -1681,6 +2123,23 @@ class Controller(
             "cache_total": cache_denom,
             "cache_hit_rate": hit_rate,
             "model": self._model_name,
+            # 上下文构成（Claude Desktop context breakdown）；无会话时为空 → UI 隐藏
+            "has_breakdown": bool(bd),
+            "bd_messages": bd.get("messages", 0),
+            "bd_system": bd.get("system_prompt", 0),
+            "bd_tools": bd.get("mcp_tools", 0),
+            "bd_skills": bd.get("skills", 0),
+            "bd_memory": bd.get("memory_files", 0),
+            "bd_buffer": bd.get("autocompact_buffer", 0),
+            "bd_free": bd.get("free", 0),
+            "bd_tools_n": bd.get("n_tools", 0),
+            "bd_skills_n": bd.get("n_skills", 0),
+            "bd_memory_n": bd.get("n_memory", 0),
+            "bd_agents_n": bd.get("n_agents", 0),
+            # 距自动压缩：真实触发点(85% 上限) - 当前用量。老公式 limit-used-buffer
+            # 会把 1000k 窗口的阈值显示成 902.5k，实际 850k 就压缩了。
+            "until_compact": self._fmt_k(
+                max(0, bd.get("compaction_at", int(ctx_limit * 0.85)) - ctx_used)),
         }
 
     @Slot(int)
@@ -1713,6 +2172,7 @@ class Controller(
             del self._sessions[idx]
             if self._active > idx:
                 self._active -= 1
+        self._prune_nav()
         self.sessionsChanged.emit()
         self._save_all()
 
@@ -2063,6 +2523,9 @@ class Controller(
             self._cache_dir.mkdir(parents=True, exist_ok=True)
             manifest = {"active": self._active,
                         "sessions": [{"id": s["id"], "title": s["title"],
+                                      "pinned": bool(s.get("pinned", False)),
+                                      "parent_id": s.get("parent_id") or "",
+                                      "updated": s.get("updated") or 0,
                                       "provider": s.get("provider", self._provider),
                                       "model": s.get("model", self._model_name)}
                                      for s in self._sessions]}
@@ -2077,6 +2540,9 @@ class Controller(
                 if old is not None and old[0] is sig[0] and old[1] is sig[1] and old[2:] == sig[2:]:
                     continue
                 data = {"id": s["id"], "title": s["title"], "rows": s["rows"], "history": s["history"],
+                        "pinned": bool(s.get("pinned", False)),
+                        "parent_id": s.get("parent_id") or "",
+                        "updated": s.get("updated") or 0,
                         "provider": s.get("provider", self._provider),
                         "model": s.get("model", self._model_name),
                         "usage": s.get("usage") or {}}
@@ -2091,6 +2557,7 @@ class Controller(
 
     def _session_sig(self, s):
         return (s.get("rows"), s.get("history"), s.get("title"),
+                bool(s.get("pinned", False)), s.get("parent_id") or "",
                 s.get("provider", self._provider), s.get("model", self._model_name))
 
     @Slot()
@@ -2110,12 +2577,18 @@ class Controller(
                     d = json.loads(p.read_text(encoding="utf-8"))
                     loaded.append({"id": d.get("id", sid), "title": d.get("title", "新对话"),
                                    "rows": d.get("rows", []), "history": d.get("history", []),
+                                   "pinned": bool(d.get("pinned", entry.get("pinned", False))),
+                                   "parent_id": d.get("parent_id", entry.get("parent_id", "")) or "",
+                                   "updated": d.get("updated", entry.get("updated", 0)),
                                    "provider": d.get("provider", entry.get("provider", self._provider)),
                                    "model": d.get("model", entry.get("model", self._model_name)),
                                    "usage": d.get("usage") if isinstance(d.get("usage"), dict) else {}})
             if loaded:
                 self._sessions = loaded
                 self._active = min(int(manifest.get("active", 0)), len(loaded) - 1)
+                self._nav_history = [self._sessions[self._active]["id"]]
+                self._nav_pos = 0
+                self.navHistoryChanged.emit()
                 # 磁盘内容即已保存状态；旧会话里内联的 base64 图片顺手外置，
                 # 被迁移的会话不记签名，下面立即重写一次把文件瘦下来。
                 migrated = False
@@ -2143,10 +2616,12 @@ class Controller(
     @Slot(str, result=bool)
     def send(self, text):
         text = (text or "").strip()
-        if not text or self._running:
-            if self._running:
-                self.toast.emit("当前正在运行，先停止或等待完成后再发送")
+        if not text:
             return False
+        if self._running:
+            # Queue while running (Claude Code style) — never block user typing!
+            self.enqueuePrompt(text)
+            return True
         if self._sub_kind() and self._session and not self._sub_logged_in():
             self.toast.emit(self.tr("请先登录 %s" % PROVIDER_LABELS.get(self._provider, "")))
             self._sub_dialog_provider = self._provider
@@ -2177,16 +2652,20 @@ class Controller(
         self._pending_images = []
         if images or not supports_vision:
             self.imagesChanged.emit()
+        run_prompt = text
+        prj_ins = self._active_project_instructions() if hasattr(self, "_active_project_instructions") else ""
+        if prj_ins:
+            run_prompt = prj_ins + "\n\n" + text
         if self._session and self._mode == "Plan":
             self._plan_phase = "planning"
-            self._start_run(text, tools=self._planning_tools(), max_iter=20, images=images)
+            self._start_run(run_prompt, tools=self._planning_tools(), max_iter=20, images=images)
         elif self._session and self._mode == "Ask":
             # Ask = read-only: restrict to non-mutating tools
             self._plan_phase = "idle"
-            self._start_run(text, tools=self._ask_tools(), max_iter=15, images=images)
+            self._start_run(run_prompt, tools=self._ask_tools(), max_iter=15, images=images)
         else:
             self._plan_phase = "idle"
-            self._start_run(text, tools=None, max_iter=None, images=images)
+            self._start_run(run_prompt, tools=None, max_iter=None, images=images)
         return True
 
     def _start_run(self, user_text, tools, max_iter, images=None):
@@ -2245,12 +2724,13 @@ class Controller(
     # ---- run state ----
     def _reset_run_state(self):
         self._blocks = []
-        self._think_block = None
+        self._think_block = None   # exec 块内的当前思考行（state:"think"）
+        self._think_t0 = None
         self._answer_blocks = []   # prose/code segments (rebuilt live)
         self._exec_block = None
+        self._nodeop_group = None
         self._todo_block = None
         self._meshy_ops = {}            # op id -> Meshy progress block dict
-        self._concept_blocks = {}       # token -> concept-gallery block dict
         self._meshy_turn_cache = {}     # tool+args signature -> result (per-run dedup)
         self._preview_block = None      # streaming VEX preview
         self._planstream_block = None   # streaming plan preview
@@ -2439,6 +2919,17 @@ class Controller(
 
     def _dispatch_ui_local_tool(self, tool_name, kwargs):
         """统一分派 UI 本地工具（不经过 Houdini/Bridge/网络）。未命中返回 None。"""
+        # SKILL.md（Agent Skills 开放标准）skill 的执行：读 Markdown 文件，
+        # 不需要 Houdini——app 侧直接处理（Houdini 侧 skills 包可能是旧打包，
+        # 没有这些 skill；run_skill 走 bridge 会报"不存在"）。
+        if tool_name.startswith("skill:") or tool_name == "run_skill":
+            res = self._dispatch_skill_tool(tool_name, kwargs)
+            if res is not None:
+                return res
+        # 读图/读文件/列目录（app 侧本地执行）
+        file_res = self._dispatch_file_tool(tool_name, kwargs)
+        if file_res is not None:
+            return file_res
         handlers = {
             "create_plan": lambda kw: self._handle_create_plan(kw),
             "update_plan_step": lambda kw: self._handle_update_plan_step(kw),
@@ -2466,12 +2957,10 @@ class Controller(
         if local_res is not None:
             return local_res
 
-        # Meshy 非交互网络工具：同轮去重命中时直接返回旧结果，且【放在确认门之前】——
-        # 否则会让用户为一个其实只返回缓存、不会真正生成/扣费的重复调用再确认一次。
+        # Meshy 网络工具：同轮去重命中时直接返回旧结果——避免重复生成/扣费。
         is_meshy_net = tool_name in MESHY_NETWORK_TOOLS and _meshy is not None
-        is_meshy_interactive = tool_name in MESHY_INTERACTIVE_TOOLS
         meshy_sig = None
-        if is_meshy_net and not is_meshy_interactive:
+        if is_meshy_net:
             try:
                 meshy_sig = tool_name + "|" + json.dumps(kwargs, sort_keys=True, default=str)
             except Exception:
@@ -2481,8 +2970,9 @@ class Controller(
                 print("[meshy] 同轮去重（确认前）：跳过重复调用 %s" % tool_name)
                 return _cache[meshy_sig]
 
-        # per-tool approval (confirm mode)
-        if self._confirm_mode and tool_name in CONFIRM_TOOLS:
+        # per-tool approval (confirm mode; respects session-level allowlist)
+        if (self._confirm_mode and tool_name in CONFIRM_TOOLS
+                and tool_name not in getattr(self, "_session_allowed_tools", ())):
             if not self._await_confirm(tool_name, kwargs):
                 return {"success": False, "error": "用户取消了该操作"}
 
@@ -2493,9 +2983,9 @@ class Controller(
         # Meshy 网络工具：app 侧后台线程执行，绝不进 Houdini/bridge
         if is_meshy_net:
             cache = getattr(self, "_meshy_turn_cache", None)
-            if is_meshy_interactive:
-                mode = "concept" if tool_name == "meshy_concept_to_3d" else "image"
-                res = self._run_meshy_concept(kwargs, mode=mode, tool_name=tool_name)
+            if tool_name in MESHY_VISION_TOOLS:
+                # 生图工具（画廊已移除）：并行生成后结果图回传给 agent，由 agent 自看自选
+                res = self._run_meshy_image_gen(kwargs, tool_name=tool_name)
             else:
                 cnt = int(kwargs.get("count", 1) or 1)
                 if cnt > 1 and tool_name in MESHY_BATCH_TOOLS:
@@ -2542,17 +3032,25 @@ class Controller(
                 return {"success": False, "error": str(e)}
         # Houdini tools → main thread (blocking)
         import json
+        import uuid as _uuid
         with self._tool_lock:
             while not self._tool_q.empty():
                 try:
                     self._tool_q.get_nowait()
                 except queue.Empty:
                     break
-            self._sigToolExec.emit(tool_name, json.dumps(kwargs, ensure_ascii=False))
+            # token 配对：主线程若在 emit 前已卡在上一轮（BlockingQueuedConnection
+            # 只在主线程空闲时收到），上一轮超时的【迟到结果】绝不能被本轮拿走
+            # （结果串扰 = 模型收到错误工具的答案）。按 token 丢弃一切不匹配结果。
+            token = _uuid.uuid4().hex[:8]
+            self._sigToolExec.emit(tool_name, json.dumps(kwargs, ensure_ascii=False), token)
             try:
-                res = self._tool_q.get(timeout=75)
-                self._last_activity = time.monotonic()
-                return res
+                while True:
+                    tok, res = self._tool_q.get(timeout=75)
+                    if tok == token:
+                        self._last_activity = time.monotonic()
+                        return res
+                    print("[tool-exec] 丢弃迟到的过期结果 (tok=%s, 期待 %s)" % (tok, token))
             except queue.Empty:
                 if self._session:
                     self._session.stop()
@@ -2562,7 +3060,8 @@ class Controller(
     # tools that mutate the scene (need an undo group + node-change snapshot)
     _MUTATING = {"create_node", "create_nodes_batch", "create_wrangle_node", "delete_node",
                  "set_node_parameter", "connect_nodes", "copy_node", "batch_set_parameters",
-                 "set_display_flag", "execute_python", "run_skill"}
+                 "set_display_flag", "execute_python", "run_skill",
+                 "layout_nodes", "create_network_box", "add_nodes_to_box", "undo_redo"}
     _MUTATING = _MUTATING | MESHY_MUTATING   # + import_3d_asset（导入会建节点）
     # tools that can trigger a scene cook (measure + report timing)
     _COOK_TRIGGERING = {"create_node", "create_nodes_batch", "create_wrangle_node",
@@ -2570,7 +3069,8 @@ class Controller(
                         "batch_set_parameters", "execute_python", "run_skill"}
 
     @Slot(str, str)
-    def _on_tool_exec_main(self, name, kwargs_json):
+    @Slot(str, str, str)
+    def _on_tool_exec_main(self, name, kwargs_json, token=""):
         """Runs on the Qt main thread → safe to call hou.* / mcp.execute_tool.
         Wraps mutating tools in an undo group and snapshots the target network
         before/after to detect created/deleted nodes (locale-independent)."""
@@ -2624,7 +3124,7 @@ class Controller(
                 except Exception:
                     pass
         self._touch_activity()
-        self._tool_q.put(result)
+        self._tool_q.put((token, result))
 
     _SLOW_COOK_SEC = 12.0
 
@@ -2815,6 +3315,123 @@ class Controller(
                 est += len(json.dumps(t, ensure_ascii=False, default=str)) // 4 + 30
         return max(0, int(est))
 
+    def _estimate_breakdown(self):
+        """上下文构成估算（对齐 Claude Desktop 的 context breakdown）：
+        消息 / 系统提示词 / MCP 工具 / Skills / 记忆文件 / 自动压缩缓冲 / 可用空间。
+        无后端会话时返回 None（UI 侧隐藏分区条）。"""
+        sess = self._session
+        if not sess:
+            return None
+        limit = self._context_limit()
+        # AgentSession 把系统提示词存在 _sys_think/_sys_no_think（无 system_prompt 属性）；
+        # Skills 不是独立文本块，而是 run_skill/list_skills 等工具 schema 的一部分。
+        sys_prompt = str(getattr(sess, "_sys_think", "") or "")
+        if not sys_prompt:
+            sys_prompt = str(getattr(sess, "system_prompt", "") or "")
+
+        def est_chars(t):
+            return len(json.dumps(t, ensure_ascii=False, default=str)) if t else 0
+
+        def chars_to_tok(c):
+            return int(c // 3) + 4
+
+        # 消息走 _estimate_messages_tokens（与头部锚点同一口径）：
+        # 图片按固定额度计（765/张），文本按 tokenizer 启发式——不能用
+        # len(json.dumps)/3 暴算，附图的 base64 data URI 会以千倍权重炸掉
+        # 整个 breakdown（"消息 1154.9k / 100%"、"可用空间 0" 就是这么来的）。
+        try:
+            est_fn = getattr(sess.client, "_estimate_messages_tokens", None)
+        except Exception:
+            est_fn = None
+        msgs_tok = 0
+        try:
+            msgs = sess.build_messages(False) or []
+        except Exception:
+            msgs = []
+        # build_messages 含系统提示时剔除，避免与 system_prompt 双计
+        if msgs and msgs[0].get("role") == "system":
+            msgs = msgs[1:]
+        if est_fn:
+            msgs_tok = int(est_fn(msgs, None))
+        else:
+            for m in msgs:
+                msgs_tok += chars_to_tok(est_chars(m))
+
+        # 记忆文件（检索上下文）：与 _heuristic_ctx 同路径
+        mem_chars = 0
+        try:
+            query = self._latest_user_text()
+            extra_fn = getattr(sess, "_context_messages", None)
+            extra = extra_fn(query, True, self._memory_enabled) if extra_fn and query else []
+            for m in extra or []:
+                mem_chars += est_chars(m)
+        except Exception:
+            pass
+
+        tools = self._active_tools_for_context()
+        tools_chars = sum(est_chars(t) for t in tools)
+        # Skills 在本应用里以工具 schema（run_skill/list_skills + 技能文档）存在，
+        # 单独按文本估算恒为 0 —— 把 skill 类工具从工具构成里单列成 Skills 一行。
+        skill_prefixes = ("run_skill", "list_skills", "analyze_", "get_bounding_info",
+                          "compare_attributes", "find_", "trace_", "perf_")
+
+        def is_skill_tool(t):
+            name = str((t.get("function") or t).get("name", ""))
+            return any(name == p or name.startswith(p) for p in skill_prefixes)
+
+        skill_tools = [t for t in tools if is_skill_tool(t)]
+        other_tools = [t for t in tools if not is_skill_tool(t)]
+
+        tools_tok = chars_to_tok(sum(est_chars(t) for t in other_tools))
+        skills_tok = chars_to_tok(sum(est_chars(t) for t in skill_tools))
+        sys_tok = len(sys_prompt) // 3
+
+        mem_tok = chars_to_tok(mem_chars)
+        # used 不再与 _estimate_ctx() 取 max：两者口径不同（锚点含上一轮真实
+        # 计量 + 每条消息 4 token 附加费），取 max 会让分项加总对不上总数，
+        # 且 used 可能超过 limit 把 free 挤成 0。分项自洽优先。
+        used = msgs_tok + sys_tok + tools_tok + skills_tok + mem_tok
+        # 自动压缩缓冲：Claude 保留约 3% 窗口；剩余全部记为可用空间
+        buffer_tok = int(limit * 0.03)
+        free = max(0, limit - used - buffer_tok)
+        # 子行计数：工具条目 / 记忆条目 / 自定义智能体
+        n_tools = len(other_tools)
+        n_skills = len(skill_tools)
+        try:
+            n_mem = len(extra or [])
+        except Exception:
+            n_mem = 0
+        try:
+            n_agents = len(getattr(self, "_custom_agents", []) or [])
+        except Exception:
+            n_agents = 0
+        return {
+            "messages": msgs_tok,
+            "system_prompt": sys_tok,
+            "mcp_tools": tools_tok,
+            "skills": skills_tok,
+            "memory_files": mem_tok,
+            "autocompact_buffer": buffer_tok,
+            "free": free,
+            "limit": limit,
+            # 自动压缩真实触发点（后端 _compaction_threshold，85% 上限）——
+            # UI footer 用它算"还剩多少触发压缩"，而不是 limit-buffer（那会
+            # 把 850k 的阈值误显示成 902.5k）。
+            "compaction_at": self._compaction_threshold_for(limit),
+            "n_tools": n_tools,
+            "n_skills": n_skills,
+            "n_memory": n_mem,
+            "n_agents": n_agents,
+        }
+
+    def _compaction_threshold_for(self, limit):
+        """与后端 ai_client_context._compaction_threshold 同一公式（避免 UI/后端两个数）。"""
+        limit = max(1, int(limit or 128000))
+        ratio_cap = int(limit * 0.85)
+        if limit >= 32000:
+            return min(ratio_cap, max(int(limit * 0.5), limit - 16000))
+        return ratio_cap
+
     def _anchored_ctx(self):
         """有真实用量锚点时：锚点 + 之后新增消息/待发图片的估算；history 被裁剪或清空则返回 None。"""
         a = self._ctx_anchor
@@ -2883,7 +3500,7 @@ class Controller(
             n = len(acts) if isinstance(acts, (list, tuple)) else 1
             n = max(1, min(n, 10))
             extra = "%d 个动作 · 约 %d credits" % (n, n * 3)
-        elif tool_name in ("meshy_text_to_3d", "meshy_image_to_3d",
+        elif tool_name in ("meshy_image_to_3d",
                            "meshy_retexture", "meshy_remesh"):
             # 这些是可 count>1 批量的计费工具：把数量显式标出来，避免用户以为只生成 1 个。
             try:
@@ -2928,14 +3545,58 @@ class Controller(
             self._answer_dirty = False
         self._bm.sync(self._blocks)
 
+    @staticmethod
+    def _think_preview(text):
+        """Extract a clean single-line preview of a thinking block (Claude Code style)."""
+        if not text:
+            return ""
+        for ln in str(text).splitlines():
+            s = ln.strip().lstrip("#*-•> ").replace("**", "").replace("`", "").strip()
+            if s:
+                return s[:120]
+        return ""
+
+    def _close_think(self):
+        """Finalize the current ReAct thinking step: settle its duration row
+        inside the exec block (thinking renders as a tool row, not a card)."""
+        if self._think_block is not None:
+            try:
+                t0 = self._think_t0 if self._think_t0 is not None else self._t0
+                dur = max(0.1, time.monotonic() - t0)
+            except Exception:
+                dur = 0.0
+            self._think_block["time"] = "%.1fs" % dur
+            if self._think_text and not self._think_block.get("arg"):
+                self._think_block["arg"] = self._think_preview(self._think_text)
+            # 展开行时能看到思考全文
+            if self._think_text:
+                self._think_block["detail"] = self._think_text
+            self._think_block = None
+            self._think_t0 = None
+            self._think_text = ""
+            self._flush()
+
     def _ensure_think(self):
         if self._think_block is None:
-            self._think_block = {"kind": "thinking", "dur": "…", "text": ""}
-            self._blocks.insert(0, self._think_block)
+            # 思考是 exec 块内的一行（Claude 语义：整轮 think+tools 一个折叠组）。
+            # 上一轮的 exec 若已无运行中工具则先闭合——下一轮思考/工具开新块，
+            # 保持时间线顺序。
+            if self._exec_block is not None:
+                has_running = any(r.get("state") == "run" for r in (self._exec_block.get("tools") or []))
+                if not has_running:
+                    self._exec_block = None
+            self._nodeop_group = None
+            self._ensure_exec()
+            self._think_t0 = time.monotonic()
+            self._think_text = ""
+            self._think_block = {"state": "think", "name": "思考", "arg": "",
+                                 "time": "…", "detail": ""}
+            self._exec_block.setdefault("tools", []).append(self._think_block)
+            self._flush()
 
     def _ensure_exec(self):
         if self._exec_block is None:
-            self._exec_block = {"kind": "exec", "label": "Executing…", "tools": [], "shells": []}
+            self._exec_block = {"kind": "exec", "label": "执行中…", "tools": [], "shells": []}
             self._blocks.append(self._exec_block)
 
     def _recompute_answer(self):
@@ -2974,19 +3635,26 @@ class Controller(
         self._answer_blocks = merged
         self._blocks.extend(merged)
 
+    @Slot("QVariant", bool)
+    def setThinkGroupCollapsed(self, block, collapsed):
+        # 【已废弃】思考不再是独立组卡（并入 exec 块的工具行）；保留 slot 兼容旧 QML。
+        return
+
     @Slot(str)
     def _ui_think(self, t):
         self._touch_activity()
-        self._think_text += t
         self._ensure_think()
-        self._think_block["text"] = self._think_text
-        self._think_block["html"] = self._think_html(self._think_text)
+        self._think_text += t
+        # 流式期间把当前段摘要写进 exec 行的 arg（模型可直接读），节流不需要：
+        # preview 计算很轻。detail 不放全文——展开时才需要，收尾时一次性写入。
+        self._think_block["arg"] = self._think_preview(self._think_text)
         self._flush()
-
 
     @Slot(str)
     def _ui_content(self, t):
         self._touch_activity()
+        self._close_think()
+        self._nodeop_group = None
         self._prose_text += t
         self._answer_dirty = True
         self._flush()
@@ -2994,9 +3662,12 @@ class Controller(
     @Slot(str, str)
     def _ui_tool_call(self, name, arg):
         self._touch_activity()
+        self._close_think()
         self._ensure_exec()
         self._exec_block["tools"].append({"state": "run", "name": name, "arg": arg, "time": "", "detail": ""})
-        self._exec_block["label"] = "Executing… (%d)" % len(self._exec_block["tools"])
+        # label 只统计真实工具行（state=="think" 的是思考行，不算工具）
+        n_tools = sum(1 for r in self._exec_block["tools"] if r.get("state") != "think")
+        self._exec_block["label"] = "正在运行 %d 个工具…" % n_tools
         self._flush()
 
     @Slot(str, bool, str)
@@ -3008,7 +3679,8 @@ class Controller(
                     row["state"] = "ok" if ok else "warn"
                     row["detail"] = detail
                     break
-            self._exec_block["label"] = "Completed · %d tools" % len(self._exec_block["tools"])
+            n = sum(1 for r in self._exec_block["tools"] if r.get("state") != "think")
+            self._exec_block["label"] = "已运行 %d 个工具" % n
         self._clear_preview()
         self._flush()
 
@@ -3019,11 +3691,7 @@ class Controller(
         self._status_phase = ""
         self.statusChanged.emit()
         self._clear_preview()
-        if self._think_block is not None:
-            try:
-                self._think_block["dur"] = "%.1fs" % (time.monotonic() - self._t0)
-            except Exception:
-                self._think_block["dur"] = ""
+        self._close_think()
         # re-render the final answer as markdown + highlighted code blocks
         self._finalize_answer()
         self._calibrate_ctx()
@@ -3054,9 +3722,17 @@ class Controller(
         # 本轮结束后，若有已完成的后台 Meshy 任务结果在排队，投递给 agent 继续
         if self._meshy_bg_feedback:
             QTimer.singleShot(0, self._flush_bg_feedback)
-        # 本轮结束后，弹出排队中的后台概念图画廊（供用户挑选）
-        if self._pending_bg_galleries:
-            QTimer.singleShot(0, self._drain_pending_bg_galleries)
+        # 刷新 Artifacts 列表 + 长任务完成发桌面托盘通知 + 自动派发排队中的下一条消息
+        self.artifactsChanged.emit()
+        try:
+            elapsed = time.monotonic() - getattr(self, "_t0", time.monotonic())
+            if elapsed >= 8.0 and not err:
+                title = self._sessions[self._active]["title"] if self._sessions else "Houdini Agent"
+                self.desktopNotify.emit(title, self.tr("任务已完成（用时 %.1f 秒）") % elapsed)
+        except Exception:
+            pass
+        if hasattr(self, "_drain_next_queued"):
+            self._drain_next_queued()
 
 
     # ---- markdown + code rendering of the final answer ----

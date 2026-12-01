@@ -7,7 +7,12 @@ import HAgent
 Item {
     id: root
     property var msg: ({})
+    property int rowIndex: -1
+    property int rated: 0   // 0=none, 1=up, -1=down
+    function loc(s) { return controller ? (controller.lang, controller.tr(s)) : s }
     implicitHeight: bodyRow.implicitHeight
+
+    HoverHandler { id: aiHover }
 
     RowLayout {
         id: bodyRow
@@ -15,16 +20,17 @@ Item {
         spacing: 0
 
         Rectangle {
+            visible: false
             Layout.fillHeight: true
-            Layout.preferredWidth: 1
-            color: Theme.accentLine
+            Layout.preferredWidth: 0
+            color: "transparent"
         }
 
         ColumnLayout {
             id: col
             Layout.fillWidth: true
-            Layout.leftMargin: 14
-            spacing: 12
+            Layout.leftMargin: 0
+            spacing: 8   // Claude ReAct rhythm: thinking→tool→nodeop cards sit close together
 
             // empty-state generating indicator
             RowLayout {
@@ -52,8 +58,10 @@ Item {
                     visible: shown
                     active: shown
                     sourceComponent: block.kind === "thinking" ? cThink
+                                   : block.kind === "thinking_group" ? cThinkGroup
                                    : block.kind === "exec"     ? cExec
                                    : block.kind === "nodeop"   ? cNode
+                                   : block.kind === "nodeop_group" ? cNodeGroup
                                    : block.kind === "code"     ? cCode
                                    : block.kind === "confirm"  ? cConfirm
                                    : block.kind === "askq"     ? cAskq
@@ -63,12 +71,13 @@ Item {
                                    : block.kind === "codepreview" ? cPrev
                                    : block.kind === "planstream" ? cPlanS
                                    : block.kind === "meshy"    ? cMeshy
-                                   : block.kind === "concept"  ? cConcept
                                    : block.kind === "compaction" ? cCompact
                                    : cProse
                     Component { id: cThink; ThinkingBlock { block: bl.block; width: bl.width } }
+                    Component { id: cThinkGroup; ThinkingGroupCard { block: bl.block; width: bl.width } }
                     Component { id: cExec;  ExecBlock     { block: bl.block; width: bl.width } }
                     Component { id: cNode;  NodeOpRow     { block: bl.block; width: bl.width } }
+                    Component { id: cNodeGroup; NodeOpGroup { block: bl.block; width: bl.width } }
                     Component { id: cCode;  CodeBlock     { block: bl.block; width: bl.width } }
                     Component { id: cProse; ProseBlock    { block: bl.block; width: bl.width } }
                     Component { id: cConfirm; ConfirmCard { block: bl.block; width: bl.width } }
@@ -79,7 +88,6 @@ Item {
                     Component { id: cPrev;  CodePreviewBlock { block: bl.block; width: bl.width } }
                     Component { id: cPlanS; PlanStreamBlock { block: bl.block; width: bl.width } }
                     Component { id: cMeshy; MeshyCard { block: bl.block; width: bl.width } }
-                    Component { id: cConcept; ConceptGalleryCard { block: bl.block; width: bl.width } }
                     Component {
                         id: cCompact
                         RowLayout {
@@ -105,6 +113,46 @@ Item {
                             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
                         }
                     }
+                }
+            }
+
+            // Quiet hover action strip (Copy / Regenerate / Continue / Fork / Thumbs Up & Down -> reward_engine)
+            // Claude Desktop style: 16px vector icon buttons.
+            Row {
+                Layout.fillWidth: true
+                spacing: 4
+                visible: rep.count > 0 && root.rowIndex >= 0 && !(controller && controller.running)
+                opacity: (aiHover.hovered || root.rated !== 0) ? 1.0 : 0.0
+                height: visible ? 26 : 0
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+
+                ActionIconButton {
+                    glyph: "copy"; tip: root.loc("复制")
+                    onActivated: if (controller) controller.copyMessageMarkdown(root.rowIndex)
+                }
+                ActionIconButton {
+                    glyph: "retry"; tip: root.loc("重新生成")
+                    onActivated: if (controller) controller.regenerateFromRow(root.rowIndex)
+                }
+                ActionIconButton {
+                    glyph: "forward"; tip: root.loc("继续")
+                    onActivated: if (controller) controller.continueResponse()
+                }
+                ActionIconButton {
+                    glyph: "edit"; tip: root.loc("分叉")
+                    onActivated: if (controller) controller.forkFromRow(root.rowIndex)
+                }
+                ActionIconButton {
+                    id: btnUp
+                    glyph: "up"; tip: "+1"
+                    opacity: root.rated === 1 ? 1.0 : 0.62
+                    onActivated: { root.rated = 1; if (controller) controller.rateMessage(root.rowIndex, true) }
+                }
+                ActionIconButton {
+                    id: btnDown
+                    glyph: "down"; tip: "-1"
+                    opacity: root.rated === -1 ? 1.0 : 0.62
+                    onActivated: { root.rated = -1; if (controller) controller.rateMessage(root.rowIndex, false) }
                 }
             }
         }

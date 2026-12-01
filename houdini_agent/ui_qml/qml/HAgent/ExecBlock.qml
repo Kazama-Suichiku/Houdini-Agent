@@ -1,66 +1,108 @@
 import QtQuick
+import QtQuick.Layouts
 import HAgent
 
-// Collapsible execution group with tool rows.
+// Claude-Desktop-style collapsible tool execution group:
+//   - Quiet borderless inline disclosure row (human-readable mixed case, zero shouting uppercase)
+//   - Expands into a clean indented timeline with a delicate 2px left rail
 Item {
     id: eb
     property var block: ({})
     property bool collapsed: true
     property var tools: (block && block.tools) ? block.tools : []
     property var shells: (block && block.shells) ? block.shells : []
+    property bool anyRunning: {
+        for (var i = 0; i < tools.length; i++) if (tools[i].state === "run") return true
+        return false
+    }
+    property bool anyWarn: {
+        for (var i = 0; i < tools.length; i++) if (tools[i].state === "warn") return true
+        return false
+    }
     function shellOut(s) {
         if (!s) return ""
         return (s.error && s.error.length) ? s.error : (s.output || "")
     }
-    implicitHeight: box.height
+    implicitHeight: inner.implicitHeight
 
-    Rectangle {
-        id: box
+    Column {
+        id: inner
         width: parent.width
-        height: inner.implicitHeight
-        color: "transparent"
-        border.color: Theme.border
-        border.width: 1
-        radius: Theme.radSm
+        spacing: 4
 
-        Column {
-            id: inner
-            width: parent.width
+        // Quiet inline disclosure trigger (matches ThinkingBlock visual language)
+        Rectangle {
+            id: head
+            width: Math.min(parent.width, headRow.implicitWidth + 18)
+            height: Math.round(28 * Theme.scale)
+            radius: Theme.radSm
+            color: headMa.containsMouse ? Theme.surface : "transparent"
+            Behavior on color { ColorAnimation { duration: 100 } }
 
-            Item {
-                id: head
-                width: parent.width
-                height: Math.round(38 * Theme.scale)
-                Row {
-                    anchors.left: parent.left; anchors.leftMargin: 13
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-                    Text { text: "◆"; color: Theme.accent; font.pixelSize: Theme.fSm; anchors.verticalCenter: parent.verticalCenter }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(80, head.width - 58)
-                        elide: Text.ElideRight
-                        text: ((eb.block.label || "Executing…") + (eb.shells.length > 0 ? (" · " + eb.shells.length + " shell") : "")).toUpperCase()
-                        color: Theme.textDim
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.fMicro
-                        font.letterSpacing: Theme.trackLabel
+            RowLayout {
+                id: headRow
+                anchors.fill: parent
+                anchors.leftMargin: 6; anchors.rightMargin: 8
+                spacing: 7
+
+                // Subtle status indicator
+                Rectangle {
+                    width: 6; height: 6; radius: 3
+                    color: eb.anyRunning ? Theme.accent : eb.anyWarn ? Theme.warn : Theme.ok
+                    SequentialAnimation on opacity {
+                        running: eb.anyRunning; loops: Animation.Infinite
+                        NumberAnimation { to: 0.25; duration: 550 }
+                        NumberAnimation { to: 1.0; duration: 550 }
                     }
                 }
+
                 Text {
-                    anchors.right: parent.right; anchors.rightMargin: 13
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: eb.collapsed ? "▸" : "▾"
-                    color: Theme.textMute; font.pixelSize: Theme.fMicro
+                    Layout.maximumWidth: Math.max(120, eb.width - 54)
+                    elide: Text.ElideRight
+                    text: (eb.block.label || "执行工具中…") + (eb.shells.length > 0 ? (" · " + eb.shells.length + " shell") : "")
+                    color: headMa.containsMouse ? Theme.textBright : Theme.textDim
+                    font.family: Theme.fontBody
+                    font.pixelSize: Theme.fXs
+                    font.weight: Font.Medium
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: eb.collapsed = !eb.collapsed }
+
+                // Pure vector rotating chevron
+                Item {
+                    Layout.preferredWidth: 10; Layout.preferredHeight: 10
+                    rotation: eb.collapsed ? 0 : 90
+                    Behavior on rotation { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Rectangle { x: 2.5; y: 2.3; width: 5.5; height: 1.2; radius: 0.6; rotation: 45; antialiasing: true; color: Theme.textMute }
+                    Rectangle { x: 2.5; y: 5.8; width: 5.5; height: 1.2; radius: 0.6; rotation: -45; antialiasing: true; color: Theme.textMute }
+                }
             }
 
-            Rectangle { visible: !eb.collapsed; width: parent.width; height: 1; color: Theme.border }
+            MouseArea {
+                id: headMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: eb.collapsed = !eb.collapsed
+            }
+        }
+
+        // Expanded tool timeline with delicate 2px left rail
+        Item {
+            visible: !eb.collapsed
+            width: parent.width
+            implicitHeight: visible ? expandedCol.implicitHeight + 4 : 0
+
+            Rectangle {
+                x: 8; y: 2
+                width: 2; height: parent.height - 4; radius: 1
+                color: Theme.borderSoft
+            }
 
             Column {
-                visible: !eb.collapsed
-                width: parent.width
+                id: expandedCol
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.leftMargin: 18
+                spacing: 2
+
                 Repeater {
                     model: eb.tools
                     delegate: Item {
@@ -69,29 +111,38 @@ Item {
                         property bool open: false
                         property bool hasDetail: modelData.detail && modelData.detail.length > 0
                         width: parent.width
-                        height: line.height + (open && hasDetail ? detail.height : 0)
+                        height: line.height + (open && hasDetail ? detail.height + 4 : 0)
 
-                        Item {
+                        Rectangle {
                             id: line
                             width: parent.width
-                            height: Math.round(34 * Theme.scale)
+                            height: Math.round(28 * Theme.scale)
+                            radius: 6
+                            color: (toolRow.hasDetail && tMa.containsMouse) ? Theme.surface : "transparent"
                             Text {
                                 id: toolState
-                                anchors.left: parent.left; anchors.leftMargin: 13
+                                anchors.left: parent.left; anchors.leftMargin: 6
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.state === "warn" ? "!" : modelData.state === "run" ? "◐" : "✓"
-                                color: modelData.state === "warn" ? Theme.warn : modelData.state === "run" ? Theme.accent : Theme.ok
-                                font.pixelSize: Theme.fSm
+                                // Claude style: quiet glyphs — check for done, dot for running, ! only on real warnings
+                                text: modelData.state === "warn" ? "!"
+                                    : modelData.state === "run" ? "●"
+                                    : modelData.state === "think" ? "✦"
+                                    : "✓"
+                                color: modelData.state === "warn" ? Theme.warn
+                                    : modelData.state === "run" ? Theme.accent
+                                    : modelData.state === "think" ? Theme.accent
+                                    : Theme.textMute
+                                font.pixelSize: modelData.state === "run" ? Theme.fMicro : Theme.fXs
                                 width: 14; horizontalAlignment: Text.AlignHCenter
                             }
                             Text {
                                 id: toolName
-                                anchors.left: toolState.right; anchors.leftMargin: 9
+                                anchors.left: toolState.right; anchors.leftMargin: 6
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(Math.round(135 * Theme.scale), Math.max(72, line.width * 0.33))
+                                width: Math.min(Math.round(150 * Theme.scale), Math.max(76, line.width * 0.35))
                                 text: modelData.name || ""
                                 elide: Text.ElideRight
-                                color: Theme.textBright; font.family: Theme.fontMono; font.pixelSize: Theme.fXs
+                                color: Theme.text; font.family: Theme.fontMono; font.pixelSize: Theme.fXs
                             }
                             Text {
                                 anchors.left: toolName.right; anchors.leftMargin: 8
@@ -103,7 +154,7 @@ Item {
                             }
                             Text {
                                 id: toolTime
-                                anchors.right: parent.right; anchors.rightMargin: 13
+                                anchors.right: parent.right; anchors.rightMargin: 6
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.round(42 * Theme.scale)
                                 horizontalAlignment: Text.AlignRight
@@ -112,7 +163,9 @@ Item {
                                 color: Theme.textMute; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
                             }
                             MouseArea {
+                                id: tMa
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 enabled: toolRow.hasDetail
                                 cursorShape: toolRow.hasDetail ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: toolRow.open = !toolRow.open
@@ -154,14 +207,14 @@ Item {
                             Item {
                                 id: shellHead
                                 width: parent.width
-                                height: Math.round(32 * Theme.scale)
-                                Rectangle { width: 2; height: parent.height; color: shellRow.isPy ? Theme.warn : Theme.ok }
+                                height: Math.round(28 * Theme.scale)
                                 Text {
                                     id: shellKind
-                                    anchors.left: parent.left; anchors.leftMargin: 13
+                                    anchors.left: parent.left; anchors.leftMargin: 6
                                     anchors.verticalCenter: parent.verticalCenter
+                                    // Claude style: quiet mono label, no colored bar
                                     text: shellRow.isPy ? "PY" : "SH"
-                                    color: shellRow.isPy ? Theme.warn : Theme.ok
+                                    color: Theme.textMute
                                     font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
                                     width: 22
                                 }

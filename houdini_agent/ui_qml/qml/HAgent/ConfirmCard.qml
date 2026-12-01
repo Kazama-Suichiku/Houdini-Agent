@@ -39,10 +39,11 @@ Item {
                 wrapMode: Text.Wrap
             }
             Row {
-                spacing: 8
+                spacing: 6
                 visible: cc.state === "pending"
-                Pill { label: cc.loc("取消"); onClicked: if (controller) controller.resolveConfirm(cc.block.cid, false) }
-                Pill { label: cc.loc("确认执行"); accent: true; onClicked: if (controller) controller.resolveConfirm(cc.block.cid, true) }
+                Pill { label: cc.loc("拒绝"); onClicked: if (controller) controller.resolveConfirm(cc.block.cid, false) }
+                Pill { label: cc.loc("本会话始终允许"); onClicked: if (controller) controller.resolveConfirmSession(cc.block.cid, cc.block.name || "") }
+                Pill { label: cc.loc("允许一次"); accent: true; onClicked: if (controller) controller.resolveConfirm(cc.block.cid, true) }
             }
             Text {
                 visible: cc.state !== "pending"

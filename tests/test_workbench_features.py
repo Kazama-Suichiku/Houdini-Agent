@@ -1,0 +1,306 @@
+# -*- coding: utf-8 -*-
+"""Tests for Claude-Desktop-aligned workbench features in Controller:
+- Session fork (parent/child nesting + deep copy + persistence)
+- Session rename & pin ordering
+- Session history back/forward navigation + pruning on delete
+- Direct toggle slots (confirmMode / cookRealtime / memoryEnabled)
+- Right Inspector aggregated state (inspectorState)
+- In-conversation search (findInChat)
+"""
+
+import os
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+@pytest.fixture
+def ctrl(tmp_path):
+    from PySide6.QtWidgets import QApplication
+    from houdini_agent.ui_qml.controller import ChatModel, Controller
+
+    app = QApplication.instance() or QApplication([])
+    model = ChatModel()
+    c = Controller(model, use_backend=False)
+    c._cache_dir = tmp_path / "sessions"
+    c._saved_refs = {}
+    return c
+
+
+def test_session_fork_rename_pin_and_persistence(ctrl):
+    ctrl.renameSession(0, "Terrain Setup")
+    ctrl.togglePinSession(0)
+
+    ctrl._model.load([
+        {"type": "user", "payload": {"text": "build heightfield", "images": []}},
+        {"type": "ai", "payload": {"blocks": [{"kind": "prose", "text": "done heightfield"}]}},
+    ])
+    ctrl.newSession()
+    ctrl.renameSession(1, "Meshy Asset")
+    ctrl._model.load([
+        {"type": "user", "payload": {"text": "generate robot", "images": []}},
+    ])
+
+    ctrl.forkSession(1)
+    items = ctrl.sessionItems()
+    assert len(items) == 3
+
+    # Pinned root comes first
+    assert items[0]["title"] == "Terrain Setup"
+    assert items[0]["pinned"] is True
+    assert items[0]["depth"] == 0
+
+    # Forked session is nested directly under its parent with depth 1
+    parent_pos = next(i for i, it in enumerate(items) if it["title"] == "Meshy Asset")
+    fork_item = items[parent_pos + 1]
+    assert fork_item["title"] == "Meshy Asset (fork)"
+    assert fork_item["depth"] == 1
+    assert fork_item["active"] is True
+    assert len(ctrl._model._items) == 1
+    assert ctrl._model._items[0]["payload"]["text"] == "generate robot"
+
+    # Persist and restore into a fresh Controller
+    from houdini_agent.ui_qml.controller import ChatModel, Controller
+    c2 = Controller(ChatModel(), use_backend=False)
+    c2._cache_dir = ctrl._cache_dir
+    c2._saved_refs = {}
+    c2.restore()
+    items2 = c2.sessionItems()
+    assert len(items2) == 3
+    assert items2[0]["title"] == "Terrain Setup" and items2[0]["pinned"] is True
+    assert any(it["title"] == "Meshy Asset (fork)" and it["depth"] == 1 for it in items2)
+
+
+def test_session_history_back_forward_and_delete_prune(ctrl):
+    assert ctrl.canGoBack is False
+    assert ctrl.canGoForward is False
+
+    ctrl.newSession()   # idx 1
+    ctrl.newSession()   # idx 2
+    assert ctrl._active == 2
+    assert ctrl.canGoBack is True
+    assert ctrl.canGoForward is False
+
+    ctrl.navSessionBack()
+    assert ctrl._active == 1
+    assert ctrl.canGoBack is True
+    assert ctrl.canGoForward is True
+
+    ctrl.navSessionBack()
+    assert ctrl._active == 0
+    assert ctrl.canGoBack is False
+    assert ctrl.canGoForward is True
+
+    ctrl.navSessionForward()
+    assert ctrl._active == 1
+
+    # Deleting a session prunes it cleanly from nav history without crashing
+    ctrl.deleteSession(2)
+    assert len(ctrl._sessions) == 2
+    assert ctrl.canGoForward is False
+
+
+def test_direct_toggles_and_inspector_state(ctrl):
+    ctrl.setConfirmMode(True)
+    assert ctrl.confirmMode is True
+    ctrl.setConfirmMode(False)
+    assert ctrl.confirmMode is False
+
+    ctrl.setCookRealtime(False)
+    assert ctrl.cookRealtime is False
+    ctrl.setCookRealtime(True)
+    assert ctrl.cookRealtime is True
+
+    ctrl.setMemoryEnabled(True)
+    assert ctrl.memoryEnabled is True
+
+    ctrl._meshy_bg["op1"] = {
+        "op": "op1", "tool": "meshy_text_to_3d", "label": "文生 3D",
+        "stage": "生成网格", "progress": 64, "status": "IN_PROGRESS",
+        "done": False, "ok": None, "summary": "",
+    }
+    ctrl._meshy_bg["op2"] = {
+        "op": "op2", "tool": "meshy_retexture", "label": "重贴图",
+        "stage": "完成", "progress": 100, "status": "SUCCEEDED",
+        "done": True, "ok": True, "summary": "ok",
+    }
+    ctrl._meshy_bg["op3"] = {
+        "op": "op3", "tool": "meshy_rig", "label": "绑定",
+        "stage": "失败", "progress": 0, "status": "FAILED",
+        "done": True, "ok": False, "summary": "err",
+    }
+
+    st = ctrl.inspectorState()
+    assert len(st["bgRunning"]) == 1
+    assert st["bgRunning"][0]["progress"] == 64
+    assert st["bgDone"] == 2
+    assert st["bgFail"] == 1
+    assert 0.0 <= st["ctxPct"] <= 1.0
+
+
+def test_find_in_chat(ctrl):
+    ctrl._model.load([
+        {"type": "user", "payload": {"text": "用 volume wrangle 雕刻河道", "images": []}},
+        {"type": "ai", "payload": {"blocks": [
+            {"kind": "prose", "text": "正在创建节点"},
+            {"kind": "code", "code": "@height -= fit(dist, 0, 5, 1, 0);"},
+        ]}},
+        {"type": "plan", "payload": {"title": "Terrain Plan", "steps": [{"title": "Run wrangle"}]}},
+    ])
+
+    hits = ctrl.findInChat("WRANGLE")
+    assert [h["row"] for h in hits] == [0, 2]
+
+    hits_code = ctrl.findInChat("@height")
+    assert [h["row"] for h in hits_code] == [1]
+
+    assert ctrl.findInChat("") == []
+    assert ctrl.findInChat("nonexistent_token_xyz") == []
+
+
+def test_react_chronological_thinking_and_nodeop_grouping(ctrl):
+    from houdini_agent.ui_qml.controller import BlockModel
+
+    ctrl._bm = BlockModel()
+    ctrl._model.load([{"type": "ai", "payload": {"bm": ctrl._bm}}])
+    ctrl._reset_run_state()
+    ctrl._t0 = 0.0
+
+    # Round 1: Think -> Tool -> NodeOps
+    ctrl._ui_think("First check height layer and plan river carve.")
+    ctrl._ui_tool_call("create_node", "/obj/forest/hf_river")
+    ctrl._ui_tool_result("create_node", True, "created")
+    ctrl._op_ctx["1"] = {"op": "create", "paths": ["/obj/forest/hf_river"]}
+    ctrl._ui_node_op("1")
+    ctrl._op_ctx["2"] = {"op": "modify", "paths": ["/obj/forest/hf_river"],
+                         "snapshot": {"param_name": "sizex", "old_value": 1000.0, "new_value": 200.0}}
+    ctrl._ui_node_op("2")
+
+    # Round 2: Think again -> Tool -> Final Answer
+    ctrl._ui_think("River node is ready, now add HeightField Erode.")
+    ctrl._ui_tool_call("create_node", "/obj/forest/hf_erode")
+    ctrl._ui_tool_result("create_node", True, "created")
+    ctrl._ui_content("Done building the HeightField river terrain.")
+    ctrl._do_flush()
+
+    kinds = [b["kind"] for b in ctrl._blocks]
+    # 2.2+: 思考是 exec 块内的一行（state:"think"），整个 ReAct 轮折叠在
+    # 一个 exec 卡里——Claude 桌面版语义，没有独立思考卡。
+    assert kinds == ["exec", "nodeop_group", "exec", "prose"], kinds
+    eb1 = ctrl._blocks[0]
+    rows = eb1["tools"]
+    assert rows[0]["state"] == "think" and rows[0]["name"] == "思考"
+    assert rows[0]["arg"].startswith("First check height layer")
+    assert rows[0]["time"] != "…" and rows[0]["time"] != ""
+    assert len(rows) == 2   # 思考行 + create_node 行
+    eb2 = ctrl._blocks[2]
+    rows2 = eb2["tools"]
+    assert rows2[0]["state"] == "think" and rows2[0]["name"] == "思考"
+    assert rows2[0]["arg"].startswith("River node is ready")
+    assert len(rows2) == 2   # 思考行 + create_node 行
+    assert len(ctrl._blocks[1]["ops"]) == 2
+
+    # Legacy stored thinking blocks (old kind:"thinking") get absorbed into
+    # an exec block's tool rows on upgrade — no standalone thinking cards.
+    legacy_blocks = [
+        {"kind": "thinking", "dur": "1.0s", "text": "Legacy reasoning line\nsecond line"},
+        {"kind": "nodeop", "badge": "-1", "text": "nodes deleted", "paths": "/obj/a"},
+        {"kind": "nodeop", "badge": "-1", "text": "nodes deleted", "paths": "/obj/b"},
+        {"kind": "nodeop", "badge": "+1", "text": "nodes created", "paths": "/obj/c"},
+        {"kind": "thinking", "dur": "2.0s", "text": "Second round thoughts"},
+        {"kind": "prose", "html": "<p>summary</p>"},
+    ]
+    ctrl._upgrade_stored_blocks(legacy_blocks)
+    kinds2 = [b["kind"] for b in legacy_blocks]
+    assert "thinking" not in kinds2 and "thinking_group" not in kinds2, kinds2
+    assert kinds2 == ["exec", "nodeop_group", "prose"], kinds2
+    think_rows = [r for r in legacy_blocks[0]["tools"] if r["state"] == "think"]
+    assert len(think_rows) == 2
+    assert think_rows[0]["arg"] == "Legacy reasoning line"
+    assert len(legacy_blocks[1]["ops"]) == 3
+
+
+def test_message_actions_checkpoints_and_artifacts(ctrl):
+    from houdini_agent.ui_qml.controller import BlockModel
+
+    bm1 = BlockModel([
+        {"kind": "prose", "text": "Created box", "html": "<p>Created box</p>"},
+        {"kind": "code", "lang": "vex", "code": "@Cd = set(1, 0, 0);"},
+    ])
+    bm2 = BlockModel([
+        {"kind": "prose", "text": "Modified box", "html": "<p>Modified box</p>"},
+    ])
+    ctrl._model.load([
+        {"type": "user", "payload": {"text": "make a box", "images": []}},
+        {"type": "ai", "payload": {"bm": bm1}},
+        {"type": "user", "payload": {"text": "color it red", "images": []}},
+        {"type": "ai", "payload": {"bm": bm2}},
+    ])
+
+    # Artifacts collector finds code block
+    arts = ctrl.artifactItems()
+    assert len(arts) == 1 and arts[0]["lang"] == "vex" and "@Cd" in arts[0]["code"]
+    ctrl.openArtifact("Color VEX", "vex", "@Cd = set(0, 1, 0);")
+    assert ctrl.activeArtifact()["title"] == "Color VEX"
+
+    # Markdown extraction for copy
+    md = ctrl._extract_row_markdown(1)
+    assert "Created box" in md and "```vex" in md
+
+    # Fork from row 1 creates truncated child session
+    ctrl.forkFromRow(1)
+    assert len(ctrl._model._items) == 2
+    assert len(ctrl._sessions) == 2
+
+    # Switch back to full session and rewind to row 2
+    ctrl.switchSession(0)
+    assert len(ctrl._model._items) == 4
+    ctrl.rewindToRow(2, False)
+    assert len(ctrl._model._items) == 2
+
+
+def test_granular_permissions_queue_projects_bundle_watch_and_palette(ctrl, tmp_path):
+    # 1. Granular 3-way tool permission allowlist
+    ctrl.resolveConfirmSession("cid_1", "delete_node")
+    assert "delete_node" in ctrl.sessionAllowedTools()
+    ctrl.clearSessionAllowedTools()
+    assert ctrl.sessionAllowedTools() == []
+
+    # 2. Prompt Queue while running
+    ctrl._running = True
+    assert ctrl.send("queued step 1") is True
+    assert ctrl.send("queued step 2") is True
+    assert ctrl.queuedPrompts() == ["queued step 1", "queued step 2"]
+    ctrl.removeQueuedPrompt(0)
+    assert ctrl.queuedPrompts() == ["queued step 2"]
+    ctrl._running = False
+
+    # 3. Projects / .hip Workspace binding & auto-injection
+    ctrl.saveProject("", "Forest Shot", r"D:\Shows\Forest", "Use Karma XPU and meters.")
+    prjs = ctrl.projectItems()
+    assert len(prjs) == 1 and prjs[0]["active"] is True
+    assert "Karma XPU" in ctrl._active_project_instructions()
+
+    # 4. Watch tasks (值班)
+    ctrl.addWatchTask("Scene Health", 10, "houdini_health", "")
+    wt = ctrl.watchItems()
+    assert len(wt) == 1 and wt[0]["enabled"] is True
+    ctrl.runWatchTaskNow(wt[0]["id"])
+    ctrl.toggleWatchTask(wt[0]["id"], False)
+    assert ctrl.watchItems()[0]["enabled"] is False
+
+    # 5. Config Bundle export & secret-free import
+    bundle_file = tmp_path / "team_bundle.json"
+    assert ctrl.exportConfigBundle(str(bundle_file)) is True
+    assert bundle_file.exists()
+    ctrl.deleteProject(prjs[0]["id"])
+    ctrl.deleteWatchTask(wt[0]["id"])
+    assert ctrl.importConfigBundle(str(bundle_file)) is True
+    assert len(ctrl.projectItems()) == 1
+    assert len(ctrl.watchItems()) == 1 and ctrl.watchItems()[0]["enabled"] is False  # imported disabled for safety
+
+    # 6. Command Palette fuzzy search
+    res = ctrl.commandPaletteItems("artifact")
+    assert any(it["val"] == "open_artifacts" for it in res)
+
+

@@ -11,11 +11,13 @@ dialog and returns the chosen install dict (or None if cancelled).
 from pathlib import Path
 
 try:
-    from PySide6.QtCore import QObject, Signal, Slot, Property, QUrl, Qt
+    from PySide6.QtCore import QObject, Signal, Slot, Property, QUrl, Qt, QSettings
+    from PySide6.QtGui import QColor
     from PySide6.QtWidgets import QDialog, QVBoxLayout
     from PySide6.QtQuickWidgets import QQuickWidget
 except ImportError:  # Houdini <= 20.5 (Qt5)
-    from PySide2.QtCore import QObject, Signal, Slot, Property, QUrl, Qt
+    from PySide2.QtCore import QObject, Signal, Slot, Property, QUrl, Qt, QSettings
+    from PySide2.QtGui import QColor
     from PySide2.QtWidgets import QDialog, QVBoxLayout
     from PySide2.QtQuickWidgets import QQuickWidget
 
@@ -35,10 +37,34 @@ class _PickerBridge(QObject):
         super().__init__()
         self._installs = list(installs or [])
         self._dialog = dialog
+        s = QSettings("HoudiniAI", "Assistant")
+        self._theme = str(s.value("app_theme", "noir") or "noir")
+        self._accent = str(s.value("accent_key", "warm") or "warm")
+        self._type_key = str(s.value("font_family_key", "modern") or "modern")
+        try:
+            self._scale = float(s.value("font_scale", 1.0) or 1.0)
+        except Exception:
+            self._scale = 1.0
 
     @Property(list, constant=True)
     def installs(self):
         return self._installs
+
+    @Property(str, constant=True)
+    def appTheme(self):
+        return self._theme
+
+    @Property(str, constant=True)
+    def accentKey(self):
+        return self._accent
+
+    @Property(str, constant=True)
+    def fontFamilyKey(self):
+        return self._type_key
+
+    @Property(float, constant=True)
+    def fontScale(self):
+        return self._scale
 
     @Slot(int)
     def choose(self, index):
@@ -65,9 +91,10 @@ def pick_houdini(installs, parent=None):
 
     dlg = QDialog(parent)
     dlg.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+    dlg.setAttribute(Qt.WA_TranslucentBackground, True)
     dlg.setModal(True)
-    dlg.resize(540, 460)
-    dlg.setMinimumSize(500, 420)
+    dlg.resize(500, 400)
+    dlg.setMinimumSize(460, 360)
 
     installs = list(installs or [])
     bridge = _PickerBridge(installs, dlg)
@@ -82,6 +109,8 @@ def pick_houdini(installs, parent=None):
     bridge.cancelled.connect(dlg.reject)
 
     view = QQuickWidget(dlg)
+    view.setAttribute(Qt.WA_TranslucentBackground, True)
+    view.setClearColor(QColor(0, 0, 0, 0))
     view.engine().addImportPath(str(QML_DIR))
     view.rootContext().setContextProperty("picker", bridge)
     view.setResizeMode(QQuickWidget.SizeRootObjectToView)

@@ -11,10 +11,10 @@ TextEdit {
     selectByMouse: true
     persistentSelection: true
     wrapMode: TextEdit.Wrap
-    color: Theme.text
+    color: Theme.textBright
     selectionColor: Theme.accentSoft
     selectedTextColor: Theme.textBright
     font.family: Theme.fontBody
-    font.pixelSize: Theme.fMd
+    font.pixelSize: Theme.fs(15)  // Claude --cds-font-size-prose = .9375rem
     onLinkActivated: function(link) { if (controller) controller.focusNode(link) }
 }

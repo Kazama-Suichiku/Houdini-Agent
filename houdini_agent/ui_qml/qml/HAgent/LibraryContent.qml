@@ -9,6 +9,7 @@ import HAgent
 Rectangle {
     id: lib
     color: Theme.bg
+    clip: true
 
     property var items: []
     property bool loading: controller ? controller.libraryLoading : false
@@ -47,26 +48,52 @@ Rectangle {
         anchors.margins: 14
         spacing: 10
 
-        // ---- header ----
+        // ---- header (clean 2-row layout that fits comfortably inside 340-420px drawer) ----
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 80
                 spacing: 2
                 Text {
-                    text: "MESHY · " + lib.loc("资产库").toUpperCase()
-                    color: Theme.accent; font.family: Theme.fontMono
-                    font.pixelSize: Theme.fMicro; font.letterSpacing: Theme.trackLabel
+                    Layout.fillWidth: true
+                    text: "Meshy · " + lib.loc("资产库")
+                    color: Theme.textBright; font.family: Theme.fontDisplay
+                    font.pixelSize: Theme.fMd; font.weight: Font.DemiBold
+                    elide: Text.ElideRight
                 }
                 Text {
+                    Layout.fillWidth: true
                     text: lib.loc("云资产 · 直接拉到 Houdini")
                     color: Theme.textMute; font.family: Theme.fontBody
                     font.pixelSize: Theme.fXs
+                    elide: Text.ElideRight
                 }
             }
+            Rectangle {
+                width: 28; height: 28; radius: Theme.radSm
+                color: closeMa.containsMouse ? Theme.surface2 : "transparent"
+                Item {
+                    anchors.centerIn: parent; width: 10; height: 10
+                    Rectangle { anchors.centerIn: parent; width: 11; height: 1.2; radius: 0.6; rotation: 45; antialiasing: true; color: closeMa.containsMouse ? Theme.textBright : Theme.textDim }
+                    Rectangle { anchors.centerIn: parent; width: 11; height: 1.2; radius: 0.6; rotation: -45; antialiasing: true; color: closeMa.containsMouse ? Theme.textBright : Theme.textDim }
+                }
+                MouseArea {
+                    id: closeMa; anchors.fill: parent; hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (controller) controller.setLibraryOpen(false)
+                }
+            }
+        }
+
+        // Quick action pills row
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
             Pill {
                 label: lib.loc("+ 生成")
+                accent: true
                 onClicked: {
                     if (!controller) return
                     controller.composePrefill(lib.loc("用 Meshy 生成一个 "))
@@ -81,75 +108,73 @@ Rectangle {
                 label: lib.loc("刷新")
                 onClicked: if (controller) controller.refreshLibrary()
             }
-            Rectangle {
-                width: 26; height: 26; radius: Theme.radSm
-                color: closeMa.containsMouse ? Theme.surface : "transparent"
-                border.width: 1
-                border.color: closeMa.containsMouse ? Theme.border : "transparent"
-                Text { anchors.centerIn: parent; text: "✕"; color: Theme.textDim; font.pixelSize: Theme.fMd }
-                MouseArea {
-                    id: closeMa; anchors.fill: parent; hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: if (controller) controller.setLibraryOpen(false)
-                }
-            }
+            Item { Layout.fillWidth: true }
         }
 
         // ---- account strip (API Key = Meshy login credential) ----
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: acctRow.implicitHeight + 14
+            implicitHeight: acctCol.implicitHeight + 16
             color: Theme.surface
-            border.color: lib.account.connected ? Theme.accentLine : Theme.border
+            border.color: lib.account.connected ? Theme.accentLine : Theme.borderSoft
             border.width: 1
-            radius: Theme.radSm
-            RowLayout {
-                id: acctRow
-                anchors.fill: parent; anchors.margins: 7
+            radius: Theme.radMd
+            ColumnLayout {
+                id: acctCol
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                anchors.margins: 10
                 spacing: 8
-                Rectangle {
-                    width: 8; height: 8; radius: 4
-                    color: lib.account.connected ? Theme.ok : Theme.textMute
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true; spacing: 1
-                    Text {
-                        Layout.fillWidth: true
-                        text: lib.account.connected
-                              ? (lib.loc("已连接")
-                                 + (lib.account.key ? ("  ·  " + lib.account.key) : ""))
-                              : lib.loc("未连接")
-                        color: lib.account.connected ? Theme.text : Theme.textMute
-                        font.family: Theme.fontMono; font.pixelSize: Theme.fXs
-                        elide: Text.ElideRight
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Rectangle {
+                        width: 8; height: 8; radius: 4
+                        color: lib.account.connected ? Theme.ok : Theme.textMute
                     }
-                    Text {
-                        Layout.fillWidth: true
-                        text: lib.account.connected
-                              ? (lib.account.balance >= 0
-                                 ? (lib.loc("余额") + " " + lib.account.balance + " credits")
-                                 : lib.loc("加载中…"))
-                              : lib.loc("登录 Meshy 同步你的资产与额度")
-                        color: Theme.textMute; font.family: Theme.fontBody; font.pixelSize: Theme.fMicro
-                        elide: Text.ElideRight
+                    ColumnLayout {
+                        Layout.fillWidth: true; Layout.minimumWidth: 60; spacing: 1
+                        Text {
+                            Layout.fillWidth: true
+                            text: lib.account.connected
+                                  ? (lib.loc("已连接")
+                                     + (lib.account.key ? ("  ·  " + lib.account.key) : ""))
+                                  : lib.loc("未连接")
+                            color: lib.account.connected ? Theme.textBright : Theme.textDim
+                            font.family: Theme.fontBody; font.pixelSize: Theme.fXs; font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: lib.account.connected
+                                  ? (lib.account.balance >= 0
+                                     ? (lib.loc("余额") + " " + lib.account.balance + " credits")
+                                     : lib.loc("加载中…"))
+                                  : lib.loc("登录 Meshy 同步你的资产与额度")
+                            color: Theme.textMute; font.family: Theme.fontBody; font.pixelSize: Theme.fMicro
+                            elide: Text.ElideRight
+                        }
                     }
                 }
-                Pill {
-                    visible: lib.account.connected
-                    label: lib.loc("充值")
-                    // 余额较低时高亮提醒
-                    accent: lib.account.balance >= 0 && lib.account.balance < 20
-                    onClicked: if (controller) controller.openMeshy("pricing")
-                }
-                Pill {
-                    label: lib.account.connected ? lib.loc("切换账号") : lib.loc("登录 / 配置 Key")
-                    accent: !lib.account.connected
-                    onClicked: if (controller) controller.openMeshyLogin()
-                }
-                Pill {
-                    visible: lib.account.connected
-                    label: lib.loc("退出"); dashed: true
-                    onClicked: if (controller) controller.meshyLogout()
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Pill {
+                        visible: lib.account.connected
+                        label: lib.loc("充值")
+                        accent: lib.account.balance >= 0 && lib.account.balance < 20
+                        onClicked: if (controller) controller.openMeshy("pricing")
+                    }
+                    Pill {
+                        label: lib.account.connected ? lib.loc("切换账号") : lib.loc("登录 / 配置 Key")
+                        accent: !lib.account.connected
+                        onClicked: if (controller) controller.openMeshyLogin()
+                    }
+                    Pill {
+                        visible: lib.account.connected
+                        label: lib.loc("退出"); dashed: true
+                        onClicked: if (controller) controller.meshyLogout()
+                    }
+                    Item { Layout.fillWidth: true }
                 }
             }
         }

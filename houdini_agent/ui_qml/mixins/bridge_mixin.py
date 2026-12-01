@@ -5,6 +5,7 @@ import json
 import os
 import queue
 import threading
+import uuid
 from ..controller_shared import Slot, _BRIDGE_LOST_MSG
 
 
@@ -241,6 +242,34 @@ class ControllerBridgeMixin:
             return None
         hip_path = str(info.get("hip_path") or "").strip()
         hip_name = str(info.get("hip_name") or "").strip() or (os.path.basename(hip_path) if hip_path else "")
+        # 记录版本供 skills 版本过滤（labs-nodes-houdini-XX 等按版本注册）
+        global_version = str(info.get("houdini") or "").strip()
+        if global_version:
+            try:
+                import houdini_agent.ui_qml.controller_shared as _cs
+                _cs._KNOWN_HOU_VERSION = global_version
+            except Exception:
+                pass
+        # Houdini 侧插件代码过期检测：bridge_payload 的 CODE_VERSION 与 app 版本
+        # 不一致 = Houdini 进程跑的是旧打包代码（本轮所有"工具不行"的元因）。
+        payload_ver = str(info.get("agent_code_version") or "").strip()
+        if payload_ver:
+            try:
+                from ..utils.updater import get_local_version
+                local_ver = get_local_version()
+                if payload_ver != local_ver:
+                    stale = getattr(self, "_stale_payload_warned", False)
+                    if not stale:
+                        self._stale_payload_warned = True
+                        self._log_external(
+                            "Houdini-side plugin code is v%s but app is v%s "
+                            "(bridge_payload outdated)" % (payload_ver, local_ver))
+                        self.toast.emit(
+                            "⚠ Houdini 侧插件代码（v%s）与 App（v%s）不一致——工具修复在 "
+                            "Houdini 侧未生效。请更新 Bridge 集成或重新打包安装。"
+                            % (payload_ver, local_ver))
+            except Exception:
+                pass
         return {
             "port": int(getattr(bridge, "port", 0) or 0),
             "pid": int(info.get("pid") or 0) or None,
@@ -530,7 +559,13 @@ class ControllerBridgeMixin:
             if cre:
                 ops.append({"op": "create", "paths": cre})
             if dele:
-                ops.append({"op": "delete", "paths": dele})
+                op = {"op": "delete", "paths": dele}
+                # 删除撤销走快照重建（server 端），绝不碰全局 undo 栈
+                if name == "delete_node":
+                    snap = r.get("_undo_snapshot")
+                    if isinstance(snap, dict) and snap.get("node_type"):
+                        op["snapshot"] = snap
+                ops.append(op)
         if name == "set_node_parameter":
             snap = r.get("_undo_snapshot")
             if isinstance(snap, dict) and snap.get("node_path"):
@@ -563,7 +598,12 @@ class ControllerBridgeMixin:
                      "paths": " · ".join(paths)}
         else:
             return
-        self._blocks.append(block)
+        # Group consecutive node operations into ONE collapsible Claude-Code-style card
+        if self._nodeop_group is None:
+            self._nodeop_group = {"kind": "nodeop_group", "ops": [block]}
+            self._blocks.append(self._nodeop_group)
+        else:
+            self._nodeop_group["ops"] = list(self._nodeop_group.get("ops") or []) + [block]
         self._pending_ops += 1
         self.pendingOpsChanged.emit()
         self._flush()
@@ -589,9 +629,14 @@ class ControllerBridgeMixin:
                     self._tool_q.get_nowait()
                 except queue.Empty:
                     break
-            self._sigToolExec.emit(name, json.dumps(kwargs, ensure_ascii=False))
+            token = uuid.uuid4().hex[:8]
+            self._sigToolExec.emit(name, json.dumps(kwargs, ensure_ascii=False), token)
             try:
-                return self._tool_q.get(timeout=120)
+                while True:
+                    tok, res = self._tool_q.get(timeout=120)
+                    if tok == token:
+                        return res
+                    print("[tool-exec] 丢弃迟到的过期结果 (tok=%s, 期待 %s)" % (tok, token))
             except queue.Empty:
                 return {"success": False, "error": "导入超时（120s）"}
 
@@ -654,6 +699,17 @@ class ControllerBridgeMixin:
                     n = hou.node(p)
                     if n is not None:
                         n.destroy()
+            elif op == "delete":
+                # 快照重建（同 bridge 路径）；没有快照时不做危险的全局 undo
+                snap = ctx.get("snapshot") or {}
+                if snap and snap.get("node_type"):
+                    from houdini_agent.bridge.server import _restore_from_snapshot
+                    if _restore_from_snapshot(hou, snap) is None:
+                        self.toast.emit("快照重建失败：节点未能恢复")
+                        return False
+                else:
+                    self.toast.emit("该删除发生在快照机制之前，请用 Houdini 撤销(Ctrl+Z)手动恢复")
+                    return False
             elif op == "modify":
                 snap = ctx.get("snapshot") or {}
                 n = hou.node(snap.get("node_path", ""))
@@ -674,8 +730,6 @@ class ControllerBridgeMixin:
                                 pm.setExpression(old["expr"], lang)
                             else:
                                 pm.set(old)
-            elif op == "delete":
-                hou.undos.performUndo()
             return True
         except Exception as e:
             print("[undo] failed:", e)

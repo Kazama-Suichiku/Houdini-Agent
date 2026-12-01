@@ -408,6 +408,7 @@ def test_controller_token_stats_hit_rate_and_no_reasoning_double_count():
         _estimate_ctx=lambda: 1000,
         _context_limit=lambda: 128000,
         _fmt_k=Controller._fmt_k,
+        _estimate_breakdown=lambda: None,
     )
     st = Controller.tokenStats(fake)
     assert st['total'] == 10500  # NOT 10800 (reasoning is subset of output)

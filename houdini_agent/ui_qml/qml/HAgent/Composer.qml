@@ -4,25 +4,38 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import HAgent
 
-// Bottom input area: mode segmented control + input + meta line.
+// Claude-Desktop-style floating rounded card composer:
+//   [ Floating Card (radius 16) ]
+//     - Attached image thumbnails (if any)
+//     - Auto-growing prompt TextArea
+//     - Bottom toolbar: [+] [Agent/Ask/Plan ▾] [Think]   ...   [Model ▾] [Effort ▾] [○ ctx] [↑]
 Rectangle {
     id: composer
     color: "transparent"
-    implicitHeight: col.implicitHeight + 24
-
-    Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.border }
+    implicitHeight: col.implicitHeight + 18
 
     property var modes: ["Agent", "Ask", "Plan"]
     property int modeIndex: 0
+    property real ctxPct: 0.0
 
     function loc(s) { return controller ? (controller.lang, controller.tr(s)) : s }
+    function refreshCtxPct() {
+        if (!controller) return
+        var st = controller.tokenStats()
+        if (st && typeof st.ctx_pct === "number") composer.ctxPct = Math.max(0, Math.min(1, st.ctx_pct))
+    }
 
     property var imgUris: controller ? controller.pendingImageUris() : []
+    property var queued: controller ? controller.queuedPrompts() : []
+    Component.onCompleted: refreshCtxPct()
+
     Connections {
         target: controller
         ignoreUnknownSignals: true
         function onImagesChanged() { composer.imgUris = controller.pendingImageUris() }
-        // 资产库"+用 Meshy 生成"：把起始提示词塞进输入框、切到 Agent 模式并聚焦
+        function onQueueChanged() { composer.queued = controller.queuedPrompts() }
+        function onTokensChanged() { composer.refreshCtxPct() }
+        function onSessionsChanged() { composer.refreshCtxPct() }
         function onPrefillComposer(t) {
             if (controller && controller.setMode("Agent")) composer.modeIndex = 0
             inputArea.text = t
@@ -31,23 +44,34 @@ Rectangle {
         }
     }
 
+    // Map popup coordinates upward above the composer card
+    function popupAboveX(item, menuW) {
+        var p = item.mapToItem(composer, 0, 0)
+        return Math.max(8, Math.min(p.x + item.width - menuW, composer.width - menuW - 8))
+    }
+    function popupAboveY(item, menuH) {
+        var p = item.mapToItem(composer, 0, 0)
+        return p.y - menuH - 6
+    }
+
     ColumnLayout {
         id: col
-        anchors.left: parent.left; anchors.right: parent.right
+        width: Math.max(240, Math.min(parent.width - 28, 768))
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.leftMargin: 14; anchors.rightMargin: 14; anchors.topMargin: 12
-        spacing: 10
+        anchors.topMargin: 6
+        spacing: 7
 
-        // ---- batch undo / keep bar ----
+        // ---- batch undo / keep bar (soft rounded pill card) ----
         Rectangle {
             Layout.fillWidth: true
             visible: controller && controller.pendingOps > 0
-            implicitHeight: visible ? Math.round(30 * Theme.scale) : 0
-            color: Theme.surface
-            border.color: Theme.border; border.width: 1; radius: Theme.radSm
+            implicitHeight: visible ? Math.round(32 * Theme.scale) : 0
+            color: Theme.panel
+            border.color: Theme.border; border.width: 1; radius: Theme.radMd
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 11; anchors.rightMargin: 7
+                anchors.leftMargin: 12; anchors.rightMargin: 8
                 spacing: 8
                 Text {
                     Layout.fillWidth: true
@@ -59,75 +83,50 @@ Rectangle {
             }
         }
 
-        // ---- run status ----
-        StatusBar { Layout.fillWidth: true }
-
-        // ---- mode segmented control ----
-        Row {
-            spacing: 0
+        // ---- queued prompts while running (Claude Code Queue & Steer) ----
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: composer.queued.length > 0
+            spacing: 4
             Repeater {
-                model: composer.modes
+                model: composer.queued
                 delegate: Rectangle {
                     required property int index
                     required property string modelData
-                    width: Math.round(64 * Theme.scale)
-                    height: Math.round(28 * Theme.scale)
-                    color: composer.modeIndex === index ? Theme.textBright : "transparent"
-                    border.width: 1
-                    border.color: composer.modeIndex === index ? Theme.textBright : Theme.border
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData
-                        color: composer.modeIndex === index ? Theme.bg : Theme.textDim
-                        font.family: Theme.fontBody
-                        font.pixelSize: Theme.fSm
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (!controller || controller.setMode(modelData)) composer.modeIndex = index
+                    Layout.fillWidth: true
+                    implicitHeight: 30
+                    radius: Theme.radSm
+                    color: Theme.panel
+                    border.width: 1; border.color: Theme.borderSoft
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 8
+                        Text { text: composer.loc("排队 #") + (index + 1); color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro }
+                        Text { Layout.fillWidth: true; text: modelData; color: Theme.textDim; font.family: Theme.fontBody; font.pixelSize: Theme.fXs; elide: Text.ElideRight }
+                        Pill { label: composer.loc("插队"); onClicked: if (controller) controller.steerQueuedPrompt(index) }
+                        Text {
+                            text: "✕"; color: Theme.textMute; font.pixelSize: Theme.fXs
+                            MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: if (controller) controller.removeQueuedPrompt(index) }
                         }
                     }
                 }
             }
         }
 
-        // ---- image thumbnails ----
-        Flow {
-            Layout.fillWidth: true
-            visible: composer.imgUris.length > 0
-            spacing: 6
-            Repeater {
-                model: composer.imgUris
-                delegate: Rectangle {
-                    required property int index
-                    required property string modelData
-                    width: Math.round(46 * Theme.scale); height: Math.round(46 * Theme.scale)
-                    color: Theme.codeBg; border.color: Theme.border; border.width: 1; radius: Theme.radSm
-                    Image { anchors.fill: parent; anchors.margins: 1; source: modelData; fillMode: Image.PreserveAspectCrop; clip: true }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: { fullImg.src = modelData; fullImg.open() } }
-                    Rectangle {
-                        anchors.top: parent.top; anchors.right: parent.right
-                        width: 15; height: 15; color: Theme.bg; border.color: Theme.border; border.width: 1
-                        Text { anchors.centerIn: parent; text: "✕"; color: Theme.textMute; font.pixelSize: 9 }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: if (controller) controller.removeImage(index) }
-                    }
-                }
-            }
-        }
+        // ---- run status ----
+        StatusBar { Layout.fillWidth: true }
 
-        // ---- input row ----
+        // ---- Claude-Desktop floating rounded composer card ----
         Rectangle {
-            id: inputRow
+            id: card
             Layout.fillWidth: true
-            implicitHeight: Math.max(Math.round(40 * Theme.scale), inputArea.implicitHeight + 14)
-            color: "transparent"
-            border.color: dropArea.containsDrag ? Theme.accent : Theme.border
+            implicitHeight: cardCol.implicitHeight + 16
+            radius: Theme.radLg
+            color: Theme.panel
             border.width: 1
-            radius: Theme.radSm
+            border.color: dropArea.containsDrag ? Theme.accent
+                        : inputArea.activeFocus ? Theme.accentLine
+                        : Theme.border
+            Behavior on border.color { ColorAnimation { duration: 140 } }
 
             DropArea {
                 id: dropArea
@@ -140,85 +139,243 @@ Rectangle {
                 }
             }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10; anchors.rightMargin: 8
-                anchors.topMargin: 6; anchors.bottomMargin: 6
+            ColumnLayout {
+                id: cardCol
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 12; anchors.rightMargin: 10; anchors.topMargin: 10
                 spacing: 8
 
-                Text {
-                    text: "+"
-                    color: (controller && controller.imageCount > 0) ? Theme.accent : Theme.textDim
-                    font.pixelSize: Theme.fLg
-                    Layout.alignment: Qt.AlignVCenter
-                    MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor
-                        onClicked: imgDialog.open() }
-                }
-
-                TextArea {
-                    id: inputArea
+                // ---- image thumbnails inside card ----
+                Flow {
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    wrapMode: TextArea.Wrap
-                    placeholderText: {
-                        var m = composer.modes[composer.modeIndex]
-                        return m === "Ask" ? composer.loc("问一个关于场景的问题…  (只读模式)")
-                             : m === "Plan" ? composer.loc("描述目标，先生成可确认的执行计划…")
-                             : composer.loc("描述你想在场景里做的事…  (Enter 发送)")
-                    }
-                    color: Theme.text
-                    placeholderTextColor: Theme.textMute
-                    font.family: Theme.fontBody
-                    font.pixelSize: Theme.fBody
-                    background: null
-                    Keys.onReturnPressed: function(e) {
-                        if (completer.opened && completer.items.length > 0) {
-                            composer.applyCompletion(completer.items[0].text); e.accepted = true; return
-                        }
-                        if (e.modifiers & Qt.ShiftModifier) { e.accepted = false; return }
-                        e.accepted = true
-                        composer.submit()
-                    }
-                    Keys.onPressed: function(e) {
-                        if ((e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_V) {
-                            if (controller) controller.pasteImage()   // text paste still proceeds
-                        } else if (e.key === Qt.Key_Escape) {
-                            completer.close()
+                    visible: composer.imgUris.length > 0
+                    spacing: 6
+                    Repeater {
+                        model: composer.imgUris
+                        delegate: Rectangle {
+                            required property int index
+                            required property string modelData
+                            width: Math.round(48 * Theme.scale); height: Math.round(48 * Theme.scale)
+                            color: Theme.codeBg; border.color: Theme.border; border.width: 1; radius: Theme.radSm
+                            clip: true
+                            Image { anchors.fill: parent; anchors.margins: 1; source: modelData; fillMode: Image.PreserveAspectCrop; clip: true }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: { fullImg.src = modelData; fullImg.open() } }
+                            Rectangle {
+                                anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 2
+                                width: 16; height: 16; radius: 8; color: Theme.bg; border.color: Theme.border; border.width: 1
+                                Text { anchors.centerIn: parent; text: "✕"; color: Theme.textMute; font.pixelSize: 9 }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (controller) controller.removeImage(index) }
+                            }
                         }
                     }
-                    onTextChanged: composer.updateCompleter(text, cursorPosition)
                 }
 
-                Rectangle {
-                    id: sendBtn
-                    width: Math.round(32 * Theme.scale); height: Math.round(32 * Theme.scale)
-                    radius: Theme.radSm
-                    property bool busy: controller ? controller.running : false
-                    // 运行中：有底色 + 强调色边框的停止按钮（以前透明底 + 文字 "■"，像个空洞且图标偏下）
-                    color: busy ? Theme.surface2 : Theme.accent
-                    border.width: busy ? 1 : 0
-                    border.color: Theme.accentLine
-                    Layout.alignment: Qt.AlignVCenter
-                    Text { anchors.centerIn: parent; visible: !sendBtn.busy; text: "↑"; color: Theme.bg; font.pixelSize: Theme.fLg }
-                    // 停止图标直接画方块，保证几何居中（字符 "■" 受字体基线影响会偏下、偏小）
-                    Rectangle {
-                        visible: sendBtn.busy
-                        anchors.centerIn: parent
-                        width: Math.round(11 * Theme.scale); height: width
-                        radius: 2
-                        color: Theme.accent
+                // ---- prompt TextArea ----
+                Flickable {
+                    id: inputFlick
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(Math.round(160 * Theme.scale), Math.max(Math.round(28 * Theme.scale), inputArea.implicitHeight + 4))
+                    contentWidth: width
+                    contentHeight: inputArea.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    TextArea {
+                        id: inputArea
+                        width: inputFlick.width
+                        wrapMode: TextArea.Wrap
+                        padding: 2
+                        placeholderText: {
+                            var m = composer.modes[composer.modeIndex]
+                            return m === "Ask" ? composer.loc("问一个关于场景的问题…  (只读模式)")
+                                 : m === "Plan" ? composer.loc("描述目标，先生成可确认的执行计划…")
+                                 : composer.loc("描述你想在场景里做的事…  (Enter 发送)")
+                        }
+                        color: Theme.text
+                        placeholderTextColor: Theme.textMute
+                        font.family: Theme.fontBody
+                        font.pixelSize: Theme.fBody
+                        background: null
+                        Keys.onReturnPressed: function(e) {
+                            if (completer.opened && completer.items.length > 0) {
+                                composer.applyCompletion(completer.items[0].text); e.accepted = true; return
+                            }
+                            if (e.modifiers & Qt.ShiftModifier) { e.accepted = false; return }
+                            e.accepted = true
+                            composer.submit()
+                        }
+                        Keys.onPressed: function(e) {
+                            if ((e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_V) {
+                                if (controller) controller.pasteImage()
+                            } else if (e.key === Qt.Key_Escape) {
+                                completer.close()
+                            }
+                        }
+                        onTextChanged: composer.updateCompleter(text, cursorPosition)
                     }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: { if (controller && controller.running) controller.stop(); else composer.submit() }
+                }
+
+                // ---- bottom control bar inside floating card (Claude Desktop style) ----
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+
+                    // + Attach image
+                    Rectangle {
+                        width: 28; height: 28; radius: 8
+                        color: addImgMa.containsMouse ? Theme.surface2 : "transparent"
+                        Text {
+                            anchors.centerIn: parent
+                            text: "+"
+                            color: (controller && controller.imageCount > 0) ? Theme.accent : Theme.textDim
+                            font.pixelSize: Theme.fLg
+                        }
+                        MouseArea {
+                            id: addImgMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: imgDialog.open()
+                        }
+                    }
+
+                    // Mode selector (sleek borderless Claude chip).
+                    // Non-Agent modes highlight like Claude Desktop: the chip gets
+                    // the soft accent fill so the active mode is always visible.
+                    Rectangle {
+                        id: modeBtn
+                        property bool alt: composer.modeIndex !== 0
+                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: modeRow.implicitWidth + 12
+                        radius: 7
+                        color: alt ? Theme.accentSoft
+                                   : (modeMa.containsMouse ? Theme.surface2 : "transparent")
+                        border.width: alt ? 1 : 0
+                        border.color: Theme.accentLine
+                        Behavior on color { ColorAnimation { duration: 100 } }
+                        RowLayout {
+                            id: modeRow; anchors.centerIn: parent; spacing: 4
+                            Text {
+                                text: composer.modes[composer.modeIndex]
+                                color: modeBtn.alt ? Theme.accent
+                                                   : (modeMa.containsMouse ? Theme.textBright : Theme.textDim)
+                                font.family: Theme.fontBody; font.pixelSize: Theme.fXs; font.weight: Font.Medium
+                            }
+                            Text { text: "▾"; color: modeBtn.alt ? Theme.accent : Theme.textMute; font.pixelSize: 9 }
+                        }
+                        MouseArea {
+                            id: modeMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                modeMenu.items = [
+                                    { label: "Agent", val: "Agent", checked: composer.modeIndex === 0 },
+                                    { label: "Ask",   val: "Ask",   checked: composer.modeIndex === 1 },
+                                    { label: "Plan",  val: "Plan",  checked: composer.modeIndex === 2 },
+                                ]
+                                modeMenu.x = Math.max(8, modeBtn.mapToItem(composer, 0, 0).x)
+                                modeMenu.y = composer.popupAboveY(modeBtn, 114)
+                                modeMenu.open()
+                            }
+                        }
+                    }
+
+                    // Think toggle chip (quiet borderless chip)
+                    Rectangle {
+                        id: thinkBtn
+                        property bool on: controller ? controller.showThinking : true
+                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: thinkTxt.implicitWidth + 12
+                        radius: 7
+                        color: on ? Theme.accentSoft : (thinkMa.containsMouse ? Theme.surface2 : "transparent")
+                        Text {
+                            id: thinkTxt; anchors.centerIn: parent
+                            text: "Think"
+                            color: thinkBtn.on ? Theme.accent : Theme.textMute
+                            font.family: Theme.fontBody; font.pixelSize: Theme.fXs
+                        }
+                        MouseArea {
+                            id: thinkMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: if (controller) controller.setThink(!controller.showThinking)
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    // Voice dictation microphone icon (exact Claude Desktop position — triggers Win+H)
+                    Rectangle {
+                        width: 28; height: 28; radius: 14
+                        color: micMa.containsMouse ? Theme.surface2 : "transparent"
+                        Behavior on color { ColorAnimation { duration: 100 } }
+                        // Crisp vector microphone icon
+                        Item {
+                            anchors.centerIn: parent; width: 14; height: 15
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter; y: 1
+                                width: 5.5; height: 8.5; radius: 2.75
+                                color: "transparent"; border.width: 1.3
+                                border.color: micMa.containsMouse ? Theme.textBright : Theme.textDim
+                            }
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter; y: 6.5
+                                width: 9.5; height: 5; radius: 4.5
+                                color: "transparent"; border.width: 1.2
+                                border.color: micMa.containsMouse ? Theme.textBright : Theme.textDim
+                                Rectangle { anchors.top: parent.top; width: parent.width; height: 2.5; color: micMa.containsMouse ? Theme.surface2 : Theme.panel }
+                            }
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter; y: 11.2
+                                width: 1.3; height: 2.5; color: micMa.containsMouse ? Theme.textBright : Theme.textDim
+                            }
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter; y: 13.5
+                                width: 5.5; height: 1.2; radius: 0.6; color: micMa.containsMouse ? Theme.textBright : Theme.textDim
+                            }
+                        }
+                        MouseArea {
+                            id: micMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                inputArea.forceActiveFocus()
+                                if (controller) controller.triggerVoiceDictation()
+                            }
+                            onContainsMouseChanged: containsMouse ? Tip.show(micMa, composer.loc("语音听写 (Windows Win+H)"))
+                                                                  : Tip.hide()
+                        }
+                    }
+
+                    // Rounded Send / Stop button (Claude terracotta circle)
+                    Rectangle {
+                        id: sendBtn
+                        width: 30; height: 30; radius: 15
+                        property bool busy: controller ? controller.running : false
+                        color: busy ? Theme.surface2 : Theme.accent
+                        border.width: busy ? 1 : 0
+                        border.color: Theme.accentLine
+                        Text {
+                            anchors.centerIn: parent
+                            visible: !sendBtn.busy
+                            text: "↑"; color: "#ffffff"; font.pixelSize: Theme.fMd; font.weight: Font.Bold
+                        }
+                        Rectangle {
+                            visible: sendBtn.busy
+                            anchors.centerIn: parent
+                            width: 10; height: 10; radius: 2
+                            color: Theme.accent
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: { if (controller && controller.running) controller.stop(); else composer.submit() }
+                        }
                     }
                 }
             }
         }
 
-        // ---- meta line ----
+        // ---- Claude-Desktop-style quiet bar BELOW floating card:
+        //      [attachments]  ...  [Provider ▾] [Model ▾] [Effort ▾] [跳过权限确认 / 执行前确认] [○ ctx] ----
         RowLayout {
-            spacing: 8
+            Layout.fillWidth: true
+            Layout.leftMargin: 6; Layout.rightMargin: 6
+            spacing: 6
+
             Text {
                 visible: controller && controller.imageCount > 0
                 text: controller ? ("已附 " + controller.imageCount + " 图 ✕") : ""
@@ -226,12 +383,166 @@ Rectangle {
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: if (controller) controller.clearImages() }
             }
-            Text { text: controller ? controller.model : "Opus 4.8"; color: Theme.textMute; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro }
-            Text { text: "·"; color: Theme.textMute; font.pixelSize: Theme.fMicro; opacity: 0.5 }
-            Text { text: (controller ? controller.ctxText : "0 / 200k") + " ctx"; color: Theme.textMute; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro }
-            Text { text: "·"; color: Theme.textMute; font.pixelSize: Theme.fMicro; opacity: 0.5 }
-            Text { text: controller ? controller.tokenText : "0 tokens"; color: Theme.ok; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro }
+
             Item { Layout.fillWidth: true }
+
+            // Provider selector
+            Rectangle {
+                id: provBtn
+                visible: composer.width >= 480
+                Layout.preferredHeight: 24
+                Layout.preferredWidth: Math.min(110, provRow.implicitWidth + 10)
+                radius: 6
+                color: provMa.containsMouse ? Theme.surface2 : "transparent"
+                RowLayout {
+                    id: provRow; anchors.fill: parent; anchors.leftMargin: 5; anchors.rightMargin: 5; spacing: 3
+                    Text {
+                        Layout.fillWidth: true
+                        text: controller ? (controller.lang, controller.providerLabel) : "Provider"
+                        color: Theme.textMute
+                        font.family: Theme.fontBody; font.pixelSize: Theme.fXs
+                        elide: Text.ElideRight
+                    }
+                    Text { text: "▾"; color: Theme.textMute; font.pixelSize: 9 }
+                }
+                MouseArea {
+                    id: provMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (!controller) return
+                        provMenu.items = controller.providerItems()
+                        provMenu.x = composer.popupAboveX(provBtn, provMenu.menuWidth)
+                        provMenu.y = composer.popupAboveY(provBtn, Math.min(340, provMenu.items.length * 32 + 24))
+                        provMenu.open()
+                    }
+                }
+            }
+
+            // Model selector
+            Rectangle {
+                id: modelBtn
+                Layout.preferredHeight: 24
+                Layout.maximumWidth: Math.max(95, composer.width * 0.34)
+                Layout.preferredWidth: Math.min(Layout.maximumWidth, mdlRow.implicitWidth + 12)
+                radius: 6
+                color: mdlMa.containsMouse ? Theme.surface2 : "transparent"
+                RowLayout {
+                    id: mdlRow; anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 5; spacing: 3
+                    Text {
+                        Layout.fillWidth: true
+                        text: controller ? controller.model : "Model"
+                        color: Theme.text
+                        font.family: Theme.fontBody; font.pixelSize: Theme.fXs; font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
+                    Text { text: "▾"; color: Theme.textMute; font.pixelSize: 9 }
+                }
+                MouseArea {
+                    id: mdlMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (!controller) return
+                        modelMenu.items = controller.modelItems()
+                        modelMenu.x = composer.popupAboveX(modelBtn, modelMenu.menuWidth)
+                        modelMenu.y = composer.popupAboveY(modelBtn, Math.min(360, modelMenu.items.length * 32 + 24))
+                        modelMenu.open()
+                    }
+                }
+            }
+
+            // Reasoning effort selector
+            Rectangle {
+                id: effortBtn
+                visible: !!controller && controller.reasoningEffort.length > 0
+                Layout.preferredHeight: 24
+                Layout.preferredWidth: effRow.implicitWidth + 10
+                radius: 6
+                color: effMa.containsMouse ? Theme.surface2 : "transparent"
+                RowLayout {
+                    id: effRow; anchors.centerIn: parent; spacing: 2
+                    Text {
+                        text: controller ? controller.reasoningEffortLabel : ""
+                        color: Theme.textDim; font.family: Theme.fontBody; font.pixelSize: Theme.fXs
+                    }
+                    Text { text: "▾"; color: Theme.textMute; font.pixelSize: 9 }
+                }
+                MouseArea {
+                    id: effMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (!controller) return
+                        effortMenu.items = controller.effortItems()
+                        effortMenu.x = composer.popupAboveX(effortBtn, effortMenu.menuWidth)
+                        effortMenu.y = composer.popupAboveY(effortBtn, Math.min(240, effortMenu.items.length * 32 + 24))
+                        effortMenu.open()
+                    }
+                }
+            }
+
+            // Permission mode toggle (exact Claude Desktop "跳过权限确认" / "执行前确认" control!)
+            Rectangle {
+                id: permBtn
+                visible: composer.width >= 380
+                property bool askBeforeRun: !!(controller && controller.confirmMode)
+                Layout.preferredHeight: 24
+                Layout.preferredWidth: permTxt.implicitWidth + 12
+                radius: 6
+                color: permMa.containsMouse ? Theme.surface2 : (askBeforeRun ? Theme.accentSoft : "transparent")
+                Text {
+                    id: permTxt; anchors.centerIn: parent
+                    text: permBtn.askBeforeRun ? composer.loc("执行前确认") : composer.loc("跳过权限确认")
+                    color: permBtn.askBeforeRun ? Theme.accent : Theme.textMute
+                    font.family: Theme.fontBody; font.pixelSize: Theme.fXs
+                }
+                MouseArea {
+                    id: permMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: if (controller) controller.setConfirmMode(!controller.confirmMode)
+                    onContainsMouseChanged: containsMouse
+                        ? Tip.show(permMa, permBtn.askBeforeRun
+                            ? composer.loc("执行前确认")
+                            : composer.loc("跳过权限确认"),
+                            permBtn.askBeforeRun
+                            ? composer.loc("修改 Houdini 场景前会先询问确认（点击切换）")
+                            : composer.loc("自动执行场景工具（点击开启执行前确认）"))
+                        : Tip.hide()
+                }
+            }
+
+            // Circular context gauge (click opens Token Analytics)
+            Item {
+                id: ctxRing
+                width: 22; height: 22
+                Canvas {
+                    id: ringCanvas
+                    anchors.centerIn: parent
+                    width: 15; height: 15
+                    property real pct: composer.ctxPct
+                    property color trackCol: Theme.border
+                    property color fillCol: pct > 0.85 ? Theme.err : (pct > 0.65 ? Theme.warn : Theme.info)
+                    onPctChanged: requestPaint()
+                    onTrackColChanged: requestPaint()
+                    onFillColChanged: requestPaint()
+                    onPaint: {
+                        var ctx = getContext("2d")
+                        ctx.reset()
+                        var cx = width / 2, cy = height / 2, r = 5.5
+                        ctx.lineWidth = 2
+                        ctx.strokeStyle = trackCol
+                        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke()
+                        if (pct > 0.005) {
+                            ctx.strokeStyle = fillCol
+                            ctx.beginPath()
+                            ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, pct))
+                            ctx.stroke()
+                        }
+                    }
+                }
+                MouseArea {
+                    id: ctxMa
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: if (controller) controller.menuAction("tokens")
+                    onContainsMouseChanged: containsMouse
+                        ? Tip.show(ctxMa, controller ? (controller.ctxText + " ctx · " + controller.tokenText) : "")
+                        : Tip.hide()
+                }
+            }
         }
     }
 
@@ -277,37 +588,64 @@ Rectangle {
         completer.close()
     }
 
+    // ---- Popups ----
+    MenuPopup {
+        id: modeMenu; menuWidth: 130
+        onPicked: function(val) {
+            var idx = composer.modes.indexOf(val)
+            if (idx >= 0 && (!controller || controller.setMode(val))) composer.modeIndex = idx
+        }
+    }
+    MenuPopup {
+        id: provMenu; menuWidth: 230
+        onPicked: function(val) { if (controller) controller.setProvider(val) }
+    }
+    MenuPopup {
+        id: modelMenu; menuWidth: 270
+        onPicked: function(val) { if (controller) controller.setModel(val) }
+    }
+    MenuPopup {
+        id: effortMenu; menuWidth: 185
+        onPicked: function(val) { if (controller) controller.setReasoningEffort(val) }
+    }
+
     Popup {
         id: completer
+        property var items: []
         property string trig: "@"
         property int tokenStart: 0
-        property var items: []
-        parent: inputRow
-        x: 0; y: -height - 4; width: inputRow.width
-        padding: 6
-        closePolicy: Popup.NoAutoClose
-        background: Rectangle { color: Theme.panel; border.color: Theme.border; border.width: 1; radius: Theme.radSm }
+        x: 14
+        y: card.y - Math.min(200, items.length * 28 + 12) - 4
+        width: composer.width - 28
+        padding: 4
+        modal: false
+        focus: false
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        background: Rectangle { color: Theme.panel; border.color: Theme.border; border.width: 1; radius: Theme.radMd }
         contentItem: ListView {
-            implicitHeight: Math.min(contentHeight, 180)
+            implicitHeight: Math.min(192, contentHeight)
             clip: true
             model: completer.items
             delegate: Rectangle {
                 required property var modelData
-                width: ListView.view ? ListView.view.width : 200
-                height: Math.round(26 * Theme.scale)
-                radius: Theme.radSm
-                color: hov.containsMouse ? Theme.surface : "transparent"
-                Row {
-                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 8
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.text; color: Theme.text
-                        font.family: Theme.fontMono; font.pixelSize: Theme.fXs }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.sub || ""; color: Theme.textMute
-                        font.pixelSize: Theme.fMicro }
+                width: ListView.view.width; height: 28; radius: Theme.radSm
+                color: cMa.containsMouse ? Theme.surface2 : "transparent"
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+                    Text { text: modelData.text; color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: Theme.fXs }
+                    Text { Layout.fillWidth: true; text: modelData.sub; color: Theme.textMute; font.family: Theme.fontBody; font.pixelSize: Theme.fXs; elide: Text.ElideRight }
                 }
-                MouseArea { id: hov; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                MouseArea { id: cMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: composer.applyCompletion(modelData.text) }
             }
         }
+    }
+
+    FileDialog {
+        id: imgDialog
+        title: composer.loc("选择图片")
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
+        onAccepted: if (controller) controller.attachImage("" + selectedFile)
     }
 
     Popup {
@@ -315,21 +653,16 @@ Rectangle {
         property string src: ""
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: parent ? parent.width * 0.9 : 420
-        height: parent ? parent.height * 0.9 : 420
+        padding: 8
         modal: true
         closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
-        background: Rectangle { color: Theme.panel; border.color: Theme.border; border.width: 1 }
+        background: Rectangle { color: Theme.panel; border.color: Theme.border; border.width: 1; radius: Theme.radMd }
         contentItem: Image {
-            source: fullImg.src; fillMode: Image.PreserveAspectFit
-            MouseArea { anchors.fill: parent; onClicked: fullImg.close() }
+            source: fullImg.src
+            fillMode: Image.PreserveAspectFit
+            sourceSize.width: 1200
+            width: Math.min(720, (Overlay.overlay ? Overlay.overlay.width : 800) - 80)
+            height: Math.min(540, (Overlay.overlay ? Overlay.overlay.height : 600) - 80)
         }
-    }
-
-    FileDialog {
-        id: imgDialog
-        title: composer.loc("选择图片")
-        nameFilters: ["Images (*.png *.jpg *.jpeg *.gif *.webp)"]
-        onAccepted: if (controller) controller.attachImage("" + selectedFile)
     }
 }
