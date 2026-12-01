@@ -3049,18 +3049,43 @@ class Controller(
             # 只在主线程空闲时收到），上一轮超时的【迟到结果】绝不能被本轮拿走
             # （结果串扰 = 模型收到错误工具的答案）。按 token 丢弃一切不匹配结果。
             token = _uuid.uuid4().hex[:8]
+            # 主线程心跳基线：emit 前主线程至少碰过一次 _last_activity（watchdog
+            # 定时器 5s 一跳）。emit 后若心跳停跳超过 12s，说明主线程卡死（模态框
+            # /死锁）——BlockingQueuedConnection 永远不会被投递，干等满 75s 只是
+            # 浪费；立即报错并请求停止。
+            beat0 = getattr(self, "_last_activity", 0.0)
             self._sigToolExec.emit(tool_name, json.dumps(kwargs, ensure_ascii=False), token)
             try:
                 while True:
-                    tok, res = self._tool_q.get(timeout=75)
+                    tok, res = self._tool_q.get(timeout=1.0)
                     if tok == token:
                         self._last_activity = time.monotonic()
                         return res
                     print("[tool-exec] 丢弃迟到的过期结果 (tok=%s, 期待 %s)" % (tok, token))
             except queue.Empty:
-                if self._session:
-                    self._session.stop()
-                return {"success": False, "error": "tool execution timed out (75s); 已请求停止以避免卡死"}
+                pass
+            # emit 未被立即投递（主线程忙）——分片等待直到总 deadline
+            deadline = time.monotonic() + 75.0
+            while time.monotonic() < deadline:
+                try:
+                    tok, res = self._tool_q.get(timeout=1.0)
+                except queue.Empty:
+                    if time.monotonic() - max(beat0, getattr(self, "_last_activity", 0.0)) > 12.0:
+                        # 主线程心跳停跳 ≥12s：槽进不来（BlockingQueuedConnection
+                        # 需要主线程空闲），继续等只会耗尽 75s。
+                        if self._session:
+                            self._session.stop()
+                        return {"success": False, "error":
+                                "Houdini/App 主线程已卡死 ≥12s（工具无法投递到主线程执行）。"
+                                "已请求停止本轮。请检查 Houdini 是否有模态对话框或长 cook。"}
+                    continue
+                if tok == token:
+                    self._last_activity = time.monotonic()
+                    return res
+                print("[tool-exec] 丢弃迟到的过期结果 (tok=%s, 期待 %s)" % (tok, token))
+            if self._session:
+                self._session.stop()
+            return {"success": False, "error": "tool execution timed out (75s); 已请求停止以避免卡死"}
 
 
     # tools that mutate the scene (need an undo group + node-change snapshot)
