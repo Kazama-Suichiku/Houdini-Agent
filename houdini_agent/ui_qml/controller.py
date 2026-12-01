@@ -2118,8 +2118,17 @@ class Controller(
     @Slot(result="QVariantMap")
     def tokenStats(self):
         s = self._token_stats
-        ctx_used = self._estimate_ctx()
         ctx_limit = self._context_limit()
+        # breakdown 是"分项自洽"口径（纯估算，分项加总=used）；ctx 锚点是
+        # "上一轮 API 真实计量 + 增量"口径。以前头部用锚点、分项用估算，
+        # 两套数字同屏（705.3k vs 分项和 389k）让用户没法对账。
+        # 现在：头部 = 分项和（与色条/图例/可用空间严丝合缝）；
+        # 锚点真值降级为副行"最近请求实际"，两个口径各自成立。
+        bd = self._estimate_breakdown() or {}
+        ctx_used = (int(bd.get("messages", 0)) + int(bd.get("system_prompt", 0))
+                    + int(bd.get("mcp_tools", 0)) + int(bd.get("skills", 0))
+                    + int(bd.get("memory_files", 0)))
+        anchored = self._estimate_ctx()
         self._ctx_text = "%s / %s" % (self._fmt_k(ctx_used), self._fmt_k(ctx_limit))
         # reasoning 是 output 的子集，回退计算 total 时绝不能重复累加 reasoning
         total = s["total"] or (s["input"] + s["output"])
@@ -2129,7 +2138,6 @@ class Controller(
         cache_miss = int(s.get("cache_miss", 0) or 0)
         cache_denom = int(s.get("input", 0) or 0) or (cache_read + cache_write + cache_miss)
         hit_rate = (min(float(cache_read), float(cache_denom)) / float(cache_denom)) if cache_denom > 0 else 0.0
-        bd = self._estimate_breakdown() or {}
         return {
             "requests": s["requests"], "input": s["input"], "output": s["output"],
             "reasoning": s["reasoning"], "cache_read": cache_read,
@@ -2137,6 +2145,7 @@ class Controller(
             "avg_per_request": int(total / requests) if requests else 0,
             "ctx_used": ctx_used, "ctx_limit": ctx_limit, "ctx_text": self._ctx_text,
             "ctx_pct": float(ctx_used) / float(ctx_limit or 1),
+            "ctx_actual": max(0, int(anchored)) if anchored else 0,
             "cache_total": cache_denom,
             "cache_hit_rate": hit_rate,
             "model": self._model_name,
@@ -2153,8 +2162,7 @@ class Controller(
             "bd_skills_n": bd.get("n_skills", 0),
             "bd_memory_n": bd.get("n_memory", 0),
             "bd_agents_n": bd.get("n_agents", 0),
-            # 距自动压缩：真实触发点(85% 上限) - 当前用量。老公式 limit-used-buffer
-            # 会把 1000k 窗口的阈值显示成 902.5k，实际 850k 就压缩了。
+            # 距自动压缩：真实触发点(85% 上限) - 分项和（与头部同口径）
             "until_compact": self._fmt_k(
                 max(0, bd.get("compaction_at", int(ctx_limit * 0.85)) - ctx_used)),
         }

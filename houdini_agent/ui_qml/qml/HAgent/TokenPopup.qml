@@ -73,11 +73,24 @@ Popup {
                 font.family: Theme.fontBody; font.pixelSize: Theme.fSm
             }
             Item { Layout.fillWidth: true }
-            Text {
-                text: tp.fmt(tp.st.ctx_used) + " / " + tp.fmt(tp.st.ctx_limit)
-                      + " (" + tp.pctText(tp.st.ctx_pct) + ")"
-                color: Theme.text
-                font.family: Theme.fontBody; font.pixelSize: Theme.fSm
+            // 与下方分项/色条同一口径（分项加总）；最近一次 API 真实计量
+            // 若存在则以小字副行展示，两套数字不再互相打架。
+            ColumnLayout {
+                spacing: 0
+                Text {
+                    Layout.alignment: Qt.AlignRight
+                    text: tp.fmt(tp.st.ctx_used) + " / " + tp.fmt(tp.st.ctx_limit)
+                          + " (" + tp.pctText(tp.st.ctx_pct) + ")"
+                    color: Theme.text
+                    font.family: Theme.fontBody; font.pixelSize: Theme.fSm
+                }
+                Text {
+                    Layout.alignment: Qt.AlignRight
+                    visible: (tp.st.ctx_actual || 0) > 0
+                    text: tp.loc("最近请求实际") + " " + tp.fmt(tp.st.ctx_actual)
+                    color: Theme.textMute
+                    font.family: Theme.fontBody; font.pixelSize: Theme.fMicro
+                }
             }
         }
         Item { Layout.preferredHeight: 10 }
