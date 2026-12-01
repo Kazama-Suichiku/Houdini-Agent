@@ -93,20 +93,48 @@ class BridgeClient:
             "payload": payload or {},
         }
         raw = (json.dumps(msg, ensure_ascii=False) + "\n").encode("utf-8")
-        with socket.create_connection((self.host, self.port), timeout=self.connect_timeout) as sock:
+        # connect_timeout 0.25s 太短：忙碌监听器会 250ms 内被误判死亡。
+        # 2s + 一次重试（仅限建连阶段，未发送任何字节，无副作用）能区分"忙"和"死"。
+        ct = max(float(self.connect_timeout or 0.25), 2.0)
+        data = b""
+        last_err = None
+        for attempt in (0, 1):
+            try:
+                # 建连阶段（无副作用，可安全重试）
+                sock = socket.create_connection((self.host, self.port), timeout=ct)
+                break
+            except (ConnectionRefusedError, socket.timeout) as e:
+                last_err = e
+                if attempt == 0:
+                    continue
+                raise
+        try:
             sock.settimeout(float(timeout or self.request_timeout))
             sock.sendall(raw)
-            data = b""
             while not data.endswith(b"\n"):
                 chunk = sock.recv(65536)
                 if not chunk:
                     break
+                if len(data) > 16 * 1024 * 1024:
+                    raise RuntimeError("bridge 响应超过 16MB，已中止（防失控内存）")
                 data += chunk
+        finally:
+            try:
+                sock.close()
+            except Exception:
+                pass
         if not data:
-            raise RuntimeError("empty bridge response")
-        res = json.loads(data.decode("utf-8", "replace"))
+            raise RuntimeError("bridge 连接已断开（无响应）: %r" % last_err)
+        try:
+            res = json.loads(data.decode("utf-8", "replace"))
+        except json.JSONDecodeError as e:
+            raise RuntimeError("bridge 响应损坏（JSON 解析失败）: %s" % e)
         if not res.get("success"):
-            raise RuntimeError(str(res.get("error") or "bridge request failed"))
+            err = str(res.get("error") or "bridge request failed")
+            tb = res.get("traceback")
+            if tb:
+                err += "\n[server traceback]\n" + str(tb)[:800]
+            raise RuntimeError(err)
         return res.get("result")
 
     def ping(self):

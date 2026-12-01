@@ -407,34 +407,45 @@ class NetworkInspectMixin:
                 "parameters": {}
             }
 
-            # 提取参数模板信息（只包含参数名、类型、默认值）
+            # 提取参数模板信息（只包含参数名、类型、默认值）。
+            # parmTemplates() 会把 FolderParmTemplate 本身当条目返回，文件夹内的
+            # 参数（真实节点上约九成参数）必须递归展开，否则 ATS 几乎是空的。
             if parm_template_group:
-                for parm_template in parm_template_group.parmTemplates():
-                    try:
-                        parm_name = parm_template.name()
-                        parm_type = parm_template.type().name() if hasattr(parm_template, 'type') else "unknown"
+                def _walk_templates(templates):
+                    for pt in templates:
+                        try:
+                            if hasattr(pt, "parmTemplates") and pt.type().name() == "folder":
+                                _walk_templates(pt.parmTemplates())
+                                continue
+                        except Exception:
+                            pass
+                        try:
+                            parm_name = pt.name()
+                            parm_type = pt.type().name() if hasattr(pt, 'type') else "unknown"
 
-                        # 获取默认值
-                        default_value = None
-                        if hasattr(parm_template, 'defaultValue'):
-                            try:
-                                default_value = parm_template.defaultValue()
-                                # 格式化浮点数
-                                if isinstance(default_value, float):
-                                    default_value = round(default_value, 6)
-                                elif isinstance(default_value, tuple):
-                                    default_value = tuple(round(v, 6) if isinstance(v, float) else v for v in default_value)
-                            except Exception:
-                                pass
+                            # 获取默认值
+                            default_value = None
+                            if hasattr(pt, 'defaultValue'):
+                                try:
+                                    default_value = pt.defaultValue()
+                                    # 格式化浮点数
+                                    if isinstance(default_value, float):
+                                        default_value = round(default_value, 6)
+                                    elif isinstance(default_value, tuple):
+                                        default_value = tuple(round(v, 6) if isinstance(v, float) else v for v in default_value)
+                                except Exception:
+                                    pass
 
-                        # 只保存关键信息
-                        ats_data["parameters"][parm_name] = {
-                            "type": parm_type,
-                            "default_value": default_value,
-                            "is_hidden": parm_template.isHidden() if hasattr(parm_template, 'isHidden') else False,
-                        }
-                    except Exception:
-                        continue
+                            # 只保存关键信息
+                            ats_data["parameters"][parm_name] = {
+                                "type": parm_type,
+                                "default_value": default_value,
+                                "is_hidden": pt.isHidden() if hasattr(pt, 'isHidden') else False,
+                            }
+                        except Exception:
+                            continue
+
+                _walk_templates(parm_template_group.parmTemplates())
 
             # 缓存ATS数据
             self._ats_cache[type_key] = ats_data
@@ -534,13 +545,18 @@ class NetworkInspectMixin:
 
                     parm_name = parm.name()
 
-                    # 检查是否为默认值
+                    # 检查是否为默认值。compare_expressions=True：表达式驱动的参数
+                    # （结果值恰好等于默认值）也要报出来，否则模型被告知
+                    # "所有参数均为默认值"而看不出 $F 驱动的动画参数。
                     is_default = False
                     try:
-                        is_default = parm.isAtDefault()
+                        is_default = parm.isAtDefault(compare_expressions=True)
                     except Exception:
-                        # 如果无法判断，则读取当前值
-                        pass
+                        # 旧版 Houdini 无此 kwargs，退回默认比较
+                        try:
+                            is_default = parm.isAtDefault()
+                        except Exception:
+                            pass
 
                     # 只保存非默认参数
                     if not is_default:
@@ -716,11 +732,17 @@ class NetworkInspectMixin:
 
             results["total_nodes"] = len(nodes_to_check)
 
+            # 上限保护：场景级检查在大 hip 上可能扫出几千条（一个坏循环就是
+            # 数千节点）——截断并计数，否则单次工具结果挤爆上下文。
+            _MAX_ITEMS = 100
             for node in nodes_to_check:
                 try:
                     # 检查错误
                     errors = node.errors() if hasattr(node, 'errors') else []
                     for err in errors:
+                        if results["error_count"] >= _MAX_ITEMS:
+                            results.setdefault("truncated", True)
+                            break
                         results["errors"].append({
                             "node_path": node.path(),
                             "node_name": node.name(),
@@ -732,6 +754,9 @@ class NetworkInspectMixin:
                     # 检查警告
                     warnings = node.warnings() if hasattr(node, 'warnings') else []
                     for warn in warnings:
+                        if results["warning_count"] >= _MAX_ITEMS:
+                            results.setdefault("truncated", True)
+                            break
                         results["warnings"].append({
                             "node_path": node.path(),
                             "node_name": node.name(),
@@ -742,6 +767,10 @@ class NetworkInspectMixin:
 
                 except Exception:
                     continue
+
+            if results.get("truncated"):
+                results["note"] = ("结果已达上限（错误/警告各 %d 条截断）——先修复已列出的，"
+                                   "再重新检查。" % _MAX_ITEMS)
 
             return True, results
 

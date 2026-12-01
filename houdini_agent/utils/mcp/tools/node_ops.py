@@ -245,22 +245,34 @@ class NodeOpsMixin:
                 error_msg += f"\n{traceback.format_exc()}"
             return False, error_msg
 
-        # 设置参数
+        # 设置参数：失败必须上报，绝不静默吞掉——否则节点带着默认值"成功"返回，
+        # 模型以为自己设好了参数，后续全部建在错误状态上。
+        parm_failures = []
         if parameters and isinstance(parameters, dict):
             for parm_name, parm_value in parameters.items():
                 parm = new_node.parm(parm_name)
                 if parm is None:
                     parm_tuple = new_node.parmTuple(parm_name)
-                    if parm_tuple and isinstance(parm_value, (list, tuple)):
+                    if parm_tuple is not None:
                         try:
-                            parm_tuple.set(parm_value)
-                        except Exception:
-                            pass
+                            vals = parm_value
+                            if not isinstance(vals, (list, tuple)):
+                                # 标量广播到 tuple 长度（如 size=2.0 → [2.0, 2.0, 2.0]）
+                                vals = [parm_value] * len(parm_tuple)
+                            if len(vals) != len(parm_tuple):
+                                raise ValueError(
+                                    "参数 %s 需要 %d 个值，收到 %d 个" % (
+                                        parm_name, len(parm_tuple), len(vals)))
+                            parm_tuple.set(list(vals))
+                        except Exception as e:
+                            parm_failures.append("%s (%s)" % (parm_name, e))
+                    else:
+                        parm_failures.append("%s (节点没有该参数)" % parm_name)
                     continue
                 try:
                     parm.set(parm_value)
-                except Exception:
-                    continue
+                except Exception as e:
+                    parm_failures.append("%s (%s)" % (parm_name, e))
 
         new_node.moveToGoodPosition()
         new_node.setSelected(True, clear_all_selected=True)
@@ -288,6 +300,9 @@ class NodeOpsMixin:
                     diff_parts.append(f"输入: {', '.join(connected)}")
         except Exception:
             pass
+        if parm_failures:
+            diff_parts.append("⚠ 参数设置失败: " + "; ".join(parm_failures)
+                              + "（节点已创建但上面这些参数仍是默认值，请用 set_parameter 逐个修正）")
         return True, ' '.join(diff_parts)
 
     def create_network(self, plan: Dict[str, Any]) -> Tuple[bool, str]:
@@ -378,17 +393,34 @@ class NodeOpsMixin:
                     messages.append(f"[{node_id}] 创建失败: {exc}")
                     continue
 
-                # 设置参数
+                # 设置参数：失败收集上报，绝不静默（同 create_node 的策略）
                 params = spec.get("parameters") or spec.get("parms", {})
                 if isinstance(params, dict):
                     for parm_name, parm_value in params.items():
                         parm = new_node.parm(parm_name)
                         if parm is None:
+                            parm_tuple = new_node.parmTuple(parm_name)
+                            if parm_tuple is not None:
+                                try:
+                                    vals = parm_value
+                                    if not isinstance(vals, (list, tuple)):
+                                        vals = [parm_value] * len(parm_tuple)
+                                    if len(vals) != len(parm_tuple):
+                                        raise ValueError(
+                                            "需要 %d 个值，收到 %d 个" % (len(parm_tuple), len(vals)))
+                                    parm_tuple.set(list(vals))
+                                except Exception as e:
+                                    messages.append(
+                                        "[%s] ⚠ 参数 %s 设置失败 (%s)" % (node_id, parm_name, e))
+                            else:
+                                messages.append(
+                                    "[%s] ⚠ 节点没有参数 %s" % (node_id, parm_name))
                             continue
                         try:
                             parm.set(parm_value)
-                        except Exception:
-                            pass
+                        except Exception as e:
+                            messages.append(
+                                "[%s] ⚠ 参数 %s 设置失败 (%s)" % (node_id, parm_name, e))
 
                 created[node_id] = new_node
                 creation_order.append(node_id)
@@ -401,16 +433,23 @@ class NodeOpsMixin:
 
                 src_id = conn.get("from") or conn.get("src")
                 dst_id = conn.get("to") or conn.get("dst")
-                input_index = int(conn.get("input", 0))
 
                 src_node = created.get(src_id)
                 dst_node = created.get(dst_id)
 
-                if src_node and dst_node:
-                    try:
-                        dst_node.setInput(input_index, src_node)
-                    except Exception as exc:
-                        messages.append(f"连接失败 {src_id}->{dst_id}: {exc}")
+                if not src_node or not dst_node:
+                    messages.append(f"连接失败 {src_id}->{dst_id}: 节点不存在")
+                    continue
+                # 解析必须放在 per-connection try 内：一个坏 spec（input 非数字）
+                # 不能炸掉整个循环，更不能触发外层的全量回滚。
+                try:
+                    input_index = int(conn.get("input", 0) or 0)
+                except (TypeError, ValueError):
+                    input_index = 0
+                try:
+                    dst_node.setInput(input_index, src_node)
+                except Exception as exc:
+                    messages.append(f"连接失败 {src_id}->{dst_id}: {exc}")
 
             # 自动布局
             if created:
@@ -502,9 +541,6 @@ class NodeOpsMixin:
                         # 跳过锁定/不可写参数
                         if parm.isLocked():
                             continue
-                        # 只保存与默认值不同的参数
-                        default = parm.parmTemplate().defaultValue()
-                        current = parm.eval()
                         # 表达式优先保存
                         try:
                             expr = parm.expression()
@@ -513,12 +549,11 @@ class NodeOpsMixin:
                                 continue
                         except Exception:
                             pass
-                        # 比较 float 时容忍精度误差
-                        if isinstance(current, float) and isinstance(default, (float, int)):
-                            if abs(current - float(default)) > 1e-9:
-                                params[parm.name()] = current
-                        elif current != default:
-                            params[parm.name()] = current
+                        # isAtDefault 是官方正确姿势：tuple 默认值类型不匹配的旧比较
+                        # （defaultValue() 返回 tuple vs eval() 返回标量）会把每个参数
+                        # 都误判为"已修改"，快照无谓膨胀。
+                        if not parm.isAtDefault():
+                            params[parm.name()] = parm.eval()
                     except Exception:
                         continue
             except Exception:
@@ -710,16 +745,20 @@ class NodeOpsMixin:
             return False, f"未找到节点: {node_path}"
 
         try:
-            if display and hasattr(node, 'setDisplayFlag'):
-                node.setDisplayFlag(True)
-            if render and hasattr(node, 'setRenderFlag'):
-                node.setRenderFlag(True)
+            # display=False / render=False 必须真的关掉标志（切 display 链是高频操作），
+            # 老代码 `if display and ...` 让 False 变成静默 no-op 还报成功。
+            if hasattr(node, 'setDisplayFlag'):
+                node.setDisplayFlag(bool(display))
+            if hasattr(node, 'setRenderFlag'):
+                node.setRenderFlag(bool(render))
 
             flags = []
             if display:
                 flags.append("显示")
             if render:
                 flags.append("渲染")
+            if not flags:
+                flags.append("（两个标志均已关闭）")
 
             return True, f"已设置 {node.name()} 为{'/'.join(flags)}节点"
         except Exception as e:

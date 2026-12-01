@@ -948,6 +948,23 @@ class AIClientAgentMixin:
                                if pc[1] not in _ASYNC_TOOL_NAMES and not dedup_flags[i] and results_ordered[i] is None]
 
             # --- 并行执行未缓存的 async 工具（web + shell） ---
+            import re as _re
+
+            def _safe_exec(tid, tname, targs):
+                """单工具执行保护：args dict 里有 tool_name/self 之类的键会让
+                **targs 与形参冲突（TypeError: multiple values），异常一旦逃出
+                就把整轮 agent run 炸掉。这里兜底成失败结果。"""
+                try:
+                    return self._tool_executor(tname, **targs)
+                except TypeError as e:
+                    if 'multiple values' in str(e) or 'unexpected keyword' in str(e):
+                        return {"success": False, "error":
+                                "参数不匹配: %s（检查工具参数名是否正确）" % e}
+                    raise
+                except Exception as e:
+                    return {"success": False, "error": "工具执行异常: %s" % e}
+
+            # --- 并行执行未缓存的 async 工具（web + shell） ---
             if len(uncached_async) > 1:
                 import concurrent.futures
                 def _exec_async(idx_pc):
@@ -957,7 +974,7 @@ class AIClientAgentMixin:
                     elif tname == 'fetch_webpage':
                         return idx, self._execute_fetch_webpage(targs)
                     else:  # execute_shell
-                        return idx, self._tool_executor(tname, **targs)
+                        return idx, _safe_exec(tid, tname, targs)
                 with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(uncached_async))) as pool:
                     for idx, result in pool.map(_exec_async, uncached_async):
                         results_ordered[idx] = result
@@ -968,7 +985,7 @@ class AIClientAgentMixin:
                 elif tname == 'fetch_webpage':
                     results_ordered[idx] = self._execute_fetch_webpage(targs)
                 else:  # execute_shell
-                    results_ordered[idx] = self._tool_executor(tname, **targs)
+                    results_ordered[idx] = _safe_exec(tid, tname, targs)
 
             # --- 执行未缓存的 Houdini 工具（需主线程） ---
             # ★ 只读工具批量执行：减少 N 次信号往返为 1 次
@@ -994,15 +1011,15 @@ class AIClientAgentMixin:
                 except Exception as e:
                     print(f"[AI Client] 批量执行失败，回退串行: {e}")
                     for idx, (tid, tname, targs, _tc) in readonly_batch:
-                        results_ordered[idx] = self._tool_executor(tname, **targs)
+                        results_ordered[idx] = _safe_exec(tid, tname, targs)
             else:
                 # 单个只读工具或无 batch executor → 串行
                 for idx, (tid, tname, targs, _tc) in readonly_batch:
-                    results_ordered[idx] = self._tool_executor(tname, **targs)
+                    results_ordered[idx] = _safe_exec(tid, tname, targs)
 
             # 写入工具始终串行（有副作用，顺序敏感）
             for idx, (tid, tname, targs, _tc) in mutating_calls:
-                results_ordered[idx] = self._tool_executor(tname, **targs)
+                results_ordered[idx] = _safe_exec(tid, tname, targs)
 
             # ★ 早期终止：跳过冗余查询
             # 当已执行的工具结果已提供足够信息时，跳过剩余同类查询
@@ -1016,9 +1033,13 @@ class AIClientAgentMixin:
                         continue
                     result = results_ordered[idx]
                     # check_errors 发现错误 → 同路径的 get_node_parameters 不再需要
+                    # check_errors 发现错误 → 同路径的 get_node_parameters 不再需要。
+                    # 必须匹配"错误数: N(非零)"：健康节点报告里就含"错误数: 0"，
+                    # 旧的裸 '错误' substring 会把健康节点也当有错、误跳后续查询。
                     if tname == 'check_errors' and result.get('success'):
                         r_text = result.get('result', '')
-                        if '错误' in r_text or 'error' in r_text.lower():
+                        _m = _re.search(r'错误数:\s*([1-9]\d*)', r_text)
+                        if _m:
                             path = targs.get('node_path', '')
                             if path:
                                 _check_errors_paths.add(path)
@@ -1158,19 +1179,31 @@ class AIClientAgentMixin:
                 _needs_sanitize = True  # 新增 tool 消息，下轮需要清洗
 
                 # ★ 视口截图注入：如果工具返回了 _viewport_image，
-                # 追加一条包含图片的 user 消息，让模型可以视觉分析
-                if supports_vision and result.get('_viewport_image'):
-                    _img_b64 = result['_viewport_image']
-                    _img_mt = result.get('_image_media_type', 'image/jpeg')
+                # 追加一条包含图片的 user 消息，让模型可以视觉分析。
+                # Meshy 生图工具走同一通道（_viewport_images 多图 / _viewport_image 单图），
+                # 提示文本按 _image_note 自定义（生图场景是"挑最贴合的"而非"检查视口"）。
+                _imgs = []
+                if supports_vision:
+                    _multi = result.get('_viewport_images')
+                    if isinstance(_multi, list) and _multi:
+                        _imgs = [(b, result.get('_image_media_type', 'image/png'))
+                                 for b in _multi if isinstance(b, str)]
+                    elif result.get('_viewport_image'):
+                        _imgs = [(result['_viewport_image'],
+                                  result.get('_image_media_type', 'image/jpeg'))]
+                if _imgs:
+                    _img_b64, _img_mt = _imgs[0]
+                    _img_note = result.get('_image_note') or (
+                        "[viewport snapshot attached — please analyze the current viewport state, check for visual issues or confirm the result is correct]")
                     _use_anth = self._is_anthropic_protocol(provider, model)
+                    _parts = [{"type": "text", "text": _img_note}]
+                    for _b, _m in _imgs:
+                        _parts.append(self._build_image_block(_b, _m, _use_anth))
                     working_messages.append({
                         'role': 'user',
-                        'content': [
-                            {"type": "text", "text": "[viewport snapshot attached — please analyze the current viewport state, check for visual issues or confirm the result is correct]"},
-                            self._build_image_block(_img_b64, _img_mt, _use_anth)
-                        ]
+                        'content': _parts
                     })
-                    print(f"[AI Client] 📸 视口截图已注入消息 ({len(_img_b64)//1024}KB, {'anthropic' if _use_anth else 'openai'} format)")
+                    print(f"[AI Client] 📸 图片注入 x{len(_imgs)} ({len(_img_b64)//1024}KB, {'anthropic' if _use_anth else 'openai'} format)")
 
             if should_break_tool_limit:
                 return {

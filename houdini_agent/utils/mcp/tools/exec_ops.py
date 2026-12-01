@@ -97,30 +97,46 @@ class ExecOpsMixin:
             sys.stdout = captured_output
             sys.stderr = captured_error
 
-            # 准备执行环境
-            exec_globals = {
+            # 准备执行环境：globals 与 locals 必须是同一个 dict。
+            # exec(code, globals, locals) 用两个分离命名空间时，模块级赋值进 locals，
+            # 但代码内定义的函数绑定的 __globals__ 是 exec_globals ——
+            # 函数体看不到顶层定义的变量（NameError: name 'xxx' is not defined）。
+            exec_ns = {
                 'hou': hou,
                 '__builtins__': __builtins__,
             }
-            exec_locals = {}
 
             # ★ 安装超时 trace
             sys.settrace(_trace_timeout)
 
-            # 尝试作为表达式求值（返回最后一个值）
+            # 先 compile 静态判定表达式/语句，避免「先 eval 炸 SyntaxError
+            # 再 exec」产生双重 traceback，误导模型以为代码有语法问题
             try:
-                # 先尝试 eval（单个表达式）
-                return_value = eval(code.strip(), exec_globals, exec_locals)
-                result["return_value"] = self._safe_repr(return_value)
+                tree = compile(code, "<string>", "eval")
             except SyntaxError:
-                # 不是单个表达式，用 exec 执行
-                exec(code, exec_globals, exec_locals)
+                tree = None
+            except (MemoryError, RecursionError, ValueError):
+                tree = None
+            if tree is not None:
+                return_value = eval(tree, exec_ns)
+                result["return_value"] = self._safe_repr(return_value)
+            else:
+                try:
+                    exec(code, exec_ns)
+                except SyntaxError as e:
+                    result["error"] = (
+                        f"SyntaxError: {e.msg} (line {e.lineno})\n"
+                        f"{traceback.format_exc()}"
+                    )
+                    result["output"] = captured_output.getvalue()
+                    result["execution_time"] = time.time() - start_time
+                    return False, result
 
                 # 尝试获取最后一个赋值的值
-                if exec_locals:
-                    last_var = list(exec_locals.keys())[-1]
+                if exec_ns:
+                    last_var = list(exec_ns.keys())[-1]
                     if not last_var.startswith('_'):
-                        result["return_value"] = self._safe_repr(exec_locals[last_var])
+                        result["return_value"] = self._safe_repr(exec_ns[last_var])
 
             result["output"] = captured_output.getvalue()
 

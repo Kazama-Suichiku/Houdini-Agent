@@ -606,6 +606,62 @@ HOUDINI_TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "read_image",
+            "description": (
+                "读取本地图片并直接查看（渲染输出、生成图、参考图、截图等）。"
+                "图片会作为视觉输入附在你收到的结果里——你能真正'看到'内容。"
+                "支持 png/jpg/webp/gif/bmp；exr/hdr 自动降调为 png。"
+                "渲染完 Karma/Mantra 图片后、想确认生成结果时，用它看图。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "图片文件的本地路径"}
+                },
+                "required": ["path"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": (
+                "读取本地文本文件（带行号、分页）。比用 execute_shell cat 更省 token、"
+                "输出结构更清晰。适合读代码、配置、日志、JSON、USD 文本等。"
+                "超过 2MB 用 offset/limit 分页。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "文件本地路径"},
+                    "offset": {"type": "integer", "description": "起始行号（从 1 开始），默认 1"},
+                    "limit": {"type": "integer", "description": "读取行数，默认 1000，最大 2000"}
+                },
+                "required": ["path"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_directory",
+            "description": (
+                "列出目录内容（子目录 + 文件及大小）。找渲染输出、缓存文件、"
+                "查看项目结构时用它，比 execute_shell ls/dir 更整洁。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "目录路径，默认当前目录"}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "update_todo",
             "description": "更新 Todo 任务状态。每完成一个步骤必须立即调用此工具标记为 done，不要等到最后统一标记。",
             "parameters": {
@@ -651,20 +707,25 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "run_skill",
-            "description": "执行预定义的 Skill（高级分析脚本）。Skill 是经过优化的专用脚本，比手写 execute_python 更可靠。用 list_skills 查看可用 skill。",
+            "description": (
+                "加载一个 Skill 的完整指令/参考文档（Agent Skills 标准的渐进披露："
+                "系统提示只有 name+description，用本工具把正文拿进上下文再照做）。"
+                "params 里的 resource 可选：指向 skill 的 references/ 文件读取更细的参考。"
+                "注意：与系统提示里 skill:<name> 工具等价，二选一即可。"
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "skill_name": {
                         "type": "string",
-                        "description": "Skill 名称（用 list_skills 获取）"
+                        "description": "Skill 名称（用 list_skills 获取，如 terrain-heightfield）"
                     },
-                    "params": {
-                        "type": "object",
-                        "description": "传给 Skill 的参数（键值对）"
+                    "resource": {
+                        "type": "string",
+                        "description": "可选。skill 内参考文件的相对路径（如 references/NODES.md）"
                     }
                 },
-                "required": ["skill_name", "params"]
+                "required": ["skill_name"]
             }
         }
     },
@@ -672,7 +733,7 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "list_skills",
-            "description": "列出所有可用的 Skill 及其参数说明。在需要复杂分析（如几何属性统计、批量检查等）时，先调用此工具查看是否有现成 Skill。",
+            "description": "列出所有可用 Skill（名称+描述+资源清单）。任务可能匹配某个 skill 时先看这里。",
             "parameters": {
                 "type": "object",
                 "properties": {},

@@ -485,16 +485,18 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         return {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
 
     def _tool_batch_set_parameters(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        node_paths = args.get("node_paths", [])
+        # 两种形态都接受：{node_paths, param_name, value} 或 {node_path, parameters}
+        node_paths = args.get("node_paths") or (
+            [args["node_path"]] if args.get("node_path") else [])
         param_name = args.get("param_name", "")
-        missing = []
-        if not node_paths:
-            missing.append("node_paths(节点路径列表)")
-        if not param_name:
-            missing.append("param_name(参数名)")
-        if missing:
-            return {"success": False, "error": f"缺少必要参数: {', '.join(missing)}"}
-        ok, msg = self.batch_set_parameters(node_paths, param_name, args.get("value"))
+        parameters = args.get("parameters")
+        if not node_paths and not (parameters and isinstance(parameters, dict)):
+            return {"success": False, "error":
+                    "缺少必要参数：多节点单参数用 node_paths/param_name/value；"
+                    "单节点多参数用 node_path/parameters"}
+        ok, msg = self.batch_set_parameters(
+            node_paths, param_name, args.get("value"),
+            node_path=args.get("node_path", ""), parameters=parameters)
         return {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
 
     def _tool_find_nodes_by_param(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -682,7 +684,30 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
             proc = subprocess.Popen(command, **popen_kwargs)
 
-            # ★ 轮询等待：每 0.5s 检查一次停止标志和超时
+            # ★ 轮询等待：每 0.5s 检查一次停止标志和超时。
+            # 同时持续 drain 管道：否则命令输出超过管道缓冲（约 64KB）后
+            # 子进程会阻塞在写端、poll() 永远不返回 → 被误判超时杀死且零输出。
+            import threading as _th
+            _out_buf: list = []
+            _err_buf: list = []
+
+            def _drain(stream, buf):
+                try:
+                    for line in iter(stream.readline, ""):
+                        buf.append(line)
+                except Exception:
+                    pass
+                finally:
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
+
+            _t_out = _th.Thread(target=_drain, args=(proc.stdout, _out_buf), daemon=True)
+            _t_err = _th.Thread(target=_drain, args=(proc.stderr, _err_buf), daemon=True)
+            _t_out.start()
+            _t_err.start()
+
             deadline = start_time + timeout
             while proc.poll() is None:
                 # 检查用户中断
@@ -703,8 +728,11 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
                 except subprocess.TimeoutExpired:
                     pass
 
-            # 进程已结束，读取输出
-            stdout, stderr = proc.communicate(timeout=5)
+            # 进程已结束：等 drain 线程把管道读干净再汇总（超时保护防挂）
+            _t_out.join(timeout=5)
+            _t_err.join(timeout=5)
+            stdout = "".join(_out_buf)
+            stderr = "".join(_err_buf)
             elapsed = time.time() - start_time
 
             # 组装输出
@@ -718,8 +746,14 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
             success = proc.returncode == 0
             hint = f'execute_shell(command="...同上...", page={page})'
-            return {"success": success, "result": self._paginate_tool_result(
+            res = {"success": success, "result": self._paginate_tool_result(
                 full_text, cache_key, hint, page)}
+            if not success:
+                # 失败必须把完整输出（stderr + 退出码）也放进 error：
+                # _compress_tool_result 失败分支只读 error 字段，缺了它模型
+                # 只会看到"未知错误"，无法诊断，陷入盲目重试。
+                res["error"] = full_text[:4000]
+            return res
 
         except Exception as e:
             if proc and proc.poll() is None:
@@ -964,6 +998,56 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         ok, text = self.check_node_errors_text(args.get("node_path"))
         return {"success": ok, "result": text if ok else "", "error": "" if ok else text}
 
+    def _tool_verify_and_summarize(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        """任务收尾验证：错误/警告 + 疑似孤立节点，汇总成一份通过/不通过报告。
+        （此前只在 schema/系统提示里存在、没有 handler——每轮收尾必报"工具不存在"。）"""
+        if hou is None:
+            return {"success": False, "error": "未检测到 Houdini API"}
+        check_items = args.get("check_items") or []
+        expected = str(args.get("expected_result") or "").strip()
+        ok, err_text = self.check_node_errors_text(None)   # 全场景检查
+        if not ok:
+            return {"success": False, "error": "错误检查失败: %s" % err_text}
+
+        # 疑似孤立节点：SOP 无输入、非常规入口类型、自身无报错
+        _entry_types = {"file", "filecache", "null", "objectmergesop",
+                        "subinput", "testinput", "alembic", "usdimport",
+                        "geo", "attribfrommap"}
+        orphans = []
+        try:
+            for n in hou.node("/obj").allSubChildren():
+                try:
+                    if not isinstance(n, hou.SopNode):
+                        continue
+                    if tuple(n.inputs()):
+                        continue
+                    if n.type().name().lower() in _entry_types:
+                        continue
+                    if n.errors():
+                        continue   # 已报错的节点会被错误检查覆盖，不算孤立
+                    orphans.append(n.path())
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        orphans = orphans[:20]
+
+        passed = ("错误数: 0" in err_text)
+        lines = ["## 验证报告", "期望结果: %s" % (expected or "（未提供）")]
+        if check_items:
+            lines.append("检查项: %s" % ", ".join(str(x) for x in check_items[:10]))
+        lines.append(err_text)
+        if orphans:
+            lines.append("")
+            lines.append("### 疑似孤立节点（无输入且非常规入口类型，共 %d 个，请确认是否预期）:"
+                         % len(orphans))
+            lines.extend("- %s" % p for p in orphans)
+        lines.append("")
+        lines.append("✓ 验证通过：无错误。请对照期望结果确认后即可总结收尾。"
+                     if passed else
+                     "✗ 验证未通过：存在错误，请修复后重新调用本工具直到通过。")
+        return {"success": True, "result": "\n".join(lines), "error": ""}
+
     def _tool_search_local_doc(self, args: Dict[str, Any]) -> Dict[str, Any]:
         if not HAS_DOC_RAG:
             return {"success": False, "error": "DocIndex 模块未加载"}
@@ -1151,23 +1235,23 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "set_node_parameter": 'set_node_parameter(node_path="/obj/geo1/box1", param_name="sizex", value=2.0)',
         "create_node": 'create_node(parent_path="/obj/geo1", node_type="box", node_name="box1")',
         "create_nodes_batch": 'create_nodes_batch(parent_path="/obj/geo1", nodes=[{"type":"box","name":"box1"},...])',
-        "create_wrangle_node": 'create_wrangle_node(parent_path="/obj/geo1", code="@P.y += 1;", name="my_wrangle")',
+        "create_wrangle_node": 'create_wrangle_node(parent_path="/obj/geo1", vex_code="@P.y += 1;", name="my_wrangle")',
         "connect_nodes": 'connect_nodes(from_path="/obj/geo1/box1", to_path="/obj/geo1/merge1", input_index=0)',
         "delete_node": 'delete_node(node_path="/obj/geo1/box1")',
         "search_node_types": 'search_node_types(keyword="scatter", category="sop")',
         "semantic_search_nodes": 'semantic_search_nodes(query="随机散布点", category="sop")',
-        "list_children": 'list_children(path="/obj/geo1", page=1)',
+        "list_children": 'list_children(network_path="/obj/geo1", page=1)',
         "read_selection": 'read_selection()',
         "set_display_flag": 'set_display_flag(node_path="/obj/geo1/box1")',
         "copy_node": 'copy_node(source_path="/obj/geo1/box1", dest_parent="/obj/geo1", new_name="box1_copy")',
-        "batch_set_parameters": 'batch_set_parameters(node_path="/obj/geo1/box1", parameters={"sizex":2,"sizey":3})',
+        "batch_set_parameters": 'batch_set_parameters(node_paths=["/obj/geo1/box1"], param_name="size", value=2.0) 或 batch_set_parameters(node_path="/obj/geo1/box1", parameters={"sizex":2,"sizey":3})',
         "find_nodes_by_param": 'find_nodes_by_param(network_path="/obj/geo1", param_name="file", param_value="*.bgeo")',
         "save_hip": 'save_hip(file_path="C:/path/to/file.hip")',
         "undo_redo": 'undo_redo(action="undo")',
         "execute_python": 'execute_python(code="import hou; print(hou.node(\\"/obj\\").children())")',
         "execute_shell": 'execute_shell(command="pip list", cwd="C:/project", timeout=30)',
         "check_errors": 'check_errors(node_path="/obj/geo1/box1")',
-        "search_local_doc": 'search_local_doc(keyword="scatter")',
+        "search_local_doc": 'search_local_doc(query="scatter")',
         "get_houdini_node_doc": 'get_houdini_node_doc(node_type="scatter", page=1)',
         "get_node_inputs": 'get_node_inputs(node_type="copytopoints", category="sop")',
         "run_skill": 'run_skill(skill_name="analyze_geometry_attribs", params={"node_path":"/obj/geo1/box1"})',
@@ -1208,6 +1292,7 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "execute_python": "_tool_execute_python",
         "execute_shell": "_tool_execute_shell",
         "check_errors": "_tool_check_errors",
+        "verify_and_summarize": "_tool_verify_and_summarize",
         "search_local_doc": "_tool_search_local_doc",
         "get_houdini_node_doc": "_tool_get_houdini_node_doc",
         "get_node_inputs": "_tool_get_node_inputs",
@@ -1237,15 +1322,19 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         (r'\bos\.system\b', "禁止使用 os.system 执行系统命令"),
         (r'\bsubprocess\b', "禁止使用 subprocess 执行外部进程"),
         (r'\b__import__\b', "禁止使用 __import__ 动态导入"),
-        (r'\bopen\s*\([^)]*["\']w["\']', "禁止以写入模式打开文件（可用读取模式）"),
+        (r'\bopen\s*\([^)]*["\'][wWaA+]["\']', "禁止以写入/追加模式打开文件（只允许读取模式）"),
+        (r'\bos\.unlink\b', "禁止使用 os.unlink 删除文件"),
+        (r'\bpathlib\.[A-Za-z]*\.(write_text|write_bytes|unlink)\b', "禁止用 pathlib 写入/删除文件"),
+        (r'\bshutil\.(move|copy|copytree|rmtree)\b', "禁止使用 shutil 移动/复制/删除文件"),
         (r'\bhou\.exit\b', "禁止使用 hou.exit 退出 Houdini"),
-        (r'\bhou\.hipFile\.clear\b', "禁止使用 hou.hipFile.clear 清空场景"),
+        (r'\bhou\.hipFile\.(clear|save|load)\b', "禁止用 hou.hipFile 清空/保存/加载场景"),
     ]
 
     def _check_code_security(self, code: str) -> Optional[str]:
-        """检查代码是否包含危险操作，返回警告消息或 None"""
+        """检查代码是否包含危险操作，返回警告消息或 None。
+        IGNORECASE：`OS.Remove` / `Shutil.RmTree` 之类的大小写变体同样要拦。"""
         for pattern, msg in self._DANGEROUS_PATTERNS:
-            if re.search(pattern, code):
+            if re.search(pattern, code, re.IGNORECASE):
                 return f"⛔ 安全拦截: {msg}\n如确需执行，请在 Houdini Python Shell 中手动运行。"
         return None
 
@@ -1508,12 +1597,13 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
             # 读取生成的图片
             if not os.path.exists(tmp_file):
-                # flipbook 可能使用帧号作为文件名后缀
+                # flipbook 可能使用帧号作为文件名后缀；取【最新】的一张——
+                # 取最旧会把早前残留的过期截图发给模型（假验证）。
                 import glob
                 pattern = tmp_file.replace('.jpg', '*.jpg')
-                candidates = sorted(glob.glob(pattern))
+                candidates = glob.glob(pattern)
                 if candidates:
-                    tmp_file = candidates[0]
+                    tmp_file = max(candidates, key=os.path.getmtime)
                 else:
                     return {"success": False, "error": "截图文件未生成，请检查视口状态"}
 

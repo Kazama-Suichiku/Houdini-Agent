@@ -304,6 +304,16 @@ def _setup_fastmcp_tools():
 							help_text = help_info
 				except Exception:
 					pass
+				# has_keyframes 必须查 keyframes()：isTimeDependent 只说明受 $F 等表达式
+				# 影响，与有无关键帧是两回事——老实现把表达式驱动的无键参数误报为无动画。
+				try:
+					_has_keys = bool(parm.keyframes())
+				except Exception:
+					_has_keys = False
+				try:
+					_is_time_dep = bool(parm.isTimeDependent())
+				except Exception:
+					_is_time_dep = False
 				parameters[parm.name()] = {
 					"name": parm.name(),
 					"label": parm.description(),
@@ -311,7 +321,8 @@ def _setup_fastmcp_tools():
 					"current_value": current_value,
 					"default_value": default_value,
 					"is_locked": parm.isLocked(),
-					"has_keyframes": parm.isTimeDependent(),
+					"has_keyframes": _has_keys,
+					"is_time_dependent": _is_time_dep,
 					"help": help_text,
 				}
 				parm_groups[group_name].append(parm.name())
@@ -371,22 +382,23 @@ def _setup_fastmcp_tools():
 		try:
 			if hou is None:
 				return err("Houdini 环境不可用。")
-			exec_globals: dict[str, Any] = {"hou": hou}
-			exec_locals: dict[str, Any] = {}
+			# globals 与 locals 必须是同一个 dict：分离命名空间会让代码内
+			# 定义的函数看不到顶层赋值（NameError: name 'xxx' is not defined）
+			exec_ns: dict[str, Any] = {"hou": hou}
 			stdout_buffer = io.StringIO()
 			with contextlib.redirect_stdout(stdout_buffer):
 				try:
-					result = eval(code.strip(), exec_globals, exec_locals)
+					result = eval(code.strip(), exec_ns)
 					return ok("表达式执行成功", {"result": repr(result), "stdout": stdout_buffer.getvalue(), "type": "expression"})
 				except SyntaxError:
 					stdout_buffer.seek(0); stdout_buffer.truncate(0)
-					exec(code.strip(), exec_globals, exec_locals)
+					exec(code.strip(), exec_ns)
 					result_hint = "代码执行完成"
-					if exec_locals:
-						local_vars = {k: v for k, v in exec_locals.items() if not k.startswith('__')}
+					if exec_ns:
+						local_vars = {k: v for k, v in exec_ns.items() if not k.startswith('__')}
 						if local_vars:
 							result_hint = f"局部变量: {list(local_vars.keys())}"
-					return ok(result_hint, {"result": "执行成功", "stdout": stdout_buffer.getvalue(), "type": "statement", "local_variables": list(exec_locals.keys()) if exec_locals else []})
+					return ok(result_hint, {"result": "执行成功", "stdout": stdout_buffer.getvalue(), "type": "statement", "local_variables": list(exec_ns.keys()) if exec_ns else []})
 		except Exception as e:
 			return err(f"执行失败：{e}")
 
@@ -494,27 +506,27 @@ def _setup_fastmcp_tools():
 	# 注意：不再自动猜测连接关系。
 	# 原因：自动连接（如按创建顺序串联、猜测 copytopoints 输入）
 	# 会导致不可预测的结果。连接关系应由调用方通过 connections 配置显式指定。
-		success_message = f"成功创建 {len(created_nodes)} 个节点，建立 {len(created_connections)} 个连接"
-		if errors:
-			success_message += f"，但有 {len(errors)} 个错误"
-		try:
-			if created_nodes:
-				last_node = hou.node(list(created_nodes.values())[-1]["path"])
-				if last_node:
-					last_node.setDisplayFlag(True)
-					last_node.setRenderFlag(True)
-		except Exception:
-			pass
-		return {
-			"status": ("success" if created_nodes else "error"),
-			"message": success_message,
-			"data": {
-				"parent_path": parent_path,
-				"created_nodes": created_nodes,
-				"created_connections": created_connections,
-				"errors": errors,
-			},
-		}
+	success_message = f"成功创建 {len(created_nodes)} 个节点，建立 {len(created_connections)} 个连接"
+	if errors:
+		success_message += f"，但有 {len(errors)} 个错误"
+	try:
+		if created_nodes:
+			last_node = hou.node(list(created_nodes.values())[-1]["path"])
+			if last_node:
+				last_node.setDisplayFlag(True)
+				last_node.setRenderFlag(True)
+	except Exception:
+		pass
+	return {
+		"status": ("success" if created_nodes else "error"),
+		"message": success_message,
+		"data": {
+			"parent_path": parent_path,
+			"created_nodes": created_nodes,
+			"created_connections": created_connections,
+			"errors": errors,
+		},
+	}
 
 	@mcp.tool  # type: ignore[attr-defined]
 	@tool_wrapper
@@ -700,6 +712,9 @@ def ensure_mcp_running(auto_start: bool = True) -> tuple[bool, str]:
 		return True, "MCP 服务器已在运行。"
 	mcp = FastMCP("Houdini MCP Server")  # type: ignore
 	_setup_fastmcp_tools()
+	# 上次 stop_mcp_server 置位的 stop_event 必须清掉，否则新线程的
+	# `while not stop_event.is_set()` 循环会立刻退出——MCP 永久死掉直到重启 Houdini。
+	stop_event.clear()
 	if auto_start:
 		mcp_thread_handle = threading.Thread(target=_mcp_thread_runner, daemon=True)
 		mcp_thread_handle.start()

@@ -37,18 +37,25 @@ class DocOpsMixin:
 
         import time
 
+        # category 归一化：LLM 可能传 "rop"/"SOP" 等变体；不归一化的 URL 必 404
+        cat_low = (category or "sop").strip().lower()
+        hou_cat = self._CATEGORY_MAP.get(cat_low)
+        doc_category = (hou_cat or category or "sop").strip().lower()
+
         base_url = "https://www.sidefx.com/docs/houdini/nodes"
         doc_node_type = node_type.replace("::", "--")
-        doc_url = f"{base_url}/{category}/{doc_node_type}.html"
+        doc_url = f"{base_url}/{doc_category}/{doc_node_type}.html"
 
         settings = read_settings()
         tries = max(1, settings.request_retries + 1)
 
+        last_exc = None
         for _ in range(tries):
             try:
                 response = requests.get(doc_url, timeout=settings.request_timeout)
                 if response.status_code == 404:
-                    return False, f"未找到文档: {category}/{node_type}"
+                    return False, (f"未找到文档: {doc_category}/{node_type}。"
+                                   "请用 search_node_types 确认类别与节点名。")
                 response.raise_for_status()
 
                 content = response.text
@@ -66,9 +73,13 @@ class DocOpsMixin:
 
                 return True, result
             except Exception as e:
+                last_exc = e
+                # 只重试瞬时错误（超时/连接）；DNS/SSL/403 重试也没用
+                if not isinstance(e, (requests.Timeout, requests.ConnectionError)):
+                    break
                 time.sleep(settings.request_backoff)
 
-        return False, f"查询失败: {doc_url}"
+        return False, f"查询失败: {doc_url}（{type(last_exc).__name__}: {last_exc}）"
 
     def _get_houdini_local_doc(self, node_type: str, category: str = "sop", page: int = 1) -> Tuple[bool, str]:
         """获取节点文档（多重降级策略，支持分页）
@@ -91,11 +102,6 @@ class DocOpsMixin:
             return False, "未检测到 Houdini API"
 
         type_name_lower = node_type.lower().strip()
-
-        # ---------- 分页快速路径：缓存中已有完整文档 ----------
-        cache_key = f"{category}/{node_type}".lower()
-        if page > 1 and cache_key in self._doc_page_cache:
-            return True, self._paginate_doc(self._doc_page_cache[cache_key], node_type, category, page)
 
         # ---------- 查找节点类型对象 ----------
         node_type_obj = None
@@ -134,6 +140,14 @@ class DocOpsMixin:
         except Exception as e:
             print(f"[MCP] 查找节点类型失败: {e}")
 
+        # ---------- 分页快速路径 ----------
+        # cache_key 必须在 category 解析/重写【之后】计算——否则 page>1 的 key
+        # 与 _paginate_doc 存的 key（用解析后的 category）不一致，永远 miss
+        # 并重新整页下载。
+        cache_key = f"{category}/{node_type}".lower()
+        if page > 1 and cache_key in self._doc_page_cache:
+            return True, self._paginate_doc(self._doc_page_cache[cache_key], node_type, category, page)
+
         # ---------- 策略 1: 本地帮助服务器 ----------
         local_result = self._fetch_local_help(node_type, category, node_type_obj, page)
         if local_result is not None:
@@ -169,6 +183,9 @@ class DocOpsMixin:
             # 块级标签换行
             text = re.sub(r'<(?:br|p|div|h[1-6]|li|tr)[^>]*>', '\n', text, flags=re.IGNORECASE)
             text = re.sub(r'<[^>]+>', ' ', text)
+            # HTML 实体（&nbsp; 等）不 decode 会以"Q&nbsp;&nbsp;"式噪声浪费上下文
+            import html as _html
+            text = _html.unescape(text)
         # 清理多余空行
         lines = [l.strip() for l in text.split('\n')]
         lines = [l for l in lines if l]
@@ -185,7 +202,12 @@ class DocOpsMixin:
             page: 页码（从 1 开始）
         """
         cache_key = f"{category}/{node_type}".lower()
+        # 简单 LRU：重插即移到末尾，超上限淘汰最旧。每条几十 KB，长会话
+        # 无上限积累会吃掉几百 MB。
+        self._doc_page_cache.pop(cache_key, None)
         self._doc_page_cache[cache_key] = text
+        while len(self._doc_page_cache) > 20:
+            self._doc_page_cache.pop(next(iter(self._doc_page_cache)))
 
         total_chars = len(text)
         page_size = self._DOC_PAGE_SIZE
@@ -256,7 +278,17 @@ class DocOpsMixin:
         if not requests:
             return None
         base_url = "https://www.sidefx.com/docs/houdini/"
-        full_url = f"{base_url}nodes/{category.lower()}/{node_type.lower()}.html"
+        # 带命名空间/版本的类型名（labs::xxx::2.0 / heightfield_erode::3.0）
+        # 没有对应的文档 URL——剥掉 namespace 和 ::version 再拼，否则必 404，
+        # Agent 便会绕路自己探测节点参数。
+        core_name = node_type.lower().strip()
+        if "::" in core_name:
+            parts = [p for p in core_name.split("::") if p]
+            # 最后一段若是纯版本号（如 "2.0"）则去掉，剩下的最后一段是核心名
+            if len(parts) >= 2 and re.match(r"^\d+(\.\d+)?$", parts[-1]):
+                parts = parts[:-1]
+            core_name = parts[-1] if parts else core_name
+        full_url = f"{base_url}nodes/{category.lower()}/{core_name}.html"
         try:
             response = requests.get(full_url, timeout=8)
             if response.status_code == 200:

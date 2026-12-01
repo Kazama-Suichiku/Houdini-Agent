@@ -91,44 +91,69 @@ class ParamOpsMixin:
             return False, f"设置失败: {exc}", None
 
     def batch_set_parameters(self, node_paths: List[str], param_name: str,
-                             value: Any) -> Tuple[bool, str]:
-        """批量设置参数"""
+                             value: Any = None, node_path: str = "",
+                             parameters: Optional[Dict[str, Any]] = None
+                             ) -> Tuple[bool, str]:
+        """批量设置参数。支持两种形态（LLM 两种写法都常见，按文档二选一）：
+        1) 多节点单参数：node_paths=[...], param_name="size", value=2.0
+        2) 单节点多参数：node_path="/obj/geo1/box1", parameters={"sizex":2,"sizey":3}"""
         if hou is None:
             return False, "未检测到 Houdini API"
+
+        # 形态 2 → 展开成多个 (path, name, value) 三元组，统一走同一条写入路径
+        if parameters and isinstance(parameters, dict):
+            single = node_path or (node_paths[0] if node_paths else "")
+            if not single:
+                return False, "使用 parameters={} 形式时必须同时提供 node_path"
+            triples = [(single, k, v) for k, v in parameters.items()]
+        elif node_paths and param_name and value is not None:
+            triples = [(p, param_name, value) for p in node_paths]
+        else:
+            return False, ("参数不足：多节点单参数用 node_paths/param_name/value；"
+                           "单节点多参数用 node_path/parameters")
 
         success = []
         failed = []
 
-        for path in node_paths:
+        for path, pname, pval in triples:
             node = hou.node(path)
             if not node:
                 failed.append(f"{path}: 未找到")
                 continue
 
-            parm = node.parm(param_name)
+            parm = node.parm(pname)
             if not parm:
-                parm_tuple = node.parmTuple(param_name)
-                if parm_tuple and isinstance(value, (list, tuple)):
+                parm_tuple = node.parmTuple(pname)
+                if parm_tuple is not None:
                     try:
-                        parm_tuple.set(value)
-                        success.append(node.name())
+                        vals = pval
+                        if not isinstance(vals, (list, tuple)):
+                            vals = [pval] * len(parm_tuple)   # 标量广播（size=2 → [2,2,2]）
+                        if len(vals) != len(parm_tuple):
+                            raise ValueError(
+                                "参数 %s 需要 %d 个值，收到 %d 个"
+                                % (pname, len(parm_tuple), len(vals)))
+                        parm_tuple.set(list(vals))
+                        success.append("%s.%s" % (node.name(), pname))
                     except Exception as e:
-                        failed.append(f"{node.name()}: {e}")
+                        failed.append("%s.%s: %s" % (node.name(), pname, e))
                 else:
-                    failed.append(f"{node.name()}: 无参数 {param_name}")
+                    failed.append("%s: 无参数 %s" % (node.name(), pname))
                 continue
 
             try:
-                parm.set(value)
-                success.append(node.name())
+                parm.set(pval)
+                success.append("%s.%s" % (node.name(), pname))
             except Exception as e:
-                failed.append(f"{node.name()}: {e}")
+                failed.append("%s.%s: %s" % (node.name(), pname, e))
 
-        msg = f"修改成功: {len(success)} 个节点"
+        if not success and failed:
+            return False, "全部失败: " + "; ".join(failed[:10])
+        msg = "修改成功: %d 项" % len(success)
         if failed:
-            msg += f"\n失败: {'; '.join(failed)}"
+            msg += "\n失败: " + "; ".join(failed[:10])
 
-        return len(success) > 0, msg
+        return True, msg
 
     def find_nodes_by_param(self, param_name: str, value: Any = None,
                             network_path: Optional[str] = None,

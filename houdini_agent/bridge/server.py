@@ -22,6 +22,29 @@ _REG_FILE = None
 _CACHED_META = {}
 
 
+def _code_version():
+    """Houdini 侧加载的代码版本（包根 VERSION，打包时随 bridge_payload 冻结）。
+    app 侧用它对比自己的版本，检测"Houdini 侧插件代码过期"：同一份打包两者
+    相等；用户只更新了 app 没更新集成时 payload 的 VERSION 停在旧值 → 触发警告。
+    （CODE_VERSION 为旧设计的兜底名。dev 源码模式 repo 根的 VERSION 与 app
+    一致，天然不误报。）"""
+    v = _CACHED_META.get("agent_code_version")
+    if v:
+        return v
+    try:
+        root = Path(__file__).resolve().parents[2]
+        for name in ("VERSION", "CODE_VERSION"):
+            f = root / name
+            if f.is_file():
+                v = f.read_text(encoding="utf-8").strip()
+                if v:
+                    break
+    except Exception:
+        v = ""
+    _CACHED_META["agent_code_version"] = v or ""
+    return v
+
+
 def _log(msg):
     try:
         import time
@@ -60,6 +83,10 @@ def _main_thread(fn):
         return hdefereval.executeInMainThreadWithResult(fn)
     except Exception:
         return fn()
+
+
+# execute_tool 互斥门（busy 拒绝语义，见 _execute_tool）
+_TOOL_INFLIGHT = __import__("threading").Semaphore(1)
 
 
 def _mcp():
@@ -127,6 +154,7 @@ def _scene_context():
         "port": _BOUND_PORT,
         "hip_path": hip_path,
         "hip_name": hip_name,
+        "agent_code_version": _code_version(),
     }
     _CACHED_META.update({
         "houdini": ver,
@@ -245,6 +273,10 @@ _MUTATING = {
     "set_node_parameter", "batch_set_parameters", "connect_nodes", "copy_node",
     "set_display_flag", "execute_python", "run_skill",
     "import_3d_asset",  # Meshy 导入会建节点
+    # 布局/分组类同样会改场景状态：漏掉它们意味着无 undo 分组、无 Keep/Undo 卡，
+    # 用户没法一键撤销 agent 的重排/分框/撤销操作。
+    "layout_nodes", "create_network_box", "add_nodes_to_box", "undo_redo",
+    "delete_selected", "save_hip",
 }
 
 
@@ -292,46 +324,113 @@ def _execute_tool(payload):
     if not name:
         return {"success": False, "error": "missing tool name"}
 
+    # busy 拒绝：主线程忙（模态对话框/长 cook）时 executeInMainThreadWithResult
+    # 只是把工作【排队】——请求方早已超时报错，稍后队列里的工具还会执行，
+    # 模型重试后造成同一写操作双写（zombie writes）。互斥拒绝明确返回 busy。
+    global _TOOL_INFLIGHT
+    if not _TOOL_INFLIGHT.acquire(blocking=False):
+        return {"success": False, "error":
+                "Houdini 正忙（上一个工具调用尚未在主线程完成，可能被模态对话框或"
+                "长时间 cook 阻塞）。请稍等几秒再重试；若持续出现，请检查 Houdini "
+                "是否有弹窗挡住主线程。", "busy": True}
+
     def run():
         import hou
-        use_group = name in _MUTATING
-        should_snap = name in _MUTATING and name not in ("save_hip", "set_node_parameter")
-        target = _target_network(args) if should_snap else None
-        before = _snapshot_children(target) if should_snap else {}
-        grouped = False
         try:
-            if use_group:
-                try:
-                    hou.undos.beginGroup("Houdini Agent: %s" % name)
-                    grouped = True
-                except Exception:
-                    grouped = False
-            res = _mcp().execute_tool(name, args)
-            result = res if isinstance(res, dict) else {"success": False, "error": "tool returned non-dict"}
-            if should_snap and result.get("success"):
-                try:
-                    changes = _diff_children(before, _snapshot_children(target))
-                    if changes:
-                        result["_node_changes"] = changes
-                except Exception:
-                    pass
-            return result
-        except Exception as exc:
-            _log("Tool failed %s: %s\n%s" % (name, exc, traceback.format_exc()))
-            return {"success": False, "error": str(exc)}
+            use_group = name in _MUTATING
+            should_snap = name in _MUTATING and name not in ("save_hip", "set_node_parameter")
+            target = _target_network(args) if should_snap else None
+            before = _snapshot_children(target) if should_snap else {}
+            grouped = False
+            try:
+                if use_group:
+                    try:
+                        hou.undos.beginGroup("Houdini Agent: %s" % name)
+                        grouped = True
+                    except Exception:
+                        grouped = False
+                res = _mcp().execute_tool(name, args)
+                result = res if isinstance(res, dict) else {"success": False, "error": "tool returned non-dict"}
+                if should_snap and result.get("success"):
+                    try:
+                        changes = _diff_children(before, _snapshot_children(target))
+                        if changes:
+                            result["_node_changes"] = changes
+                    except Exception:
+                        pass
+                return result
+            except Exception as exc:
+                _log("Tool failed %s: %s\n%s" % (name, exc, traceback.format_exc()))
+                return {"success": False, "error": str(exc)}
+            finally:
+                if grouped:
+                    try:
+                        hou.undos.endGroup()
+                    except Exception:
+                        pass
         finally:
-            if grouped:
-                try:
-                    hou.undos.endGroup()
-                except Exception:
-                    pass
+            _TOOL_INFLIGHT.release()   # 无论成败/排队后执行，都放行下一个调用
 
     return _main_thread(run)
 
 
+def _restore_from_snapshot(hou, snap, parent_override=None, _depth=0):
+    """从 _snapshot_node 快照递归重建节点（delete 撤销的安全实现）。
+    替代旧的 hou.undos.performUndo()——那会回滚 undo 栈顶的用户手动编辑。"""
+    if not snap or _depth > 20:
+        return None
+    parent = parent_override or hou.node(snap.get("parent_path", ""))
+    if parent is None:
+        return None
+    node_type = snap.get("node_type", "")
+    if not node_type:
+        return None
+    has_children = bool(snap.get("children"))
+    try:
+        if has_children:
+            new_node = parent.createNode(node_type, snap.get("node_name", ""),
+                                         run_init_scripts=False, load_contents=False)
+        else:
+            new_node = parent.createNode(node_type, snap.get("node_name", ""))
+    except Exception:
+        return None
+    try:
+        pos = snap.get("position")
+        if pos and len(pos) == 2:
+            new_node.setPosition(hou.Vector2(pos[0], pos[1]))
+    except Exception:
+        pass
+    for pn, val in (snap.get("params") or {}).items():
+        try:
+            parm = new_node.parm(pn)
+            if parm is None:
+                continue
+            if isinstance(val, dict) and "expr" in val:
+                lang = (hou.exprLanguage.Python
+                        if "python" in str(val.get("lang", "")).lower()
+                        else hou.exprLanguage.Hscript)
+                parm.setExpression(val["expr"], lang)
+            else:
+                parm.set(val)
+        except Exception:
+            continue
+    try:
+        if snap.get("display_flag") and hasattr(new_node, "setDisplayFlag"):
+            new_node.setDisplayFlag(True)
+        if snap.get("render_flag") and hasattr(new_node, "setRenderFlag"):
+            new_node.setRenderFlag(True)
+    except Exception:
+        pass
+    for ch in snap.get("children") or []:
+        try:
+            _restore_from_snapshot(hou, ch, parent_override=new_node, _depth=_depth + 1)
+        except Exception:
+            continue
+    return new_node
+
+
 def _undo_node_op(ctx):
     ctx = ctx or {}
-
     def run():
         import hou
         op = ctx.get("op")
@@ -362,7 +461,23 @@ def _undo_node_op(ctx):
                             else:
                                 pm.set(old)
             elif op == "delete":
-                hou.undos.performUndo()
+                paths = ctx.get("paths", []) or []
+                snap = ctx.get("snapshot") or {}
+                restored = []
+                if snap and snap.get("node_type"):
+                    # 快照重建（安全）：绝不碰全局 undo 栈——performUndo 会把
+                    # 用户在 agent 操作之后做的手动编辑一并回滚。
+                    n = _restore_from_snapshot(hou, snap)
+                    if n is not None:
+                        restored.append(n.path())
+                if restored:
+                    return {"success": True, "result": "restored: %s" % ", ".join(restored)}
+                if paths:
+                    # 无快照兜底：只提示用户手动恢复，不做危险的全局 undo
+                    return {"success": False, "error":
+                            "删除发生在快照机制之前，无法自动恢复；请用 Houdini 撤销(Ctrl+Z)手动恢复，"
+                            "或让 agent 重新创建等价节点。"}
+                return {"success": False, "error": "no snapshot to restore"}
             else:
                 return {"success": False, "error": "unknown undo op: %s" % op}
             return {"success": True, "result": "undone"}
@@ -383,18 +498,23 @@ class _Handler(socketserver.StreamRequestHandler):
             action = req.get("action")
             payload = req.get("payload") or {}
             if action == "ping":
-                import hou
-                ver = hou.applicationVersionString()
-                hip_path, hip_name = _hip_info()
-                _CACHED_META.update({"houdini": ver, "hip_path": hip_path, "hip_name": hip_name})
-                result = {
-                    "status": "ok",
-                    "houdini": ver,
-                    "pid": os.getpid(),
-                    "port": _BOUND_PORT,
-                    "hip_path": hip_path,
-                    "hip_name": hip_name,
-                }
+                def _ping():
+                    import hou
+                    ver = hou.applicationVersionString()
+                    hip_path, hip_name = _hip_info()
+                    _CACHED_META.update({"houdini": ver, "hip_path": hip_path, "hip_name": hip_name})
+                    return {
+                        "status": "ok",
+                        "houdini": ver,
+                        "pid": os.getpid(),
+                        "port": _BOUND_PORT,
+                        "hip_path": hip_path,
+                        "hip_name": hip_name,
+                        "agent_code_version": _code_version(),
+                    }
+                # hou 调用必须在主线程（socket 线程调用非线程安全 HOM 是
+                # "偶发 bridge 断连风暴"的来源之一）
+                result = _main_thread(_ping)
             elif action == "scene_context":
                 result = _main_thread(_scene_context)
             elif action == "execute_tool":
