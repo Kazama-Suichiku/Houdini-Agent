@@ -613,11 +613,17 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         'tar', 'zip', 'unzip', '7z',
     })
 
+    # Shell 命令黑名单已统一到 houdini_agent/core/permissions.py（单一事实源）：
+    # python 与 shell 的 deny 语义跨执行器一致，两份检查共享同一张表。
     def _check_shell_security(self, command: str) -> Optional[str]:
         """检查 Shell 命令是否包含危险操作"""
-        for pattern, msg in self._SHELL_DANGEROUS_PATTERNS:
-            if re.search(pattern, command, re.IGNORECASE):
-                return f"安全拦截: {msg}\n命令: {command}\n如确需执行，请在系统终端中手动运行。"
+        try:
+            from ...core.permissions import classify_shell
+            return classify_shell(command)
+        except ImportError:
+            for pattern, msg in self._SHELL_DANGEROUS_PATTERNS:
+                if re.search(pattern, command, re.IGNORECASE):
+                    return f"安全拦截: {msg}\n命令: {command}\n如确需执行，请在系统终端中手动运行。"
         return None
 
     def _tool_execute_shell(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -1330,12 +1336,17 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         (r'\bhou\.hipFile\.(clear|save|load)\b', "禁止用 hou.hipFile 清空/保存/加载场景"),
     ]
 
+    # 代码黑名单已统一到 houdini_agent/core/permissions.py（单一事实源）
     def _check_code_security(self, code: str) -> Optional[str]:
         """检查代码是否包含危险操作，返回警告消息或 None。
         IGNORECASE：`OS.Remove` / `Shutil.RmTree` 之类的大小写变体同样要拦。"""
-        for pattern, msg in self._DANGEROUS_PATTERNS:
-            if re.search(pattern, code, re.IGNORECASE):
-                return f"⛔ 安全拦截: {msg}\n如确需执行，请在 Houdini Python Shell 中手动运行。"
+        try:
+            from ...core.permissions import classify_python
+            return classify_python(code)
+        except ImportError:
+            for pattern, msg in self._DANGEROUS_PATTERNS:
+                if re.search(pattern, code, re.IGNORECASE):
+                    return f"⛔ 安全拦截: {msg}\n如确需执行，请在 Houdini Python Shell 中手动运行。"
         return None
 
     # 这些工具出错时应提示 AI 先查阅文档再重试，不要盲目重试
