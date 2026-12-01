@@ -2707,9 +2707,11 @@ class Controller(
             # OpenCode 语义：运行中发送默认【steer】——消息在下一次迭代边界注入
             # 当前轮，模型立即看到并调整方向（不打断工具）。排队（等本轮完全结束
             # 再执行）是显式操作 composer.enqueuePrompt（Ctrl+Enter / 卡片按钮）。
+            # 回显卡片在发送时以"待注入"状态出现，注入时原地更新为"已注入"——
+            # 同一块 dict 引用更新（不 append 第二张）。
             self._steer_queue.append(text)
             self.queueChanged.emit()
-            self._blocks.append({"kind": "queued", "text": text, "pos": 0})
+            self._blocks.append({"kind": "queued", "text": text, "pos": -1})   # -1=待注入
             self._flush()
             return True
         if self._sub_kind() and self._session and not self._sub_logged_in():

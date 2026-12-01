@@ -418,13 +418,32 @@ class ControllerWorkbenchMixin:
         self.queueChanged.emit()
         if self._running:
             self._steer_queue.append(text)
+            self._blocks.append({"kind": "queued", "text": text, "pos": -1})   # 待注入
+            self._flush()
             self.toast.emit(self.tr("已转为插队：模型将在下一次迭代边界看到（不打断当前工具）"))
         else:
             self.send(text)
 
+    @Slot(str)
+    def recallSteer(self, text):
+        """撤回一条还没注入的 steer（迭代边界还没到）：从 steer 队列移除并把
+        对应"待注入"卡片标记为已撤回。已注入（pos=0）的无法撤回——模型已看到。"""
+        try:
+            self._steer_queue.remove(text)
+        except ValueError:
+            return
+        self.queueChanged.emit()
+        for b in reversed(self._blocks):
+            if b.get("kind") == "queued" and b.get("pos") == -1 and b.get("text") == text:
+                b["pos"] = -2   # -2=已撤回
+                break
+        self._flush()
+        self.toast.emit(self.tr("已撤回（模型尚未看到这条消息）"))
+
     def _take_steer_inject(self):
         """agent loop 迭代边界调用（worker 线程）：原子取走全部待注入 steer（OpenCode
-        语义：一次全投，按到达顺序合并为一条 user 消息）。"""
+        语义：一次全投，按到达顺序合并为一条 user 消息）。发送时已建的"待注入"卡片
+        （pos=-1）在此原地升级为"已注入"——不重复 append。"""
         msgs = list(getattr(self, "_steer_queue", []) or [])
         self._steer_queue = []
         self._steer_inject = ""
@@ -432,12 +451,15 @@ class ControllerWorkbenchMixin:
             return ""
         for t in msgs:
             self._steered_rows.append(t)
-            # 聊天流回显：结构化 queued 块（"已注入"卡片）
-            try:
-                self._blocks.append({"kind": "queued", "text": t, "pos": 0})
-            except Exception:
-                pass
+        # 升级对应的"待注入"卡片（从后往前找，逐条标已注入）
         try:
+            remaining = list(msgs)
+            for b in reversed(self._blocks):
+                if b.get("kind") == "queued" and b.get("pos") == -1 and b.get("text") in remaining:
+                    b["pos"] = 0
+                    remaining.remove(b.get("text"))
+                    if not remaining:
+                        break
             self._flush()
         except Exception:
             pass

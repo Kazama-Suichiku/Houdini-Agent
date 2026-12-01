@@ -1066,8 +1066,10 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
                 out["_viewport_image"] = base64.b64encode(cap[0]).decode("utf-8")
                 out["_image_media_type"] = "image/jpeg"
                 out["_image_note"] = (
-                    "[verification snapshot attached — 对照这张最终画面检查期望结果是否达成；"
-                    "若画面与预期不符，即使报告通过也要修正后再收尾]")
+                    "[verification snapshot — 这是【用户视口当前显示的画面】，不是离线渲染："
+                    "若用户视口是线框/无贴图模式，或 display flag 未指向结果节点，"
+                    "画面不反映真实几何/材质。对照它检查形状/布局；材质与贴图的最终确认"
+                    "建议先用 verify 报告中的错误检查，必要时提示用户切 Shaded 显示。]")
         except Exception:
             pass  # 视口不可用（无 GUI/batch）时不影响验证报告本身
         return out

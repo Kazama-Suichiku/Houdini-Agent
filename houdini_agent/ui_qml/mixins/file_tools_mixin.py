@@ -69,17 +69,34 @@ class ControllerFileToolsMixin:
         return res
 
     def _convert_hdr_to_sdr(self, path):
-        """EXR/HDR → PNG 降调（尽力而为：有 PIL 用 PIL，无则失败）。"""
+        """EXR/HDR → PNG 降调（尽力而为：有 PIL 用 PIL，无则失败）。
+        输出写到 App 缓存目录（不污染用户的渲染输出目录）；同一源文件
+        （按 mtime+大小）复用缓存，避免每次读都重转。"""
         try:
             from PIL import Image
             import numpy as np
             img = Image.open(path)
             arr = np.asarray(img).astype("float64")
+            if arr.ndim == 3 and arr.shape[2] >= 4:
+                arr = arr[..., :3]   # 去掉 alpha（预乘会染黑 RGB）
+            arr = np.nan_to_num(arr, nan=0.0, posinf=64.0, neginf=0.0)
+            arr = np.clip(arr, 0.0, None)
             # 简单 reinhard-ish tone map 到 0-255
             arr = arr / (1.0 + arr)
             arr = (arr ** (1.0 / 2.2) * 255).clip(0, 255).astype("uint8")
-            out = os.path.splitext(path)[0] + "_sdr.png"
-            Image.fromarray(arr).save(out)
+            d = self._image_dir()
+            if d is not None:
+                out_dir = str(d)
+            else:
+                out_dir = os.environ.get(
+                    "TEMP", os.path.join(os.path.expanduser("~"), "AppData", "Local", "Temp"))
+            os.makedirs(out_dir, exist_ok=True)
+            st = os.stat(path)
+            key = "%s_%d_%d" % (os.path.splitext(os.path.basename(path))[0],
+                                int(st.st_mtime), st.st_size)
+            out = os.path.join(out_dir, key + "_sdr.png")
+            if not os.path.exists(out):
+                Image.fromarray(arr).save(out)
             return out
         except Exception:
             return None

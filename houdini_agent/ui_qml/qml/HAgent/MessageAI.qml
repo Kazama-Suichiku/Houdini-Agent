@@ -91,32 +91,70 @@ Item {
                     Component { id: cMeshy; MeshyCard { block: bl.block; width: bl.width } }
                     Component {
                         id: cQueued
-                        // 排队/插队回显：虚线左边条 + 引用文本，Claude Code 风格
+                        // steer 排队/注入/撤回三态卡：Claude-Desktop 式安静的引用条
                         Rectangle {
                             width: bl.width
-                            height: qRow.implicitHeight + 14
+                            height: qCol.implicitHeight + 16
                             radius: Theme.radSm
-                            color: "transparent"
+                            color: Theme.surface
                             border.width: 1
-                            border.color: Theme.borderSoft
+                            border.color: qState === -2 ? Theme.borderSoft
+                                        : qState === 0 ? Theme.accentLine : Theme.border
+                            opacity: qState === -2 ? 0.55 : 1.0
+
+                            readonly property int qState: bl.block.pos   // -2 撤回 / -1 待注入 / 0 已注入
+                            readonly property string stateLabel: qState === -2 ? (controller ? controller.tr("已撤回") : "已撤回")
+                                                               : qState === -1 ? (controller ? controller.tr("待注入 · 下一次迭代边界生效") : "待注入")
+                                                               : (controller ? controller.tr("已注入 · 模型已看到") : "已注入")
+                            readonly property color stateColor: qState === -2 ? Theme.textMute
+                                                               : qState === -1 ? Theme.warn
+                                                               : Theme.ok
+
                             RowLayout {
-                                id: qRow
+                                id: qCol
                                 anchors.left: parent.left; anchors.right: parent.right
-                                anchors.margins: 7
-                                spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: Theme.accent; opacity: 0.5 }
+                                anchors.top: parent.top
+                                anchors.margins: 10
+                                spacing: 10
+                                Rectangle {
+                                    Layout.preferredWidth: 3; Layout.fillHeight: true
+                                    Layout.alignment: Qt.AlignTop
+                                    implicitHeight: qBody.implicitHeight
+                                    radius: 1.5
+                                    color: qCol.stateColor
+                                    opacity: 0.7
+                                }
                                 ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 1
-                                    Text {
-                                        text: bl.block.pos > 0 ? (controller ? controller.tr("排队 #%1").arg(bl.block.pos) : "排队")
-                                                              : (controller ? controller.tr("已注入（下一次迭代生效）") : "已注入")
-                                        color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
+                                    Layout.fillWidth: true; spacing: 3
+                                    RowLayout {
+                                        spacing: 6
+                                        Text {
+                                            text: qCol.stateLabel
+                                            color: qCol.stateColor
+                                            font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        // 待注入（且未撤回）时可撤回——迭代边界还没到，模型还没看到
+                                        Text {
+                                            visible: qCol.qState === -1
+                                            text: controller ? controller.tr("撤回") : "撤回"
+                                            color: Theme.textMute
+                                            font.family: Theme.fontBody; font.pixelSize: Theme.fMicro
+                                            MouseArea {
+                                                anchors.fill: parent; anchors.margins: -6
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: if (controller) controller.recallSteer(bl.block.text)
+                                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                            }
+                                        }
                                     }
                                     Text {
+                                        id: qBody
                                         Layout.fillWidth: true
                                         text: bl.block.text || ""
                                         wrapMode: Text.Wrap
-                                        color: Theme.textDim; font.family: Theme.fontBody; font.pixelSize: Theme.fXs
+                                        color: qCol.qState === -2 ? Theme.textMute : Theme.textDim
+                                        font.family: Theme.fontBody; font.pixelSize: Theme.fXs
                                     }
                                 }
                             }
