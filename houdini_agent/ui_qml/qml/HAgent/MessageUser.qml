@@ -147,6 +147,23 @@ Item {
                 glyph: "rewind"; tip: root.loc("回退")
                 onActivated: if (controller) controller.rewindToRow(root.rowIndex, true)
             }
+            // 相对时间戳（Claude Desktop 悬停信息条）
+            Text {
+                Layout.alignment: Qt.AlignVCenter
+                visible: (root.msg && root.msg.ts) ? true : false
+                text: {
+                    var ts = root.msg ? root.msg.ts : 0
+                    var diff = Math.max(0, Date.now() / 1000 - ts)
+                    var t
+                    if (diff < 60) t = Math.max(1, Math.round(diff)) + "s"
+                    else if (diff < 3600) t = Math.round(diff / 60) + "m"
+                    else if (diff < 86400) t = Math.round(diff / 3600) + "h"
+                    else t = Math.round(diff / 86400) + "d"
+                    return t
+                }
+                color: Theme.textMute
+                font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
+            }
         }
     }
 }

@@ -9,6 +9,28 @@ Item {
     property var msg: ({})
     property int rowIndex: -1
     property int rated: (msg && msg.rated !== undefined) ? msg.rated : 0   // 0=none, 1=up, -1=down (persisted on the row)
+
+    // 悬停信息条内容（Claude Desktop 的时间戳+统计）：相对时间 + 本轮耗时/工具数/tokens
+    readonly property string hoverInfo: {
+        var parts = []
+        var d = (msg && msg.duration_s) || 0
+        if (d > 0) parts.push(d.toFixed(1) + "s")
+        var tc = (msg && msg.tool_calls) || 0
+        if (tc > 0) parts.push(tc + " tools")
+        var tk = (msg && msg.turn_tokens) || 0
+        if (tk > 1000) parts.push((tk / 1000).toFixed(1) + "k tok")
+        else if (tk > 0) parts.push(tk + " tok")
+        var ts = (msg && msg.ts) || 0
+        if (ts > 0 && parts.length === 0) parts.push(relTime(ts))
+        return parts.join(" · ")
+    }
+    function relTime(ts) {
+        var diff = Math.max(0, Date.now() / 1000 - ts)
+        if (diff < 60) return Math.max(1, Math.round(diff)) + "s"
+        if (diff < 3600) return Math.round(diff / 60) + "m"
+        if (diff < 86400) return Math.round(diff / 3600) + "h"
+        return Math.round(diff / 86400) + "d"
+    }
     function loc(s) { return controller ? (controller.lang, controller.tr(s)) : s }
     implicitHeight: bodyRow.implicitHeight
 
@@ -236,6 +258,14 @@ Item {
                     glyph: "down"; tip: "-1"
                     opacity: root.rated === -1 ? 1.0 : 0.62
                     onActivated: { root.rated = -1; if (controller) controller.rateMessage(root.rowIndex, false) }
+                }
+                // 时间/统计信息（Claude Desktop 悬停信息条样式）：耗时 · 工具数 · tokens · 相对时间
+                Text {
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: root.hoverInfo.length > 0
+                    text: root.hoverInfo
+                    color: Theme.textMute
+                    font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
                 }
             }
         }

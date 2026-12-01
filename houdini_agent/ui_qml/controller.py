@@ -2734,7 +2734,7 @@ class Controller(
         images = self._pending_images if supports_vision else []
         if self._pending_images and not supports_vision:
             self.toast.emit("当前模型不支持图片输入，本次只发送文本（但图片仍可用于 Meshy 图生图）")
-        payload = {"text": text}
+        payload = {"text": text, "ts": time.time()}
         # 在用户气泡里显示附带的缩略图（无论模型是否支持视觉，用户都该看到自己上传了什么）
         if self._pending_images:
             payload["images"] = [self._externalize_image("data:%s;base64,%s" % (mt, b64))
@@ -2762,10 +2762,12 @@ class Controller(
 
     def _start_run(self, user_text, tools, max_iter, images=None):
         self._bm = BlockModel()
-        self._ai_row = self._model.append({"type": "ai", "payload": {"bm": self._bm}})
+        self._ai_row = self._model.append({"type": "ai", "payload": {"bm": self._bm, "ts": time.time()}})
         self._reset_run_state()
         self._cook_suspended = False
         self._t0 = time.monotonic()
+        s = self._token_stats
+        self._tokens_at_turn_start = s.get("input", 0) + s.get("output", 0)
         self._last_activity = self._t0
         self._watchdog_warned = False
         self._set_running(True)
@@ -3939,6 +3941,20 @@ class Controller(
         self._set_running(False)
         self._stopping = False
         self.stoppingChanged.emit()
+        # 回写本轮统计到 AI 消息行（hover 信息条显示：耗时/工具数/token）
+        try:
+            if self._ai_row is not None and self._ai_row < len(self._model._items):
+                pay = self._model._items[self._ai_row].setdefault("payload", {})
+                pay["done_ts"] = time.time()
+                pay["duration_s"] = round(max(0.0, time.monotonic() - getattr(self, "_t0", 0.0)), 1)
+                pay["tool_calls"] = sum(len(b.get("tools") or []) for b in self._blocks
+                                        if b.get("kind") == "exec")
+                s = self._token_stats
+                pay["turn_tokens"] = (s.get("input", 0) + s.get("output", 0)
+                                      - int(getattr(self, "_tokens_at_turn_start",
+                                                    s.get("input", 0) + s.get("output", 0))))
+        except Exception:
+            pass
         self._cook_suspended = False
         self._status_phase = ""
         self.statusChanged.emit()
