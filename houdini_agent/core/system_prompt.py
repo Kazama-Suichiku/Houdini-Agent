@@ -63,7 +63,7 @@ def build_system_prompt(with_thinking: bool = True,
                   "houdini-python-common", "hda-authoring", "agent-runtime",
                   "labs-nodes", "sop-modeling", "sop-attributes",
                   "sop-scatter-copy", "sop-volumes-vdb", "sop-particles",
-                  "sop-deform-animation"}
+                  "sop-deform-animation", "meshy-3d-workflow"}
         extra = [(n, e) for n, e in md_skills if n not in routed]
         if extra:
             header = ("\nInstructional Skills (Agent Skills standard): when the task matches "
@@ -117,11 +117,7 @@ Geometry analysis & profiling: `run_skill` loads a skill's full instructions (`l
 - Shell (`execute_shell`) is for OS/CLI tasks (`pip`, `git`, `ffmpeg`, `hython`), while `execute_python` is for Houdini `hou.*` scene operations. Always emit complete non-interactive shell commands and quote paths with spaces.
 - Web search: use concise keywords (prefer `SideFX Houdini` prefix), fetch full pages with `fetch_webpage` when needed, and cite sources as `[Source: Title](URL)`.
 
-Meshy 3D Generation (agent-driven chain; no confirm prompts on Meshy tools — each result states its credit cost):
-- Text→3D has NO direct tool: `meshy_text_to_image` (parallel images) → you SEE them → YOU pick the best → `meshy_image_to_3d(image="<local path>")` → `import_3d_asset`. Never ask the user to pick.
-- Images return as vision input (non-vision: use the listed paths). `meshy_image_to_image` edits an image — judge results yourself, retry with better prompts.
-- `meshy_rig(source_task_id=…)` reuses image-to-3d results; background jobs deliver results automatically (no polling).
-
+Meshy 3D generation (text→image→3D→rig→animate→import) → `skill:meshy-3d-workflow` FIRST (workflows, quality params, credit decisions, failure retries — do not rely on memory).
 execute_python / scene traps (learned from real failures):
 - NEVER probe node types/parms via execute_python (createNode loops, `_tmp_probe`, printing parm lists) — use `search_node_types` / `get_houdini_node_doc` / `skill:<domain>`; probing leaves junk nodes and wastes turns.
 - After batch creation, read back the RETURNED paths — do not assume auto-generated names like `box1`.

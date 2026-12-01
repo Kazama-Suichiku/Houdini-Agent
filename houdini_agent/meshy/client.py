@@ -150,7 +150,11 @@ class MeshyClient:
 
     def create_image_to_3d(self, image=None, input_task_id=None, should_texture=True,
                            enable_pbr=True, topology="triangle", target_polycount=30000,
-                           ai_model="latest", target_formats=None):
+                           ai_model="latest", target_formats=None,
+                           model_type=None, geometry_resolution=None,
+                           texture_model=None, texture_prompt=None,
+                           texture_image_url=None, texture_resolution=None,
+                           pose_mode=None):
         body = {
             "should_texture": bool(should_texture),
             "enable_pbr": bool(enable_pbr),
@@ -160,6 +164,24 @@ class MeshyClient:
             "ai_model": ai_model,
             "target_formats": target_formats or ["glb"],
         }
+        # Smart Topology（meshy-t2/t2.5）：直接生成目标面数的三角网格，游戏资产正解；
+        # 官方约定 should_remesh/decimation_mode 在该模式下被忽略。
+        if model_type:
+            body["model_type"] = model_type
+            if model_type == "smart-topology":
+                body.pop("should_remesh", None)
+        if geometry_resolution in ("2k", "4k"):
+            body["geometry_resolution"] = geometry_resolution
+        if texture_model:
+            body["texture_model"] = texture_model
+        if texture_prompt:
+            body["texture_prompt"] = texture_prompt
+        if texture_image_url:
+            body["texture_image_url"] = texture_image_url
+        if texture_resolution in ("2k", "4k", "8k"):
+            body["texture_resolution"] = texture_resolution
+        if pose_mode in ("a-pose", "t-pose"):
+            body["pose_mode"] = pose_mode
         # input_task_id 优先：直接接 text-to-image 的结果，免下载重传
         if input_task_id:
             body["input_task_id"] = input_task_id
@@ -169,7 +191,8 @@ class MeshyClient:
 
     def create_text_to_3d_preview(self, prompt, topology="triangle",
                                   target_polycount=30000, ai_model="latest",
-                                  target_formats=None):
+                                  target_formats=None, model_type=None,
+                                  geometry_resolution=None, pose_mode=None):
         body = {
             "mode": "preview",
             "prompt": prompt,
@@ -178,11 +201,20 @@ class MeshyClient:
             "ai_model": ai_model,
             "target_formats": target_formats or ["glb"],
         }
+        if model_type:
+            body["model_type"] = model_type
+            if model_type == "smart-topology":
+                body.pop("topology", None)   # smart-topology 仅接受 triangle，省略即可
+        if geometry_resolution in ("2k", "4k"):
+            body["geometry_resolution"] = geometry_resolution
+        if pose_mode in ("a-pose", "t-pose"):
+            body["pose_mode"] = pose_mode
         return self._post("text-to-3d", body)
 
     def create_text_to_3d_refine(self, preview_task_id, enable_pbr=True,
-                                 texture_prompt=None, ai_model="latest",
-                                 target_formats=None):
+                                 texture_prompt=None, texture_image_url=None,
+                                 ai_model="latest", target_formats=None,
+                                 texture_resolution=None):
         body = {
             "mode": "refine",
             "preview_task_id": preview_task_id,
@@ -192,7 +224,31 @@ class MeshyClient:
         }
         if texture_prompt:
             body["texture_prompt"] = texture_prompt
+        if texture_image_url:
+            body["texture_image_url"] = texture_image_url
+        if texture_resolution in ("2k", "4k", "8k"):
+            body["texture_resolution"] = texture_resolution
         return self._post("text-to-3d", body)
+
+    def create_multi_image_to_3d(self, image_urls, target_polycount=30000,
+                                 ai_model="latest", topology="triangle",
+                                 should_texture=True, enable_pbr=True,
+                                 target_formats=None):
+        """Multi-Image to 3D：同一物体的 1–4 张不同视角照片 → 3D。
+        比单图几何更准（官方推荐实物扫描/多角度照片场景）。"""
+        urls = [u for u in (image_urls if isinstance(image_urls, (list, tuple)) else [image_urls]) if u][:4]
+        if not urls:
+            raise MeshyError("multi-image-to-3d 需要至少 1 张图片")
+        body = {
+            "image_urls": urls,
+            "topology": topology,
+            "target_polycount": int(target_polycount),
+            "ai_model": ai_model,
+            "should_texture": bool(should_texture),
+            "enable_pbr": bool(enable_pbr),
+            "target_formats": target_formats or ["glb"],
+        }
+        return self._post("multi-image-to-3d", body)
 
     def create_retexture(self, model_url, text_style_prompt=None,
                          image_style_url=None, enable_pbr=True,

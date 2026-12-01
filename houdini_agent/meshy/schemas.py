@@ -15,13 +15,10 @@ _IMAGE_TO_3D = {
     "function": {
         "name": "meshy_image_to_3d",
         "description": (
-            "用 Meshy 由一张图片生成带 PBR 贴图的 3D 模型（会消耗 Meshy credits）。"
-            "这是文字→3D 的唯一入口的下半段：文字需求先用 meshy_text_to_image 出图（你会看到图），"
-            "选中最贴合的一张，把它的本地路径作为 image 传入本工具。"
-            "image 可传：公网图片 URL、base64 data URI（data:image/png;base64,...）、或本地图片路径。"
-            "返回本地 glb 路径、贴图目录与 task_id——成功后应紧接着调用 import_3d_asset 导入 Houdini；"
-            "task_id 可供后续 meshy_rig(source_task_id=...) 免重传绑定。"
-            "count>1 时并行生成多个变体。"
+            "用 Meshy 由一张图片生成带 PBR 贴图的 3D 模型（消耗 credits）。"
+            "文字需求先 meshy_text_to_image 出图并自选一张（见 skill:meshy-3d-workflow 全流程）。"
+            "image 可传公网 URL、base64 data URI 或本地路径。返回本地 glb、贴图目录与 task_id；"
+            "成功后接 import_3d_asset 导入；task_id 可供 meshy_rig(source_task_id=...) 免重传。"
         ),
         "parameters": {
             "type": "object",
@@ -35,8 +32,47 @@ _IMAGE_TO_3D = {
                 "target_polycount": {"type": "integer",
                                      "description": "目标面数，100–300000，默认 30000"},
                 "enable_pbr": {"type": "boolean", "description": "是否生成 PBR 贴图，默认 true"},
+                "model_type": {"type": "string", "enum": ["standard", "smart-topology"],
+                               "description": "smart-topology（meshy-t2/t2.5）直接生成目标面数三角网格——游戏低模首选"},
+                "ai_model": {"type": "string",
+                             "description": "几何模型：latest(7.1)/meshy-6/meshy-6-lite/meshy-t2/meshy-t2.5"},
+                "geometry_resolution": {"type": "string", "enum": ["standard", "2k", "4k"],
+                                        "description": "Ultra 细节档（2k/4k 需 meshy-7.1/latest，多耗 credits）"},
+                "texture_model": {"type": "string",
+                                  "description": "贴图模型：meshy-7(PBR 8K)/meshy-n1(参考图 2K)/meshy-6-lite(低耗)"},
+                "texture_prompt": {"type": "string", "description": "贴图风格指导文本"},
+                "texture_resolution": {"type": "string", "enum": ["2k", "4k", "8k"],
+                                       "description": "贴图分辨率（4k/8k 需 Meshy7/6 贴图模型）"},
+                "pose_mode": {"type": "string", "enum": ["a-pose", "t-pose"],
+                              "description": "角色 A/T-pose（后续要 rig 时选 a-pose）"},
             },
             "required": ["image"],
+        },
+    },
+}
+
+_MULTI_IMAGE_TO_3D = {
+    "type": "function",
+    "function": {
+        "name": "meshy_multi_image_to_3d",
+        "description": (
+            "用 Meshy 由同一物体的 1–4 张不同视角照片生成 3D 模型（消耗 credits）。"
+            "比单图几何显著更准——实物/扫描件/用户提供了多角度照片时首选。"
+            "用户只给一张但强调还原实物时，先要求补拍背面/侧面。返回本地 glb 与 task_id。"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "image_urls": {"type": "array", "items": {"type": "string"},
+                               "description": "1–4 张不同视角图片（URL/data URI/本地路径）"},
+                "topology": {"type": "string", "enum": ["quad", "triangle"],
+                             "description": "默认 triangle"},
+                "target_polycount": {"type": "integer",
+                                     "description": "目标面数，100–300000，默认 30000"},
+                "should_texture": {"type": "boolean", "description": "是否生成贴图，默认 true"},
+                "enable_pbr": {"type": "boolean", "description": "是否生成 PBR，默认 true"},
+            },
+            "required": ["image_urls"],
         },
     },
 }
@@ -343,13 +379,13 @@ _EXPORT_GLB = {
 
 # 【已移除 meshy_text_to_3d / meshy_concept_to_3d（画廊）】
 # 文字→3D 统一走：meshy_text_to_image → agent 自看自选 → meshy_image_to_3d。
-MESHY_TOOLS = [_IMAGE_TO_3D, _TEXT_TO_IMAGE, _IMAGE_TO_IMAGE,
+MESHY_TOOLS = [_IMAGE_TO_3D, _MULTI_IMAGE_TO_3D, _TEXT_TO_IMAGE, _IMAGE_TO_IMAGE,
                _RETEXTURE, _REMESH, _RIG, _SEARCH_ANIM, _ANIMATE,
                _BALANCE, _TASK_STATUS, _IMPORT_ASSET, _IMPORT_RIGGED, _EXPORT_GLB]
 
 # 在 app 侧后台线程执行（调用 Meshy API，绝不进 Houdini/bridge）
 NETWORK_TOOLS = frozenset({
-    "meshy_image_to_3d", "meshy_text_to_image",
+    "meshy_image_to_3d", "meshy_multi_image_to_3d", "meshy_text_to_image",
     "meshy_image_to_image", "meshy_retexture",
     "meshy_remesh", "meshy_rig", "meshy_animate", "meshy_balance",
 })

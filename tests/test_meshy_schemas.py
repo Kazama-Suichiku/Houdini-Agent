@@ -28,8 +28,10 @@ def test_expected_tool_count_and_membership():
     assert names == s.ALL_TOOL_NAMES
     # 2.1+: 移除 meshy_text_to_3d / meshy_concept_to_3d（画廊）——
     # 文字→3D 统一走 meshy_text_to_image → agent 自看自选 → meshy_image_to_3d。
-    assert len(names) == 13
-    for expected in ("meshy_image_to_3d", "meshy_text_to_image",
+    # 对齐官网新增 meshy_multi_image_to_3d（1–4 视角照片 → 3D，几何更准）。
+    assert len(names) == 14
+    for expected in ("meshy_image_to_3d", "meshy_multi_image_to_3d",
+                     "meshy_text_to_image",
                      "meshy_image_to_image", "meshy_retexture",
                      "meshy_remesh", "meshy_balance", "meshy_task_status",
                      "import_3d_asset", "export_node_to_glb",

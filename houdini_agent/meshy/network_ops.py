@@ -225,10 +225,35 @@ def _produce_image_to_3d(client, kwargs, should_stop, on_progress=None):
     topo = _norm_topology(kwargs.get("topology"), "triangle")
     poly = _clamp_poly(kwargs.get("target_polycount"))
     enable_pbr = bool(kwargs.get("enable_pbr", True))
-    task_id = client.create_image_to_3d(image_arg, enable_pbr=enable_pbr,
-                                        topology=topo, target_polycount=poly)
+    task_id = client.create_image_to_3d(
+        image_arg, enable_pbr=enable_pbr,
+        topology=topo, target_polycount=poly,
+        model_type=kwargs.get("model_type") or None,
+        geometry_resolution=kwargs.get("geometry_resolution") or None,
+        texture_model=kwargs.get("texture_model") or None,
+        texture_prompt=kwargs.get("texture_prompt") or None,
+        texture_resolution=kwargs.get("texture_resolution") or None,
+        pose_mode=kwargs.get("pose_mode") or None)
     task = client.wait("image-to-3d", task_id,
                        on_progress=lambda p, s: on_progress and on_progress("图生3D", p, s),
+                       should_stop=should_stop)
+    return _download_assets(client, task, task_id)
+
+
+def _produce_multi_image_to_3d(client, kwargs, should_stop, on_progress=None):
+    urls = kwargs.get("image_urls") or []
+    if isinstance(urls, str):
+        urls = [urls]
+    urls = [u for u in urls if u][:4]
+    if len(urls) < 1:
+        raise MeshyError("multi-image-to-3d 需要 1-4 张不同视角的图片（image_urls）")
+    task_id = client.create_multi_image_to_3d(
+        urls, topology=_norm_topology(kwargs.get("topology"), "triangle"),
+        target_polycount=_clamp_poly(kwargs.get("target_polycount")),
+        should_texture=bool(kwargs.get("should_texture", True)),
+        enable_pbr=bool(kwargs.get("enable_pbr", True)))
+    task = client.wait("multi-image-to-3d", task_id,
+                       on_progress=lambda p, s: on_progress and on_progress("多图生3D", p, s),
                        should_stop=should_stop)
     return _download_assets(client, task, task_id)
 
@@ -462,9 +487,10 @@ def search_animations(kwargs):
             "data": {"actions": items}}
 
 
-# 产出器（支持并行的 3 个独立任务）；标签用于摘要文案
+# 产出器（支持并行的独立任务）；标签用于摘要文案
 _PRODUCERS = {
     "meshy_image_to_3d": (_produce_image_to_3d, "图生3D"),
+    "meshy_multi_image_to_3d": (_produce_multi_image_to_3d, "多图生3D"),
     "meshy_retexture": (_produce_retexture, "重打材质"),
     "meshy_remesh": (_produce_remesh, "重拓扑"),
 }

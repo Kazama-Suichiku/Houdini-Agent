@@ -1,6 +1,6 @@
 ---
 name: sop-scatter-copy
-description: Houdini copy/instance/scatter SOP reference — copytopoints (full instance-attribute conventions: pscale/orient/scale/quaternion/N+up/pivot), instance SOP, packing, packonpoint, for-each loops, connectivity/copy-extract chains, per official SideFX docs. Use when copying geometry onto points, instancing, scattering, or assembling packed hierarchies.
+description: "Houdini copy/instance/scatter SOP reference — copytopoints (full instance-attribute conventions: pscale/orient/scale/quaternion/N+up/pivot), instance SOP, packing, packonpoint, for-each loops, connectivity/copy-extract chains, per official SideFX docs. Use when copying geometry onto points, instancing, scattering, or assembling packed hierarchies."
 license: Proprietary
 metadata:
   author: houdini-agent

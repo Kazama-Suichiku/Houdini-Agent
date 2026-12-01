@@ -1,0 +1,97 @@
+---
+name: meshy-3d-workflow
+description: "Meshy AI 3D 生成全链路：文生图/图生图概念 → 图生 3D/文生 3D/多图生 3D → 重拓扑/重贴图 → 自动绑定 → 动作库动画 → 导入 Houdini 场景 / GLB 导出。含两步生成流（preview→refine）、Smart Topology 低模路径、credit 成本决策、视觉挑选策略与失败重试话术。任何生成 3D 资产/角色/道具/贴图/动画类任务先加载本 skill。"
+metadata:
+  version_houdini: "20+"
+---
+
+# Meshy 3D 生成工作流
+
+## 心法（先读这个）
+
+1. **Agent 全权决策，不问用户挑图**。概念图多张并行生成后**你自己看、自己挑**——
+   Never ask the user to pick. 用户要的是结果，不是画廊。
+2. **无确认门**：Meshy 工具不弹确认卡，直接执行。每个工具结果都会标注 credit
+   消耗——大额支出（如 4K/Ultra/批量×4）前先 `meshy_balance` 确认余额够。
+3. **Text→3D 没有直接工具**：走 `meshy_text_to_image`（并行多张）→ 你挑最好的
+   → `meshy_image_to_3d(image="<本地路径>")` → `import_3d_asset`。
+
+## 主工作流（文生 3D 资产）
+
+```
+meshy_text_to_image(prompt, count=2~4)     # 概念图并行生成
+  → 结果图以视觉回注给你（非视觉模型则给本地路径列表）
+  → 你看图挑最贴合的
+meshy_image_to_3d(image="<本地路径>", count=1)
+  → meshy_task_status 轮询到 SUCCEEDED（后台任务完成会自动投递，不必死轮询）
+import_3d_asset(...)                        # 导入 /obj 下 geo 节点
+```
+
+### 质量选项（按需上参数）
+
+| 需求 | 参数 |
+|------|------|
+| 影视级细节 | `geometry_resolution="4k"`（需 meshy-7.1/latest，费 credits） |
+| 游戏低模 | `model_type="smart-topology"` + `ai_model="meshy-t2.5"` + `target_polycount=8000`（直接出目标面数，无需 remesh） |
+| 四足/角色绑定预处理 | `pose_mode="a-pose"` |
+| 只要白模 | `should_texture=false` |
+| PBR 材质 | `enable_pbr=true`（metallic/roughness/normal） |
+| 贴图风格指导 | `texture_prompt="手绘低饱和风"` 或 `texture_image_url` |
+
+### 两步流（文生 3D 的 preview→refine）
+
+对形状不确定时用两步：`create preview`（白模，便宜）→ 满意后
+`create refine`（上色，`preview_task_id` 传入；可选 `texture_prompt`/
+`texture_image_url`/`texture_resolution` 2k/4k/8k、`ai_model="meshy-n1"`
+参考图贴图）。省 credits 的做法：先用 preview 验形，再 refine。
+
+### 多视角照片 → 3D（实物/扫描件更准）
+
+用户给同一物体 1–4 个角度的照片时，走 multi-image（几何显著更准）：
+`meshy_multi_image_to_3d(image_urls=[...])`。用户只给一张但强调"实物还原"
+时，主动要求补拍背面/侧面。
+
+## 变体与改造
+
+- **变体**：`meshy_image_to_3d(count=2~4)` 并行多个 3D 变体，逐个看 thumbnail 挑。
+- **改图**：`meshy_image_to_image(prompt, reference_images=[...])`——先改图再转 3D
+  （"颜色不对"类反馈的正确路径），改完自己判断，不满意换提示词重试。
+- **重贴图**：`meshy_retexture(model_url 或 task, text_style_prompt/image_style_url)`——
+  场景已有模型换风格；`enable_original_uv=true` 保留原 UV。
+- **重拓扑**：`meshy_remesh(topology="quad", target_polycount=...)`——影视 quad /
+  游戏低模。
+
+## 角色动画链
+
+```
+meshy_rig(input_task_id=...)      # 人形自动绑定（双足、带贴图、脸朝 +Z、≤30 万面）
+  → rig 成功自带 walk/run 基础动画
+meshy_search_animations(keyword)  # 本地动作库检索（不走网络，先查再选 action_id）
+meshy_animate(rig_task_id, action_id)   # 每次一个动作
+import_rigged_character(...)      # 带骨骼导入，建 subnet
+```
+约束：非人形（四足/机械）rig 会失败——直接告知用户不支持，别重试。
+
+## 后台任务与台账
+
+- 3D 生成是异步的：提交后**不需要死轮询** `meshy_task_status`——后台任务完成会
+  自动投递结果。要进度快照时查一次即可。
+- 任务台账：`cache/meshy/index.json`（跨轮记住生成过什么、task_id、本地路径）。
+  "上次生成的那个宝箱"类指代从这里查。
+- 批量任务在 app 后台并行（≤4），结果自动投递；本轮结束前若仍在跑，会转入后台
+  并在完成时通知。
+
+## 失败与重试
+
+- FAILED + "could not be processed"：**内容审核拒绝**——最常见是提示词含
+  受版权保护的角色/品牌/名人名。改用通用描述重试，**不要原样重试**。
+- 图片转 3D 形状走样：换更干净的图（纯色背景、单一主体）。
+- 余额不足：`meshy_balance` 确认，告知用户充值或降配（standard 而非 4k、
+  count=1 而非 4、preview+refine 代替直接 refine）。
+
+## 导入与导出
+
+- `import_3d_asset`：导入生成结果（自动建 geo 节点，可选父节点/命名）。
+- `import_rigged_character`：带骨骼角色（建 subnet，动画随骨骼进来）。
+- `export_node_to_glb`：场景节点导出 GLB——可用于再喂给 retexture/remesh，
+  或交付游戏引擎。

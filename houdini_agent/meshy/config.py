@@ -17,6 +17,7 @@ API_BASE = "https://api.meshy.ai"
 # 各能力对应的 endpoint 前缀（注意 text-to-3d 是 v2，其余是 v1）
 ENDPOINTS = {
     "image-to-3d":   "/openapi/v1/image-to-3d",
+    "multi-image-to-3d": "/openapi/v1/multi-image-to-3d",
     "text-to-3d":    "/openapi/v2/text-to-3d",
     "text-to-image": "/openapi/v1/text-to-image",
     "image-to-image": "/openapi/v1/image-to-image",
