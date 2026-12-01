@@ -202,7 +202,7 @@ Popup {
             spacing: 10
             Text {
                 Layout.fillWidth: true
-                text: tp.fmt(tp.st.until_compact || 0) + " " + tp.loc("后自动压缩")
+                text: tp.fmt(Number(tp.st.until_compact) || 0) + " " + tp.loc("后自动压缩")
                 color: Theme.text
                 font.family: Theme.fontBody; font.pixelSize: Theme.fSm
             }

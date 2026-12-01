@@ -2164,9 +2164,10 @@ class Controller(
             "bd_skills_n": bd.get("n_skills", 0),
             "bd_memory_n": bd.get("n_memory", 0),
             "bd_agents_n": bd.get("n_agents", 0),
-            # 距自动压缩：真实触发点(85% 上限) - 分项和（与头部同口径）
-            "until_compact": self._fmt_k(
-                max(0, bd.get("compaction_at", int(ctx_limit * 0.85)) - ctx_used)),
+            # 距自动压缩：真实触发点(85% 上限) - 分项和（与头部同口径）。
+            # 传原始数字——QML 的 fmt() 负责格式化（此前传预格式化的 "144.7k"
+            # 字符串，QML 再 fmt(Number("144.7k"))=NaN → 显示"NaN 后自动压缩"）。
+            "until_compact": max(0, int(bd.get("compaction_at", int(ctx_limit * 0.85)) - ctx_used)),
         }
 
     @Slot(int)
@@ -3578,9 +3579,22 @@ class Controller(
         sys_tok = len(sys_prompt) // 3
 
         mem_tok = chars_to_tok(mem_chars)
-        # used 不再与 _estimate_ctx() 取 max：两者口径不同（锚点含上一轮真实
-        # 计量 + 每条消息 4 token 附加费），取 max 会让分项加总对不上总数，
-        # 且 used 可能超过 limit 把 free 挤成 0。分项自洽优先。
+        raw_used = msgs_tok + sys_tok + tools_tok + skills_tok + mem_tok
+
+        # ★ 锚点校准：本地启发式（chars/3.8）对中文/JSON 密集内容系统性低估
+        # （实测差 ~2 倍）。有上一轮 API 真实计量时，按比例缩放分项——比例从
+        # 分项来（保持构成形状），总量贴近真实计量。分项和=used 的恒等式仍成立。
+        anchored = self._estimate_ctx()
+        if anchored and anchored > 0 and raw_used > 0:
+            ratio = float(anchored) / float(raw_used)
+            if 0.5 <= ratio <= 4.0:   # 异常比率（压缩刚发生/换模型）不缩放，保守显示估算
+                scale = int(round(ratio * 1000)) / 1000.0
+                msgs_tok = int(msgs_tok * scale)
+                sys_tok = int(sys_tok * scale)
+                tools_tok = int(tools_tok * scale)
+                skills_tok = int(skills_tok * scale)
+                mem_tok = int(mem_tok * scale)
+
         used = msgs_tok + sys_tok + tools_tok + skills_tok + mem_tok
         # 自动压缩缓冲：Claude 保留约 3% 窗口；剩余全部记为可用空间
         buffer_tok = int(limit * 0.03)
