@@ -160,6 +160,49 @@ class BaseAgentSession:
         clean = re.sub(r"<think>[\s\S]*?</think>", "", final).strip()
         if clean or not self.history or self.history[-1].get("role") != "assistant":
             self.history.append({"role": "assistant", "content": clean or "(no content)"})
+        # 内存/磁盘治理：把"较老的"工具结果截断（保留头尾+标记）。完整结果只在
+        # 它发生的当轮被模型消费；之后每一轮 API 请求都全量重发整个 history，
+        # 一个 500KB 的 get_network_structure 结果会一直跟着每轮请求（token 与
+        # 内存双爆炸）。最近 12 条消息保持原样（当前任务可能还要引用），更老的
+        # 超长 tool 结果截断。
+        self.trim_old_tool_results(keep_recent=12)
+
+    # 工具结果消息的最大保留长度（超过则截为 头部+尾部+标记）
+    TOOL_RESULT_KEEP = 2600
+
+    @classmethod
+    def _trim_tool_text(cls, text, keep=TOOL_RESULT_KEEP):
+        if not isinstance(text, str) or len(text) <= keep:
+            return text
+        head = keep * 2 // 3
+        tail = keep - head
+        return (text[:head]
+                + "\n…[已截断 %d 字符——完整输出只在产生它的那一轮有意义]…\n"
+                % (len(text) - keep)
+                + text[-tail:])
+
+    def trim_old_tool_results(self, keep_recent=12):
+        """截断 keep_recent 条消息之前的超长 tool 结果（原地修改）。
+        tool_calls 的 arguments 同样可能巨大（create_nodes_batch 的几百个节点
+        定义），一并处理。"""
+        hist = self.history
+        if len(hist) <= keep_recent:
+            return
+        for m in hist[:-keep_recent]:
+            if m.get("role") != "tool":
+                tc = m.get("tool_calls")
+                if tc:
+                    for call in tc:
+                        fn = call.get("function") or {}
+                        fn["arguments"] = self._trim_tool_text(fn.get("arguments") or "")
+                continue
+            c = m.get("content")
+            if isinstance(c, str):
+                m["content"] = self._trim_tool_text(c)
+            elif isinstance(c, list):
+                for part in c:
+                    if isinstance(part, dict) and part.get("type") == "text":
+                        part["text"] = self._trim_tool_text(part.get("text") or "")
 
     def reset(self):
         self.history = []
