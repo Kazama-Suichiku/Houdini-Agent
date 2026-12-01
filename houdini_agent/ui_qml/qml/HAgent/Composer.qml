@@ -204,6 +204,15 @@ Rectangle {
                                 composer.applyCompletion(completer.items[0].text); e.accepted = true; return
                             }
                             if (e.modifiers & Qt.ShiftModifier) { e.accepted = false; return }
+                            if (e.modifiers & Qt.ControlModifier) {
+                                // Ctrl+Enter = 显式排队（OpenCode 的 queue 语义）：
+                                // 等当前轮完全结束、作为独立 turn 逐条执行。
+                                // 普通 Enter 在运行中默认 steer（下一迭代边界注入）。
+                                e.accepted = true
+                                if (controller && controller.running) composer.submitQueued()
+                                else composer.submit()
+                                return
+                            }
                             e.accepted = true
                             composer.submit()
                         }
@@ -571,6 +580,13 @@ Rectangle {
         if (t.trim().length === 0) return
         completer.close()
         if (!controller || controller.send(t)) inputArea.text = ""
+    }
+
+    function submitQueued() {
+        var t = inputArea.text
+        if (t.trim().length === 0) return
+        completer.close()
+        if (controller) { controller.enqueuePrompt(t); inputArea.text = "" }
     }
 
     function updateCompleter(text, pos) {

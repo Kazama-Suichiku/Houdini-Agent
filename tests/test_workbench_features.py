@@ -269,10 +269,13 @@ def test_granular_permissions_queue_projects_bundle_watch_and_palette(ctrl, tmp_
     ctrl.clearSessionAllowedTools()
     assert ctrl.sessionAllowedTools() == []
 
-    # 2. Prompt Queue while running
+    # 2. Prompt Queue while running（OpenCode 语义：send=steer，显式排队用 enqueuePrompt）
     ctrl._running = True
-    assert ctrl.send("queued step 1") is True
-    assert ctrl.send("queued step 2") is True
+    assert ctrl.send("steered mid-run") is True
+    assert ctrl._steer_queue == ["steered mid-run"]
+    ctrl._steer_queue = []
+    assert ctrl.enqueuePrompt("queued step 1") is None
+    assert ctrl.enqueuePrompt("queued step 2") is None
     assert ctrl.queuedPrompts() == ["queued step 1", "queued step 2"]
     ctrl.removeQueuedPrompt(0)
     assert ctrl.queuedPrompts() == ["queued step 2"]

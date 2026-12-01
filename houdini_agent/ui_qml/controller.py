@@ -2680,15 +2680,22 @@ class Controller(
     def stop(self):
         if self._session:
             self._session.stop()
-        # 停止 = 全停：清空队列与待插队消息（用户按停止的意图是"别再继续发"，
-        # 此前停止后 _drain_next_queued 照样把队列里下一条发出去，直接违背意图）
+        # 停止时【不丢弃】用户排队的消息（Codex 语义）：回填到输入框让用户决定
+        # （此前"全停清空"会销毁用户打的字；自动发下一条又违背停止意图——回填
+        # 是两边的平衡：消息不丢，也不擅自执行）。
+        leftover = list(self._queued_prompts) + list(getattr(self, "_steer_queue", []))
         self._queued_prompts = []
+        self._steer_queue = []
         self._steer_pending = ""
         self._steer_inject = ""
         self.queueChanged.emit()
         self._stopping = True
         self.stoppingChanged.emit()
-        self.toast.emit("正在停止…当前工具完成/超时后停下（队列已清空）")
+        if leftover:
+            self.prefillComposer.emit("\n".join(leftover))
+            self.toast.emit("正在停止…（%d 条未处理消息已回到输入框）" % len(leftover))
+        else:
+            self.toast.emit("正在停止…当前工具完成/超时后停下")
 
     @Slot(str, result=bool)
     def send(self, text):
@@ -2696,8 +2703,13 @@ class Controller(
         if not text:
             return False
         if self._running:
-            # Queue while running (Claude Code style) — never block user typing!
-            self.enqueuePrompt(text)
+            # OpenCode 语义：运行中发送默认【steer】——消息在下一次迭代边界注入
+            # 当前轮，模型立即看到并调整方向（不打断工具）。排队（等本轮完全结束
+            # 再执行）是显式操作 composer.enqueuePrompt（Ctrl+Enter / 卡片按钮）。
+            self._steer_queue.append(text)
+            self.queueChanged.emit()
+            self._blocks.append({"kind": "queued", "text": text, "pos": 0})
+            self._flush()
             return True
         if self._sub_kind() and self._session and not self._sub_logged_in():
             self.toast.emit(self.tr("请先登录 %s" % PROVIDER_LABELS.get(self._provider, "")))
