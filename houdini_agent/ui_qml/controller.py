@@ -38,6 +38,7 @@ class Controller(
     sceneChanged = Signal()
     showThinkingChanged = Signal()
     runningChanged = Signal()
+    stoppingChanged = Signal()   # 已请求停止、等待生效的过渡态
     sessionsChanged = Signal()
     confirmModeChanged = Signal()
     memoryChanged = Signal()
@@ -104,7 +105,7 @@ class Controller(
     _sigContent = Signal(str)
     _sigToolCall = Signal(str, str)
     _sigToolResult = Signal(str, bool, str)
-    _sigDone = Signal(str)
+    _sigDone = Signal(str, bool)
     _sigNodeOp = Signal(str)   # opId -> append a node-operation row
     _sigPlan = Signal(str)     # plan payload json -> append a plan card row
     _sigPlanStep = Signal(str) # {step_id,status,summary} json -> update plan step
@@ -170,6 +171,7 @@ class Controller(
         self._scene_path = "/obj"
         self._scene_sel = "no selection"
         self._running = False
+        self._stopping = False      # stop 已请求、尚未生效（等当前工具完成/超时）
         self._pending_images = []   # [(b64, media_type)]
         self._last_attached_images = []  # 本轮用户附带图片(data URI)，供 meshy 图生图回退
         self._interactive = {}      # cid/qid -> queue.Queue (confirm / ask_question)
@@ -2678,7 +2680,15 @@ class Controller(
     def stop(self):
         if self._session:
             self._session.stop()
-        self.toast.emit("正在请求停止…当前工具完成/超时后会停下")
+        # 停止 = 全停：清空队列与待插队消息（用户按停止的意图是"别再继续发"，
+        # 此前停止后 _drain_next_queued 照样把队列里下一条发出去，直接违背意图）
+        self._queued_prompts = []
+        self._steer_pending = ""
+        self._steer_inject = ""
+        self.queueChanged.emit()
+        self._stopping = True
+        self.stoppingChanged.emit()
+        self.toast.emit("正在停止…当前工具完成/超时后停下（队列已清空）")
 
     @Slot(str, result=bool)
     def send(self, text):
@@ -2814,6 +2824,10 @@ class Controller(
             self._running = on
             self.runningChanged.emit()
 
+    def _get_stopping(self):
+        return bool(getattr(self, "_stopping", False))
+    stopping = Property(bool, _get_stopping, notify=stoppingChanged)
+
     def _touch_activity(self):
         self._last_activity = time.monotonic()
         self._watchdog_warned = False
@@ -2910,7 +2924,9 @@ class Controller(
                  "on_tool_call": cb_tool_call, "on_tool_result": cb_tool_result,
                  "on_tool_args_delta": cb_args_delta,
                  "on_iteration_start": lambda i: self._sigStatus.emit("generating"),
-                 "on_compaction": cb_compaction},
+                 "on_compaction": cb_compaction,
+                 # 真 steer：迭代边界被 agent loop 调用，原子取出待注入消息（注入后清空）
+                 "on_steer": self._take_steer_inject},
                 context_limit=(context_limit if context_limit else CONTEXT_LIMITS.get(model, 128000)),
                 enable_thinking=True,
                 # 订阅渠道（ChatGPT / Claude）走原生推理，不再要求模型在正文里写 <think>
@@ -2925,16 +2941,18 @@ class Controller(
                 err = str(result.get("error") or result.get("final_content") or "AI request failed")
                 self._log_external("Worker result error: " + err[:1000])
                 self._accumulate_usage(result)      # 出错前已完成的请求也照实计入
-                self._sigDone.emit(err)
+                # 停止不是错误：单独传递，UI 走中性提示而非红色错误块
+                self._sigDone.emit("" if result.get("stopped") else err,
+                                   bool(result.get("stopped")))
                 return
             self._accumulate_usage(result)
-            self._sigDone.emit("")
+            self._sigDone.emit("", False)
         except Exception as e:
             import traceback
             tb = traceback.format_exc()
             print(tb)
             self._log_external("Worker exception: %s\n%s" % (e, tb))
-            self._sigDone.emit(str(e))
+            self._sigDone.emit(str(e), False)
 
     def _accumulate_usage(self, result):
         if not isinstance(result, dict):
@@ -3889,8 +3907,10 @@ class Controller(
         self._flush()
 
     @Slot(str)
-    def _ui_done(self, err):
+    def _ui_done(self, err, stopped=False):
         self._set_running(False)
+        self._stopping = False
+        self.stoppingChanged.emit()
         self._cook_suspended = False
         self._status_phase = ""
         self.statusChanged.emit()
@@ -3900,7 +3920,13 @@ class Controller(
         self._finalize_answer()
         self._calibrate_ctx()
         self._refresh_tokens()
-        if err:
+        if stopped:
+            # 停止不是错误：中性提示条，且【不】继续派发队列——用户按停止 = 全停
+            #（队列与待插队消息已在 stop() 里清空）
+            self._blocks.append({"kind": "prose",
+                                 "html": "<span style='color:%s'>■ 已停止（队列已清空）</span>"
+                                         % "#8a867e"})
+        elif err:
             self._log_chat("ERROR", err)
             self._plan_revision_mode = False
             if self._pending_plan_confirm:
@@ -3935,7 +3961,7 @@ class Controller(
                 self.desktopNotify.emit(title, self.tr("任务已完成（用时 %.1f 秒）") % elapsed)
         except Exception:
             pass
-        if hasattr(self, "_drain_next_queued"):
+        if not stopped and hasattr(self, "_drain_next_queued"):
             self._drain_next_queued()
 
 

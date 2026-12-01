@@ -33,7 +33,9 @@ class ControllerWorkbenchMixin:
     def _init_workbench(self):
         self._session_allowed_tools = set()
         self._queued_prompts = []         # list[str]
-        self._steer_pending = ""          # prompt waiting to fire right after stop() finishes
+        self._steer_pending = ""          # 旧机制残留（stop 后补发）；已退役，保留兼容读零
+        self._steer_inject = ""           # 真 steer：下一次迭代边界注入 agent loop 的消息
+        self._steered_rows = []           # 本轮已注入的插队消息（聊天流里标记显示）
         self._active_artifact = None      # {"id", "title", "lang", "code"}
         self._projects = []               # [{"id", "name", "root_dir", "instructions"}]
         self._active_project_id = ""
@@ -388,7 +390,12 @@ class ControllerWorkbenchMixin:
             return
         self._queued_prompts.append(t)
         self.queueChanged.emit()
-        self.toast.emit(self.tr("已加入发送队列（共 %d 条）") % len(self._queued_prompts))
+        # 聊天流里可见的排队回显（此前只有一条易被忽略的 toast——用户不知道
+        # 发出去的消息去哪了、什么时候会执行）
+        self._blocks.append({"kind": "queued", "text": t,
+                             "pos": len(self._queued_prompts)})
+        self._flush()
+        self.toast.emit(self.tr("已加入发送队列（共 %d 条）——本轮结束后自动执行") % len(self._queued_prompts))
 
     @Slot(result="QVariantList")
     def queuedPrompts(self):
@@ -402,26 +409,41 @@ class ControllerWorkbenchMixin:
 
     @Slot(int)
     def steerQueuedPrompt(self, idx):
-        """软打断当前运行，立即插队执行队列中的第 idx 条指令（Claude Code Steer）。"""
+        """真 Steer（Claude Code 语义）：不打断当前轮，把消息注入对话流——
+        模型在下一次迭代边界立即看到并调整方向；正在执行的工具不作废。
+        （旧实现调 stop() 硬打断：长任务 20 分钟的工作随一次插队全部作废。）"""
         if idx < 0 or idx >= len(self._queued_prompts):
             return
         text = self._queued_prompts.pop(idx)
         self.queueChanged.emit()
         if self._running:
-            self._steer_pending = text
-            self.stop()
-            self.toast.emit(self.tr("正在打断当前轮次并插队执行…"))
+            self._steer_inject = text
+            self._steered_rows.append(text)
+            self.toast.emit(self.tr("已注入：模型将在下一次迭代边界看到这条消息（不打断当前工具）"))
         else:
             self.send(text)
+
+    def _take_steer_inject(self):
+        """agent loop 迭代边界调用（worker 线程）：原子取出待注入的插队消息。"""
+        t = getattr(self, "_steer_inject", "") or ""
+        self._steer_inject = ""
+        if t:
+            self._steered_rows.append(t)
+            # 聊天流回显：结构化 queued 块（经 UI 线程 flush，避免和正在流式的
+            # prose 块文本混在一起）
+            try:
+                self._blocks.append({"kind": "queued", "text": t, "pos": 0})
+                self._flush()
+            except Exception:
+                pass
+        return t
 
     def _drain_next_queued(self):
         if self._running:
             return
-        if self._steer_pending:
-            nxt = self._steer_pending
-            self._steer_pending = ""
-            QTimer.singleShot(80, lambda t=nxt: self.send(t))
-            return
+        # 真 steer 在 loop 内注入，不再有"stop 后补发"的 pending（旧机制退役）
+        self._steer_pending = ""
+        self._steer_inject = ""
         if self._queued_prompts:
             nxt = self._queued_prompts.pop(0)
             self.queueChanged.emit()

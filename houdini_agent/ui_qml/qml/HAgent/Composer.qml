@@ -345,23 +345,43 @@ Rectangle {
                     Rectangle {
                         id: sendBtn
                         width: 30; height: 30; radius: 15
+                        // busy=运行中（可点停止）；stopping=停止已请求未生效（按钮变灰禁点，
+                        // 让用户知道"按过了"，而不是不知道有没有按上）
                         property bool busy: controller ? controller.running : false
-                        color: busy ? Theme.surface2 : Theme.accent
-                        border.width: busy ? 1 : 0
+                        property bool stopping: controller ? controller.stopping : false
+                        color: stopping ? Theme.surface2 : (busy ? Theme.surface2 : Theme.accent)
+                        border.width: busy || stopping ? 1 : 0
                         border.color: Theme.accentLine
+                        opacity: stopping ? 0.55 : 1.0
                         Text {
                             anchors.centerIn: parent
                             visible: !sendBtn.busy
                             text: "↑"; color: "#ffffff"; font.pixelSize: Theme.fMd; font.weight: Font.Bold
                         }
                         Rectangle {
-                            visible: sendBtn.busy
+                            visible: sendBtn.busy && !sendBtn.stopping
                             anchors.centerIn: parent
                             width: 10; height: 10; radius: 2
                             color: Theme.accent
                         }
+                        // 停止过渡态：转圈点（表示"正在停下，请稍候"）
+                        SequentialAnimation on rotation {
+                            running: sendBtn.stopping; loops: Animation.Infinite
+                            NumberAnimation { to: 360; duration: 900 }
+                        }
+                        Rectangle {
+                            visible: sendBtn.stopping
+                            anchors.centerIn: parent
+                            width: 12; height: 12; radius: 6; color: "transparent"
+                            border.width: 2; border.color: Theme.textMute
+                            Rectangle {
+                                anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
+                                width: 3; height: 3; radius: 1.5; color: Theme.textMute
+                            }
+                        }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            anchors.fill: parent; cursorShape: sendBtn.stopping ? Qt.ArrowCursor : Qt.PointingHandCursor
+                            enabled: !sendBtn.stopping
                             onClicked: { if (controller && controller.running) controller.stop(); else composer.submit() }
                         }
                     }

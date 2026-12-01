@@ -122,6 +122,7 @@ class BaseAgentSession:
             on_tool_result=callbacks.get("on_tool_result"),
             on_tool_args_delta=callbacks.get("on_tool_args_delta"),
             on_iteration_start=callbacks.get("on_iteration_start"),
+            on_steer=callbacks.get("on_steer"),
             on_compaction=callbacks.get("on_compaction"),
         )
         self._absorb(result)

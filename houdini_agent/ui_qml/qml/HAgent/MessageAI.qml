@@ -72,6 +72,7 @@ Item {
                                    : block.kind === "planstream" ? cPlanS
                                    : block.kind === "meshy"    ? cMeshy
                                    : block.kind === "compaction" ? cCompact
+                                   : block.kind === "queued"   ? cQueued
                                    : cProse
                     Component { id: cThink; ThinkingBlock { block: bl.block; width: bl.width } }
                     Component { id: cThinkGroup; ThinkingGroupCard { block: bl.block; width: bl.width } }
@@ -89,7 +90,39 @@ Item {
                     Component { id: cPlanS; PlanStreamBlock { block: bl.block; width: bl.width } }
                     Component { id: cMeshy; MeshyCard { block: bl.block; width: bl.width } }
                     Component {
-                        id: cCompact
+                        id: cQueued
+                        // 排队/插队回显：虚线左边条 + 引用文本，Claude Code 风格
+                        Rectangle {
+                            width: bl.width
+                            height: qRow.implicitHeight + 14
+                            radius: Theme.radSm
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Theme.borderSoft
+                            RowLayout {
+                                id: qRow
+                                anchors.left: parent.left; anchors.right: parent.right
+                                anchors.margins: 7
+                                spacing: 8
+                                Rectangle { width: 8; height: 8; radius: 4; color: Theme.accent; opacity: 0.5 }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 1
+                                    Text {
+                                        text: bl.block.pos > 0 ? (controller ? controller.tr("排队 #%1").arg(bl.block.pos) : "排队")
+                                                              : (controller ? controller.tr("已注入（下一次迭代生效）") : "已注入")
+                                        color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: bl.block.text || ""
+                                        wrapMode: Text.Wrap
+                                        color: Theme.textDim; font.family: Theme.fontBody; font.pixelSize: Theme.fXs
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Component { id: cCompact
                         RowLayout {
                             width: bl.width
                             spacing: 8

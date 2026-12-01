@@ -10,6 +10,8 @@ Item {
     implicitHeight: active ? Math.round(20 * Theme.scale) : 0
 
     function label() {
+        // 停止过渡态优先显示：用户按了停止，正在等当前工具完成/超时
+        if (controller && controller.stopping) return "正在停止…（等当前工具完成或超时）"
         if (phase === "thinking") return "Thinking…"
         if (phase === "generating") return "Generating…"
         if (phase === "planning") return "Planning…"

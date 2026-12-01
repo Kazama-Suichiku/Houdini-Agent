@@ -364,6 +364,7 @@ class AIClientAgentMixin:
                           on_tool_args_delta: Optional[Callable[[str, str, str], None]] = None,
                           on_iteration_start: Optional[Callable[[int], None]] = None,
                           on_plan_incomplete: Optional[Callable[[], Optional[str]]] = None,
+                          on_steer: Optional[Callable[[], Optional[str]]] = None,
                           on_compaction: Optional[Callable[[dict], None]] = None,
                           context_limit: int = 128000,
                           initial_actual_tokens: int = 0,
@@ -468,6 +469,23 @@ class AIClientAgentMixin:
 
             iteration += 1
             _call_start = time.time()  # 记录本次 API 调用起始时间（对齐 Cursor 延迟统计）
+
+            # ★ Steer（运行中插队，Claude Code 语义）：迭代边界查询是否有插入消息。
+            # 与 stop 的区别：不打断当前轮——消息作为 user 消息注入下一次 API 请求，
+            # 模型在下一次迭代就看到并调整方向；正在执行的工具不作废。
+            # （聊天流里的"[插队]"回显由 controller 的 _take_steer_inject 统一负责。）
+            if on_steer is not None:
+                try:
+                    steer_text = on_steer() or ""
+                except Exception:
+                    steer_text = ""
+                if steer_text.strip():
+                    working_messages.append({
+                        'role': 'user',
+                        'content': "[用户插队消息——立即调整方向处理这条指令，"
+                                   "已完成的工作保留，不需要重做] " + steer_text.strip(),
+                    })
+                    _needs_sanitize = True
 
             # 收集本轮的内容和工具调用
             round_content = ""
@@ -1592,6 +1610,20 @@ class AIClientAgentMixin:
             iteration += 1
             _call_start = time.time()  # 记录本次 API 调用起始时间（对齐 Cursor 延迟统计）
             round_content = ""
+
+            # ★ Steer（运行中插队）：与流式循环同语义——注入为 user 消息，不打断当前轮
+            if on_steer is not None:
+                try:
+                    steer_text = on_steer() or ""
+                except Exception:
+                    steer_text = ""
+                if steer_text.strip():
+                    working_messages.append({
+                        'role': 'user',
+                        'content': "[用户插队消息——立即调整方向处理这条指令，"
+                                   "已完成的工作保留，不需要重做] " + steer_text.strip(),
+                    })
+                    _needs_sanitize = True
 
             # ★ Claude Agent SDK 风格自动压缩（JSON 模式同样适用，含防死循环保护）
             _compact_thresh = (
