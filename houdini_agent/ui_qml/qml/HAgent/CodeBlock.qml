@@ -64,7 +64,21 @@ Item {
                     width: Math.max(hscroll.width, codeTxt.implicitWidth + codeTxt.leftPadding + codeTxt.rightPadding)
                     leftPadding: 13; rightPadding: 13; topPadding: 12; bottomPadding: 12
                     textFormat: Text.RichText
-                    text: cb.block.html || ""
+                    // Python 侧 _highlight 输出语义 class（syn-com/kw/fn/attr/num/str），
+                    // 这里按当前主题的 syn* 色板着色——高亮色随主题切换（此前是
+                    // 写死的深底浅色调，Daylight 下关键字近白、在浅色代码底上隐形）。
+                    text: {
+                        var raw = cb.block.html || ""
+                        if (!raw) return ""
+                        var map = {
+                            "syn-com": Theme.synCom, "syn-kw": Theme.synKw,
+                            "syn-fn": Theme.synFn, "syn-attr": Theme.synAttr,
+                            "syn-num": Theme.synNum, "syn-str": Theme.synStr
+                        }
+                        for (var k in map)
+                            raw = raw.split("class='" + k + "'").join("style='color:" + map[k] + "'")
+                        return raw
+                    }
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.fXs
                     color: Theme.text

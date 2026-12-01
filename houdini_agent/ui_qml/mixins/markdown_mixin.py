@@ -156,8 +156,11 @@ class ControllerMarkdownMixin:
     @staticmethod
     def _highlight(code, lang):
         import re as _re
-        C = {"com": "#7d786b", "kw": "#ece6d8", "fn": "#d3c4a2",
-             "attr": "#e0b083", "num": "#b3c19a", "str": "#cda988"}
+        # 语义 class 而非固定颜色：QML 端（CodeBlock.qml）按当前主题的 syn*
+        # 色板着色。此前这里写死深底浅色调（kw #ece6d8 等），Daylight 浅色
+        # 代码底上关键字近乎隐形。
+        CLS = {"com": "syn-com", "kw": "syn-kw", "fn": "syn-fn",
+               "attr": "syn-attr", "num": "syn-num", "str": "syn-str"}
         is_py = (lang or "").lower().startswith("py")
         if is_py:
             kw = set("def class return if elif else for while import from as with try except "
@@ -182,7 +185,7 @@ class ControllerMarkdownMixin:
             return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
         def sp(c, t):
-            return "<span style='color:%s'>%s</span>" % (C[c], esc(t))
+            return "<span class='%s'>%s</span>" % (CLS[c], esc(t))
 
         out = []
         for m in pat.finditer(code):

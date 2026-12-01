@@ -237,7 +237,7 @@ class _Parser:
         if v == "boxed" or v == "fbox":
             body, _ = self.atom()
             if self.display:
-                return ("<table border='1' cellspacing='0' cellpadding='6' style='border-color:#8a8473'>"
+                return ("<table border='1' cellspacing='0' cellpadding='6' style='border-color:#80808055'>"
                         "<tr><td>%s</td></tr></table>" % body)
             return "<b>%s</b>" % body
         if v in ("text", "textrm", "textup", "mbox", "mathrm", "operatorname", "textnormal"):

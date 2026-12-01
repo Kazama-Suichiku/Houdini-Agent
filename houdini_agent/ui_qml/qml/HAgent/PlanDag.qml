@@ -21,7 +21,10 @@ Item {
     onWidthChanged: { graph = buildGraph(); lines.requestPaint() }
 
     function nodeColor(t) {
-        var m = {
+        // [卡底, 边框/侧条, 文字]——按主题给两套：noir 系深底浅字，
+        // day 系浅底深字（此前写死深色调，Daylight 下是一片突兀黑卡）。
+        var dark = Theme.mode !== "day"
+        var m = dark ? {
             sop: ["#131a24", "#7da6d8", "#dbeafe"],
             obj: ["#211a10", "#d4a373", "#ffe4bc"],
             mat: ["#102019", "#8fbf9f", "#d9f5df"],
@@ -35,6 +38,20 @@ Item {
             subnet: ["#181826", "#a0a5d8", "#eef0ff"],
             null: ["#181818", "#8a8a8a", "#dedbd2"],
             other: ["#181818", "#969184", "#e7e4db"]
+        } : {
+            sop: ["#e8f0fa", "#5b8ec4", "#1d3a5c"],
+            obj: ["#f7efe2", "#b08934", "#5a431a"],
+            mat: ["#e4f2ea", "#5da583", "#1d4a34"],
+            vop: ["#ede9f7", "#9a7fc9", "#3d2c63"],
+            rop: ["#f9e9f1", "#c4779f", "#5c2440"],
+            dop: ["#e3f2f5", "#56a9b5", "#154b52"],
+            lop: ["#eaf3e0", "#84aa55", "#2d4a17"],
+            cop: ["#f5f0d9", "#ab9838", "#4d400f"],
+            chop: ["#eef4dd", "#8db045", "#33470f"],
+            out: ["#f8e8e8", "#c46a6a", "#571f1f"],
+            subnet: ["#e9e9f6", "#7d82c4", "#26295c"],
+            null: ["#eeeeec", "#8a8a8a", "#3d3d3b"],
+            other: ["#eeeeec", "#969184", "#3d3b36"]
         }
         return m[(t || "other").toLowerCase()] || m.other
     }
