@@ -378,7 +378,7 @@ class ExternalWindow(QMainWindow):
             ctrl = getattr(self, "_controller", None)
             if ctrl is not None:
                 ctrl._snapshot_active()
-                ctrl._save_all()
+                ctrl._save_all(flush=True)   # 同步落盘：后台在途写也会经 _save_lock 串行完成
                 # 若后台已静默准备好新版更新且无需 UAC，退出后自动完成替换，下次打开即已是新版
                 ctrl.apply_staged_on_exit()
         except Exception:

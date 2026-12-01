@@ -2263,10 +2263,19 @@ class Controller(
     # ---- input completers ----
     @Slot(result="QVariantList")
     def nodePaths(self):
+        # @ 补全数据源：优先用对话中收集到的节点路径（独立 app 模式——没有 hou，
+        # 此前在这里直接 import hou，独立 app 永远返回空 = @ 补全是死按钮）。
+        # 内嵌 Houdini 面板才回退到全场景遍历（有缓存节流：每 5s 最多一次）。
+        if self._node_name_map:
+            return list(self._node_name_map.values())
         try:
             import hou
         except Exception:
             return []
+        now = time.monotonic()
+        if now - getattr(self, "_nodepaths_t", 0) < 5.0:
+            return getattr(self, "_nodepaths_cache", [])
+        self._nodepaths_t = now
         out = []
         for root in ("/obj", "/out", "/mat", "/stage", "/ch"):
             n = hou.node(root)
@@ -2276,9 +2285,10 @@ class Controller(
                 for c in n.allSubChildren():
                     out.append(c.path())
                     if len(out) > 500:
-                        return out
+                        break
             except Exception:
                 pass
+        self._nodepaths_cache = out
         return out
 
     @Slot(result="QVariantList")
@@ -2533,9 +2543,12 @@ class Controller(
     # ---- node focus ----
 
     # ---- persistence ----
-    def _save_all(self):
+    def _save_all(self, flush=False):
         if not self._cache_dir:
             return
+        _save_lock = getattr(type(self), "_save_lock", None)
+        if _save_lock is None:
+            _save_lock = type(self)._save_lock = threading.Lock()
         try:
             self._cache_dir.mkdir(parents=True, exist_ok=True)
             manifest = {"active": self._active,
@@ -2574,21 +2587,28 @@ class Controller(
             # json.dumps + 写盘挪到后台线程：活跃会话几十 MB 时主线程同步序列化
             # 会卡 UI 一拍（每轮结束都能感到的顿挫）。深拷贝快照后立即返回，后台
             # 线程只碰自己的拷贝，不与 UI 并发修改；tmp+os.replace 原子落盘，
-            # 写一半崩溃不会损坏会话文件。
+            # 写一半崩溃不会损坏会话文件。flush=True（关闭窗口时）同步执行，
+            # 确保进程退出前最后一轮一定落盘。
+            import threading as _th
             dirty_copy = [(sid, copy.deepcopy(data), sig) for sid, data, sig in dirty]
             cache_dir = str(self._cache_dir)
 
-            def _bg_write():
-                try:
-                    for sid, data, _sig in dirty_copy:
-                        p = os.path.join(cache_dir, "session_%s.json" % sid)
-                        tmp = p + ".tmp"
-                        with open(tmp, "w", encoding="utf-8") as f:
-                            json.dump(data, f, ensure_ascii=False, default=str)
-                        os.replace(tmp, p)
-                except Exception as e:
-                    print("[controller] bg session save failed:", e)
-            threading.Thread(target=_bg_write, daemon=True).start()
+            def _write_all():
+                with _save_lock:
+                    try:
+                        for sid, data, _sig in dirty_copy:
+                            p = os.path.join(cache_dir, "session_%s.json" % sid)
+                            tmp = "%s.%d.tmp" % (p, _th.get_ident())
+                            with open(tmp, "w", encoding="utf-8") as f:
+                                json.dump(data, f, ensure_ascii=False, default=str)
+                            os.replace(tmp, p)
+                    except Exception as e:
+                        print("[controller] bg session save failed:", e)
+
+            if flush:
+                _write_all()
+            else:
+                threading.Thread(target=_write_all, daemon=True).start()
             for sid, _data, sig in dirty:
                 saved[sid] = sig
         except Exception as e:

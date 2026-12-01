@@ -111,7 +111,7 @@ Item {
                         property bool open: false
                         property bool hasDetail: modelData.detail && modelData.detail.length > 0
                         width: parent.width
-                        height: line.height + (open && hasDetail ? detail.height + 4 : 0)
+                        height: line.height + (open && hasDetail ? detailFlick.height + 4 : 0)
 
                         Rectangle {
                             id: line
@@ -171,16 +171,38 @@ Item {
                                 onClicked: toolRow.open = !toolRow.open
                             }
                         }
-                        Text {
-                            id: detail
+                        // 长输出限高 + 内嵌滚动：否则一个几千行的工具输出会把消息区
+                        // 撑到几千像素，后续消息被推到很远。
+                        Flickable {
+                            id: detailFlick
                             visible: toolRow.open && toolRow.hasDetail
                             anchors.top: line.bottom
                             width: parent.width
-                            leftPadding: 34; rightPadding: 13; bottomPadding: 9
-                            text: modelData.detail || ""
-                            wrapMode: Text.Wrap
-                            color: Theme.textMute; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
-                            lineHeight: 1.5
+                            height: Math.min(detailTxt.implicitHeight + 9, 260)
+                            clip: true
+                            interactive: false   // 滚轮由 WheelHandler 处理，避免与外层聊天滚动抢手势
+                            contentHeight: detailTxt.implicitHeight + 9
+
+                            Text {
+                                id: detailTxt
+                                width: detailFlick.width
+                                leftPadding: 34; rightPadding: 13; bottomPadding: 9
+                                text: toolRow.modelData.detail || ""
+                                wrapMode: Text.Wrap
+                                color: Theme.textMute; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
+                                lineHeight: 1.5
+                            }
+
+                            WheelHandler {
+                                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                onWheel: function(w) {
+                                    var dy = (w.pixelDelta && w.pixelDelta.y !== 0) ? w.pixelDelta.y
+                                            : (w.angleDelta.y / 120) * 40
+                                    var maxY = Math.max(0, detailFlick.contentHeight - detailFlick.height)
+                                    detailFlick.contentY = Math.max(0, Math.min(maxY, detailFlick.contentY - dy))
+                                    w.accepted = true
+                                }
+                            }
                         }
                     }
                 }
@@ -266,15 +288,37 @@ Item {
                                     wrapMode: Text.Wrap
                                 }
                                 Rectangle { visible: shellRow.out.length > 0; width: parent.width; height: 1; color: Theme.border }
-                                Text {
+                                // shell 输出限高 + 内嵌滚动（与工具 detail 同策略）：
+                                // 几千行输出不再把消息区撑爆。
+                                Flickable {
                                     visible: shellRow.out.length > 0
                                     width: parent.width
-                                    leftPadding: 34; rightPadding: 13; topPadding: 6; bottomPadding: 9
-                                    text: shellRow.out
-                                    color: modelData.success ? Theme.textMute : Theme.err
-                                    font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
-                                    wrapMode: Text.Wrap
-                                    lineHeight: 1.4
+                                    height: Math.min(outTxt.implicitHeight + 15, 240)
+                                    clip: true
+                                    interactive: false
+                                    contentHeight: outTxt.implicitHeight + 15
+
+                                    Text {
+                                        id: outTxt
+                                        width: parent.width
+                                        leftPadding: 34; rightPadding: 13; topPadding: 6; bottomPadding: 9
+                                        text: shellRow.out
+                                        color: shellRow.modelData.success ? Theme.textMute : Theme.err
+                                        font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
+                                        wrapMode: Text.Wrap
+                                        lineHeight: 1.4
+                                    }
+
+                                    WheelHandler {
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        onWheel: function(w) {
+                                            var dy = (w.pixelDelta && w.pixelDelta.y !== 0) ? w.pixelDelta.y
+                                                    : (w.angleDelta.y / 120) * 40
+                                            var maxY = Math.max(0, parent.contentHeight - parent.height)
+                                            parent.contentY = Math.max(0, Math.min(maxY, parent.contentY - dy))
+                                            w.accepted = true
+                                        }
+                                    }
                                 }
                             }
                         }

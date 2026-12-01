@@ -268,13 +268,21 @@ class ControllerWorkbenchMixin:
 
     @Slot(int, bool)
     def rateMessage(self, row_idx, positive):
-        """记录点赞/点踩反馈到 reward_engine（如可用）并提示用户。"""
+        """记录点赞/点踩反馈到 reward_engine（如可用）并提示用户。
+        评分同时写进该消息行（msg.rated），会话切换/重启后高亮状态不丢。"""
         text = self._extract_row_markdown(row_idx)
         try:
             from houdini_agent.utils import reward_engine
             fn = getattr(reward_engine, "record_user_feedback", None)
             if callable(fn):
                 fn(positive=bool(positive), snippet=text[:200])
+        except Exception:
+            pass
+        # persist on the row so QML shows the remembered state after reload
+        try:
+            items = self._model._items
+            if 0 <= row_idx < len(items):
+                items[row_idx].setdefault("payload", {})["rated"] = 1 if positive else -1
         except Exception:
             pass
         self.toast.emit(self.tr("已记录正面反馈，谢谢！") if positive else self.tr("已记录改进反馈"))

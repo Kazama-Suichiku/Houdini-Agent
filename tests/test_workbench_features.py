@@ -59,8 +59,11 @@ def test_session_fork_rename_pin_and_persistence(ctrl):
     assert len(ctrl._model._items) == 1
     assert ctrl._model._items[0]["payload"]["text"] == "generate robot"
 
-    # Persist and restore into a fresh Controller
+    # Persist and restore into a fresh Controller.
+    # _save_all 的会话写盘在后台线程（UI 不卡顿）；这里模拟"写完才关 App"的
+    # 真实顺序：flush=True 同步等在途写完成，再由新 Controller restore。
     from houdini_agent.ui_qml.controller import ChatModel, Controller
+    ctrl._save_all(flush=True)
     c2 = Controller(ChatModel(), use_backend=False)
     c2._cache_dir = ctrl._cache_dir
     c2._saved_refs = {}

@@ -8,7 +8,7 @@ Item {
     id: root
     property var msg: ({})
     property int rowIndex: -1
-    property int rated: 0   // 0=none, 1=up, -1=down
+    property int rated: (msg && msg.rated !== undefined) ? msg.rated : 0   // 0=none, 1=up, -1=down (persisted on the row)
     function loc(s) { return controller ? (controller.lang, controller.tr(s)) : s }
     implicitHeight: bodyRow.implicitHeight
 
