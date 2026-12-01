@@ -85,20 +85,24 @@ class ControllerMarkdownMixin:
         h = _esc(s)
         h = _re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", h)
         h = _re.sub(r"(?<!\*)\*(?!\*)(.+?)\*(?!\*)", r"<i>\1</i>", h)
-        h = _re.sub(r"`([^`]+)`", r"<span style='font-family:monospace;color:#d4a373'>\1</span>", h)
-        h = _re.sub(r"\[(.+?)\]\((https?://[^)]+)\)", r"<a href='\2' style='color:#e8e2d4'>\1</a>", h)
+        # 行内 code / 链接不写死颜色——继承 TextEdit 的 Theme.textBright，
+        # 主题（noir/day/…）切换时由 QML 端统一着色。链接保留下划线以示区分。
+        h = _re.sub(r"`([^`]+)`", r"<span style='font-family:monospace'>\1</span>", h)
+        h = _re.sub(r"\[(.+?)\]\((https?://[^)]+)\)", r"<a href='\2'>\1</a>", h)
         h = _re.sub(r"(?<![\w/])(/(?:obj|out|mat|stage|ch|shop|tasks)/[\w/]+)",
-                    r"<a href='\1' style='color:#c9b896;text-decoration:none'>\1</a>", h)
+                    r"<a href='\1' style='text-decoration:none'>\1</a>", h)
         return h
 
     @classmethod
     def _table_html(cls, header, body):
-        th = "".join("<th align='left' style='color:#ffffff;padding:3px 8px'>%s</th>" % cls._inline(h) for h in header)
-        rows = "<tr bgcolor='#1a1a1a'>" + th + "</tr>"
+        # 颜色策略：文字色一律不写死（继承 Theme.textBright，浅色主题下也可读）；
+        # 只有表头底色和边框用中性半透明灰——noir/day 都能形成层次。
+        th = "".join("<th align='left' style='padding:3px 8px'>%s</th>" % cls._inline(h) for h in header)
+        rows = "<tr bgcolor='#8080803c'>" + th + "</tr>"
         for r in body:
-            rows += "<tr>" + "".join("<td style='color:#e7e4db;padding:3px 8px'>%s</td>" % cls._inline(c) for c in r) + "</tr>"
+            rows += "<tr>" + "".join("<td style='padding:3px 8px'>%s</td>" % cls._inline(c) for c in r) + "</tr>"
         return ("<table border='1' width='100%' cellspacing='0' cellpadding='4' "
-                "style='border-color:#3a3a3a'>" + rows + "</table>")
+                "style='border-color:#80808055'>" + rows + "</table>")
 
     @classmethod
     def _md_html(cls, text):
@@ -135,11 +139,11 @@ class ControllerMarkdownMixin:
                 continue
             s = line.lstrip()
             if s.startswith("### "):
-                out.append("<div style='color:#fafafa;font-size:14px'><b>%s</b></div>" % cls._inline(s[4:]))
+                out.append("<div style='font-size:14px'><b>%s</b></div>" % cls._inline(s[4:]))
             elif s.startswith("## "):
-                out.append("<div style='color:#fafafa;font-size:15px'><b>%s</b></div>" % cls._inline(s[3:]))
+                out.append("<div style='font-size:15px'><b>%s</b></div>" % cls._inline(s[3:]))
             elif s.startswith("# "):
-                out.append("<div style='color:#fafafa;font-size:16px'><b>%s</b></div>" % cls._inline(s[2:]))
+                out.append("<div style='font-size:16px'><b>%s</b></div>" % cls._inline(s[2:]))
             elif _re.match(r"^[-*]\s+", s):
                 out.append("&nbsp;•&nbsp;" + cls._inline(_re.sub(r"^[-*]\s+", "", s)))
             elif _re.match(r"^\d+\.\s+", s):

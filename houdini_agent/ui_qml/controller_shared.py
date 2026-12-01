@@ -504,7 +504,8 @@ def _to_html(text):
     import re as _re
     h = _esc(text)
     h = _re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", h)
-    h = _re.sub(r"`([^`]+)`", r"<span style='font-family:monospace;color:#d4a373'>\1</span>", h)
+    # code 不写死颜色（继承 TextEdit 的主题色；#d4a373 在浅色主题下刺眼）
+    h = _re.sub(r"`([^`]+)`", r"<span style='font-family:monospace'>\1</span>", h)
     return h.replace("\n", "<br>")
 
 

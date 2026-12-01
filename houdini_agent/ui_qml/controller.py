@@ -3327,7 +3327,7 @@ class Controller(
                 continue
             path = self._node_name_map[nm]
             html = _re.sub(r"(?<![/\w>])" + _re.escape(nm) + r"(?![\w/])",
-                           "<a href='%s' style='color:#c9b896;text-decoration:none'>%s</a>" % (path, nm),
+                           "<a href='%s' style='text-decoration:none'>%s</a>" % (path, nm),
                            html)
         return html
 
@@ -3805,8 +3805,8 @@ class Controller(
                 self.planConfirmFailed.emit(str(err))
             hint = self._sub_error_hint(err)
             self._blocks.append({"kind": "prose",
-                                 "html": "<span style='color:#dd9999'>错误：" + _esc(err) + "</span>"
-                                         + ("<br><span style='color:#c9b27c'>" + _esc(hint) + "</span>" if hint else "")})
+                                 "html": "<span style='color:#b0443c'>错误：" + _esc(err) + "</span>"
+                                         + ("<br><span style='color:#9a6a2a'>" + _esc(hint) + "</span>" if hint else "")})
         elif self._plan_revision_mode:
             self._plan_revision_mode = False
             self.toast.emit("未收到修订后的计划，请换一种修改要求再试")
