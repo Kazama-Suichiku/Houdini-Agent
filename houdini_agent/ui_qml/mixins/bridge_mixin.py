@@ -7,6 +7,7 @@ import queue
 import threading
 import uuid
 from ..controller_shared import Slot, _BRIDGE_LOST_MSG
+from ...bridge.client import BridgeBusyError
 
 
 class ControllerBridgeMixin:
@@ -619,6 +620,9 @@ class ControllerBridgeMixin:
                 return {"success": False, "error": _BRIDGE_LOST_MSG}
             try:
                 return sess.mcp.execute_tool(name, kwargs)
+            except BridgeBusyError as e:
+                # 主线程忙被 server 互斥拒绝：连接好的，不当断连处理
+                return {"success": False, "error": str(e), "busy": True}
             except Exception as e:
                 if sess.bridge.ping() is None:
                     return {"success": False, "error": _BRIDGE_LOST_MSG}

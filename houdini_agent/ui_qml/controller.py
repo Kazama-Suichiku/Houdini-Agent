@@ -6,6 +6,7 @@ from .controller_shared import (
     _BRIDGE_LOST_MSG, _MESHY_URLS, _MESHY_UTM, _TPL_HOU, _TPL_MESHY,
     _block_fp, _esc, _meshy, _to_html,
 )
+from ..bridge.client import BridgeBusyError
 from .mixins import (
     ControllerBridgeMixin,
     ControllerFileToolsMixin,
@@ -3019,6 +3020,11 @@ class Controller(
                     if updated:
                         self._turn_bridge_target = updated
                 return res
+            except BridgeBusyError as e:
+                # 主线程忙（模态框/长 cook）被 server 互斥拒绝：连接是好的，
+                # 不能按断连处理（ping/自愈都是浪费且误导模型）。
+                self._last_activity = time.monotonic()
+                return {"success": False, "error": str(e), "busy": True}
             except Exception as e:
                 if self._session.bridge.ping() is None and not self._heal_bridge():
                     return {"success": False, "error": _BRIDGE_LOST_MSG}

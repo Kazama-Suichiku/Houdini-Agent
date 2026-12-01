@@ -73,6 +73,16 @@ def resolve_port():
 DEFAULT_PORT = int(os.environ.get("HAGENT_BRIDGE_PORT") or _FALLBACK_PORT)
 
 
+class BridgeBusyError(RuntimeError):
+    """Houdini 主线程忙（模态对话框/长 cook），server 互斥拒绝（响应带 busy:True）。
+    与"连接丢失"是两回事：连接是好的，稍等重试即可——上层不应按断连处理
+    （不重连、不给模型发"连接已断开"的误导信息）。"""
+
+    def __init__(self, message=""):
+        super().__init__(message or "Houdini is busy")
+        self.busy = True
+
+
 class BridgeClient:
     def __init__(self, host=DEFAULT_HOST, port=None, connect_timeout=0.25, request_timeout=180.0):
         self.host = host
@@ -134,6 +144,8 @@ class BridgeClient:
             tb = res.get("traceback")
             if tb:
                 err += "\n[server traceback]\n" + str(tb)[:800]
+            if res.get("busy"):
+                raise BridgeBusyError(err)
             raise RuntimeError(err)
         return res.get("result")
 
