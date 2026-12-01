@@ -1867,7 +1867,9 @@ class Controller(
         threading.Thread(target=work, daemon=True).start()
 
     def _active_task_state_summary(self):
-        """提取当前活跃的 Plan / Todo 进度摘要，供压缩检查点保活。"""
+        """提取当前活跃的 Plan / Todo 进度摘要，供压缩检查点保活。
+        尾部追加场景台账（本 hip 此前创建、当前仍在的节点清单）——压缩后
+        Agent 不对"已建了什么"失忆，避免重复创建/重新探测整个网络。"""
         lines = []
         plan = getattr(self, "_plan_payload", None)
         if isinstance(plan, dict) and plan.get("steps"):
@@ -1891,6 +1893,20 @@ class Controller(
                 text = str(it.get("text") or "").strip()
                 if text:
                     lines.append(f"  - [{status}] {text}")
+        try:
+            from ..core import task_ledger
+            hip = ""
+            for inst in (self._houdini_instances or []):
+                if inst.get("active") and inst.get("hip_path"):
+                    hip = inst["hip_path"]
+                    break
+            if hip:
+                led = task_ledger.summary(hip)
+                if led:
+                    lines.append("")
+                    lines.append(led)
+        except Exception:
+            pass
         return "\n".join(lines)
 
     @Slot(str)
@@ -3014,6 +3030,19 @@ class Controller(
             try:
                 res = self._session.mcp.execute_tool(tool_name, kwargs)
                 self._last_activity = time.monotonic()
+                # 场景台账：成功的写操作记入本 hip 的账本（压缩/重启后的状态锚点）
+                if isinstance(res, dict) and res.get("success"):
+                    try:
+                        from ..core import task_ledger
+                        hip = ""
+                        for inst in (self._houdini_instances or []):
+                            if inst.get("active") and inst.get("hip_path"):
+                                hip = inst["hip_path"]
+                                break
+                        if hip:
+                            task_ledger.record_from_result(hip, tool_name, res)
+                    except Exception:
+                        pass
                 # save_hip 会在同一 Houdini 进程内改变 .hip 路径，成功后刷新目标锁
                 if tool_name == "save_hip" and isinstance(res, dict) and res.get("success"):
                     updated = self._probe_current_bridge_target()
@@ -3155,6 +3184,19 @@ class Controller(
                 except Exception:
                     pass
         self._touch_activity()
+        # 场景台账：成功的写操作记入本 hip 的账本（压缩/重启后的状态锚点）
+        if isinstance(result, dict) and result.get("success") and result.get("_node_changes"):
+            try:
+                from ..core import task_ledger
+                hip = ""
+                for inst in (self._houdini_instances or []):
+                    if inst.get("active") and inst.get("hip_path"):
+                        hip = inst["hip_path"]
+                        break
+                if hip:
+                    task_ledger.record_from_result(hip, name, result)
+            except Exception:
+                pass
         self._tool_q.put((token, result))
 
     _SLOW_COOK_SEC = 12.0
