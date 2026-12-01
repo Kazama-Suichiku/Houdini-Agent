@@ -16,9 +16,8 @@ _IMAGE_TO_3D = {
         "name": "meshy_image_to_3d",
         "description": (
             "用 Meshy 由一张图片生成带 PBR 贴图的 3D 模型（消耗 credits）。"
-            "文字需求先 meshy_text_to_image 出图并自选一张（见 skill:meshy-3d-workflow 全流程）。"
-            "image 可传公网 URL、base64 data URI 或本地路径。返回本地 glb、贴图目录与 task_id；"
-            "成功后接 import_3d_asset 导入；task_id 可供 meshy_rig(source_task_id=...) 免重传。"
+            "image 接受公网 URL、base64 data URI 或本地路径。返回本地 glb、贴图目录与 task_id。"
+            "工作流与质量参数（Ultra/Smart Topology/A-pose 等）见 skill:meshy-3d-workflow。"
         ),
         "parameters": {
             "type": "object",
@@ -57,8 +56,7 @@ _MULTI_IMAGE_TO_3D = {
         "name": "meshy_multi_image_to_3d",
         "description": (
             "用 Meshy 由同一物体的 1–4 张不同视角照片生成 3D 模型（消耗 credits）。"
-            "比单图几何显著更准——实物/扫描件/用户提供了多角度照片时首选。"
-            "用户只给一张但强调还原实物时，先要求补拍背面/侧面。返回本地 glb 与 task_id。"
+            "几何比单图更准。返回本地 glb 与 task_id。详见 skill:meshy-3d-workflow。"
         ),
         "parameters": {
             "type": "object",
@@ -82,11 +80,9 @@ _RETEXTURE = {
     "function": {
         "name": "meshy_retexture",
         "description": (
-            "用 Meshy 给一个已有模型重打 PBR 材质/贴图（会消耗 Meshy credits）。"
-            "若要给 Houdini 场景里已有的几何重打材质：先调用 export_node_to_glb 把节点导出成 glb，"
-            "再把得到的 glb 本地路径作为 model_path 传入这里。"
-            "用 text_prompt 描述目标风格（如 '风化的青铜，带绿锈'），或用 image 传风格参考图。"
-            "返回带新贴图的 glb 与贴图目录——成功后调用 import_3d_asset 导入。"
+            "用 Meshy 给已有模型重打 PBR 材质/贴图（消耗 credits）。"
+            "model_path 接本地模型文件(.glb/.gltf/.obj/.fbx/.stl)或公网 URL；"
+            "风格用 text_prompt 或 image（参考图优先）。返回带新贴图的 glb 与贴图目录。"
         ),
         "parameters": {
             "type": "object",
@@ -112,9 +108,8 @@ _REMESH = {
     "function": {
         "name": "meshy_remesh",
         "description": (
-            "用 Meshy 对一个模型做重拓扑/改面数（会消耗 Meshy credits）。"
-            "用于把生成出来的高面三角网格转成干净的四边面布线或指定面数。"
-            "传入本地 glb 路径作为 model_path。返回重拓扑后的 glb——成功后调用 import_3d_asset 导入。"
+            "用 Meshy 对模型做重拓扑/改面数（消耗 credits）。"
+            "把高面三角网格转成干净四边面或指定面数。model_path 接本地路径或公网 URL，返回 glb。"
         ),
         "parameters": {
             "type": "object",
@@ -137,14 +132,10 @@ _TEXT_TO_IMAGE = {
     "function": {
         "name": "meshy_text_to_image",
         "description": (
-            "【2D 出图工具】由文字并行生成概念图/参考图（产出的是图片，不是 3D 模型；"
-            "自动使用用户在设置中选择的默认生图模型，支持 Meshy 与 ChatGPT/Codex 订阅生图）。"
-            "只要用户提到'概念图''参考图''图片''画几张''出几张图看看''方案图'等 2D 图像需求，一律用本工具。"
-            "生成结果会作为图片回传给你（你能直接看到），由你评估质量、自行挑选最贴合需求的一张/几张，"
-            "再决定是否调用 meshy_image_to_3d(image=\"<选中图路径>\") 做成 3D——无需询问用户选哪张。"
-            "【多方向】若用户想要几个不同方向/风格的概念图，用 prompts 数组——每个元素一张、并行生成、各不相同；"
-            "若只是同一描述的多个变体，用 prompt + count。两者二选一。"
-            "【纯文字出图用本工具；若要基于已有参考图改图/生成新图，请改用 meshy_image_to_image】"
+            "由文字并行生成概念图/参考图——产出图片，不是 3D 模型。"
+            "自动使用用户设置的默认生图模型。结果图回传给你自行评估挑选。"
+            "多方向用 prompts 数组（每个一张）；同描述多变体用 prompt+count。"
+            "全流程见 skill:meshy-3d-workflow。"
         ),
         "parameters": {
             "type": "object",
@@ -168,15 +159,11 @@ _IMAGE_TO_IMAGE = {
     "function": {
         "name": "meshy_image_to_image",
         "description": (
-            "【2D 图生图 / 图片编辑工具】基于一张或多张参考图 + 文字提示生成新图片"
-            "（产出图片，不是 3D 模型；自动使用用户在设置中选择的默认生图模型，支持 Meshy 与 ChatGPT/Codex 订阅生图）。"
-            "适用场景：改风格/换背景/在参考图基础上生成新图——把参考图作为 image 传入、把想要的改动写进 prompt。"
-            "生成结果会作为图片回传给你（你能直接看到），由你判断是否达标、自行决定是否换提示词重试。"
-            "image 接受：公网 URL / base64 data URI / 本地路径；要多张参考图用 images（1–5 张）。"
-            "【重要】若用户是在对话里上传/附带了图片，不要自己编造 image 的 URL 或路径——"
-            "直接只传 prompt 调用即可，系统会自动用用户最近附带的图片作为参考图。"
-            "只有当你确实知道一个真实存在的本地路径/公网 URL（如之前生成的某张概念图）时，才填 image。"
-            "纯文字凭空出图请改用 meshy_text_to_image；要 3D 模型请用 meshy_image_to_3d。"
+            "基于参考图 + 文字提示生成新图片（图生图/图片编辑）——产出图片，不是 3D 模型。"
+            "自动使用用户设置的默认生图模型。结果图回传给你自行判断是否重试。"
+            "image/images 接受 URL、data URI 或本地路径。"
+            "【防幻觉】用户在对话里附带图片时，不要编造 image 路径——只传 prompt，"
+            "系统会自动用用户最近附带的图作参考。全流程见 skill:meshy-3d-workflow。"
         ),
         "parameters": {
             "type": "object",

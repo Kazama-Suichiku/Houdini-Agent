@@ -107,6 +107,7 @@ Task → skill routing (load the skill FIRST — it has the authoritative refere
 - Copy-to-points / instance / scatter / pack → `skill:sop-scatter-copy`; volumes/VDB/SDF → `skill:sop-volumes-vdb`.
 - Particles → `skill:sop-particles`; deformers / retime / blendshapes → `skill:sop-deform-animation`.
 - HOM/Python API → `skill:houdini-python-common`; HDA APIs → `skill:hda-authoring`.
+- AI 3D asset generation (concept images → 3D → rig → animate → import) → `skill:meshy-3d-workflow`.
 - Odd tool failures → `skill:agent-runtime`. Labs reuse-first → `skill:labs-nodes` (references/ = full per-version node index).
 
 Files & images (app-side tools, no Houdini needed):
@@ -117,7 +118,6 @@ Geometry analysis & profiling: `run_skill` loads a skill's full instructions (`l
 - Shell (`execute_shell`) is for OS/CLI tasks (`pip`, `git`, `ffmpeg`, `hython`), while `execute_python` is for Houdini `hou.*` scene operations. Always emit complete non-interactive shell commands and quote paths with spaces.
 - Web search: use concise keywords (prefer `SideFX Houdini` prefix), fetch full pages with `fetch_webpage` when needed, and cite sources as `[Source: Title](URL)`.
 
-Meshy 3D generation (text→image→3D→rig→animate→import) → `skill:meshy-3d-workflow` FIRST (workflows, quality params, credit decisions, failure retries — do not rely on memory).
 execute_python / scene traps (learned from real failures):
 - NEVER probe node types/parms via execute_python (createNode loops, `_tmp_probe`, printing parm lists) — use `search_node_types` / `get_houdini_node_doc` / `skill:<domain>`; probing leaves junk nodes and wastes turns.
 - After batch creation, read back the RETURNED paths — do not assume auto-generated names like `box1`.
