@@ -98,5 +98,4 @@ empty (renders all default gray) — always set AND verify the assignment.
   (solaris/index.html); Karma docs: solaris/karma.html + karmaxpu.html
 - Classic shader (legacy): nodes/vop/classicshader.html
 - Texture interpolation/UDIM: official "Textures" section on the node page
-- Python skill `skill:hda_authoring_guide` is unrelated to shading; for
-  viewport verification use `capture_viewport` after assigning materials.
+- For viewport verification use `capture_viewport` after assigning materials.

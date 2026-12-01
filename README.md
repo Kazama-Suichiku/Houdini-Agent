@@ -352,7 +352,7 @@ Houdini-Agent/
 ├── design-preview/              # UI design mockups and reference renders
 ├── deploy/                      # Site deploy, installer upload (server / COS), latest.json manifest, telemetry server
 └── houdini_agent/
-    ├── main.py, shelf_tool.py, QUICK_SHELF_CODE.py   # In-Houdini entry points
+    ├── main.py, shelf_tool.py   # In-Houdini entry points
     ├── qt_compat.py             # PySide2 / PySide6 compatibility
     ├── bridge/                  # server.py (runs in Houdini), client.py, doctor.py (diagnose / repair / multi-instance tools), app_exec.py
     ├── houdini_package/         # pythonrc.py that starts the bridge when Houdini loads the package

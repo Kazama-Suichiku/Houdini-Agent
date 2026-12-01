@@ -1,27 +1,21 @@
 # -*- coding: utf-8 -*-
 """
-Skill 注册表 & 加载器
+Skill 注册表 & 加载器（Agent Skills 开放标准：文件夹 + SKILL.md + references/）
 
-Skill 是预定义的 Python 代码片段，在 Houdini 环境中执行。
-每个 skill 文件放在 skills/ 目录下，包含:
-  - SKILL_INFO: dict  (name, description, parameters)
-  - run(**kwargs) -> dict  入口函数
-
-★ v1.3.5+：Skill 自动注册到 ToolRegistry，可作为独立工具暴露给 AI。
-★ 支持用户自定义 Skill 目录（config/houdini_ai.ini → [skills] user_skill_dir）
+来源（内置优先，同名的用户 skill 跳过）：
+  - 内置：houdini_agent/skills/<name>/SKILL.md
+  - 用户：%LOCALAPPDATA%/HoudiniAgent/skills/<name>/SKILL.md（create_skill 写到这里）
+  - 配置：config/houdini_ai.ini → [skills] user_skill_dir
+渐进披露：系统提示只放 name + description；run_skill / skill:<name> 才读正文与 references。
 """
 
 import os
-import importlib
 import traceback
 from typing import Dict, Any, Optional, List
 from pathlib import Path
 
 
-# 全局注册表：skill_name -> module 或 SKILLMD 记录
-# - .py skills: module（有 SKILL_INFO + run）
-# - SKILL.md skills: {"frontmatter": {...}, "body": str, "dir": Path}（Agent Skills
-#   开放标准格式，agentskills.io；文件夹 + SKILL.md + scripts/ + references/）
+# 全局注册表：skill_name -> {"frontmatter": {...}, "body": str, "dir": Path, "source": str}
 _registry: Dict[str, Any] = {}
 _loaded = False
 

@@ -70,7 +70,7 @@ PLAN_READONLY = {"get_network_structure", "get_node_parameters", "list_children"
                  "read_selection", "check_errors", "search_local_doc",
                  "get_houdini_node_doc", "web_search", "fetch_webpage",
                  "search_memory", "list_skills", "capture_viewport",
-                 "check_houdini_connection", "get_geometry_info",
+                 "check_houdini_connection", "list_houdini_instances", "get_geometry_info",
                  # app 侧本地只读工具（读图/读文件/列目录）
                  "read_image", "read_file", "list_directory"}
 
@@ -117,8 +117,9 @@ except Exception:
 # （repair_houdini_connection 可能启动 Houdini 进程，确认模式下应征得同意）
 CONFIRM_TOOLS = {"create_node", "create_nodes_batch", "create_wrangle_node", "delete_node",
                  "set_node_parameter", "batch_set_parameters", "connect_nodes", "copy_node",
-                 "execute_python", "execute_shell", "save_hip", "run_skill",
-                 "repair_houdini_connection", "transfer_nodes_between_instances"}
+                 "execute_python", "execute_shell", "save_hip",
+                 "repair_houdini_connection", "transfer_nodes_between_instances",
+                 "close_houdini_instance"}
 CONFIRM_TOOLS = CONFIRM_TOOLS | _app_tools.confirm_names()
 
 # Meshy 集成（自包含包，import 即自注册到 ToolRegistry）。

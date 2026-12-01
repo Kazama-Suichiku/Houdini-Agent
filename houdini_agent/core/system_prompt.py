@@ -1,10 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Canonical Houdini TA system prompt builder (UI-agnostic, concise & modern).
-
-Moved out of legacy `houdini_agent/ui/system_prompt_mixin.py` so both the QML
-desktop frontend and legacy QtWidgets panel share one clean source of truth
-without bloating every request with static catalogs or 2024-era CoT templates.
-"""
+"""Houdini TA system prompt builder: a short routing layer (rules + which skill to
+load for which task). Domain detail lives in skills; instruction files and memory
+indexes are appended per turn by AgentSession.context_block."""
 
 from typing import Optional
 
@@ -129,5 +126,5 @@ Verification & Organization:
 - Before finishing scene edits: `verify_and_summarize` (fix reported errors), then `layout_nodes`, then `create_network_box` for 6+ related nodes (only after layout).
 - If vision is available, `capture_viewport` to visually verify the final result.
 
-Reusable tools via HDAs: when a network you built is reusable (generator, modifier stack, effect rig), offer to package it as an HDA — load `skill:hda-authoring` FIRST and follow its official sequence; inspect existing HDAs with `skill:hda_authoring_guide` (mode=inspect / inspect_library).
+Reusable tools via HDAs: when a network you built is reusable (generator, modifier stack, effect rig), offer to package it as an HDA — load `skill:hda-authoring` FIRST and follow its official sequence, then register it with `save_as_hda`.
 {skills_index}"""

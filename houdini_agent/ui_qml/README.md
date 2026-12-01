@@ -1,7 +1,7 @@
 # Houdini Agent — QML / Qt Quick UI (Mono Editorial)
 
-The Houdini Agent frontend: a QML view + a thin Python bridge. The backend (AIClient / HoudiniMCP / memory / plan) is reached
-through one `Controller` seam.
+The Houdini Agent frontend: a QML view + a thin Python bridge. The backend
+(AIClient / tools / memory / plan) is reached through one `Controller` seam.
 
 ## Run
 
@@ -76,96 +76,39 @@ layout.addWidget(view)
 context properties, and loads `Main.qml`. Targets PySide6 (Qt6); falls back to
 PySide2 imports for Houdini <= 20.5.
 
-## Status
+## How it works
 
-Done: full Mono Editorial UI; **real agent loop wired** via `agent_session.py`
-(AIClient.agent_loop_auto on a background thread) — streamed content/thinking,
-`<think>`-tag splitting, tool calls rendered as exec rows, tool results
-(ok/warn), Stop button, real provider/model menus (from the same model map +
-QSettings preference as the old UI), Houdini tool execution marshalled to the Qt
-main thread via a BlockingQueuedConnection (mirrors old RunMixin). `hou.*` only
-runs on the main thread. Falls back to a simulated reply if the backend can't be
-constructed (standalone preview).
-
-Architecture: `Controller` (Qt) ←→ `AgentSession` (pure backend; owns AIClient +
-HoudiniMCP + history + system prompt). Tool dispatch uses
-`HoudiniMCP.execute_tool(name, args)` (the backend's generic dispatcher).
-
-Answer rendering: on stream end the final answer is parsed into markdown prose
-(headings/lists/bold/italic/inline-code/links) + fenced code blocks, with code
-syntax-highlighted in the Editorial palette (VEX/Python/generic) via
-`Controller._highlight`. Thinking blocks show real elapsed time.
-
-Node operations: mutating tools run inside a `hou.undos` group on the main
-thread; the target network is snapshotted before/after to detect created/deleted
-nodes (locale-independent), and `set_node_parameter` uses the mcp `_undo_snapshot`
-for a param diff. Each change becomes a NodeOpRow (`+N` / `-N` / `~`) with
-Keep/Undo — Undo really reverts (create→destroy, modify→restore param,
-delete→native undo) via `Controller.undoNodeOp` on the main thread.
-
-Plan mode (Composer → Plan): planning phase runs read-only tools + `create_plan`
-→ a PlanCard row appears (steps + DAG + 驳回/确认执行); Confirm launches the
-execution phase (full tools + `update_plan_step`) which drives step states live
-(active/done/error); Reject cancels. Plan tools are intercepted in
-`Controller._tool_executor` (never hit Houdini). `ask_question` is excluded for
-now (no AskQuestionCard yet).
-
-Multi-session: each tab is an independent conversation (its own ChatModel rows +
-AgentSession history). SessionTabs is controller-driven (`sessionItems()` +
-`sessionsChanged`); switch/new snapshot the active session and swap. Persisted to
-`cache/qml_sessions/` (manifest.json + session_<id>.json holding rows + history)
-on each finished turn / switch / new; `Controller.restore()` reloads them at
-startup (called from app.py before the view loads). Sessions auto-name from the
-first user message.
-
-Also implemented:
-- **Confirm mode** (⋯ menu → 执行前确认): dangerous tools show an inline ConfirmCard
-  and block the worker on a queue until 取消/确认执行 (`resolveConfirm`).
-- **ask_question** (Plan): AskQuestionCard with options; blocks until 提交
-  (`resolveQuestion`). Re-enabled in planning tools.
-- **RAG / memory**: `doc_rag.auto_retrieve` and recalled memory bodies
-  (`core/memory_files.recall`) are attached to the turn; instruction files and the
-  `MEMORY.md` indexes go into the system context (`AgentSession.context_block`).
-  Memory toggle: Settings › Memory (default on).
-- **Multimodal images**: Composer `+` → FileDialog → base64; sent as OpenAI
-  vision content (`supports_vision`); "已附 N 图" indicator with clear.
-- **Close tab** (× on tabs), **click node path to focus** (NodeOpRow + answer
-  prose links → `focusNode`), **cook timing** (realtime cook measure + slow
-  warning), **bundled fonts** (Fraunces/Newsreader/Space Mono in `fonts/`,
-  loaded via `QFontDatabase.addApplicationFont`).
-
-Overflow (⋯) menu restored to full parity with the old UI: API Key, Export chat,
-Token analytics, Cache location, Check update, Font +/− (drives Theme.scale),
-Rules editor, Plugins, Memory manager (existing QtWidgets dialogs launched from
-the QML host), Confirm-mode / Long-term-memory / Realtime-cook toggles, Language
-中文/English, Clear chat. MenuPopup supports separators.
-
-Also done: **ParamDiff** red/green chips (old→new) on modify rows; **streaming
-code** — the answer re-parses into prose+highlighted-code segments on every chunk
-(code renders live, not only at end); **viewport image** — `_viewport_image` tool
-results render as an ImageBlock; **token analytics** — usage accumulated per run,
-opens the existing TokenAnalyticsPanel; **English i18n** — `Controller.tr` + UI_EN
-map; QML chrome wrapped with a `loc()` helper bound to `controller.lang`.
-
-Feature-complete vs the original plan.
-
-Parity pass (everything else from the old QtWidgets UI):
-- **Todo card** (add_todo/update_todo intercepted → TodoBlock).
-- **Real-time token / context / cost** in the composer meta (accumulated per run).
-- **Python / System shell** rich blocks (code + output, collapsible).
-- **@ node-path completer** + **/ slash commands** in the input.
-- **Image** drag-drop + clipboard paste + thumbnails + fullscreen preview.
-- **Animated status line** (thinking/generating/tool/planning); **streaming code
-  preview** (on_tool_args_delta); **Undo All / Keep All** batch bar.
-- **Update banner**; **Custom provider** config;
-  **Compress context**; code-block **＋Wrangle**; **node-path links** (incl. bare
-  name resolution); **toast**; **window geometry** save/restore + hipFile save hook.
-
-Not ported (intentional):
-- **Plugin UI button mounting** — the plugin bridge injects QtWidgets QPushButtons,
-  incompatible with the QML scene graph. Plugin *management* (enable/disable/settings)
-  still works via the Plugins dialog; rendering plugin buttons would need a QML-native
-  plugin button API.
-- **Reflection / reward / growth write-back** (post-task learning) — memory is *read*
-  (RAG + core/episodic injection) but not *written* yet; needs the memory subsystem's
-  write API wired in. Long-term-memory toggle gates the read path today.
+- **Controller ⇄ session.** `Controller` (Qt, `controller.py` + `mixins/`) owns UI
+  state; `AgentSession` / `BridgeAgentSession` (`agent_session.py`,
+  `bridge_session.py`) own the AIClient, history, tools and system context. A turn
+  runs `AIClient.agent_loop_auto` on a worker thread; callbacks stream content,
+  thinking, tool calls/results and compaction events back as Qt signals.
+- **Tool execution.** `Controller._tool_executor` is the single entry: hooks.json
+  `PreToolUse` → confirm gate (`CONFIRM_TOOLS` + app_tools confirm sets; writes inside
+  memory dirs are exempt) → scene checkpoint before the first scene-changing tool of
+  the turn → `core/app_tools` (file / shell / background / subagent / MCP / plugin /
+  memory / Houdini-extra tools) → bridge (standalone app) or the Qt main thread
+  (embedded in Houdini). `hou.*` only ever runs on Houdini's main thread.
+- **Node operations.** Scene-changing tools run inside a `hou.undos` group; the
+  target network is snapshotted before/after and each change becomes a NodeOpRow
+  (`+N` / `-N` / `~`) with Keep/Undo.
+- **Turn end.** `on_turn_end` (`mixins/plan_mixin.py`) runs Stop hooks and nudges the
+  model when plan steps or todos are unfinished or it only announced the next step;
+  truncated outputs are resumed inside the loop (`core/turn_guard.py`).
+- **Plan mode.** Planning runs read-only tools + `ask_question` / `create_plan`; the
+  PlanCard can be edited, revised, confirmed or rejected; execution adds
+  `update_plan_step`, which drives step states live.
+- **Context.** Instruction files and the `MEMORY.md` indexes are part of the system
+  context (`AgentSession.context_block`, re-read every turn); doc RAG and recalled
+  memories are attached to the turn's user message only, so the prompt cache stays
+  stable. Low-frequency tools are deferred behind `tool_search`.
+- **Background work.** Background shell jobs, `run_rop`, background subagents and
+  Meshy jobs report back through `_enqueue_bg_feedback`; when the agent is idle the
+  report starts a new turn.
+- **Sessions.** Each session keeps its rows + history; saved under `qml_sessions/`
+  (manifest.json + session_<id>.json) after each turn and restored at startup.
+- **Steer & queue.** While running, Enter injects a message at the next iteration
+  boundary (it can be withdrawn until then); Ctrl+Enter queues a new turn.
+- **Settings / management.** Settings pages (general, model & provider, appearance,
+  sessions, rules, plugins, memory) are QML (`ManagementContent.qml` and friends)
+  backed by `mixins/management_mixin.py`.

@@ -954,6 +954,7 @@ class AIClientAgentMixin:
                 'get_network_structure', 'get_node_parameters', 'list_children',
                 'read_selection', 'find_nodes_by_param', 'check_errors',
                 'get_node_inputs', 'get_node_positions', 'list_network_boxes',
+                'get_geometry_info',
             })
             _DEDUP_TOOLS = _STATIC_DEDUP_TOOLS | _SCENE_DEDUP_TOOLS
 

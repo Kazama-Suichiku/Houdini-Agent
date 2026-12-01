@@ -352,7 +352,7 @@ Houdini-Agent/
 ├── design-preview/              # 界面设计稿与参考渲染图
 ├── deploy/                      # 站点部署、安装包上传（服务器 / COS）、latest.json 版本清单、埋点服务端
 └── houdini_agent/
-    ├── main.py, shelf_tool.py, QUICK_SHELF_CODE.py   # Houdini 内入口
+    ├── main.py, shelf_tool.py   # Houdini 内入口
     ├── qt_compat.py             # PySide2 / PySide6 兼容层
     ├── bridge/                  # server.py（运行在 Houdini 中）、client.py、doctor.py（诊断 / 修复 / 多实例工具）、app_exec.py
     ├── houdini_package/         # Houdini 加载集成包时启动 Bridge 的 pythonrc.py

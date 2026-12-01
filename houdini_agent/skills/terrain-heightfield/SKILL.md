@@ -139,6 +139,7 @@ dedicated node covers. OpenCL-capable wrangles accelerate large grids.
 ## Cross-references
 
 - Diagnose an existing network (HF vs mesh usage, layers, OpenCL state):
-  python skill `skill:analyze_terrain_pipeline`.
+  `get_network_structure` on the terrain network, then `get_geometry_info` on the
+  output (volume primitives = heightfield layers; polygons = mesh terrain).
 - Full parameter tables: Houdini docs → nodes/sop/heightfield_*.html and
   heightfields/ section (creation, masking, erosion, scattering, VEX snippets).

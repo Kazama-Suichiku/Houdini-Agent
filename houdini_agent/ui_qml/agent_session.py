@@ -138,6 +138,15 @@ class BaseAgentSession:
         if max_iter is None:
             max_iter = 15 if mode == "Ask" else 999
         tools_override = tools if tools is not None else self.tools
+        # 设置 › 插件 › 工具 里关掉的工具不发给模型
+        try:
+            from houdini_agent.utils.tool_registry import get_tool_registry
+            _off = set(get_tool_registry().get_disabled_tools())
+            if _off:
+                tools_override = [t for t in tools_override
+                                  if (t.get("function") or {}).get("name") not in _off]
+        except Exception as e:
+            print("[agent_session] disabled-tool filter skipped:", e)
         # 非视觉模型默认禁用视口截图检查工具（它依赖把图片回注给模型分析）
         if not supports_vision and tools_override:
             tools_override = [

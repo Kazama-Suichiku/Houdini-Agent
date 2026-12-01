@@ -154,9 +154,9 @@ save portable `.hda`.
 
 ## Cross-reference
 
-- Machine-readable inspection of an existing instance/library:
-  python skill `skill:hda_authoring_guide` (`mode=inspect` /
-  `mode=inspect_library`).
+- Save a subnet as an HDA from the agent: the `save_as_hda` tool. Inspect an
+  existing definition with `execute_python` (`node.type().definition()`,
+  `hou.hda.definitionsInFile(path)`).
 - Docs: https://www.sidefx.com/docs/houdini/hom/hou/hda.html ·
   …/hou/HDADefinition.html · …/OpNode.html#createDigitalAsset ·
   digital assets book: …/assets/index.html

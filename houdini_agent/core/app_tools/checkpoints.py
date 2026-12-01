@@ -34,7 +34,7 @@ KEEP_PER_SCENE = 20
 MUTATING_TOOLS = frozenset({
     "create_node", "create_nodes_batch", "create_wrangle_node", "delete_node",
     "set_node_parameter", "batch_set_parameters", "connect_nodes", "copy_node",
-    "set_display_flag", "execute_python", "run_skill",
+    "set_display_flag", "execute_python",
     "import_3d_asset",            # Meshy 导入会建节点
     "layout_nodes", "create_network_box", "add_nodes_to_box", "undo_redo",
     "delete_selected",
