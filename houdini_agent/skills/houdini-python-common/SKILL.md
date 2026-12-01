@@ -1,0 +1,131 @@
+---
+name: houdini-python-common
+description: HOM (hou Python) correctness reference — exceptions vs return codes, parm tuple vs parm, isAtDefault semantics, cook protection, undo groups, thread-safety rules, geometry read API levels, per official SideFX HOM docs. Use when writing execute_python code or debugging HOM errors.
+license: Proprietary
+metadata:
+  author: houdini-agent
+  version: "1.0"
+  version_houdini: "20+"
+compatibility: hou (HOM) — applies to execute_python and hython
+---
+
+# HOM Python Correctness (SideFX official)
+
+## Lookup & None-guard (mandatory pattern)
+
+`hou.node(path)` returns `None` for missing paths — every use needs a guard.
+Same for `hou.parm`, `parmTuple`, `node.parm(name)`, `hou.fileReferences`
+lookups, `hou.node(...).type().definition()`.
+
+```python
+node = hou.node("/obj/geo1")
+if node is None:
+    raise hou.OperationFailed("not found: /obj/geo1")
+```
+
+## Exceptions (official exception classes)
+
+| Exception | Raised when |
+|---|---|
+| `hou.OperationFailed` | Generic catch-all: setName conflicts, parm.set(None), illegal ops |
+| `hou.InvalidInput` | setInput with invalid input |
+| `hou.ObjectWasDeleted` | Using a Node/parm object whose Houdini counterpart was deleted |
+| `hou.GeometryPermissionError` | Modifying SOP geometry outside a Python SOP |
+| `hou.LoadWarning` | hip load produced warnings |
+| `hou.TypeConflict` | Registration conflicts (python states etc.) |
+| `hou.NodeError` | Raise INSIDE a python node to signal error |
+| `hou.NodeWarning` | Raise INSIDE a python node to signal warning |
+| `hou.LicenseError` | Licensing failures |
+
+Catch specific classes; bare `except Exception` around HOM calls hides which
+operation failed and why.
+
+## Parameters: parm vs parmTuple
+
+- `node.parm("tx")` → single channel; `node.parmTuple("t")` → the 3-vector
+  tuple. A name can exist at either level — check both.
+- `parmTuple.set(value)` requires a **list/tuple of exactly len(parmTuple)
+  values**; scalars must be broadcast explicitly. `parm.set(None)` raises
+  OperationFailed — validate values first.
+- `parm.isAtDefault()` compares values; use
+  `parm.isAtDefault(compare_expressions=True)` to also flag expression-driven
+  parms whose evaluated value equals the default.
+- `parm.parmTemplate().defaultValue()` returns the TEMPLATE default (may be a
+  tuple) — do NOT compare it against `parm.eval()` (scalar) for
+  changed-detection; use `isAtDefault()`.
+- Expressions: `parm.setExpression(expr, lang)` with
+  `hou.exprLanguage.Hscript` / `.Python`; read via `parm.expression()`
+  (raises OperationFailed when there is none — guard with
+  `parm.keyframes()`/`parm.expressions()` checks in bulk scans).
+- Keyframes: `parm.keyframes()` returns list; `parm.isTimeDependent()`
+  means expression-driven ($F etc.), NOT "has keyframes" — the two are
+  independent.
+
+## Geometry read API (three levels)
+
+1. `node.geometry()` — read-mostly Geometry object (raises
+   `hou.InvalidGeometry` if cook failed). **Triggers a cook if dirty** — see
+   cook protection below.
+2. `node.geometry().iterPrims()/points()/verts()` — object-level HOM
+   iteration (slow: Python round-trip per element).
+3. Bulk arrays — `geo.pointFloatAttribValues("P")`,
+   `primIntAttribValues("class")`, etc. — orders of magnitude faster; prefer
+   for anything over ~10k elements. Bulk reads+numpy beats per-element
+   `prim.attribValue()` loops (O(n) vs O(n·m) mistakes are common).
+
+## Cook protection
+
+- `node.cook(force=True)` forces re-cook. `node.cookCount()` = 0 means never
+  cooked — reading `.geometry()` on a heavy un-cooked sim chain can hang the
+  session: check `cookCount()` first and make heavy analysis opt-in.
+- `node.errors()` / `node.warnings()` — cook errors only surface after a
+  cook; a freshly created wrangle with garbage VEX may still read clean until
+  cooked.
+- `node.isTimeDependent()` (node-level) vs parm-level — different things.
+
+## Undo / batching
+
+```python
+hou.undos.group_label = "agent: build tower"   # set label before
+with hou.undos.group():   # not available as context mgr in all builds —
+    ...                    # canonical form is beginGroup/endGroup pairs
+```
+
+Canonical: `hou.undos.beginGroup("label")` … `hou.undos.endGroup()` in
+try/finally. Never call `hou.undos.performUndo()` from agent code — it undoes
+whatever is on TOP of the stack, often the user's own edits.
+
+## Thread-safety
+
+HOM is not thread-safe: call hou.* from the main thread (or the app's
+marshaled queue). Background threads must not touch hou directly.
+
+## Scene / session
+
+- `hou.pwd()` = current node context (inside evaluating parm = owner).
+- `hou.hipFile.path()` / `.basename()` / `.save()`; `hou.setUpdateMode()`
+  for cook mode; `hou.applicationVersionString()`.
+- `hou.selectedNodes()`; `hou.copyNodesTo(nodes, dest)`;
+  `hou.moveNodesTo(...)`.
+- `hou.undos.group_label` + groups; `hou.InterruptableOperation` for
+  long python loops (gives progress + cancel).
+
+## Node creation specifics
+
+- `parent.createNode(nodetype, name)` — `run_init_scripts=False`,
+  `load_contents=False` for subnet/HDA internals to avoid default children.
+- `createNode` picks nearest type-name match but NEVER guesses across
+  contexts — SOP vs OBJ type names are separate namespaces. On failure call
+  `search_node_types` instead of retrying.
+- `node.setPosition(hou.Vector2(x, y))`; `moveToGoodPosition()` for auto
+  placement; `setCurrent()`/`setDisplayFlag`/`setRenderFlag`.
+- Inputs: `node.setInput(idx, upstream_node, output_idx=0)`;
+  `node.setInputs(idx_list, [nodes])`; `node.inputAncestors()`.
+
+## Cross-references
+
+- Python skill `skill:hda-authoring` — HDA-specific HOM (definitions,
+  parmTemplateGroup, hda module).
+- Exec environment: `execute_python` runs with a single namespace (defs see
+  module-level vars); guard `hou.node` for None before use.
+- Docs: sidefx.com/docs/houdini/hom/ · hou/exceptions · hou/Node · hou/Parm.

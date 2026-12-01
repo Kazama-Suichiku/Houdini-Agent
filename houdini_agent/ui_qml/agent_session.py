@@ -40,6 +40,16 @@ class BaseAgentSession:
             self.tools = self.tools + list(meshy.MESHY_TOOLS)
         except Exception as e:
             print(f"[{self.__class__.__name__}] meshy tools unavailable:", e)
+        # SKILL.md skills（Agent Skills 开放标准）：skill:<name> 渐进披露工具
+        # 注册在 ToolRegistry（app 进程），schema 发给模型、执行走 app 侧拦截
+        try:
+            from houdini_agent.skills import _load_all, _registry, _skillmd_to_schema
+            _load_all()
+            for name, entry in _registry.items():
+                if isinstance(entry, dict) and "frontmatter" in entry:
+                    self.tools.append(_skillmd_to_schema(name, entry["frontmatter"]))
+        except Exception as e:
+            print(f"[{self.__class__.__name__}] skill tools unavailable:", e)
 
         self.history = []  # OpenAI-style message list (system prompt added per run)
         self._sys_think = _make_system_prompt(True) + system_note

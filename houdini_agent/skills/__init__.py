@@ -18,43 +18,302 @@ from typing import Dict, Any, Optional, List
 from pathlib import Path
 
 
-# 全局注册表：skill_name -> module
+# 全局注册表：skill_name -> module 或 SKILLMD 记录
+# - .py skills: module（有 SKILL_INFO + run）
+# - SKILL.md skills: {"frontmatter": {...}, "body": str, "dir": Path}（Agent Skills
+#   开放标准格式，agentskills.io；文件夹 + SKILL.md + scripts/ + references/）
 _registry: Dict[str, Any] = {}
 _loaded = False
 
 
-def _skill_info_to_openai_schema(info: dict, skill_name: str) -> dict:
-    """将 SKILL_INFO 转换为 OpenAI function calling schema"""
-    properties = {}
-    required = []
-    # JSON Schema 不支持 'float'，需映射为 'number'
-    _TYPE_MAP = {"float": "number", "int": "integer", "bool": "boolean"}
-    for param_name, param_def in info.get("parameters", {}).items():
-        raw_type = param_def.get("type", "string")
-        prop: Dict[str, Any] = {
-            "type": _TYPE_MAP.get(raw_type, raw_type),
-            "description": param_def.get("description", ""),
-        }
-        if "enum" in param_def:
-            prop["enum"] = param_def["enum"]
-        if "default" in param_def:
-            prop["default"] = param_def["default"]
-        properties[param_name] = prop
-        if param_def.get("required", False):
-            required.append(param_name)
+# ---------------- Agent Skills 开放标准（SKILL.md 文件夹）支持 ----------------
+# 规范: https://agentskills.io/specification
+#   - 文件夹内 SKILL.md：YAML frontmatter（name/description 必填；license/
+#     compatibility/metadata/allowed-tools 可选）+ Markdown 指令正文
+#   - 可选 scripts/、references/、assets/
+#   - 渐进披露：启动只看 name+description，激活才读正文，资源按需
+_SKILLMD_FRONTMATTER_FIELDS = {"name", "description", "license",
+                               "compatibility", "metadata", "allowed-tools"}
 
+
+def _parse_skill_md(path: Path):
+    """解析 SKILL.md：返回 (frontmatter dict, body str)；无效返回 (None, 原因)。"""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except Exception as e:
+        return None, "读取失败: %s" % e
+    if not text.startswith("---"):
+        return None, "缺少 YAML frontmatter"
+    parts = text.split("---", 2)
+    if len(parts) < 3:
+        return None, "frontmatter 未闭合"
+    fm_text = parts[1]
+    body = parts[2].strip()
+    fm = {}
+    try:
+        import yaml
+        fm = yaml.safe_load(fm_text) or {}
+    except ImportError:
+        # 无 pyyaml：极简 fallback 解析（key: value / 缩进两格的子键）
+        cur = None
+        for line in fm_text.splitlines():
+            if not line.strip() or line.strip().startswith("#"):
+                continue
+            if line[:2] == "  " and cur is not None and ":" in line:
+                k, _, v = line.strip().partition(":")
+                fm.setdefault(cur, {})[k.strip()] = v.strip().strip('"').strip("'")
+            elif ":" in line:
+                k, _, v = line.partition(":")
+                cur = k.strip()
+                fm[cur] = v.strip().strip('"').strip("'")
+    except Exception as e:
+        return None, "frontmatter YAML 解析失败: %s" % e
+    if not isinstance(fm, dict):
+        return None, "frontmatter 不是映射"
+    return {"frontmatter": fm, "body": body}, None
+
+
+def _validate_skill_md(name, fm):
+    """按规范校验；返回错误字符串列表（空=通过）。"""
+    errs = []
+    fm_name = str(fm.get("name") or "")
+    if not fm_name:
+        errs.append("缺少 name")
+    elif (len(fm_name) > 64 or fm_name != fm_name.lower()
+          or fm_name != fm_name.replace("_", "-")
+          or fm_name.startswith("-") or fm_name.endswith("-")
+          or "--" in fm_name):
+        errs.append("name 违规（≤64、小写字母/数字/连字符、不以-开头结尾、无--）: %r" % fm_name)
+    if fm_name and fm_name != name:
+        errs.append("name (%r) 必须与目录名 (%r) 一致" % (fm_name, name))
+    desc = str(fm.get("description") or "")
+    if not desc:
+        errs.append("缺少 description")
+    elif len(desc) > 1024:
+        errs.append("description 超过 1024 字符")
+    comp = fm.get("compatibility")
+    if comp is not None and len(str(comp)) > 500:
+        errs.append("compatibility 超过 500 字符")
+    for k in fm:
+        if k not in _SKILLMD_FRONTMATTER_FIELDS:
+            # 规范外字段：规范说客户端可经 metadata 扩展——直接塞 frontmatter
+            # 的外来字段在 Claude Code 之外的实现里会破坏兼容性，提示但不拒绝
+            errs.append("非规范字段 %r（应放进 metadata）" % k)
+    return errs
+
+
+# ---------------- Houdini 版本感知（skill 按版本拆分） ----------------
+# skill 名可以带 -houdini-<ver> 后缀（如 labs-nodes-houdini-21-5 → H21.5；
+# SKILL.md name 规范只许小写字母/数字/连字符，小数点写作连字符）。
+# 只注册与当前 Houdini 大版本匹配的 skill；无版本后缀的 skill 恒注册。
+# frontmatter metadata.version_houdini 是可读的规范写法（如 "21.5"），
+# 名字后缀是兼容写法——两者都识别，metadata 优先。
+
+def detect_houdini_version():
+    """当前 Houdini 版本 (major, minor)；无 hou 环境返回 None。"""
+    try:
+        import hou  # type: ignore
+        ver = hou.applicationVersion()   # (major, minor, build)
+        return (int(ver[0]), int(ver[1]))
+    except Exception:
+        pass
+    # 应用侧（非 Houdini 进程）：1) 环境变量  2) 已知 Houdini 实例的版本字符串
+    import os
+    v = os.environ.get("HOUDINI_AGENT_HOU_VERSION", "")
+    if not v:
+        try:
+            from houdini_agent.ui_qml.controller_shared import _KNOWN_HOU_VERSION
+            v = str(_KNOWN_HOU_VERSION or "")
+        except Exception:
+            v = ""
+    try:
+        parts = v.split(".")
+        if len(parts) >= 2:
+            return (int(parts[0]), int(parts[1]))
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+def _skill_version_tag(fm, name):
+    """返回该 skill 声明的 Houdini 版本 (major, minor)，无版本声明返回 None。"""
+    md = fm.get("metadata") or {}
+    if isinstance(md, dict):
+        v = str(md.get("version_houdini") or "").strip().rstrip("+")
+        if v:
+            try:
+                p = v.split(".")
+                return (int(p[0]), int(p[1]) if len(p) > 1 else 0)
+            except (ValueError, IndexError):
+                pass
+    # 兼容：name 后缀 -houdini-21-5 / -houdini-22 / -houdini-20-plus
+    marker = "-houdini-"
+    if marker in name:
+        tail = name.rsplit(marker, 1)[-1]
+        tail = tail[:-5] if tail.endswith("-plus") else tail
+        parts = tail.split("-")
+        try:
+            if len(parts) >= 2:
+                return (int(parts[0]), int(parts[1]))
+            if len(parts) == 1:
+                return (int(parts[0]), 0)
+        except (ValueError, IndexError):
+            pass
+    return None
+
+
+def _skill_matches_version(fm, name):
+    """版本过滤：无版本声明 → True。
+    声明规则（metadata.version_houdini 或 -houdini-<ver> 名字后缀）：
+    - "21"   → 只匹配 major 21（任意 minor）——文档向下兼容
+    - "21.5" → 只匹配 21.5 精确版本
+    - "20+"  → major ≥ 20（跨版本稳定的主题用这个）
+    检测不到当前版本（如纯 app 侧测试）→ 不过滤。"""
+    want = _skill_version_tag(fm, name)
+    if want is None:
+        return True
+    have = detect_houdini_version()
+    if have is None:
+        return True
+    if _skill_version_open_ended(fm, name):
+        return have[0] >= want[0]
+    if _skill_version_exact_minor(fm, name):
+        return want == have
+    return want[0] == have[0]
+
+
+def _skill_version_open_ended(fm, name):
+    """声明是否为开区间（"20+"）——名字后缀形式 -houdini-20-plus；metadata
+    形式 version_houdini: "20+"。"""
+    md = fm.get("metadata") or {}
+    if isinstance(md, dict):
+        if str(md.get("version_houdini") or "").strip().endswith("+"):
+            return True
+    marker = "-houdini-"
+    if marker in name:
+        tail = name.rsplit(marker, 1)[-1]
+        if tail.endswith("-plus"):
+            return True
+    return False
+
+
+def _skill_version_exact_minor(fm, name):
+    """声明是否为精确 minor（如 21.5）——两段且 minor 非 0。"""
+    md = fm.get("metadata") or {}
+    if isinstance(md, dict):
+        v = str(md.get("version_houdini") or "").strip()
+        if v and "." in v:
+            parts = v.split(".")
+            try:
+                if len(parts) == 2 and int(parts[1]) != 0:
+                    return True
+            except ValueError:
+                pass
+    marker = "-houdini-"
+    if marker in name:
+        tail = name.rsplit(marker, 1)[-1]
+        parts = tail.split("-")
+        if len(parts) == 2:
+            try:
+                return int(parts[1]) != 0
+            except ValueError:
+                pass
+    return False
+
+
+def _load_skillmd_from_dir(skill_dir: Path, prefix: str = ""):
+    """扫描目录下的一级子文件夹，加载其中符合开放标准的 SKILL.md。"""
+    if not skill_dir.is_dir():
+        return
+    for d in sorted(skill_dir.iterdir()):
+        if not d.is_dir() or d.name.startswith(("_", ".")):
+            continue
+        md = d / "SKILL.md"
+        if not md.is_file():
+            continue
+        rec, err = _parse_skill_md(md)
+        if rec is None:
+            print(f"[Skills] 跳过 {d.name}: {err}")
+            continue
+        name = d.name
+        fm = rec["frontmatter"]
+        errs = _validate_skill_md(name, fm)
+        if errs:
+            print(f"[Skills] SKILL.md 校验失败 {d.name}: " + "; ".join(errs[:3]))
+            continue
+        # Houdini 版本过滤：版本化 skill（metadata.version_houdini 或
+        # -houdini-<ver> 名字后缀）只在匹配的 Houdini 大版本注册
+        if not _skill_matches_version(fm, name):
+            print(f"[Skills] 跳过 {d.name}: 目标 Houdini 版本 "
+                  f"{_skill_version_tag(fm, name)} 与当前环境不符")
+            continue
+        reg_name = f"{prefix}{name}" if prefix else name
+        rec["dir"] = d
+        rec["name"] = reg_name
+        _registry[reg_name] = rec
+
+
+def _skillmd_to_schema(name, fm):
+    """SKILL.md skill 注册为单参数加载工具（渐进披露）：
+    agent 先从系统提示的 name+description 索引里知道它存在，
+    调用本工具才把指令正文/参考文件清单拿进上下文。"""
     return {
         "type": "function",
         "function": {
-            "name": f"skill:{skill_name}",
-            "description": f"[Skill] {info.get('description', skill_name)}",
+            "name": f"skill:{name}",
+            "description": str(fm.get("description") or name)[:1024],
             "parameters": {
                 "type": "object",
-                "properties": properties,
-                "required": required,
-            }
-        }
+                "properties": {
+                    "resource": {
+                        "type": "string",
+                        "description": (
+                            "留空 = 返回 SKILL.md 指令正文；或给相对路径读取"
+                            " references/ 或 scripts/ 下的具体文件内容"
+                        ),
+                    },
+                },
+                "required": [],
+            },
+        },
     }
+
+
+def _run_skillmd(name, rec, resource=""):
+    """执行 SKILL.md skill：返回指令正文或指定资源文件内容（渐进披露）。"""
+    import os
+    base = rec.get("dir")
+    if base is None:
+        return {"error": "skill 目录丢失"}
+    resource = str(resource or "").strip()
+    if not resource:
+        body = rec.get("body") or ""
+        listing = []
+        for sub in ("references", "scripts", "assets"):
+            sd = base / sub
+            if sd.is_dir():
+                for f in sorted(sd.rglob("*")):
+                    if f.is_file():
+                        listing.append("%s/%s" % (sub, f.relative_to(sd).as_posix()))
+        out = body
+        if listing:
+            out += ("\n\n## 可用资源（用 resource 参数按需读取）\n"
+                    + "\n".join("- %s" % x for x in listing))
+        return {"success": True, "result": out[:20000]}
+    # 安全读取：只允许 skill 目录内、一层相对路径
+    target = (base / resource).resolve()
+    try:
+        target.relative_to(base.resolve())
+    except Exception:
+        return {"success": False, "error": "resource 必须是 skill 目录内的相对路径"}
+    if not target.is_file():
+        return {"success": False, "error": "资源不存在: %s" % resource}
+    try:
+        text = target.read_text(encoding="utf-8", errors="replace")
+        return {"success": True, "result": text[:20000]}
+    except Exception as e:
+        return {"success": False, "error": "读取失败: %s" % e}
+
 
 
 def _get_user_skill_dir() -> Optional[Path]:
@@ -79,44 +338,23 @@ def _get_user_skill_dir() -> Optional[Path]:
     return None
 
 
-def _load_skills_from_dir(skill_dir: Path, prefix: str = ""):
-    """从指定目录加载 skill 模块"""
-    if not skill_dir.is_dir():
-        return
-
-    for f in sorted(skill_dir.glob("*.py")):
-        if f.name.startswith("_"):
-            continue
-        module_name = f.stem
-        try:
-            spec = importlib.util.spec_from_file_location(
-                f"houdini_skills.{prefix}{module_name}", str(f))
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-
-            info = getattr(mod, "SKILL_INFO", None)
-            run_fn = getattr(mod, "run", None)
-            if info and run_fn and callable(run_fn):
-                name = info.get("name", module_name)
-                _registry[name] = mod
-        except Exception as e:
-            print(f"[Skills] 加载 {prefix}{module_name} 失败: {e}")
-
 
 def _load_all():
-    """扫描 skills/ 目录（内置 + 用户），加载所有 skill 模块"""
+    """扫描 skills/ 目录（内置 + 用户），加载所有 SKILL.md 文件夹
+    （Agent Skills 开放标准：frontmatter + Markdown 指令 + scripts/references）。"""
+
     global _registry, _loaded
     if _loaded:
         return
 
-    # 1. 内置 skill 目录
+    # 1. 内置 skill 目录（SKILL.md 文件夹，Agent Skills 开放标准）
     builtin_dir = Path(__file__).parent
-    _load_skills_from_dir(builtin_dir)
+    _load_skillmd_from_dir(builtin_dir)
 
     # 2. 用户自定义 skill 目录
     user_dir = _get_user_skill_dir()
     if user_dir:
-        _load_skills_from_dir(user_dir, prefix="user_")
+        _load_skillmd_from_dir(user_dir, prefix="user_")
         print(f"[Skills] 用户 Skill 目录: {user_dir}")
 
     _loaded = True
@@ -127,40 +365,32 @@ def _load_all():
     _register_skills_to_registry()
 
 
+
+def _make_skillmd_handler(n, rec):
+    """SKILL.md 渐进披露 handler：正文/资源文件按需进上下文。"""
+    def handler(args: dict) -> dict:
+        return _run_skillmd(n, rec, (args or {}).get("resource", ""))
+    return handler
+
+
 def _register_skills_to_registry():
-    """将所有已加载 Skill 注册到 ToolRegistry"""
+    """将所有 SKILL.md skill 注册为渐进披露工具（skill:<name>）"""
     try:
         from ..utils.tool_registry import get_tool_registry
         reg = get_tool_registry()
-        for name, mod in _registry.items():
-            info = getattr(mod, "SKILL_INFO", {})
-            schema = _skill_info_to_openai_schema(info, name)
-            run_fn = getattr(mod, "run", None)
-
-            def _make_handler(m):
-                """创建闭包，避免 lambda 捕获变量问题"""
-                def handler(args: dict) -> dict:
-                    fn = getattr(m, "run", None)
-                    if not callable(fn):
-                        return {"success": False, "error": "Skill 没有 run() 函数"}
-                    try:
-                        result = fn(**args)
-                        if not isinstance(result, dict):
-                            result = {"result": str(result)}
-                        result.setdefault("success", True)
-                        return result
-                    except Exception as e:
-                        return {"success": False, "error": f"Skill 执行失败: {e}"}
-                return handler
-
-            reg.register(
-                name=f"skill:{name}",
-                schema=schema,
-                handler=_make_handler(mod),
-                source="skill",
-                tags={"readonly", "geometry", "skill"},
-                modes={"agent", "ask", "plan_executing"},
-            )
+        for name, entry in _registry.items():
+            if isinstance(entry, dict) and "frontmatter" in entry:
+                # ---- Agent Skills 开放标准：渐进披露加载工具 ----
+                rec = entry
+                reg.register(
+                    name=f"skill:{name}",
+                    schema=_skillmd_to_schema(name, rec["frontmatter"]),
+                    handler=_make_skillmd_handler(name, rec),
+                    source="skill",
+                    tags={"skill", "instructions"},
+                    modes={"agent", "ask", "plan_executing"},
+                )
+                continue
         if _registry:
             print(f"[Skills] 已注册 {len(_registry)} 个 Skill 到 ToolRegistry")
     except Exception as e:
@@ -168,14 +398,33 @@ def _register_skills_to_registry():
 
 
 def list_skills() -> List[Dict[str, Any]]:
-    """返回所有已注册 skill 的元数据"""
+    """返回所有 SKILL.md skill 的元数据"""
     _load_all()
     result = []
-    for name, mod in _registry.items():
-        info = dict(getattr(mod, "SKILL_INFO", {}))
-        info.setdefault("name", name)
-        result.append(info)
+    for name, entry in _registry.items():
+        if isinstance(entry, dict) and "frontmatter" in entry:
+            fm = entry["frontmatter"]
+            result.append({
+                "name": name,
+                "description": fm.get("description", ""),
+                "resources": _skillmd_resources(entry),
+            })
     return result
+
+
+def _skillmd_resources(rec):
+    """列出 SKILL.md skill 的可选资源相对路径。"""
+    base = rec.get("dir")
+    out = []
+    if base is None:
+        return out
+    for sub in ("references", "scripts", "assets"):
+        sd = base / sub
+        if sd.is_dir():
+            for f in sorted(sd.rglob("*")):
+                if f.is_file():
+                    out.append("%s/%s" % (sub, f.relative_to(sd).as_posix()))
+    return out
 
 
 def run_skill(skill_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
@@ -190,22 +439,13 @@ def run_skill(skill_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
     """
     _load_all()
 
-    mod = _registry.get(skill_name)
-    if mod is None:
+    entry = _registry.get(skill_name)
+    if entry is None:
         available = ", ".join(_registry.keys()) or "(无)"
         return {"error": f"Skill 不存在: {skill_name}\n可用 skill: {available}"}
 
-    run_fn = getattr(mod, "run", None)
-    if not callable(run_fn):
-        return {"error": f"Skill '{skill_name}' 没有 run() 函数"}
-
-    try:
-        result = run_fn(**params)
-        if not isinstance(result, dict):
-            result = {"result": str(result)}
-        return result
-    except Exception as e:
-        return {"error": f"Skill 执行失败: {e}\n{traceback.format_exc()[:500]}"}
+    # 所有 skill 都是 SKILL.md（开放标准）——渐进披露读取
+    return _run_skillmd(skill_name, entry, str(params.get("resource") or ""))
 
 
 def reload_skills():

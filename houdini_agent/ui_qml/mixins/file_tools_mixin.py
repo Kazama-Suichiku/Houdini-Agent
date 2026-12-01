@@ -1,0 +1,217 @@
+# -*- coding: utf-8 -*-
+"""ControllerFileToolsMixin — 读图/读文件/列目录工具（app 侧本地执行，不走 bridge）。
+
+对齐 Claude Code 的 Read/Glob 语义：
+- read_image: 本地图片 → base64 → _viewport_image 视觉通道（复用现成注入机制）
+- read_file:  文本文件读取（带行号、分页、大小上限）
+- list_directory: 目录列表（类型标注 + 可选深度）
+"""
+
+import json
+import os
+
+# 支持的图片格式（Qt/浏览器常见格式；exr/hdr 通过转换通道，见 read_image）
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+# 大文本读取上限
+MAX_TEXT_BYTES = 2 * 1024 * 1024
+MAX_LINE_CHARS = 2000
+DEFAULT_LINES_PER_PAGE = 1000
+
+
+class ControllerFileToolsMixin:
+    # ---------------- read_image ----------------
+
+    def _tool_read_image(self, kwargs):
+        """读取本地图片，base64 后走 _viewport_image 视觉通道注入给模型。"""
+        path = str((kwargs or {}).get("path") or "").strip()
+        if not path:
+            return {"success": False, "error": "缺少 path 参数"}
+        if not os.path.isfile(path):
+            return {"success": False, "error": "文件不存在: %s" % path}
+        ext = os.path.splitext(path)[1].lower()
+        if ext in (".exr", ".hdr"):
+            # 高动态范围格式：模型视觉模型通常不吃 exr；先降调到 sdr png
+            converted = self._convert_hdr_to_sdr(path)
+            if not converted:
+                return {"success": False, "error":
+                        "%s 是高动态范围格式，本机转换失败（需要 PIL/OIIO）。"
+                        "可用 hython 侧工具转 png 后再读。" % ext}
+            path, ext = converted, ".png"
+        if ext not in IMAGE_EXTS:
+            return {"success": False, "error":
+                    "不支持的图片格式 %s（支持: png/jpg/webp/gif/bmp；"
+                    "exr/hdr 会自动转 png）" % ext}
+        size = os.path.getsize(path)
+        if size > 20 * 1024 * 1024:
+            return {"success": False, "error": "图片超过 20MB，先缩小再读"}
+
+        try:
+            import base64
+            with open(path, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode("ascii")
+        except Exception as e:
+            return {"success": False, "error": "读取失败: %s" % e}
+
+        media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                 ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp"}.get(ext, "image/png")
+        w, h = self._probe_image_size(path)
+        res = {
+            "success": True,
+            "result": "已加载图片 %s (%d×%d px, %.1f KB, %s)。图片已附在本消息中，请直接查看。"
+                      % (os.path.basename(path), w, h, size / 1024.0, media),
+            "error": "",
+        }
+        res["_viewport_image"] = b64
+        res["_image_media_type"] = media
+        res["_image_note"] = ("[图片已加载: %s] 请查看图片内容并据此继续任务。"
+                              % os.path.basename(path))
+        return res
+
+    def _convert_hdr_to_sdr(self, path):
+        """EXR/HDR → PNG 降调（尽力而为：有 PIL 用 PIL，无则失败）。"""
+        try:
+            from PIL import Image
+            import numpy as np
+            img = Image.open(path)
+            arr = np.asarray(img).astype("float64")
+            # 简单 reinhard-ish tone map 到 0-255
+            arr = arr / (1.0 + arr)
+            arr = (arr ** (1.0 / 2.2) * 255).clip(0, 255).astype("uint8")
+            out = os.path.splitext(path)[0] + "_sdr.png"
+            Image.fromarray(arr).save(out)
+            return out
+        except Exception:
+            return None
+
+    @staticmethod
+    def _probe_image_size(path):
+        try:
+            from PIL import Image
+            with Image.open(path) as im:
+                return im.size
+        except Exception:
+            return (0, 0)
+
+    # ---------------- read_file ----------------
+
+    def _tool_read_file(self, kwargs):
+        """读文本文件：带行号输出、分页（offset/limit）、大小上限。
+        Claude Code Read 风格——模型按行号引用内容。"""
+        path = str((kwargs or {}).get("path") or "").strip()
+        if not path:
+            return {"success": False, "error": "缺少 path 参数"}
+        if not os.path.isfile(path):
+            return {"success": False, "error": "文件不存在: %s" % path}
+        size = os.path.getsize(path)
+        if size > MAX_TEXT_BYTES:
+            return {"success": False, "error":
+                    "文件 %.1fMB 超过上限 %.1fMB——用 offset/limit 分页或先用"
+                    " execute_shell 截取。" % (size / 1048576.0,
+                                              MAX_TEXT_BYTES / 1048576.0)}
+        offset = max(1, int(kwargs.get("offset", 1) or 1))
+        limit = max(1, min(int(kwargs.get("limit", DEFAULT_LINES_PER_PAGE) or
+                           DEFAULT_LINES_PER_PAGE), 2000))
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                lines = f.readlines()
+        except Exception as e:
+            return {"success": False, "error": "读取失败: %s" % e}
+
+        total = len(lines)
+        if offset > total and total:
+            return {"success": False, "error":
+                    "offset %d 超出总行数 %d" % (offset, total)}
+        sel = lines[offset - 1:offset - 1 + limit]
+        out = []
+        for i, line in enumerate(sel, start=offset):
+            line = line.rstrip("\r\n")
+            if len(line) > MAX_LINE_CHARS:
+                line = line[:MAX_LINE_CHARS] + " …(truncated)"
+            out.append("%6d| %s" % (i, line))
+        body = "\n".join(out)
+        more = (offset - 1 + len(sel)) < total
+        tail = ("\n[%d/%d 行，继续读用 offset=%d]"
+                % (offset - 1 + len(sel), total, offset + limit)) if more \
+            else ("\n[%d 行全部显示]" % total if total else "[空文件]")
+        return {"success": True, "result": body + tail, "error": ""}
+
+    # ---------------- list_directory ----------------
+
+    def _tool_list_directory(self, kwargs):
+        """列目录：类型标注、human-readable 大小、按类型排序。"""
+        path = str((kwargs or {}).get("path") or "").strip() or os.getcwd()
+        if not os.path.isdir(path):
+            return {"success": False, "error": "目录不存在: %s" % path}
+        try:
+            entries = list(os.scandir(path))
+        except Exception as e:
+            return {"success": False, "error": "读取失败: %s" % e}
+        dirs, files = [], []
+        for e in entries:
+            try:
+                if e.is_dir():
+                    dirs.append(e.name + "/")
+                else:
+                    sz = e.stat().st_size
+                    files.append((e.name, sz))
+            except Exception:
+                continue
+        dirs.sort(key=str.lower)
+        files.sort(key=lambda x: x[0].lower())
+        out = ["%s  (%d 个子目录, %d 个文件)" % (path, len(dirs), len(files))]
+        for d in dirs:
+            out.append("  " + d)
+        for name, sz in files:
+            if sz >= 1048576:
+                size = "%.1fMB" % (sz / 1048576.0)
+            elif sz >= 1024:
+                size = "%.1fKB" % (sz / 1024.0)
+            else:
+                size = "%dB" % sz
+            out.append("  %s (%s)" % (name, size))
+        result = "\n".join(out)
+        if len(result) > 18000:
+            result = result[:18000] + "\n…(truncated — 用更具体的子目录)"
+        return {"success": True, "result": result, "error": ""}
+
+    # ---------------- 分派接入 ----------------
+
+    def _dispatch_skill_tool(self, tool_name, kwargs):
+        """skill:<name> / run_skill 的 app 侧执行——SKILL.md skill 全部在这里
+        处理（读 Markdown，不需要 Houdini；Houdini 侧 skills 包可能是旧打包）。
+        返回 None 表示不是 SKILL.md skill（如旧式 .py 分析名），调用方继续走
+        原有路径。"""
+        try:
+            from houdini_agent.skills import _load_all, _registry, _run_skillmd
+            _load_all()
+        except Exception as e:
+            return {"success": False, "error": "skills 模块加载失败: %s" % e}
+
+        if tool_name.startswith("skill:"):
+            name = tool_name[len("skill:"):]
+            entry = _registry.get(name)
+            if entry is None:
+                return None   # 不是已知 SKILL.md skill——交给调用方其它路径
+            return _run_skillmd(name, entry, str((kwargs or {}).get("resource") or ""))
+
+        if tool_name == "run_skill":
+            skill_name = str((kwargs or {}).get("skill_name") or "").strip()
+            entry = _registry.get(skill_name)
+            if entry is not None:
+                return _run_skillmd(skill_name, entry,
+                                    str((kwargs or {}).get("resource") or ""))
+            # 名字带 skill: 前缀的写法容错
+            if skill_name.startswith("skill:"):
+                return self._dispatch_skill_tool(skill_name, kwargs)
+            return None   # 不是 SKILL.md skill（调用方决定报错或走旧路径）
+        return None
+
+    def _dispatch_file_tool(self, tool_name, kwargs):
+        if tool_name == "read_image":
+            return self._tool_read_image(kwargs)
+        if tool_name == "read_file":
+            return self._tool_read_file(kwargs)
+        if tool_name == "list_directory":
+            return self._tool_list_directory(kwargs)
+        return None
