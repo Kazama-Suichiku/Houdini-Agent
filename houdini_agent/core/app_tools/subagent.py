@@ -208,8 +208,16 @@ def _run_one(ctx, prompt: str, subagent_type: str, label: str = "") -> Dict[str,
                 "iterations": 0, "tool_calls": 0, "tokens": 0}
     client.set_tool_executor(_executor)
 
+    sys_text = SYSTEM_PROMPT.format(mode_rule=_MODE_RULE[subagent_type])
+    try:
+        from houdini_agent.core import instructions
+        _ins = instructions.build(ctx.app_active_hip() if hasattr(ctx, "app_active_hip") else "")
+        if _ins:
+            sys_text += "\n\n" + _ins
+    except Exception:
+        pass
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT.format(mode_rule=_MODE_RULE[subagent_type])},
+        {"role": "system", "content": sys_text},
         {"role": "user", "content": prompt},
     ]
     t0 = time.monotonic()

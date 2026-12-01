@@ -5,7 +5,6 @@ Extracted from ai_tab.py.
 """
 
 import re
-import threading
 
 from houdini_agent.qt_compat import QtWidgets, QtCore
 
@@ -208,15 +207,6 @@ class RunMixin:
             if cache_hit > 0 and prompt_toks > 0:
                 rate_percent = cache_rate * 100
                 self._addStatus.emit(f"Cache: {cache_hit}/{prompt_toks} ({rate_percent:.0f}%)")
-
-        # ★ 反思钩子：任务完成后触发长期记忆反思（后台线程，不阻塞 UI）
-        if self._is_memory_active() and tool_calls_history:
-            # 获取 agent_params（从最近的 _run_agent 调用中保存）
-            _reflect_params = getattr(self, '_last_agent_params', {})
-            def _do_reflect():
-                self._reflect_after_task(result, _reflect_params)
-            reflect_thread = threading.Thread(target=_do_reflect, daemon=True)
-            reflect_thread.start()
 
         # 自动保存缓存（必须在 _set_running(False) 之前，因为此时 agent 引用还有效）
         agent_sid = self._agent_session_id
@@ -653,7 +643,7 @@ class RunMixin:
         plan_mode = agent_params.get('plan_mode', False)
         plan_executing = agent_params.get('plan_executing', False)
 
-        # ★ 保存 agent_params 供反思钩子使用
+        # ★ 保存 agent_params 供 Plan 执行阶段复用
         self._last_agent_params = agent_params
 
         # ★ 存储 Think 开关状态，供 _drain_tag_buffer / _on_thinking_chunk 使用
@@ -684,24 +674,6 @@ class RunMixin:
             # ★ Agent 模式：追加复杂任务建议切换 Plan 的提示
             if use_agent and not plan_mode:
                 sys_prompt = sys_prompt + tr('ai.agent_suggest_plan_prompt')
-
-            # ★ 个性注入：将成长系统形成的个性特征追加到 system prompt 末尾
-            personality_text = self._get_personality_injection()
-            if personality_text:
-                sys_prompt = sys_prompt + "\n\n" + personality_text
-
-            # ★ L0 核心记忆加载：全部加载到 sys_prompt（上限 5 条，按 confidence TopK）
-            if self._is_memory_active():
-                try:
-                    core_mems = self._memory_store.get_core_memories(max_count=5)
-                    if core_mems:
-                        core_lines = [f"- {m.rule}" for m in core_mems]
-                        sys_prompt = sys_prompt + (
-                            "\n\n[Core Memory — 以下为核心记忆，仅供参考，请结合当前上下文判断]\n"
-                            + "\n".join(core_lines)
-                        )
-                except Exception as e:
-                    print(f"[Memory] L0 核心记忆加载失败: {e}")
 
             # ★ 用户自定义规则注入（类似 Cursor Rules）
             rules_text = self._get_user_rules_injection()
@@ -825,16 +797,7 @@ class RunMixin:
                 if rag_context:
                     messages.append({'role': 'system', 'content': rag_context})
 
-            # 4. ★ 长期记忆激活（"我想起来了"机制）
-            # 在 RAG 文档之后、上下文提醒之前注入
-            if user_last_msg:
-                memory_context = self._activate_long_term_memory(
-                    user_last_msg, scene_context=scene_context
-                )
-                if memory_context:
-                    messages.append({'role': 'system', 'content': memory_context})
-
-            # 5. ★ Plan 上下文注入（仅在 Plan 执行阶段 + 当前 session 匹配时）
+            # 4. ★ Plan 上下文注入（仅在 Plan 执行阶段 + 当前 session 匹配时）
             if plan_mode and plan_executing:
                 try:
                     if self._plan_manager is None:
@@ -845,46 +808,12 @@ class RunMixin:
                 except Exception as e:
                     print(f"[Plan] Context injection error: {e}")
 
-            # 6. 上下文提醒（放在最后，不破坏 cache 前缀）
+            # 5. 上下文提醒（放在最后，不破坏 cache 前缀）
             # ⚠️ Cache 优化：动态内容放在末尾，保持前缀稳定
             context_reminder = self._get_context_reminder()
             if context_reminder:
                 # 将上下文提醒作为系统消息添加到末尾
                 messages.append({'role': 'system', 'content': f"[Context] {context_reminder}"})
-
-            # ================================================================
-            # ★ 睡眠机制：浅睡眠（每 N 轮用户提问触发）
-            # ================================================================
-            if self._is_memory_active() and self._reflection_module:
-                self._sleep_msg_counter += 1
-                from ..utils.reflection import LIGHT_SLEEP_INTERVAL
-                if self._sleep_msg_counter % LIGHT_SLEEP_INTERVAL == 0 and not self._sleep_in_progress:
-                    # 收集最近 N 轮的消息用于浅睡眠总结
-                    _sleep_messages = self._collect_recent_rounds(
-                        self._conversation_history, LIGHT_SLEEP_INTERVAL
-                    )
-                    if _sleep_messages:
-                        _sleep_sid = self._session_id
-                        _sleep_model = model
-                        _sleep_provider = provider
-                        _sleep_client = self.client
-                        _sleep_reflection = self._reflection_module
-                        def _do_light_sleep():
-                            self._sleep_in_progress = True
-                            try:
-                                result = _sleep_reflection.light_sleep(
-                                    session_id=_sleep_sid,
-                                    recent_messages=_sleep_messages,
-                                    ai_client=_sleep_client,
-                                    model=_sleep_model,
-                                    provider=_sleep_provider,
-                                )
-                                if result.get("success"):
-                                    self._addStatus.emit("💤 浅睡眠完成，经验已写入长期记忆")
-                            finally:
-                                self._sleep_in_progress = False
-                        sleep_thread = threading.Thread(target=_do_light_sleep, daemon=True)
-                        sleep_thread.start()
 
             # Cursor 风格预发送压缩：只压缩 tool 结果，保留 user/assistant 完整
             if self._auto_optimize:
@@ -892,29 +821,6 @@ class RunMixin:
                 should_compress, _ = self.token_optimizer.should_compress(current_tokens, context_limit)
 
                 if should_compress:
-                    # ★ 深度睡眠：压缩前将完整上下文写入长期记忆
-                    if self._is_memory_active() and self._reflection_module and not self._sleep_in_progress:
-                        self._addStatus.emit("😴 深度睡眠：正在整理全部上下文为长期记忆...")
-                        try:
-                            self._sleep_in_progress = True
-                            deep_result = self._reflection_module.deep_sleep(
-                                session_id=self._session_id,
-                                all_messages=self._conversation_history,
-                                ai_client=self.client,
-                                model=model,
-                                provider=provider,
-                            )
-                            if deep_result.get("success"):
-                                n_rules = len(deep_result.get("new_rules", []))
-                                n_strats = len(deep_result.get("new_strategies", []))
-                                self._addStatus.emit(
-                                    f"😴 深度睡眠完成: {n_rules} 条经验 + {n_strats} 条策略已写入长期记忆"
-                                )
-                        except Exception as e:
-                            print(f"[Sleep] 深度睡眠异常: {e}")
-                        finally:
-                            self._sleep_in_progress = False
-
                     old_tokens = current_tokens
                     # 分离系统提示和上下文提醒
                     first_system = messages[0] if messages and messages[0].get('role') == 'system' else None
@@ -1082,11 +988,9 @@ class RunMixin:
             except Exception:
                 pass
 
-            # ★ 记忆开关关闭时，从 tool schema 中剔除 search_memory，
-            #   避免 LLM 在关闭长期记忆的情况下仍调用它读到污染性经验。
-            if not self._is_memory_active():
-                tools = [t for t in tools
-                         if t.get('function', {}).get('name') != 'search_memory']
+            # ★ 旧版 UI 无长期记忆：从 tool schema 中剔除 search_memory
+            tools = [t for t in tools
+                     if t.get('function', {}).get('name') != 'search_memory']
 
             # ★ 非视觉模型：capture_viewport 降级为仅保存文件（不注入图片）
             # 不再移除工具——AI 仍可截图保存让用户自行查看

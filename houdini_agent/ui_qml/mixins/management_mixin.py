@@ -362,54 +362,81 @@ class ControllerManagementMixin:
 
     @Slot(result="QVariantMap")
     def memoryStats(self):
-        try:
-            from houdini_agent.utils.memory_store import get_memory_store
-            s = get_memory_store()
-            return {"episodic": s.count_episodic(), "semantic": s.count_semantic(),
-                    "procedural": s.count_procedural()}
-        except Exception as e:
-            return {"episodic": 0, "semantic": 0, "procedural": 0, "error": str(e)}
+        from houdini_agent.core import memory_files, instructions
+        hip = self.app_active_hip()
+        mems = memory_files.list_memories(hip)
+        return {"global": sum(1 for m in mems if m.scope == "global"),
+                "project": sum(1 for m in mems if m.scope == "project"),
+                "instructions": len(instructions.loaded_files(hip)),
+                "has_project": memory_files.project_dir(hip) is not None}
 
     @Slot(str, result="QVariantList")
     def memoryItems(self, kind):
-        try:
-            from houdini_agent.utils.memory_store import get_memory_store
-            s = get_memory_store()
-            out = []
-            if kind == "semantic":
-                for r in s.get_all_semantic()[:80]:
-                    out.append({"id": r.id, "title": r.category or "Semantic",
-                                "body": r.rule, "meta": "confidence %.2f · level %s" % (r.confidence, r.abstraction_level)})
-            elif kind == "procedural":
-                for r in s.get_all_procedural()[:80]:
-                    out.append({"id": r.id, "title": r.strategy_name,
-                                "body": r.description, "meta": "priority %.2f · success %.0f%% · %d conditions" % (r.priority, r.success_rate * 100, len(r.conditions or []))})
-            else:
-                for r in s.get_recent_episodic(80):
-                    out.append({"id": r.id, "title": r.task_description,
-                                "body": r.result_summary, "meta": time.strftime("%Y-%m-%d %H:%M", time.localtime(r.timestamp))})
-            return out
-        except Exception as e:
-            return [{"id": "", "title": "Load failed", "body": str(e), "meta": ""}]
+        """kind: global / project / instructions。id 即文件路径。"""
+        from houdini_agent.core import memory_files, instructions
+        hip = self.app_active_hip()
+        if kind == "instructions":
+            return [{"id": str(fp), "title": fp.name,
+                     "body": str(fp), "meta": "%s · %d 字符" % ("用户级" if sc == "user" else "项目级", n)}
+                    for sc, fp, n in instructions.loaded_files(hip)]
+        out = []
+        for m in memory_files.list_memories(hip):
+            if m.scope != kind:
+                continue
+            out.append({"id": str(m.path), "title": m.name,
+                        "body": (m.description + " — " + m.body.replace("\n", " "))[:300],
+                        "meta": "%s · %s" % (m.type, m.modified.replace("T", " ")[:16])})
+        out.sort(key=lambda x: x["meta"].split(" · ")[-1], reverse=True)
+        return out
 
     @Slot(str, str)
     def deleteMemory(self, kind, record_id):
-        if not record_id:
+        if not record_id or kind == "instructions":
             return
-        self._request_confirm("删除记忆", "确定要删除这条长期记忆吗？", lambda k=kind, rid=record_id: self._delete_memory_now(k, rid))
+        self._request_confirm("删除记忆", "确定要删除这条长期记忆吗？（同时从 MEMORY.md 索引移除）",
+                              lambda rid=record_id: self._delete_memory_now(rid))
 
-    def _delete_memory_now(self, kind, record_id):
-        try:
-            from houdini_agent.utils.memory_store import get_memory_store
-            s = get_memory_store()
-            if kind == "semantic":
-                s.delete_semantic(record_id)
-            elif kind == "procedural":
-                s.delete_procedural(record_id)
-            else:
-                s.delete_episodic(record_id)
+    def _delete_memory_now(self, path):
+        from houdini_agent.core import memory_files
+        if memory_files.delete_path(path):
             self.toast.emit("记忆已删除")
             self.managementChanged.emit()
-        except Exception as e:
-            self._info("记忆管理", "删除失败：%s" % e)
+        else:
+            self._info("记忆管理", "删除失败：不是记忆文件或已不存在")
+
+    @Slot(str)
+    def openMemoryFile(self, path):
+        if path:
+            self._open_path(path)
+
+    @Slot(str)
+    def openMemoryFolder(self, kind):
+        """打开记忆目录（global / project）；目录不存在先创建。"""
+        from houdini_agent.core import memory_files
+        d = dict(memory_files.scopes(self.app_active_hip())).get(kind or "global")
+        if d is None:
+            self.toast.emit("当前没有已保存的 .hip，没有项目记忆目录")
+            return
+        d.mkdir(parents=True, exist_ok=True)
+        self._open_path(str(d))
+
+    @Slot(str)
+    def editInstructions(self, scope):
+        """打开（必要时创建）说明文件：user → <base>/HOUDINI_AGENT.md；
+        project → .hip 所在项目根的 HOUDINI_AGENT.md。对应 Claude Code 的 /memory。"""
+        from houdini_agent.core import memory_files, instructions
+        if scope == "project":
+            root = memory_files.project_root(self.app_active_hip())
+            if root is None:
+                self.toast.emit("先保存 .hip，才能确定项目目录")
+                return
+            f = root / instructions.NAME
+        else:
+            f = memory_files.base_dir() / instructions.NAME
+        if not f.exists():
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("# Houdini Agent 说明\n\n<!-- 这里写给 Agent 的长期指令，例如命名规范、单位制、渲染器、"
+                         "项目目录约定。可用 @相对路径 导入其它 .md。 -->\n", encoding="utf-8")
+        self._open_path(str(f))
+        self.managementChanged.emit()
 

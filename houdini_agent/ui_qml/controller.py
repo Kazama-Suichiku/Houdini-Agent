@@ -151,7 +151,7 @@ class Controller(
         self._mode = "Agent"
         self._show_thinking = True
         self._confirm_mode = False
-        self._memory_enabled = False
+        self._memory_enabled = True
         self._ask_delete_session = True   # 删除会话前弹确认（可在设置里关）
         self._cook_realtime = True
         self._auto_silent_update = True   # 后台自动静默下载更新（类似 Claude 桌面版，重启即生效）
@@ -485,7 +485,7 @@ class Controller(
             # persisted toggles / settings (same class of bug as custom)
             self._show_thinking = self._qbool(s.value("use_think", True), True)
             self._confirm_mode = self._qbool(s.value("confirm_mode", False), False)
-            self._memory_enabled = self._qbool(s.value("memory_enabled", False), False)
+            self._memory_enabled = self._qbool(s.value("memory_enabled", True), True)
             self._ask_delete_session = self._qbool(s.value("ask_delete_session", True), True)
             self._cook_realtime = self._qbool(s.value("cook_realtime", True), True)
             self._auto_silent_update = self._qbool(s.value("auto_silent_update", True), True)
@@ -2797,6 +2797,7 @@ class Controller(
         ctx_limit = self._active_model_context()
         initial_ctx = int(self._anchored_ctx() or 0)
         state_ctx = self._active_task_state_summary()
+        self._session.active_hip = self.app_active_hip()
         # 供 app_tools（子代理等）复用本轮的模型路由
         self._run_model_info = {
             "model": self._model_name, "provider": prov_arg, "context_limit": ctx_limit,
@@ -2962,6 +2963,7 @@ class Controller(
             # 本轮开始时在后台线程锁定当前 Houdini 实例/场景指纹，防止中途关窗重连误写到另一份 .hip
             if getattr(self._session, "bridge", None) is not None:
                 self._turn_bridge_target = self._probe_current_bridge_target()
+            self._session.last_recalled = 0
             result = self._session.run(
                 text, model, provider, mode,
                 {"on_content": cb_content, "on_thinking": cb_think,
@@ -2981,6 +2983,9 @@ class Controller(
                 initial_actual_tokens=initial_actual_tokens,
                 state_context=state_context,
             )
+            _n_rec = int(getattr(self._session, "last_recalled", 0) or 0)
+            if _n_rec:
+                self.toast.emit(self.tr("本轮调取了 %d 条相关记忆") % _n_rec)
             if isinstance(result, dict) and not result.get("ok", True):
                 err = str(result.get("error") or result.get("final_content") or "AI request failed")
                 self._log_external("Worker result error: " + err[:1000])
@@ -3153,7 +3158,8 @@ class Controller(
         # per-tool approval (confirm mode; respects session-level allowlist)
         if (self._confirm_mode
                 and (tool_name in CONFIRM_TOOLS or tool_name.startswith("mcp__"))
-                and tool_name not in getattr(self, "_session_allowed_tools", ())):
+                and tool_name not in getattr(self, "_session_allowed_tools", ())
+                and not self._is_memory_write(tool_name, kwargs)):
             if not self._await_confirm(tool_name, kwargs):
                 return {"success": False, "error": "用户取消了该操作"}
 
@@ -3549,7 +3555,8 @@ class Controller(
     def _heuristic_ctx(self):
         """按字符估算整份请求（系统提示 + 工具 + 历史 + 检索上下文 + 待发图片）的 token 数。"""
         try:
-            msgs = self._session.build_messages(self._show_thinking and not self._sub_kind())
+            msgs = self._session.build_messages(self._show_thinking and not self._sub_kind(),
+                                                self._session.context_block(self._memory_enabled))
         except Exception:
             msgs = copy.deepcopy(getattr(self._session, "history", []) or [])
         try:
@@ -3628,6 +3635,8 @@ class Controller(
             extra = extra_fn(query, True, self._memory_enabled) if extra_fn and query else []
             for m in extra or []:
                 mem_chars += est_chars(m)
+            # 说明文件 + 记忆索引（Claude Code /context 的 "Memory files"）
+            mem_chars += len(sess.context_block(self._memory_enabled) or "")
         except Exception:
             pass
 
@@ -3635,8 +3644,7 @@ class Controller(
         tools_chars = sum(est_chars(t) for t in tools)
         # Skills 在本应用里以工具 schema（run_skill/list_skills + 技能文档）存在，
         # 单独按文本估算恒为 0 —— 把 skill 类工具从工具构成里单列成 Skills 一行。
-        skill_prefixes = ("run_skill", "list_skills", "analyze_", "get_bounding_info",
-                          "compare_attributes", "find_", "trace_", "perf_")
+        skill_prefixes = ("run_skill", "list_skills", "skill:")
 
         def is_skill_tool(t):
             name = str((t.get("function") or t).get("name", ""))

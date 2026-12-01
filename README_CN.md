@@ -2,7 +2,7 @@
 
 **[English](README.md)** | **[中文](README_CN.md)**
 
-独立运行的 SideFX Houdini AI 智能助手，支持自主多轮工具调用、**Meshy AI 3D 生成**（文/图生 3D、概念图画廊、图生图/二次编辑、重打材质、重拓扑）、**云资产库**、联网搜索、VEX/Python 代码执行、Plan 模式规划复杂任务、大脑启发式长期记忆系统、插件 Hook 系统支持社区扩展、用户自定义上下文规则，配备现代 **QML/Qt Quick** 桌面 UI 与双语支持。
+独立运行的 SideFX Houdini AI 智能助手，支持自主多轮工具调用、**Meshy AI 3D 生成**（文/图生 3D、概念图画廊、图生图/二次编辑、重打材质、重拓扑）、**云资产库**、联网搜索、VEX/Python 代码执行、Plan 模式规划复杂任务、对标 Claude Code 的记忆系统（说明文件 + 自动记忆）、插件 Hook 系统支持社区扩展、用户自定义上下文规则，配备现代 **QML/Qt Quick** 桌面 UI 与双语支持。
 
 从 **v2.0** 起，Houdini Agent 以**独立桌面程序**形式运行，通过轻量 **Bridge** 连接正在运行的 Houdini（不再嵌入 Houdini 进程内），前端完全用 **QML/Qt Quick** 重写（Mono Editorial 设计风格）。
 
@@ -28,7 +28,7 @@ AI 以自主 **Agent 循环** 运行：接收用户请求 → 规划步骤 → �
 - **深度思考** — 原生支持推理模型（DeepSeek-R1、GLM-4.7、Claude `<think>` 标签）
 - **随时中断** — 可在任意时刻停止正在运行的 Agent 循环
 - **智能上下文管理** — 按轮次裁剪对话，永不截断用户/助手消息，仅压缩工具结果
-- **长期记忆** — 大脑启发式三层记忆系统（事件记忆、抽象知识、策略记忆），基于奖励驱动的学习与自动反思
+- **记忆** — 对标 Claude Code：说明文件（`HOUDINI_AGENT.md`、用户规则）+ 文件式自动记忆（`MEMORY.md` 索引 + 一条记忆一个文件）
 - **插件系统** — 通过 `plugins/` 目录支持外部社区扩展，包含 Hook 事件、自定义工具、UI 按钮和设置
 - **用户规则** — 类似 Cursor Rules 的持久上下文规则，自动注入到每次 AI 请求中
 
@@ -194,11 +194,13 @@ AI 以自主 **Agent 循环** 运行：接收用户请求 → 规划步骤 → �
 | `add_todo` | 添加任务到 Todo 列表 |
 | `update_todo` | 更新任务状态（pending / in_progress / done / error） |
 
-### 长期记忆
+### 记忆
 
 | 工具 | 说明 |
 |------|------|
-| `search_memory` | 搜索语义记忆库 — 按类别、抽象层级和置信度评分检索相关的历史经验、规则和策略 |
+| `save_memory` | 新建或更新一条记忆文件（name / description / type / 正文），同步 `MEMORY.md` 索引行 |
+| `forget_memory` | 删除一条记忆文件及其索引行 |
+| `search_memory` | 在全局 + 本项目记忆中按关键词检索 |
 
 ### Plan 模式
 
@@ -306,8 +308,6 @@ Houdini-Agent/
         ├── hooks.py               # 插件 Hook 系统（HookManager、PluginContext、PluginLoader）
         ├── tool_registry.py       # 统一工具注册中心 — 核心/技能/插件/用户工具
         ├── rules_manager.py       # 用户规则管理器（UI + 文件规则，Prompt 注入）
-        ├── memory_store.py        # 三层记忆存储（事件/抽象/策略）SQLite
-        ├── embedding.py / reward_engine.py / reflection.py / growth_tracker.py  # 长期记忆系统
         └── mcp/                   # Houdini MCP 层
             ├── client.py          # 工具执行器（节点操作、Shell、Skill 分发、ToolRegistry 降级分发）
             ├── tools/             # 工具 handler（node_ops / param_ops / exec_ops / doc_ops / inspect）
@@ -433,19 +433,16 @@ Plan 模式使 AI 能够通过结构化的三阶段工作流处理复杂任务�
 
 计划以交互式 `PlanViewer` 卡片显示，附带 DAG 流程图。用户可以查看每个步骤的详情、批准/拒绝计划，并监控执行进度。计划数据持久化到 `cache/plans/plan_{session_id}.json`。
 
-### 大脑启发式长期记忆系统
+### 记忆系统
 
-五个模块组成的系统，使 Agent 能够持续学习和改进：
 
-| 模块 | 说明 |
+| 组成 | 说明 |
 |------|------|
-| `memory_store.py` | 三层 SQLite 存储 — **事件记忆**（具体任务经历）、**抽象知识**（反思生成的经验规则）、**策略记忆**（解决问题的套路，带优先级） |
-| `embedding.py` | 本地文本向量化，使用 `sentence-transformers/all-MiniLM-L6-v2`（384维），回退方案为字符 n-gram 伪向量 |
-| `reward_engine.py` | 类多巴胺奖励评分 — 成功度、效率、新颖度、错误惩罚；驱动记忆重要度的强化/衰减，附带时间衰减 |
-| `reflection.py` | 混合反思 — 每次任务后规则提取 + 定期 LLM 深度反思生成抽象规则和策略更新 |
-| `growth_tracker.py` | 滚动窗口指标（错误率、成功率、工具调用效率趋势）+ 个性特征形成（效率偏好、风险容忍度、回复详细度、主动性） |
+| `core/instructions.py` | 说明文件（对标 CLAUDE.md）：规则编辑器中启用的规则 + `<base>/HOUDINI_AGENT.md` + `<base>/rules/*.md`，再从文件系统根一路到 .hip 所在目录读取每层的 `HOUDINI_AGENT.md` / `.houdini_agent/HOUDINI_AGENT.md` / `HOUDINI_AGENT.local.md` / `.houdini_agent/rules/*.md`（整条链没有 HOUDINI_AGENT.md 时读 `AGENTS.md`）。支持 `@路径` 导入（最多 4 跳），剥除 HTML 注释。 |
+| `core/memory_files.py` | 自动记忆：一条记忆一个 `.md` 文件（frontmatter `name` / `description` / `metadata.type` = user、feedback、project、reference）+ `MEMORY.md` 索引。全局目录 `<base>/memory/`，项目目录 `<base>/projects/<key>/memory/`。 |
+| `core/app_tools/memory_tools.py` | `save_memory` / `forget_memory` / `search_memory`；模型也可以直接用文件工具编辑记忆文件（记忆目录内免确认）。 |
 
-查询时自动激活记忆：通过余弦相似度检索相关的事件记忆、抽象规则和策略记忆，注入到系统提示词中。
+`<base>` 为 `%LOCALAPPDATA%/HoudiniAgent`。每轮把说明文件和每个 `MEMORY.md` 的前 200 行 / 25KB 放进系统上下文（从磁盘重读，压缩后不丢）；与用户本轮消息最相关的几条记忆正文作为背景附在本轮。子代理加载说明文件，不加载自动记忆。记忆默认开启（设置 › 记忆）。
 
 ### 插件系统
 

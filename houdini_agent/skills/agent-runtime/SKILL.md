@@ -42,26 +42,27 @@ via execute_shell where allowed, or ask the user).
 
 ## execute_shell
 
-- Runs via shell=True on Windows (cmd-style strings; PowerShell-specific
-  syntax like `$env:` works only if powershell is invoked explicitly).
-- **Pipes are drained continuously** — large outputs (>64KB, e.g. pip) no
-  longer force a zero-output timeout; output is captured from worker
-  threads.
-- Timeout: process tree is killed (`taskkill /F /T`) on expiry; the error
-  includes the command and elapsed time. On failure the FULL output
-  (stdout+stderr+exit code) is in `error` — read it before retrying.
-- UTF-8 enforced (`PYTHONIOENCODING=utf-8`); decode errors are replaced.
-- Default cwd = repo root; pass `cwd` for other dirs (must exist).
-- Destructive shell patterns are blacklisted (rm -rf style, Remove-Item
-  -Recurse on roots, etc.).
+- Runs in the desktop app process (never on Houdini's main thread), via
+  shell=True on Windows (cmd-style strings; PowerShell syntax only if you call
+  powershell explicitly). `$HFS/bin` of the connected Houdini version is on
+  PATH (hython, husk, hbatch) and HIP / HIPFILE / HIPNAME are set.
+- Default cwd = the current .hip folder; pass `cwd` for others (must exist).
+- Foreground timeout: default 60s, max 600s; on expiry the process tree is
+  killed. Longer jobs: `run_in_background=true` → returns a job_id at once;
+  the result arrives as a new message when it finishes (don't poll;
+  `get_background_job` only to peek at progress, `stop_background_job` to kill).
+- On failure the output tail + exit code is in `error` — read it before
+  retrying. Output is decoded as UTF-8, falling back to the system code page.
+- Destructive shell patterns are blacklisted (rm -rf style, recursive
+  Remove-Item/del /s, format, registry edits, shutdown…).
 
 ## Output size / truncation
 
 - Tool results are truncated (result ~20k chars, errors ~4k) before the
   model sees them; large listings should be paginated by the tool itself
   (doc/network tools do) or summarized in your script (print top-N + count).
-- Shell output is NOT paginated — pipe through `Select-Object -First N` /
-  `head` for big logs.
+- Long shell output keeps the head and tail; the full output is in the log
+  file named in the result — use `read_file` / `grep_files` on it.
 
 ## Retry etiquette (enforced by the runtime)
 

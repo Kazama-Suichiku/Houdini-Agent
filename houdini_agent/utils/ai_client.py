@@ -951,32 +951,6 @@ HOUDINI_TOOLS = [
         }
     },
     # ★ 长期记忆主动搜索工具
-    {
-        "type": "function",
-        "function": {
-            "name": "search_memory",
-            "description": "搜索长期记忆库。当你需要回忆过去的经验、用户偏好、踩坑记录、调试思路、常用命令时调用此工具。可按用途分类过滤。返回的记忆含置信度，仅供参考。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "搜索关键词或问题描述"
-                    },
-                    "category": {
-                        "type": "string",
-                        "enum": ["preference", "command", "debug", "pitfall", "workflow", "knowledge", "user_profile", "general"],
-                        "description": "按用途分类过滤（可选）"
-                    },
-                    "top_k": {
-                        "type": "integer",
-                        "description": "返回条数，默认5，最大10"
-                    }
-                },
-                "required": ["query"]
-            }
-        }
-    },
     # ★ 视口截图工具（视觉验证）
     {
         "type": "function",

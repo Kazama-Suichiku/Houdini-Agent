@@ -23,10 +23,8 @@ class _LangSignals(QtCore.QObject):
 
 language_changed = _LangSignals()
 
-
 def get_language() -> str:
     return _current_lang
-
 
 def set_language(lang: str, persist: bool = True):
     """切换全局语言  lang: 'zh' | 'en'"""
@@ -42,7 +40,6 @@ def set_language(lang: str, persist: bool = True):
         s.setValue("language", lang)
     language_changed.changed.emit(lang)
 
-
 def load_language():
     """启动时从 QSettings 恢复语言"""
     global _current_lang
@@ -50,7 +47,6 @@ def load_language():
     saved = s.value("language", "zh")
     if saved in ('zh', 'en'):
         _current_lang = saved
-
 
 def tr(key: str, *args) -> str:
     """翻译函数  tr("key")  or  tr("key", arg1, arg2, ...)"""
@@ -65,7 +61,6 @@ def tr(key: str, *args) -> str:
         except (IndexError, KeyError):
             pass
     return text
-
 
 # ---------------------------------------------------------------------------
 # 翻译字典  —  按模块 / 功能分组
@@ -555,73 +550,7 @@ _ZH = {
     'rules.saved': '规则已保存',
     'rules.count': '{} 条规则生效中',
 
-    # ===== Memory Manager =====
-    'memory_mgr.title': '记忆库管理',
-    'memory_mgr.header_title': '🧠 记忆库管理',
-    'memory_mgr.chrome_title': '记忆库',
-    'memory_mgr.chrome_tagline': '独立 Qt 窗口 · Fusion 渲染 · 与宿主样式隔离',
-    'memory_mgr.sheet_ok': '知道了',
-    'memory_mgr.sheet_cancel': '取消',
-    'memory_mgr.sheet_delete': '删除',
-    'memory_mgr.panel_list': '记忆列表',
-    'memory_mgr.panel_editor': '详情与编辑',
-    'memory_mgr.sec_meta': '元数据',
-    'memory_mgr.sec_task': '任务与结果',
-    'memory_mgr.sec_metrics': '指标与标签',
-    'memory_mgr.sec_actions': '动作序列',
-    'memory_mgr.sec_rule': '规则正文',
-    'memory_mgr.sec_classification': '分类与层级',
-    'memory_mgr.sec_strategy': '策略定义',
-    'memory_mgr.sec_conditions': '触发条件',
-    'memory_mgr.tab_episodic': '情景记忆',
-    'memory_mgr.tab_semantic': '语义记忆',
-    'memory_mgr.tab_procedural': '策略记忆',
-    'memory_mgr.refresh': '刷新',
-    'memory_mgr.save': '保存',
-    'memory_mgr.delete': '删除',
-    'memory_mgr.new': '新建',
-    'memory_mgr.filter_placeholder': '筛选列表…',
-    'memory_mgr.stats': '情景 {} · 语义 {} · 策略 {}',
-    'memory_mgr.field_id': 'ID',
-    'memory_mgr.field_time': '时间',
-    'memory_mgr.field_session': '会话 ID',
-    'memory_mgr.field_task': '任务描述',
-    'memory_mgr.field_summary': '结果摘要',
-    'memory_mgr.field_success': '成功',
-    'memory_mgr.field_importance': '重要度',
-    'memory_mgr.field_reward': '奖励分',
-    'memory_mgr.field_error_count': '错误次数',
-    'memory_mgr.field_retry_count': '重试次数',
-    'memory_mgr.field_tags': '标签（逗号分隔）',
-    'memory_mgr.field_actions_json': '动作序列 (JSON)',
-    'memory_mgr.field_rule': '规则内容',
-    'memory_mgr.field_category': '分类',
-    'memory_mgr.field_confidence': '置信度',
-    'memory_mgr.field_abstraction': '抽象层级 (0–5)',
-    'memory_mgr.field_activation': '激活次数',
-    'memory_mgr.field_sources_json': '来源会话 ID (JSON 数组)',
-    'memory_mgr.field_strategy': '策略名称',
-    'memory_mgr.field_description': '描述',
-    'memory_mgr.field_priority': '优先级',
-    'memory_mgr.field_success_rate': '成功率',
-    'memory_mgr.field_usage': '使用次数',
-    'memory_mgr.field_last_used': '最后使用',
-    'memory_mgr.field_conditions_json': '适用条件 (JSON 数组)',
-    'memory_mgr.level_hint': '层级说明：',
-    'memory_mgr.delete_confirm_episodic': '确定删除这条情景记忆？此操作不可撤销。',
-    'memory_mgr.delete_confirm_semantic': '确定删除这条语义记忆？此操作不可撤销。',
-    'memory_mgr.delete_confirm_procedural': '确定删除这条策略记忆？此操作不可撤销。',
-    'memory_mgr.save_ok': '已保存。',
-    'memory_mgr.err_invalid_json': 'JSON 格式无效：',
-    'memory_mgr.err_empty_rule': '规则内容不能为空。',
-    'memory_mgr.err_empty_strategy': '策略名称不能为空。',
-    'memory_mgr.err_load': '无法打开记忆管理窗口。',
-
-    # ===== Memory Toggle (global switch) =====
-    'memory.menu_label': '长期记忆系统',
-    'memory.menu_tooltip': '启用后，AI 会积累经验并在对话中注入历史偏好；关闭后每次对话都是全新的。默认关闭。',
-    'memory.toggle.enabled': '已启用长期记忆系统',
-    'memory.toggle.disabled': '已关闭长期记忆系统（本次及后续对话不再注入历史经验）',
+    # ===== Cook Mode =====
     'cook.menu_label': 'Cook 实时模式',
     'cook.menu_tooltip': '开启（默认）：保持 Auto 更新，工具执行后同步计算并反馈 cook 耗时，可实时看到视口变化。关闭：Agent 运行期间切换为 Manual 更新，防止重型节点 cook 阻塞界面。',
     'cook.mode_realtime': '实时模式（Auto + 同步 cook）',
@@ -664,7 +593,6 @@ _ZH = {
     'plugin.group_user': '用户工具',
     'plugin.group_user_skill': '用户脚本',
 }
-
 
 _EN = {
     # ===== Header =====
@@ -1154,73 +1082,7 @@ _EN = {
     'rules.saved': 'Rules saved',
     'rules.count': '{} rule(s) active',
 
-    # ===== Memory Manager =====
-    'memory_mgr.title': 'Memory Library',
-    'memory_mgr.header_title': '🧠 Memory Library',
-    'memory_mgr.chrome_title': 'Memory',
-    'memory_mgr.chrome_tagline': 'Standalone Qt · Fusion · isolated from host styling',
-    'memory_mgr.sheet_ok': 'OK',
-    'memory_mgr.sheet_cancel': 'Cancel',
-    'memory_mgr.sheet_delete': 'Delete',
-    'memory_mgr.panel_list': 'Entries',
-    'memory_mgr.panel_editor': 'Detail & edit',
-    'memory_mgr.sec_meta': 'Metadata',
-    'memory_mgr.sec_task': 'Task & outcome',
-    'memory_mgr.sec_metrics': 'Metrics & tags',
-    'memory_mgr.sec_actions': 'Action log',
-    'memory_mgr.sec_rule': 'Rule',
-    'memory_mgr.sec_classification': 'Category & level',
-    'memory_mgr.sec_strategy': 'Strategy',
-    'memory_mgr.sec_conditions': 'Conditions',
-    'memory_mgr.tab_episodic': 'Episodic',
-    'memory_mgr.tab_semantic': 'Semantic',
-    'memory_mgr.tab_procedural': 'Procedural',
-    'memory_mgr.refresh': 'Refresh',
-    'memory_mgr.save': 'Save',
-    'memory_mgr.delete': 'Delete',
-    'memory_mgr.new': 'New',
-    'memory_mgr.filter_placeholder': 'Filter list…',
-    'memory_mgr.stats': 'Episodic {} · Semantic {} · Procedural {}',
-    'memory_mgr.field_id': 'ID',
-    'memory_mgr.field_time': 'Time',
-    'memory_mgr.field_session': 'Session ID',
-    'memory_mgr.field_task': 'Task',
-    'memory_mgr.field_summary': 'Summary',
-    'memory_mgr.field_success': 'Success',
-    'memory_mgr.field_importance': 'Importance',
-    'memory_mgr.field_reward': 'Reward',
-    'memory_mgr.field_error_count': 'Errors',
-    'memory_mgr.field_retry_count': 'Retries',
-    'memory_mgr.field_tags': 'Tags (comma-separated)',
-    'memory_mgr.field_actions_json': 'Actions (JSON)',
-    'memory_mgr.field_rule': 'Rule',
-    'memory_mgr.field_category': 'Category',
-    'memory_mgr.field_confidence': 'Confidence',
-    'memory_mgr.field_abstraction': 'Abstraction (0–5)',
-    'memory_mgr.field_activation': 'Activations',
-    'memory_mgr.field_sources_json': 'Source episode IDs (JSON array)',
-    'memory_mgr.field_strategy': 'Strategy name',
-    'memory_mgr.field_description': 'Description',
-    'memory_mgr.field_priority': 'Priority',
-    'memory_mgr.field_success_rate': 'Success rate',
-    'memory_mgr.field_usage': 'Usage count',
-    'memory_mgr.field_last_used': 'Last used',
-    'memory_mgr.field_conditions_json': 'Conditions (JSON array)',
-    'memory_mgr.level_hint': 'Level guide:',
-    'memory_mgr.delete_confirm_episodic': 'Delete this episodic memory? This cannot be undone.',
-    'memory_mgr.delete_confirm_semantic': 'Delete this semantic memory? This cannot be undone.',
-    'memory_mgr.delete_confirm_procedural': 'Delete this procedural memory? This cannot be undone.',
-    'memory_mgr.save_ok': 'Saved.',
-    'memory_mgr.err_invalid_json': 'Invalid JSON:',
-    'memory_mgr.err_empty_rule': 'Rule text cannot be empty.',
-    'memory_mgr.err_empty_strategy': 'Strategy name cannot be empty.',
-    'memory_mgr.err_load': 'Could not open the memory manager.',
-
-    # ===== Memory Toggle (global switch) =====
-    'memory.menu_label': 'Long-Term Memory',
-    'memory.menu_tooltip': 'When enabled, the assistant accumulates experience and injects past preferences into each chat. When off, every conversation starts fresh. Off by default.',
-    'memory.toggle.enabled': 'Long-term memory enabled',
-    'memory.toggle.disabled': 'Long-term memory disabled (no past experience will be injected going forward)',
+    # ===== Cook Mode =====
     'cook.menu_label': 'Realtime Cook',
     'cook.menu_tooltip': 'On (default): keep Auto update; after each tool the display nodes are cooked synchronously and the cook time is reported, so you see viewport changes live. Off: switch to Manual update while the agent runs, preventing heavy-node cooks from freezing the UI.',
     'cook.mode_realtime': 'Realtime (Auto + sync cook)',

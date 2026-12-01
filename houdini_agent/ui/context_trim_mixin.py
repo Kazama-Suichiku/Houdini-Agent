@@ -44,31 +44,6 @@ class ContextTrimMixin:
                 self._addStatus.emit(f"Note: {reason}")
             return
 
-        # ★ 深度睡眠：_manage_context 压缩前整理全部上下文为长期记忆
-        if self._is_memory_active() and self._reflection_module and not self._sleep_in_progress:
-            _params = getattr(self, '_last_agent_params', {})
-            if _params:
-                self._addStatus.emit("😴 深度睡眠：正在整理全部上下文为长期记忆...")
-                try:
-                    self._sleep_in_progress = True
-                    deep_result = self._reflection_module.deep_sleep(
-                        session_id=self._session_id,
-                        all_messages=list(work),
-                        ai_client=self.client,
-                        model=_params.get('model', 'deepseek-v4-flash'),
-                        provider=_params.get('provider', 'deepseek'),
-                    )
-                    if deep_result.get("success"):
-                        n_rules = len(deep_result.get("new_rules", []))
-                        n_strats = len(deep_result.get("new_strategies", []))
-                        self._addStatus.emit(
-                            f"😴 深度睡眠完成: {n_rules} 条经验 + {n_strats} 条策略已写入长期记忆"
-                        )
-                except Exception as e:
-                    print(f"[Sleep] _manage_context 深度睡眠异常: {e}")
-                finally:
-                    self._sleep_in_progress = False
-
         old_tokens = current_tokens
 
         # --- 按 user 消息划分轮次（在工作副本上操作）---

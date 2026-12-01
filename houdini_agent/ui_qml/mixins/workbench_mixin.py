@@ -2,7 +2,7 @@
 """
 Workbench Mixin — Claude-Desktop / Claude-Code parity capabilities for Controller:
   1. Message actions: Copy Markdown, Edit & Resend, Fork from any message,
-     Checkpoint Rewind (with optional Houdini scene Undo), Regenerate, Continue, Rating (reward_engine)
+     Checkpoint Rewind (with optional Houdini scene Undo), Regenerate, Continue, Rating
   2. Artifacts panel: session code/VEX/Python collector + live editor + push to Houdini + save as template
   3. Granular 3-way tool permissions: Allow Once / Allow for Session / Deny
   4. Prompt Queue & Steer: queue prompts while Agent is running, or interrupt & steer
@@ -54,7 +54,7 @@ class ControllerWorkbenchMixin:
         return None
 
     # =========================================================================
-    # 1. Message Actions, Checkpoints & Feedback (reward_engine)
+    # 1. Message Actions, Checkpoints & Feedback
     # =========================================================================
     def _extract_row_markdown(self, row_idx):
         items = self._model._items
@@ -271,16 +271,7 @@ class ControllerWorkbenchMixin:
 
     @Slot(int, bool)
     def rateMessage(self, row_idx, positive):
-        """记录点赞/点踩反馈到 reward_engine（如可用）并提示用户。
-        评分同时写进该消息行（msg.rated），会话切换/重启后高亮状态不丢。"""
-        text = self._extract_row_markdown(row_idx)
-        try:
-            from houdini_agent.utils import reward_engine
-            fn = getattr(reward_engine, "record_user_feedback", None)
-            if callable(fn):
-                fn(positive=bool(positive), snippet=text[:200])
-        except Exception:
-            pass
+        """点赞/点踩：评分写进该消息行（msg.rated），会话切换/重启后高亮状态不丢。"""
         # persist on the row so QML shows the remembered state after reload
         try:
             items = self._model._items

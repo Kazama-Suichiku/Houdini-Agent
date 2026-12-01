@@ -97,8 +97,10 @@ class BaseAgentSession:
         self.client.request_stop()
 
     # ---- messages ----
-    def build_messages(self, with_thinking):
+    def build_messages(self, with_thinking, extra_system=""):
         sys = self._sys_think if with_thinking else self._sys_no_think
+        if extra_system:
+            sys = sys + "\n\n" + extra_system
         return [{"role": "system", "content": sys}] + copy.deepcopy(self.history)
 
     # ---- run one user turn ----
@@ -124,7 +126,8 @@ class BaseAgentSession:
             content = user_text
         self.history.append({"role": "user", "content": content})
         # think_tags=False：模型有原生推理摘要（如 ChatGPT 订阅），不再要求正文里写 <think>
-        messages = self.build_messages(enable_thinking and think_tags)
+        messages = self.build_messages(enable_thinking and think_tags,
+                                       self.context_block(memory))
 
         # 对齐 Claude Agent SDK：动态 RAG / 记忆只追加到本轮末尾的 user 消息，
         # 绝不插在历史前缀 messages[1:1]，保证整段历史 Prompt Cache 100% 稳定命中！
@@ -277,8 +280,9 @@ class BaseAgentSession:
         else:
             target["content"] = (str(c) if c is not None else "") + block
 
-    @staticmethod
-    def _context_messages(query, rag, memory):
+    def _context_messages(self, query, rag, memory):
+        """本轮临时上下文（只追加到末尾 user 消息，不破坏 prompt cache）：
+        文档 RAG + 相关记忆正文召回（Recalled memories）。"""
         out = []
         if rag:
             try:
@@ -288,20 +292,44 @@ class BaseAgentSession:
                     out.append({"role": "system", "content": s})
             except Exception:
                 pass
+        self.last_recalled = 0
         if memory:
             try:
-                from houdini_agent.utils.memory_store import get_memory_store
-                ms = get_memory_store()
-                parts = []
-                for r in ms.get_core_memories(5):
-                    parts.append("- " + str(getattr(r, "rule_text", r)))
-                for r, _score in ms.search_episodic(query, top_k=3):
-                    parts.append("- " + str(getattr(r, "task", r)))
-                if parts:
-                    out.append({"role": "system", "content": "长期记忆参考:\n" + "\n".join(parts)})
-            except Exception:
-                pass
+                from houdini_agent.core import memory_files
+                text, n = memory_files.recall(query, getattr(self, "active_hip", ""))
+                if text:
+                    out.append({"role": "system", "content": text})
+                    self.last_recalled = n
+            except Exception as e:
+                print("[agent_session] memory recall failed:", e)
         return out
+
+    def context_block(self, memory):
+        """系统上下文的动态部分：说明文件（HOUDINI_AGENT.md/规则）+ 记忆索引。
+        每轮从磁盘重读——压缩后不丢；内容不变时字节相同，prompt cache 照常命中。"""
+        import time as _t
+        hip = getattr(self, "active_hip", "")
+        key = (hip, bool(memory))
+        cached = getattr(self, "_ctx_block_cache", None)
+        if cached and cached[0] == key and _t.monotonic() - cached[1] < 2.0:
+            return cached[2]
+        parts = []
+        try:
+            from houdini_agent.core import instructions
+            t = instructions.build(hip)
+            if t:
+                parts.append(t)
+        except Exception as e:
+            print("[agent_session] instructions load failed:", e)
+        if memory:
+            try:
+                from houdini_agent.core import memory_files
+                parts.append(memory_files.system_block(hip))
+            except Exception as e:
+                print("[agent_session] memory index load failed:", e)
+        text = "\n\n".join(parts)
+        self._ctx_block_cache = (key, _t.monotonic(), text)
+        return text
 
 
 class AgentSession(BaseAgentSession):

@@ -125,8 +125,10 @@ Also implemented:
   and block the worker on a queue until 取消/确认执行 (`resolveConfirm`).
 - **ask_question** (Plan): AskQuestionCard with options; blocks until 提交
   (`resolveQuestion`). Re-enabled in planning tools.
-- **RAG / memory**: `doc_rag.auto_retrieve` injected each turn; long-term memory
-  (`get_memory_store` core+episodic) behind the ⋯ 长期记忆 toggle (default off).
+- **RAG / memory**: `doc_rag.auto_retrieve` and recalled memory bodies
+  (`core/memory_files.recall`) are attached to the turn; instruction files and the
+  `MEMORY.md` indexes go into the system context (`AgentSession.context_block`).
+  Memory toggle: Settings › Memory (default on).
 - **Multimodal images**: Composer `+` → FileDialog → base64; sent as OpenAI
   vision content (`supports_vision`); "已附 N 图" indicator with clear.
 - **Close tab** (× on tabs), **click node path to focus** (NodeOpRow + answer

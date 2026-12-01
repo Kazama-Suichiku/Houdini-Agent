@@ -11,18 +11,12 @@ SLASH_COMMANDS = [
     # ── 会话管理 ──
     ("clear",     "🗑",  "清空对话",     "Clear Chat",      "清空当前对话历史",           "Clear current conversation",   "session"),
     ("new",       "✨",  "新建会话",     "New Chat",         "创建一个新的对话",           "Create a new conversation",    "session"),
-    # ── 记忆系统 ──
-    ("memory",    "🧠",  "记忆状态",     "Memory Status",    "查看长期记忆统计和核心记忆", "View memory stats & core memories", "memory"),
-    ("remember",  "📌",  "记住偏好",     "Remember",         "将内容写入核心记忆",         "Save content to core memory",  "memory"),
-    ("forget",    "🧹",  "清除记忆",     "Forget",           "搜索并删除指定记忆",         "Search and delete a memory",   "memory"),
-    ("search_mem","🔍",  "搜索记忆",     "Search Memory",    "在长期记忆中搜索",           "Search long-term memory",      "memory"),
-    ("memories",  "📚",  "记忆库",       "Memory Library",   "打开记忆管理窗口",         "Open memory manager (full CRUD)", "memory"),
     # ── Houdini 场景 ──
     ("network",   "🌐",  "读取网络",     "Read Network",     "读取当前网络结构",           "Read current network structure","scene"),
     ("selection", "👆",  "读取选中",     "Read Selection",   "读取当前选中节点信息",       "Read selected node info",      "scene"),
     ("skills",    "⚡",  "脚本列表",     "List Scripts",     "列出所有可用脚本",           "List all available scripts",   "scene"),
     # ── 工具 ──
-    ("status",    "📊",  "系统状态",     "System Status",    "查看记忆/成长/上下文统计",   "View memory/growth/context stats", "tool"),
+    ("status",    "📊",  "系统状态",     "System Status",    "查看 Token/上下文统计",      "View token/context stats",     "tool"),
     ("export",    "💾",  "导出训练",     "Export Training",  "导出对话为训练数据",         "Export conversation as training data", "tool"),
     ("image",     "🖼",  "附加图片",     "Attach Image",     "从文件选择图片附加到消息",   "Select image to attach",       "tool"),
     ("help",      "❓",  "帮助",         "Help",             "显示所有可用斜杠命令",       "Show all available commands",   "tool"),
@@ -31,7 +25,6 @@ SLASH_COMMANDS = [
 # 按分类分组的标题
 _SLASH_CATEGORY_LABELS = {
     "session": ("── 会话 ──", "── Session ──"),
-    "memory":  ("── 记忆 ──", "── Memory ──"),
     "scene":   ("── 场景 ──", "── Scene ──"),
     "tool":    ("── 工具 ──", "── Tools ──"),
 }

@@ -221,7 +221,7 @@ Item {
                 }
             }
 
-            // Quiet hover action strip (Copy / Regenerate / Continue / Fork / Thumbs Up & Down -> reward_engine)
+            // Quiet hover action strip (Copy / Regenerate / Continue / Fork / Thumbs Up & Down)
             // Claude Desktop style: 16px vector icon buttons.
             Row {
                 Layout.fillWidth: true

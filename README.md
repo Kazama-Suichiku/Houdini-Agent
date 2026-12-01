@@ -2,7 +2,7 @@
 
 **[English](README.md)** | **[中文](README_CN.md)**
 
-A standalone AI assistant for SideFX Houdini, featuring autonomous multi-turn tool calling, **Meshy AI 3D generation** (text/image→3D, concept galleries, image-to-image editing, retexture, remesh), a **cloud asset library**, web search, VEX/Python code execution, Plan mode for complex tasks, a brain-inspired long-term memory system, a plugin hook system for community extensions, user-defined context rules, and a modern **QML/Qt Quick** desktop UI with bilingual support.
+A standalone AI assistant for SideFX Houdini, featuring autonomous multi-turn tool calling, **Meshy AI 3D generation** (text/image→3D, concept galleries, image-to-image editing, retexture, remesh), a **cloud asset library**, web search, VEX/Python code execution, Plan mode for complex tasks, Claude Code-style memory (instruction files + auto memory), a plugin hook system for community extensions, user-defined context rules, and a modern **QML/Qt Quick** desktop UI with bilingual support.
 
 As of **v2.0**, Houdini Agent runs as a **standalone desktop app** that connects to a running Houdini over a lightweight **bridge** (no longer embedded in the Houdini process), with a completely rewritten **QML/Qt Quick** front-end (Mono Editorial design).
 
@@ -28,7 +28,7 @@ User request → AI plans → call tools → inspect results → call more tools
 - **Extended Thinking** — native support for reasoning models (DeepSeek-R1, GLM-4.7, Claude with `<think>` tags)
 - **Stop anytime** — interrupt the running agent loop at any point
 - **Smart context management** — round-based conversation trimming that never truncates user/assistant messages, only compresses tool results
-- **Long-term memory** — brain-inspired three-layer memory system (episodic, semantic, procedural) with reward-driven learning and automatic reflection
+- **Memory** — Claude Code-style instruction files (`HOUDINI_AGENT.md`, user rules) plus file-based auto memory (`MEMORY.md` index + one file per memory)
 - **Plugin system** — external community extensions via `plugins/` directory with hook events, custom tools, UI buttons, and settings
 - **User Rules** — Cursor-style persistent context rules that are automatically injected into every AI request
 
@@ -74,7 +74,7 @@ The entire front-end was rewritten in **QML/Qt Quick** (`houdini_agent/ui_qml/`)
 - **Font scaling** — slider popup for live UI zoom; preference persisted
 - **Bilingual UI** — Chinese/English language switching, with all UI elements and system prompts dynamically retranslated
 - **Update notification** — banner when a new version is detected, with "Update Now" and dismiss
-- **Management panel** — in-app Plugin Manager, Rules Editor, and long-term Memory browser
+- **Management panel** — in-app Plugin Manager, Rules Editor, and Memory browser (global / project memories, instruction files)
 - **IME support** — full Chinese/Japanese/Korean input method support on Windows and macOS
 
 ## Available Tools (50+)
@@ -194,11 +194,13 @@ The value is in the seam: Meshy generates the **seed asset**, Houdini procedural
 | `add_todo` | Add a task to the Todo list |
 | `update_todo` | Update task status (pending / in_progress / done / error) |
 
-### Long-term Memory
+### Memory
 
 | Tool | Description |
 |------|-------------|
-| `search_memory` | Search the semantic memory store — retrieve relevant past experiences, rules, and strategies by category, abstraction level, and confidence scoring |
+| `save_memory` | Create or update one memory file (name / description / type / content) and its `MEMORY.md` index line |
+| `forget_memory` | Delete a memory file and its index line |
+| `search_memory` | Keyword search over global + project memories |
 
 ### Plan Mode
 
@@ -306,8 +308,6 @@ Houdini-Agent/
         ├── hooks.py               # Plugin hook system (HookManager, PluginContext, PluginLoader)
         ├── tool_registry.py       # Unified ToolRegistry — core/skill/plugin/user tools
         ├── rules_manager.py       # User Rules manager (UI + file rules, prompt injection)
-        ├── memory_store.py        # Three-layer memory (episodic/semantic/procedural) with SQLite
-        ├── embedding.py / reward_engine.py / reflection.py / growth_tracker.py  # Long-term memory system
         └── mcp/                   # Houdini MCP layer
             ├── client.py          # Tool executor (node ops, shell, skills dispatch, ToolRegistry fallback)
             ├── tools/             # Tool handlers (node_ops / param_ops / exec_ops / doc_ops / inspect)
@@ -430,19 +430,16 @@ Plan mode enables the AI to tackle complex tasks through a structured three-phas
 
 The plan is displayed as an interactive `PlanViewer` card with a DAG flow diagram. The user can review each step's details, approve/reject the plan, and monitor execution progress. Plan data is persisted to `cache/plans/plan_{session_id}.json`.
 
-### Brain-inspired Long-term Memory System
+### Memory
 
-A five-module system that enables the agent to learn and improve over time:
 
-| Module | Description |
-|--------|-------------|
-| `memory_store.py` | Three-layer SQLite storage — **Episodic** (specific task experiences), **Semantic** (abstracted rules from reflection), **Procedural** (problem-solving strategies with priority) |
-| `embedding.py` | Local text embedding using `sentence-transformers/all-MiniLM-L6-v2` (384-dim) with fallback to character n-gram pseudo-vectors |
-| `reward_engine.py` | Dopamine-inspired reward scoring — success, efficiency, novelty, error penalty; drives memory importance strengthening/weakening with time decay |
-| `reflection.py` | Hybrid reflection — rule-based extraction after every task + periodic LLM deep reflection to generate semantic rules and strategy updates |
-| `growth_tracker.py` | Rolling-window metrics (error rate, success rate, tool call efficiency) + personality trait formation (efficiency bias, risk tolerance, verbosity, proactivity) |
+| Piece | Description |
+|-------|-------------|
+| `core/instructions.py` | Instruction files (CLAUDE.md-style): enabled UI rules + `<base>/HOUDINI_AGENT.md` + `<base>/rules/*.md`, then every `HOUDINI_AGENT.md` / `.houdini_agent/HOUDINI_AGENT.md` / `HOUDINI_AGENT.local.md` / `.houdini_agent/rules/*.md` from the filesystem root down to the .hip folder (`AGENTS.md` when no HOUDINI_AGENT.md exists). `@path` imports up to 4 hops; HTML comments stripped. |
+| `core/memory_files.py` | Auto memory: one fact per `.md` file (frontmatter `name` / `description` / `metadata.type` = user, feedback, project, reference) plus a `MEMORY.md` index. Global dir `<base>/memory/`, project dir `<base>/projects/<key>/memory/`. |
+| `core/app_tools/memory_tools.py` | `save_memory` / `forget_memory` / `search_memory`; the model may also edit memory files directly with the file tools (no confirm prompt inside memory dirs). |
 
-Memory is activated at query time: relevant episodic memories, semantic rules, and procedural strategies are retrieved via cosine similarity and injected into the system prompt.
+`<base>` is `%LOCALAPPDATA%/HoudiniAgent`. Each turn the instructions and the first 200 lines / 25KB of each `MEMORY.md` go into the system context (re-read from disk, so they survive compaction); the bodies of the few memories most relevant to the user's message are attached as background for that turn. Subagents get the instructions but not the auto memory. Memory is on by default (Settings › Memory).
 
 ### Plugin System
 

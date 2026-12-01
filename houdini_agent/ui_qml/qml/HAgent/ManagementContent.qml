@@ -38,10 +38,11 @@ Item {
             statText = plugins.length + " PLUGINS"
         } else {
             memStats = controller.memoryStats()
-            memories = controller.memoryItems(tab === 1 ? "semantic" : tab === 2 ? "procedural" : "episodic")
-            statText = (memStats.episodic || 0) + "/" + (memStats.semantic || 0) + "/" + (memStats.procedural || 0)
+            memories = controller.memoryItems(memKind())
+            statText = (memStats.global || 0) + " / " + (memStats.project || 0) + " MEMORIES"
         }
     }
+    function memKind() { return tab === 1 ? "project" : tab === 2 ? "instructions" : "global" }
     function selectedRule() { return rules.length > 0 && selected >= 0 && selected < rules.length ? rules[selected] : ({ readonly: true, enabled: false, title: "", content: "" }) }
     function loadRule() {
         var r = selectedRule()
@@ -72,12 +73,15 @@ Item {
             Layout.preferredHeight: Math.round(42 * Theme.scale)
             spacing: 8
             Item { Layout.preferredWidth: 4 }
-            Pill { label: mc.mode === "plugins" ? "Plugins" : "Episodic"; active: mc.tab === 0; onClicked: { mc.tab = 0; mc.refresh() } }
-            Pill { label: mc.mode === "plugins" ? "Tools" : "Semantic"; active: mc.tab === 1; onClicked: { mc.tab = 1; mc.refresh() } }
-            Pill { label: mc.mode === "plugins" ? "Scripts" : "Procedural"; active: mc.tab === 2; onClicked: { mc.tab = 2; mc.refresh() } }
+            Pill { label: mc.mode === "plugins" ? "Plugins" : mc.loc("全局记忆"); active: mc.tab === 0; onClicked: { mc.tab = 0; mc.refresh() } }
+            Pill { label: mc.mode === "plugins" ? "Tools" : mc.loc("项目记忆"); active: mc.tab === 1; onClicked: { mc.tab = 1; mc.refresh() } }
+            Pill { label: mc.mode === "plugins" ? "Scripts" : mc.loc("说明文件"); active: mc.tab === 2; onClicked: { mc.tab = 2; mc.refresh() } }
             Item { Layout.fillWidth: true }
             Pill { visible: mc.mode === "plugins"; label: "↻ " + mc.loc("重载"); onClicked: { if (controller) controller.reloadAllPlugins(); mc.refresh() } }
             Pill { visible: mc.mode === "plugins"; label: mc.loc("打开插件目录"); onClicked: if (controller) controller.openPluginsFolder() }
+            Pill { visible: mc.mode === "memory" && mc.tab < 2; label: mc.loc("打开记忆目录"); onClicked: if (controller) controller.openMemoryFolder(mc.memKind()) }
+            Pill { visible: mc.mode === "memory" && mc.tab === 2; label: mc.loc("编辑用户说明"); onClicked: if (controller) controller.editInstructions("user") }
+            Pill { visible: mc.mode === "memory" && mc.tab === 2; label: mc.loc("编辑项目说明"); onClicked: if (controller) controller.editInstructions("project") }
         }
 
         Rectangle {
@@ -381,7 +385,13 @@ Item {
                 Text { anchors.left: parent.left; anchors.leftMargin: 12; anchors.right: delPill.left; anchors.rightMargin: 10; anchors.top: parent.top; anchors.topMargin: 10; text: modelData.title || ""; color: Theme.textBright; elide: Text.ElideRight; font.family: Theme.fontBody; font.pixelSize: Theme.fSm }
                 Text { anchors.left: parent.left; anchors.leftMargin: 12; anchors.right: parent.right; anchors.rightMargin: 12; anchors.top: parent.top; anchors.topMargin: 32; height: 34; text: modelData.body || ""; color: Theme.textDim; elide: Text.ElideRight; wrapMode: Text.Wrap; font.family: Theme.fontBody; font.pixelSize: Theme.fXs }
                 Text { anchors.left: parent.left; anchors.leftMargin: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 8; text: modelData.meta || ""; color: Theme.textMute; font.family: Theme.fontMono; font.pixelSize: Theme.fMicro }
-                Pill { id: delPill; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; label: mc.loc("删除"); onClicked: { if (controller) controller.deleteMemory(mc.tab === 1 ? "semantic" : mc.tab === 2 ? "procedural" : "episodic", modelData.id) } }
+                Row {
+                    id: delPill
+                    anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    Pill { label: mc.loc("打开"); onClicked: { if (controller) controller.openMemoryFile(modelData.id) } }
+                    Pill { visible: mc.tab < 2; label: mc.loc("删除"); onClicked: { if (controller) controller.deleteMemory(mc.memKind(), modelData.id) } }
+                }
             }
         }
     }

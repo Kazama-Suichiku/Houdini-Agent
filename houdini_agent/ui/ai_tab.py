@@ -9,7 +9,7 @@ Agent loop, multi-turn tool calling, streaming UI
   ui/chat_view.py         — ChatViewMixin: 对话显示和滚动逻辑
   core/agent_runner.py    — AgentRunnerMixin: Agent 循环和工具调度
   core/session_manager.py — SessionManagerMixin: 多会话管理和缓存
-  ui/memory_mixin.py      — MemoryMixin: 长期记忆 + 插件 Hook 系统
+  ui/memory_mixin.py      — MemoryMixin: 插件 Hook 系统
   ui/context_mixin.py     — ContextMixin: 字体缩放、上下文统计、模型管理
   ui/streaming_mixin.py   — StreamingMixin: 流式内容 + <think> 解析
   ui/plan_mixin.py        — PlanMixin: 计划模式 UI 逻辑
@@ -209,16 +209,6 @@ class AITab(
         self._streaming_plan_card = None   # 流式 Plan 预览卡片（生成中临时使用）
         self._plan_manager = None          # PlanManager 实例（延迟初始化）
         
-        # ★ 大脑启发式长期记忆系统（延迟初始化，避免阻塞 UI）
-        self._memory_store = None
-        self._reward_engine = None
-        self._reflection_module = None
-        self._growth_tracker = None
-        self._memory_initialized = False
-        # 全局开关：默认关闭，避免长期记忆把 agent 锁死在某种工作方式上。
-        # 用户在 Header 溢出菜单（···）中可显式启用，状态持久化到 QSettings。
-        self._memory_enabled = self._load_memory_enabled_pref()
-
         # ★ Cook 模式（v1.6）：默认实时模式（保持 Auto + 同步测量 cook 耗时）。
         # 在 Header 溢出菜单（···）可切换为保护模式（Manual）。
         self._cook_realtime_mode = self._load_cook_realtime_pref()
@@ -226,12 +216,6 @@ class AITab(
         # 退化为保护模式直到本次 Agent 运行结束（每次运行开始时重置）。
         self._cook_realtime_suspended = False
 
-        # ★ 睡眠机制计数器
-        self._sleep_msg_counter = 0       # 当前 session 累计用户消息数
-        self._sleep_in_progress = False   # 防止并发睡眠
-
-        QtCore.QTimer.singleShot(2000, self._init_memory_system)
-        
         # 思考长度限制（已禁用，允许完整思考）
         self._max_thinking_length = float('inf')  # 不限制思考长度
         self._thinking_length_warning = float('inf')  # 不警告
@@ -381,19 +365,6 @@ class AITab(
         # 会话标签栏
         self._retranslate_session_tabs()
         print(f"[i18n] UI retranslated for language: {_lang or get_language()}")
-
-    # ==========================================================
-    # ★ 大脑启发式长期记忆系统
-    # ==========================================================
-
-    def _get_personality_injection(self) -> str:
-        """获取个性注入文本（附加到 system prompt 末尾）"""
-        if not self._is_memory_active() or not self._growth_tracker:
-            return ""
-        try:
-            return self._growth_tracker.get_personality_description()
-        except Exception:
-            return ""
 
     def _get_user_rules_injection(self) -> str:
         """获取用户自定义规则文本（附加到 system prompt 末尾）"""
@@ -2532,182 +2503,6 @@ class AITab(
         """/new — 新建会话"""
         self._new_session()
 
-    def _slash_memory(self):
-        """/memory — 显示记忆系统状态"""
-        from ..utils.memory_store import get_memory_store, ABSTRACTION_LEVELS, MEMORY_CATEGORIES
-        try:
-            store = get_memory_store()
-            stats = store.get_stats()
-            core_mems = store.get_core_memories(max_count=10)
-
-            lines = ["📊 **长期记忆系统状态**\n"]
-            lines.append(f"- 情景记忆 (Episodic): {stats.get('episodic_count', 0)} 条")
-            lines.append(f"- 语义记忆 (Semantic): {stats.get('semantic_count', 0)} 条")
-            lines.append(f"- 策略记忆 (Procedural): {stats.get('procedural_count', 0)} 条")
-            lines.append(f"- 嵌入后端: {stats.get('backend', 'unknown')}")
-            lines.append(f"- 向量维度: {stats.get('embedding_dim', 0)}")
-
-            if core_mems:
-                lines.append(f"\n🧠 **核心记忆 (L0)** — {len(core_mems)} 条:")
-                for i, mem in enumerate(core_mems, 1):
-                    conf = f"(conf={mem.confidence:.2f})" if hasattr(mem, 'confidence') else ""
-                    lines.append(f"  {i}. [{mem.category}] {mem.rule} {conf}")
-            else:
-                lines.append("\n🧠 核心记忆 (L0): 暂无")
-
-            # 显示成长指标
-            if self._memory_initialized and self._growth_tracker:
-                try:
-                    gm = self._growth_tracker.get_growth_metrics()
-                    lines.append(f"\n📈 **成长指标:**")
-                    lines.append(f"  - 成功率: {gm.get('success_rate', 0):.1%}")
-                    lines.append(f"  - 错误率: {gm.get('error_rate', 0):.1%}")
-                    lines.append(f"  - 成长分: {gm.get('growth_score', 0):.2f}")
-                    lines.append(f"  - 任务数: {gm.get('total_tasks', 0)}")
-                except Exception:
-                    pass
-
-            content = "\n".join(lines)
-            self._add_user_message("[/memory]")
-            resp = self._add_ai_response()
-            resp.set_content(content)
-            resp.finalize()
-        except Exception as e:
-            self._add_user_message("[/memory]")
-            resp = self._add_ai_response()
-            resp.set_content(f"❌ 记忆系统未就绪: {e}")
-            resp.finalize()
-
-    def _slash_remember(self):
-        """/remember — 弹出对话框让用户输入要记住的内容"""
-        from ..utils.memory_store import get_memory_store, SemanticRecord
-
-        text, ok = QtWidgets.QInputDialog.getText(
-            self, "📌 记住偏好", "输入要永久记住的内容（将存为 L0 核心记忆）:"
-        )
-        if not ok or not text.strip():
-            return
-
-        try:
-            store = get_memory_store()
-            record = SemanticRecord(
-                rule=text.strip(),
-                confidence=1.0,
-                category="preference",
-                abstraction_level=0,
-            )
-            rid = store.add_semantic(record)
-            self._add_user_message(f"[/remember] {text.strip()}")
-            resp = self._add_ai_response()
-            resp.set_content(f"✅ 已写入核心记忆 (L0): {text.strip()}\nID: `{rid}`")
-            resp.finalize()
-        except Exception as e:
-            self._add_user_message(f"[/remember]")
-            resp = self._add_ai_response()
-            resp.set_content(f"❌ 写入记忆失败: {e}")
-            resp.finalize()
-
-    def _slash_forget(self):
-        """/forget — 搜索并删除记忆"""
-        from ..utils.memory_store import get_memory_store
-
-        keyword, ok = QtWidgets.QInputDialog.getText(
-            self, "🧹 清除记忆", "输入关键词搜索要删除的记忆:"
-        )
-        if not ok or not keyword.strip():
-            return
-
-        try:
-            store = get_memory_store()
-            results = store.search_all_levels(
-                query=keyword.strip(), top_k=5, min_confidence=0.0
-            )
-            if not results:
-                self._add_user_message(f"[/forget] {keyword.strip()}")
-                resp = self._add_ai_response()
-                resp.set_content("未找到匹配的记忆。")
-                resp.finalize()
-                return
-
-            # 显示找到的记忆，让用户选择删除
-            items = []
-            for rec, score in results:
-                display = f"[L{rec.abstraction_level}][{rec.category}] {rec.rule[:60]} (conf={rec.confidence:.2f})"
-                items.append((rec.id, display))
-
-            choices = [d for _, d in items]
-            choice, ok2 = QtWidgets.QInputDialog.getItem(
-                self, "选择要删除的记忆", "找到以下匹配记忆:", choices, 0, False
-            )
-            if not ok2:
-                return
-
-            idx = choices.index(choice)
-            del_id = items[idx][0]
-            store.delete_semantic(del_id)
-
-            self._add_user_message(f"[/forget] {keyword.strip()}")
-            resp = self._add_ai_response()
-            resp.set_content(f"🗑 已删除记忆: {choice}")
-            resp.finalize()
-        except Exception as e:
-            self._add_user_message(f"[/forget]")
-            resp = self._add_ai_response()
-            resp.set_content(f"❌ 操作失败: {e}")
-            resp.finalize()
-
-    def _slash_search_mem(self):
-        """/search_mem — 搜索长期记忆"""
-        from ..utils.memory_store import get_memory_store, ABSTRACTION_LEVELS
-
-        keyword, ok = QtWidgets.QInputDialog.getText(
-            self, "🔍 搜索记忆", "输入搜索关键词:"
-        )
-        if not ok or not keyword.strip():
-            return
-
-        try:
-            store = get_memory_store()
-            results = store.search_all_levels(
-                query=keyword.strip(), top_k=10, min_confidence=0.0
-            )
-
-            self._add_user_message(f"[/search_mem] {keyword.strip()}")
-            resp = self._add_ai_response()
-
-            if not results:
-                resp.set_content("未找到相关记忆。")
-            else:
-                lines = [f"🔍 **搜索结果** — 关键词: `{keyword.strip()}`  ({len(results)} 条)\n"]
-                for i, (rec, score) in enumerate(results, 1):
-                    level_name = ABSTRACTION_LEVELS.get(rec.abstraction_level, "unknown")
-                    lines.append(
-                        f"{i}. **[L{rec.abstraction_level} {level_name}]** [{rec.category}] "
-                        f"conf={rec.confidence:.2f}  rel={score:.3f}\n"
-                        f"   {rec.rule}"
-                    )
-                resp.set_content("\n".join(lines))
-            resp.finalize()
-        except Exception as e:
-            self._add_user_message(f"[/search_mem]")
-            resp = self._add_ai_response()
-            resp.set_content(f"❌ 搜索失败: {e}")
-            resp.finalize()
-
-    def _slash_memories(self):
-        """/memories — 打开记忆库管理窗口（情景 / 语义 / 策略 增删改查）"""
-        try:
-            from .memory_manager_dialog import MemoryManagerDialog
-            # 直接 exec_，避免依赖 staticmethod exec_centered（旧版模块或热加载缺该方法时会报错）
-            MemoryManagerDialog(self).exec_()
-        except Exception as e:
-            # 不在此处二次 import MemoryMgrSheet：模块未加载全或热加载残留时会再触发 ImportError
-            QtWidgets.QMessageBox.critical(
-                None,
-                tr('memory_mgr.title'),
-                f"{tr('memory_mgr.err_load')}\n{e}",
-            )
-
     def _slash_network(self):
         """/network — 读取网络结构"""
         self._on_read_network()
@@ -2742,28 +2537,6 @@ class AITab(
         if cost > 0:
             lines.append(f"  - 预估费用: ${cost:.4f}")
         lines.append(f"  - 对话轮数: {len(self._conversation_history)}")
-
-        # 记忆统计
-        if self._memory_initialized and self._memory_store:
-            try:
-                stats = self._memory_store.get_stats()
-                lines.append(f"\n**记忆系统:**")
-                lines.append(f"  - 情景: {stats.get('episodic_count', 0)}")
-                lines.append(f"  - 语义: {stats.get('semantic_count', 0)}")
-                lines.append(f"  - 策略: {stats.get('procedural_count', 0)}")
-            except Exception:
-                pass
-
-        # 成长指标
-        if self._memory_initialized and self._growth_tracker:
-            try:
-                gm = self._growth_tracker.get_growth_metrics()
-                lines.append(f"\n**成长指标:**")
-                lines.append(f"  - 成功率: {gm.get('success_rate', 0):.1%}")
-                lines.append(f"  - 成长分: {gm.get('growth_score', 0):.2f}")
-                lines.append(f"  - 累计任务: {gm.get('total_tasks', 0)}")
-            except Exception:
-                pass
 
         self._add_user_message("[/status]")
         resp = self._add_ai_response()

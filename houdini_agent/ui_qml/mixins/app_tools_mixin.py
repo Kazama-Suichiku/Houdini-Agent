@@ -90,6 +90,16 @@ class ControllerAppToolsMixin:
         except Exception:
             pass
 
+    def _is_memory_write(self, tool_name, kwargs):
+        """记忆目录内的 write_file / edit_file 不弹确认（与 Claude Code 一致）。"""
+        if tool_name not in ("write_file", "edit_file"):
+            return False
+        try:
+            from houdini_agent.core.memory_files import is_memory_path
+            return is_memory_path(str((kwargs or {}).get("path") or ""))
+        except Exception:
+            return False
+
     # ---- 主线程侧：__app_exec__ 伪工具 ----
     @staticmethod
     def _app_exec_main(kwargs):
