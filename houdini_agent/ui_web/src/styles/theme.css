@@ -1,0 +1,156 @@
+/* 设计令牌。布局与交互参照 Claude 桌面端：暖中性色、居中阅读栏、低对比描边、
+   助手正文用衬线体、圆角卡片式输入框。全部是本项目自己的取值与开源字体。 */
+
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/source-serif-4";
+@import "@fontsource-variable/jetbrains-mono";
+
+:root {
+  --font-ui: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --font-serif: "Source Serif 4 Variable", "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, "Microsoft YaHei UI", serif;
+  --font-mono: "JetBrains Mono Variable", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
+
+  --scale: 1;
+  --fs-xs: calc(11.5px * var(--scale));
+  --fs-sm: calc(13px * var(--scale));
+  --fs-md: calc(14.5px * var(--scale));
+  --fs-lg: calc(16.5px * var(--scale));
+  --fs-xl: calc(20px * var(--scale));
+  --fs-2xl: calc(28px * var(--scale));
+  --lh-prose: 1.65;
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --r-full: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --col-width: 760px;     /* 对话阅读栏宽度 */
+  --sidebar-width: 272px;
+  --panel-width: 480px;   /* 右侧 artifact / inspector 面板 */
+  --titlebar-h: 40px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+
+  /* ---- light（日光） ---- */
+  --bg: #faf9f5;
+  --bg-sidebar: #f3f1ea;
+  --surface: #ffffff;
+  --surface-2: #f0eee6;
+  --surface-hover: rgba(31, 30, 29, 0.05);
+  --surface-active: rgba(31, 30, 29, 0.09);
+  --user-bubble: #efece3;
+  --text: #1f1e1d;
+  --text-2: #3d3c39;
+  --text-muted: #73726c;
+  --text-faint: #9c9a92;
+  --border: rgba(31, 30, 29, 0.13);
+  --border-strong: rgba(31, 30, 29, 0.22);
+  --accent: #c96442;
+  --accent-hover: #b4552f;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(201, 100, 66, 0.12);
+  --ok: #4f8a3c;
+  --warn: #b7791f;
+  --danger: #c2410c;
+  --info: #2f6db5;
+  --code-bg: #f3f1ea;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 18px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --scrim: rgba(20, 20, 19, 0.35);
+  color-scheme: light;
+}
+
+/* ---- dark（石墨，默认深色） ---- */
+:root[data-theme="dark"] {
+  --bg: #262624;
+  --bg-sidebar: #1f1e1d;
+  --surface: #30302e;
+  --surface-2: #2b2a28;
+  --surface-hover: rgba(240, 238, 230, 0.06);
+  --surface-active: rgba(240, 238, 230, 0.1);
+  --user-bubble: #141413;
+  --text: #f0eee6;
+  --text-2: #d6d3c8;
+  --text-muted: #a6a39a;
+  --text-faint: #7c7a73;
+  --border: rgba(240, 238, 230, 0.11);
+  --border-strong: rgba(240, 238, 230, 0.2);
+  --accent: #d97757;
+  --accent-hover: #e48a6b;
+  --accent-text: #1f1e1d;
+  --accent-soft: rgba(217, 119, 87, 0.16);
+  --ok: #7cb36a;
+  --warn: #e0a64a;
+  --danger: #ef7b5a;
+  --info: #7aa7e0;
+  --code-bg: #1f1e1d;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 18px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --scrim: rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+:root[data-theme="dark"][data-tone="noir"] {
+  --bg: #161615;
+  --bg-sidebar: #10100f;
+  --surface: #20201e;
+  --surface-2: #1b1b1a;
+  --user-bubble: #2a2a28;
+  --code-bg: #10100f;
+}
+:root[data-theme="dark"][data-tone="midnight"] {
+  --bg: #1a1d24;
+  --bg-sidebar: #14171d;
+  --surface: #232731;
+  --surface-2: #1e222a;
+  --user-bubble: #10131a;
+  --code-bg: #14171d;
+}
+
+/* 强调色（设置 › 外观 › 强调色） */
+:root[data-accent="neutral"] { --accent: #6b6a65; --accent-hover: #575651; --accent-soft: rgba(107, 106, 101, 0.14); }
+:root[data-theme="dark"][data-accent="neutral"] { --accent: #c9c6bb; --accent-hover: #e0ddd3; --accent-soft: rgba(201, 198, 187, 0.14); --accent-text: #1f1e1d; }
+:root[data-accent="steel"] { --accent: #3f6f9f; --accent-hover: #335d87; --accent-soft: rgba(63, 111, 159, 0.14); }
+:root[data-theme="dark"][data-accent="steel"] { --accent: #7fa8d2; --accent-hover: #97badd; --accent-soft: rgba(127, 168, 210, 0.16); }
+:root[data-accent="celadon"] { --accent: #3f8a76; --accent-hover: #33725f; --accent-soft: rgba(63, 138, 118, 0.14); }
+:root[data-theme="dark"][data-accent="celadon"] { --accent: #79c2ac; --accent-hover: #91d0bc; --accent-soft: rgba(121, 194, 172, 0.16); }
+:root[data-accent="clay"] { --accent: #c96442; --accent-hover: #b4552f; }
+
+/* 字体方案 */
+:root[data-font="modern"] { --font-serif: var(--font-ui); }
+:root[data-font="mono"] { --font-serif: var(--font-ui); }
+
+/* 密度 */
+:root[data-density="compact"] { --lh-prose: 1.5; --space-4: 12px; --space-5: 18px; }
+:root[data-density="roomy"] { --lh-prose: 1.72; }
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+::selection { background: var(--accent-soft); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+*:hover::-webkit-scrollbar-thumb { background-color: var(--border-strong); }
+::-webkit-scrollbar-track { background: transparent; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
