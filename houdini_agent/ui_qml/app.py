@@ -2,7 +2,7 @@
 """
 Houdini entry point for the QML UI.
 
-`launcher.show_tool()` routes here (unless HAGENT_UI=legacy). Builds a
+`launcher.show_tool()` routes here. Builds a
 Houdini-parented window hosting the QML view. Re-launching closes the old
 window and reloads the bridge modules + QML from disk (dev hot-reload).
 """

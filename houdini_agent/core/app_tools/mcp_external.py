@@ -568,17 +568,7 @@ def _build_schemas() -> List[dict]:
             }})
     CONFIRM.clear()
     CONFIRM.update(_name_map)
-    _register_confirm(_name_map.keys())
     return out
-
-
-def _register_confirm(names) -> None:
-    """controller_shared.CONFIRM_TOOLS 在导入时就算好了，动态出现的 MCP 工具名需原地补进去，
-    否则确认模式拦不到它们。"""
-    cs = sys.modules.get("houdini_agent.ui_qml.controller_shared")
-    ct = getattr(cs, "CONFIRM_TOOLS", None) if cs is not None else None
-    if isinstance(ct, set):
-        ct.update(names)
 
 
 def mcp_schemas(force: bool = False) -> List[dict]:

@@ -29,7 +29,7 @@ User request → AI plans → call tools → inspect results → call more tools
 - **Stop anytime** — interrupt the running agent loop at any point
 - **Smart context management** — round-based conversation trimming that never truncates user/assistant messages, only compresses tool results
 - **Memory** — Claude Code-style instruction files (`HOUDINI_AGENT.md`, user rules) plus file-based auto memory (`MEMORY.md` index + one file per memory)
-- **Plugin system** — external community extensions via `plugins/` directory with hook events, custom tools, UI buttons, and settings
+- **Plugin system** — external community extensions via `plugins/` directory with hook events, custom tools, and settings
 - **User Rules** — Cursor-style persistent context rules that are automatically injected into every AI request
 
 ### Supported AI Providers
@@ -289,20 +289,19 @@ Houdini-Agent/
     ├── bridge/                     # Standalone⇄Houdini IPC
     │   ├── client.py              # BridgeClient — localhost socket client
     │   └── server.py              # bridge server (runs in Houdini, dispatches tools on main thread)
-    ├── ui/                         # Legacy PySide widgets UI (fallback, HAGENT_UI=legacy)
-    ├── core/                       # Legacy UI core (main_window / agent_runner / session_manager mixins)
-    ├── main.py                     # Legacy module entry (fallback)
+    ├── core/                       # Agent runtime: system prompt, instructions + memory files, permissions,
+    │                               #   hooks.json, task ledger, app_tools/ (app-side tool modules)
+    ├── main.py                     # In-Houdini entry (main.show_tool → QML UI)
     ├── shelf_tool.py               # Houdini shelf tool integration
     ├── qt_compat.py                # PySide2/PySide6 compatibility layer
     ├── launcher/                   # Houdini discovery & launch (houdini_discovery.py)
     ├── houdini_package/            # Bridge package payload installed into Houdini's packages/
-    ├── skills/                     # Pre-built analysis scripts (auto-registered as skill:xxx tools)
+    ├── skills/                     # SKILL.md skills (Agent Skills standard, loaded on demand)
     └── utils/
         ├── ai_client.py           # AI API client (streaming, Function Calling, web search)
         ├── ai_client_*.py         # Provider / context / streaming / agent-loop mixins
         ├── doc_rag.py             # Local doc index (nodes/VEX/HOM O(1) lookup)
         ├── token_optimizer.py     # Token budget & compression (tiktoken-powered)
-        ├── ultra_optimizer.py     # System prompt & tool definition optimizer
         ├── updater.py             # Auto-updater (GitHub Releases, ETag caching, notification)
         ├── plan_manager.py        # Plan mode data model & persistence
         ├── hooks.py               # Plugin hook system (HookManager, PluginContext, PluginLoader)
@@ -450,12 +449,10 @@ The agent supports external community extensions via a plugin architecture:
 - **PluginContext** — API object passed to each plugin's `register(ctx)` function, providing:
   - `ctx.on(event, callback)` — register event hooks
   - `ctx.register_tool(name, description, schema, handler)` — register custom AI-callable tools
-  - `ctx.register_button(icon, tooltip, callback)` — add toolbar buttons
-  - `ctx.insert_chat_card(widget)` — insert custom UI into the chat area
   - `ctx.get_setting(key)` / `ctx.set_setting(key, value)` — persistent per-plugin settings
-- **Decorator API** — `@hook`, `@tool`, `@ui_button` decorators for declarative plugin development
+- **Decorator API** — `@hook`, `@tool` decorators for declarative plugin development
 - **7 hook events**: `on_before_request`, `on_after_response`, `on_before_tool`, `on_after_tool`, `on_content_chunk`, `on_session_start`, `on_session_end`
-- **Plugin Manager UI** — tabbed dialog (Plugins / Tools / Skills) for enabling/disabling plugins, managing tool visibility, configuring user skill directories, and editing plugin settings
+- **Plugin Manager** — Settings › Plugins (Plugins / Tools / Skills) for enabling/disabling plugins, tool visibility, user skill directory, and plugin settings. Plugins load and run in the desktop app process; plugin tools go through the confirm gate.
 
 Plugins are managed via `config/plugins.json`. See `plugins/PLUGIN_DEV_GUIDE.md` for development documentation.
 

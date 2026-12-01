@@ -14,7 +14,7 @@ import re
 
 
 def _make_system_prompt(with_thinking=True):
-    """Build the canonical Houdini TA system prompt without depending on legacy UI."""
+    """Build the canonical Houdini TA system prompt."""
     try:
         from houdini_agent.core.system_prompt import build_system_prompt
         return build_system_prompt(with_thinking=with_thinking, skip_doc_index=False)

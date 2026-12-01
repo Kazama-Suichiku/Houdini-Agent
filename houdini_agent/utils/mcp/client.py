@@ -1414,31 +1414,10 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         """
         print(f"[MCP Client] 执行工具: {tool_name}, 参数: {list(arguments.keys())}")
 
-        # ★ Hook: on_before_tool — 允许插件拦截/审计/修改参数
-        try:
-            from ..hooks import get_hook_manager as _ghm
-            _hm = _ghm()
-            _hm.fire('on_before_tool', tool_name=tool_name, args=arguments)
-        except Exception:
-            pass
-
         handler_name = self._TOOL_DISPATCH.get(tool_name)
 
-        # ★ 如果内部分派表中不存在，尝试外部工具（HookManager + ToolRegistry）
+        # 内部分派表中不存在：尝试 ToolRegistry
         if handler_name is None:
-            try:
-                from ..hooks import get_hook_manager as _ghm
-                _hm = _ghm()
-                if _hm.has_external_tool(tool_name):
-                    result = _hm.execute_external_tool(tool_name, arguments)
-                    # ★ Hook: on_after_tool
-                    try:
-                        _hm.fire('on_after_tool', tool_name=tool_name, args=arguments, result=result)
-                    except Exception:
-                        pass
-                    return result
-            except Exception:
-                pass
             # ★ 尝试 ToolRegistry（Skill 工具以 skill: 前缀注册）
             try:
                 from ..tool_registry import get_tool_registry
@@ -1449,11 +1428,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
                         result = _handler(arguments)
                         if not isinstance(result, dict):
                             result = {"success": True, "result": str(result)}
-                        try:
-                            _ghm_inst = _ghm()
-                            _ghm_inst.fire('on_after_tool', tool_name=tool_name, args=arguments, result=result)
-                        except Exception:
-                            pass
                         return result
             except Exception:
                 pass
@@ -1468,12 +1442,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
             # 工具返回失败时，自动附加用法提示
             if not result.get("success") and result.get("error"):
                 result["error"] = self._append_usage_hint(tool_name, result["error"])
-            # ★ Hook: on_after_tool — 通知插件工具执行完成
-            try:
-                from ..hooks import get_hook_manager as _ghm
-                _ghm().fire('on_after_tool', tool_name=tool_name, args=arguments, result=result)
-            except Exception:
-                pass
             return result
         except Exception as e:
             import traceback

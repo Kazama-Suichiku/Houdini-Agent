@@ -6,7 +6,7 @@ Hook 插件系统 (Plugin Hook System)
   - HookManager: 单例，管理所有 hook 注册和事件分发
   - PluginLoader: 扫描 plugins/ 目录，加载插件模块
   - PluginContext: 传给每个插件的上下文对象（API 入口）
-  - 装饰器 API: @hook, @tool, @ui_button
+  - 装饰器 API: @hook, @tool
 
 支持的事件:
   on_before_request  — AI API 请求前（可修改 messages）
@@ -82,10 +82,6 @@ class HookManager:
         self._hooks: Dict[str, List[Tuple[int, Callable]]] = {e: [] for e in ALL_EVENTS}
         # 外部工具: tool_name -> {"schema": {...}, "handler": callable, "plugin": str}
         self._external_tools: Dict[str, Dict[str, Any]] = {}
-        # UI 按钮: [(plugin_name, icon, tooltip, callback), ...]
-        self._ui_buttons: List[Tuple[str, str, str, Callable]] = []
-        # UI Bridge 引用（由 AITab 初始化时设置）
-        self._ui_bridge: Optional[PluginUIBridge] = None
 
     # ---------- 事件注册 ----------
 
@@ -251,106 +247,11 @@ class HookManager:
         except Exception as e:
             return {"success": False, "error": f"外部工具 {name} 执行失败: {e}"}
 
-    # ---------- UI 按钮管理 ----------
-
-    def register_button(self, plugin_name: str, icon: str, tooltip: str,
-                        callback: Callable):
-        """注册 UI 按钮"""
-        self._ui_buttons.append((plugin_name, icon, tooltip, callback))
-
-    def unregister_buttons_by_plugin(self, plugin_name: str):
-        """注销指定插件的所有按钮"""
-        self._ui_buttons = [b for b in self._ui_buttons if b[0] != plugin_name]
-
-    def get_buttons(self) -> List[Tuple[str, str, str, Callable]]:
-        """获取所有注册的 UI 按钮"""
-        return list(self._ui_buttons)
-
-    # ---------- UI Bridge ----------
-
-    def set_ui_bridge(self, bridge: PluginUIBridge):
-        """设置 UI 桥接（由 AITab 初始化时调用）"""
-        self._ui_bridge = bridge
-
-    def get_ui_bridge(self) -> Optional[PluginUIBridge]:
-        """获取 UI 桥接"""
-        return self._ui_bridge
-
     # ---------- 重置 ----------
 
     def reset(self):
         """完全重置（用于重载插件时）"""
         self._init()
-
-
-# ============================================================
-# PluginUIBridge — UI API 桥接层
-# ============================================================
-
-class PluginUIBridge:
-    """桥接插件与 UI 层，提供线程安全的 UI 操作
-
-    由 AITab.__init__ 创建并传入 chat_layout 引用。
-    插件通过 PluginContext 间接使用这些能力。
-    """
-
-    def __init__(self):
-        self._chat_layout = None         # QVBoxLayout 引用
-        self._button_container = None    # QHBoxLayout 引用
-        self._insert_card_signal = None  # Signal 引用（线程安全插入）
-        self._ai_tab = None              # AITab 引用
-
-    def set_chat_layout(self, layout):
-        self._chat_layout = layout
-
-    def set_button_container(self, container):
-        self._button_container = container
-
-    def set_insert_card_signal(self, signal):
-        self._insert_card_signal = signal
-
-    def set_ai_tab(self, ai_tab):
-        self._ai_tab = ai_tab
-
-    def insert_chat_card(self, widget):
-        """在聊天区域插入自定义 QWidget（主线程安全）"""
-        if self._insert_card_signal:
-            # 通过信号调度到主线程
-            self._insert_card_signal.emit(widget)
-        elif self._chat_layout:
-            # 直接插入（仅在主线程调用时安全）
-            try:
-                self._chat_layout.insertWidget(
-                    self._chat_layout.count() - 1, widget)
-            except Exception as e:
-                print(f"[Hook] ⚠ insert_chat_card error: {e}")
-
-    def mount_buttons(self):
-        """将所有注册的插件按钮挂载到工具栏"""
-        if not self._button_container:
-            return
-        manager = get_hook_manager()
-        try:
-            from houdini_agent.qt_compat import QtWidgets, QtCore
-        except ImportError:
-            return
-
-        # ★ 先清空旧按钮，防止重复挂载
-        while self._button_container.count():
-            item = self._button_container.takeAt(0)
-            w = item.widget()
-            if w:
-                w.setParent(None)
-                w.deleteLater()
-
-        for plugin_name, icon, tooltip, callback in manager.get_buttons():
-            btn = QtWidgets.QPushButton(icon)
-            btn.setToolTip(tooltip)
-            btn.setObjectName("pluginToolbarBtn")
-            btn.setCursor(QtCore.Qt.PointingHandCursor)
-            btn.setFixedSize(28, 28)
-            btn.clicked.connect(callback)
-            self._button_container.addWidget(btn)
 
 
 # ============================================================
@@ -392,21 +293,6 @@ class PluginContext:
             handler=handler, plugin_name=self._plugin_name,
         )
 
-    # ---------- UI ----------
-
-    def register_button(self, icon: str, tooltip: str, callback: Callable):
-        """注册工具栏按钮"""
-        self._manager.register_button(
-            self._plugin_name, icon, tooltip, callback)
-
-    def insert_chat_card(self, widget):
-        """在聊天区域插入自定义 QWidget"""
-        bridge = self._manager.get_ui_bridge()
-        if bridge:
-            bridge.insert_chat_card(widget)
-        else:
-            print(f"[Hook] ⚠ UI bridge not available, cannot insert chat card")
-
     # ---------- 设置 ----------
 
     def get_setting(self, key: str, default: Any = None) -> Any:
@@ -432,7 +318,6 @@ class PluginContext:
             self._manager.unregister(event, callback)
         self._registered_hooks.clear()
         self._manager.unregister_tools_by_plugin(self._plugin_name)
-        self._manager.unregister_buttons_by_plugin(self._plugin_name)
 
 
 # ============================================================
@@ -531,10 +416,9 @@ def _load_single_plugin(filepath: Path, module_name: str,
                          manager: HookManager):
     """加载单个插件"""
     # ★ 清空装饰器收集器，防止多插件之间串扰
-    global _pending_hooks, _pending_tools, _pending_buttons
+    global _pending_hooks, _pending_tools
     _pending_hooks = []
     _pending_tools = []
-    _pending_buttons = []
 
     spec = importlib.util.spec_from_file_location(
         f"houdini_plugins.{module_name}", str(filepath))
@@ -616,10 +500,6 @@ def reload_plugin(plugin_name: str) -> bool:
         del _loaded_plugins[plugin_name]
         # 重新加载
         _load_single_plugin(filepath, module_name, disabled_list, manager)
-        # 重新挂载 UI 按钮
-        bridge = manager.get_ui_bridge()
-        if bridge:
-            bridge.mount_buttons()
         print(f"[Hook] ↻ 插件 {plugin_name} 已重载")
         return True
     except Exception as e:
@@ -651,10 +531,6 @@ def enable_plugin(plugin_name: str) -> bool:
                 disabled.remove(plugin_name)
                 _plugin_config["disabled"] = disabled
                 _save_plugin_config()
-            # 重新挂载按钮
-            bridge = manager.get_ui_bridge()
-            if bridge:
-                bridge.mount_buttons()
             print(f"[Hook] ✔ 插件 {plugin_name} 已启用")
             return True
         except Exception as e:
@@ -683,12 +559,6 @@ def disable_plugin(plugin_name: str) -> bool:
         disabled.append(plugin_name)
         _plugin_config["disabled"] = disabled
         _save_plugin_config()
-
-    # 重新挂载按钮（移除已禁用的）
-    manager = get_hook_manager()
-    bridge = manager.get_ui_bridge()
-    if bridge:
-        bridge.mount_buttons()
 
     print(f"[Hook] ✖ 插件 {plugin_name} 已禁用")
     return True
@@ -736,11 +606,6 @@ def reload_all_plugins():
     _plugins_loaded = False
     # 重新加载
     load_all_plugins()
-    # 重新挂载按钮
-    manager = get_hook_manager()
-    bridge = manager.get_ui_bridge()
-    if bridge:
-        bridge.mount_buttons()
 
 
 # ============================================================
@@ -750,7 +615,6 @@ def reload_all_plugins():
 # 装饰器收集器（用于自动注册模式）
 _pending_hooks: List[Tuple[str, Callable, int]] = []
 _pending_tools: List[Dict[str, Any]] = []
-_pending_buttons: List[Dict[str, Any]] = []
 
 
 def hook(event: str, priority: int = 0):
@@ -786,27 +650,9 @@ def tool(name: str, description: str, parameters: dict):
     return decorator
 
 
-def ui_button(icon: str, tooltip: str):
-    """装饰器：注册 UI 按钮
-
-    用法:
-        @ui_button(icon="📊", tooltip="Stats")
-        def on_click(ctx):
-            print("Clicked!")
-    """
-    def decorator(func):
-        _pending_buttons.append({
-            "icon": icon,
-            "tooltip": tooltip,
-            "callback": func,
-        })
-        return func
-    return decorator
-
-
 def _apply_decorators(ctx: PluginContext):
-    """将装饰器收集的钩子/工具/按钮注册到 ctx"""
-    global _pending_hooks, _pending_tools, _pending_buttons
+    """将装饰器收集的钩子/工具注册到 ctx"""
+    global _pending_hooks, _pending_tools
 
     for event, callback, priority in _pending_hooks:
         ctx.on(event, callback, priority)
@@ -815,15 +661,10 @@ def _apply_decorators(ctx: PluginContext):
             name=t["name"], description=t["description"],
             schema=t["parameters"], handler=t["handler"],
         )
-    for b in _pending_buttons:
-        ctx.register_button(
-            icon=b["icon"], tooltip=b["tooltip"], callback=b["callback"],
-        )
 
     # 清空收集器
     _pending_hooks = []
     _pending_tools = []
-    _pending_buttons = []
 
 
 # ============================================================

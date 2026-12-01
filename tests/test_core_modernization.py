@@ -10,7 +10,6 @@ from houdini_agent.utils.ai_client_agent import AIClientAgentMixin
 from houdini_agent.utils.ai_client_context import AIClientContextMixin
 from houdini_agent.utils.ai_client_providers import AIClientProvidersMixin
 from houdini_agent.utils.ai_client_streaming import AIClientStreamingMixin
-from houdini_agent.utils.ultra_optimizer import UltraOptimizer
 
 
 # ── 1. Anthropic thinking + temperature & thinking_block round-trip ─────────
@@ -236,14 +235,7 @@ def test_guidance_think_not_injected_when_think_tags_false():
     assert seen_tool_contents == ['ok_val']
 
 
-# ── 4. UltraOptimizer preserves VEX // comments & slimmed system prompt ─────
-
-def test_ultra_optimizer_preserves_vex_comments():
-    sample = "Use VEX:\n// compute point offset\n@P.y += 1.0;\n\n\n\nDone."
-    out = UltraOptimizer.compress_system_prompt(sample)
-    assert '// compute point offset' in out
-    assert '\n\n\n' not in out
-
+# ── 4. Slimmed system prompt ─────
 
 def test_canonical_system_prompt_is_slim_and_complete():
     p_think = build_system_prompt(with_thinking=True, language='zh')

@@ -9,14 +9,14 @@
   1. PLUGIN_INFO dict — 插件元数据
   2. register(ctx) 函数 — 入口，ctx 是 PluginContext 实例
 
-★ 也支持装饰器 API (@hook / @tool / @ui_button)，详见下方示例。
+★ 也支持装饰器 API (@hook / @tool)，详见下方示例。
 """
 
 PLUGIN_INFO = {
     "name": "Example Plugin",
     "version": "1.1.0",
     "author": "Houdini Agent Community",
-    "description": "Demonstrates all plugin capabilities: hooks, tools, buttons, settings, decorators",
+    "description": "Demonstrates all plugin capabilities: hooks, tools, settings, decorators",
     "settings": [
         {
             "key": "log_level",
@@ -49,20 +49,17 @@ PLUGIN_INFO = {
 #       因此不会与其他插件冲突。
 # ─────────────────────────────────────────────
 
-# from houdini_agent.utils.hooks import hook, tool, ui_button
+# from houdini_agent.utils.hooks import hook, tool
 #
 # @hook("on_content_chunk")
 # def on_content(content, iteration=0):
 #     """实时监听 AI 输出的每个文本块"""
 #     pass  # 可以做字数统计、内容过滤等
 #
-# @tool(name="decorator_example", description="Decorator-registered tool")
+# @tool(name="decorator_example", description="Decorator-registered tool",
+#       parameters={"type": "object", "properties": {}})
 # def decorator_tool(args):
 #     return {"success": True, "result": "From decorator!"}
-#
-# @ui_button(icon="🎯", tooltip="Decorator Button")
-# def on_btn():
-#     print("Decorator button clicked!")
 
 
 def register(ctx):
@@ -71,8 +68,6 @@ def register(ctx):
     可用 API:
       ctx.on(event, callback, priority=100)  — 注册事件钩子
       ctx.register_tool(...)                 — 注册自定义工具（AI 可调用）
-      ctx.register_button(icon, ...)         — 注册工具栏按钮
-      ctx.insert_chat_card(widget)           — 在聊天区域插入自定义 QWidget
       ctx.get_setting(key)                   — 读取插件设置
       ctx.set_setting(key, value)            — 写入插件设置
       ctx.log(msg)                           — 输出日志
@@ -83,8 +78,8 @@ def register(ctx):
       on_before_tool      — (tool_name, args)
       on_after_tool       — (tool_name, args, result)
       on_content_chunk    — (content, iteration)
-      on_session_start    — (session_id)
-      on_session_end      — (session_id)
+      on_session_start    — (session_id)  新建对话
+      on_session_end      — (session_id)  删除对话
     """
 
     # ─────────────────────────────────────────────
@@ -102,7 +97,7 @@ def register(ctx):
 
     # ─────────────────────────────────────────────
     # 2. 注册自定义工具 — AI 可以调用此工具
-    #    工具会自动注册到 ToolRegistry，在所有模式下可用
+    #    从下一个新对话起出现在 Agent 模式的工具列表里（Ask/Plan 只读模式不提供）
     # ─────────────────────────────────────────────
     if ctx.get_setting("enable_greeting", True):
         prefix = ctx.get_setting("greeting_prefix", "Hello")
@@ -131,19 +126,7 @@ def register(ctx):
         )
 
     # ─────────────────────────────────────────────
-    # 3. 注册工具栏按钮
-    # ─────────────────────────────────────────────
-    def on_button_click():
-        ctx.log("Example button clicked!")
-
-    ctx.register_button(
-        icon="👋",
-        tooltip="Example Plugin Greeting",
-        callback=on_button_click,
-    )
-
-    # ─────────────────────────────────────────────
-    # 4. 管道式过滤 prompt（on_before_request）
+    # 3. 管道式过滤 prompt（on_before_request）
     #    注意回调签名支持 (messages) 或 (messages, **kwargs)
     # ─────────────────────────────────────────────
     def add_custom_instruction(messages, **kwargs):
@@ -158,7 +141,7 @@ def register(ctx):
     ctx.on("on_before_request", add_custom_instruction)
 
     # ─────────────────────────────────────────────
-    # 5. 会话开始/结束 钩子
+    # 4. 会话开始/结束 钩子
     # ─────────────────────────────────────────────
     ctx.on("on_session_start", lambda session_id, **kw:
            ctx.log(f"Session started: {session_id}"))

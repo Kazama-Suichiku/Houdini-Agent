@@ -31,8 +31,7 @@ def detect_dcc():
 def launch_houdini_agent():
     """启动 Houdini Agent
 
-    默认打开新的 QML / Qt Quick 界面（Mono Editorial 重构）。
-    设环境变量 HAGENT_UI=legacy 可回退到旧的 QtWidgets 界面。
+    打开 QML / Qt Quick 界面。
     """
     repo_root = os.path.dirname(os.path.abspath(__file__))
     tool_path = os.path.join(repo_root, "houdini_agent")
@@ -46,8 +45,6 @@ def launch_houdini_agent():
     for k in old_mods:
         del sys.modules[k]
 
-    ui = os.environ.get("HAGENT_UI", "qml").strip().lower()
-
     try:
         import importlib
         try:
@@ -55,16 +52,6 @@ def launch_houdini_agent():
             start_bridge()
         except Exception:
             pass
-        if ui == "legacy":
-            # 旧的 QtWidgets 界面
-            if 'main' in sys.modules:
-                import main
-                importlib.reload(main)
-            else:
-                import main
-            return main.show_tool()
-
-        # 新的 QML 界面（默认）
         from houdini_agent.ui_qml import app as qml_app
         importlib.reload(qml_app)
         return qml_app.show_tool()

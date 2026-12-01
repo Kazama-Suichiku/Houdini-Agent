@@ -4,18 +4,11 @@
 
 1. Create a `.py` file in this `plugins/` directory (files starting with `_` are ignored)
 2. Define a `PLUGIN_INFO` dict and a `register(ctx)` function
-3. Restart Houdini Agent or click "Reload All" in Plugin Manager
+3. Restart Houdini Agent, or click "Reload" in Settings › Plugins and start a new chat
 
-## Architecture Overview
-
-The plugin system integrates with the unified ToolRegistry which manages all tools:
-
-- Core Tools (38+): Built-in Houdini operations
-- Skills (9+): Pre-optimized Python analysis scripts
-- Plugin Tools: Tools registered by plugins via ctx.register_tool()
-- User Skills: User-defined skills in a custom directory
-
-Plugin Manager UI has 3 tabs: Plugins, Tools, Skills.
+Plugins are loaded and run inside the desktop app process (not inside Houdini).
+To touch the Houdini scene from a plugin tool, return instructions for the agent
+or keep the work to files/network; scene edits belong to the agent's own tools.
 
 ## Plugin File Structure
 
@@ -40,7 +33,15 @@ def register(ctx):
 
 `ctx.on(event_name, callback, priority=0)`
 
-Events: on_before_request, on_after_response, on_before_tool, on_after_tool, on_content_chunk, on_session_start, on_session_end.
+| Event | Arguments | Notes |
+|-------|-----------|-------|
+| `on_before_request` | `messages` → return `messages` | filter; runs before every model request |
+| `on_after_response` | `result`, `model`, `provider` | |
+| `on_before_tool` | `tool_name`, `args` | |
+| `on_after_tool` | `tool_name`, `args`, `result` | |
+| `on_content_chunk` | `content`, `iteration` | streamed text |
+| `on_session_start` | `session_id` | new chat created |
+| `on_session_end` | `session_id` | chat deleted |
 
 Always include `**kwargs` in callbacks for forward compatibility.
 
@@ -50,11 +51,9 @@ Always include `**kwargs` in callbacks for forward compatibility.
 ctx.register_tool(name="my_tool", description="desc", schema={...}, handler=fn)
 ```
 
-Tools auto-register to ToolRegistry, available in Agent/Ask/Plan modes.
-
-### UI Buttons
-
-`ctx.register_button(icon="icon", tooltip="tip", callback=fn)`
+- The tool is offered to the agent in Agent mode from the next new chat.
+- It is not offered in Ask / Plan (read-only) modes.
+- With "Approve each step" on, every call asks the user first.
 
 ### Settings
 
@@ -67,25 +66,26 @@ Tools auto-register to ToolRegistry, available in Agent/Ask/Plan modes.
 ## Decorator API
 
 ```python
-from houdini_agent.utils.hooks import hook, tool, ui_button
+from houdini_agent.utils.hooks import hook, tool
 
 @hook("on_after_tool")
 def my_hook(tool_name, args, result, **kwargs):
     pass
 
-@tool(name="my_tool", description="desc")
+@tool(name="my_tool", description="desc", parameters={"type": "object", "properties": {}})
 def handler(args):
-    return {"success": True}
+    return {"success": True, "result": "done"}
 ```
 
-## User Skills
+## Plugins vs. hooks.json vs. skills
 
-Set path in config/houdini_ai.ini under [skills] user_skill_dir, or use Plugin Manager Skills tab.
+- **Plugins** (this folder): Python code — new tools, event listeners, prompt filters.
+- **hooks.json** (`%LOCALAPPDATA%\HoudiniAgent\hooks.json`): run any external command before/after tools, on prompt submit, on turn end; can block or rewrite tool calls. No Python needed.
+- **Skills** (`%LOCALAPPDATA%\HoudiniAgent\skills\<name>\SKILL.md`): Markdown instructions the agent loads on demand.
 
 ## Notes
 
-- Files starting with _ are not auto-loaded
-- Avoid blocking operations
-- Use ctx.log() for logging
-- Tool handlers return {"success": True/False, "result": "..."}
-- See _example_plugin.py for complete example
+- Files starting with `_` are not auto-loaded
+- Avoid blocking operations in hooks (they run on the agent thread)
+- Tool handlers return `{"success": True/False, "result": "...", "error": "..."}`
+- See `_example_plugin.py` for a complete example

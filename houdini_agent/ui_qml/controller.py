@@ -214,11 +214,8 @@ class Controller(
         self._models_refresh_quiet = False
         self._models_updated_at = self._cached_models_updated_at()
         self._node_name_map = {}     # bare name -> full path (for resolve)
-        try:
-            from houdini_agent.ui.i18n import get_language
-            self._lang = get_language()
-        except Exception:
-            self._lang = "zh"
+        from houdini_agent.utils.lang import get_language
+        self._lang = get_language()
 
         # 模型目录：同步、无网络地从磁盘缓存回填（merge 策略下静态表 + live 缓存合并；
         # 无缓存/坏缓存时 catalog 返回静态表，此处回填等价于静态表本身）
@@ -1076,7 +1073,13 @@ class Controller(
 
     # ---- multi-session ----
     def _add_session(self, title=None, parent_id=""):
-        self._sessions.append({"id": uuid.uuid4().hex[:8], "title": title or "新对话",
+        sid = uuid.uuid4().hex[:8]
+        try:
+            from houdini_agent.utils.hooks import get_hook_manager as _ghm
+            _ghm().fire("on_session_start", session_id=sid)
+        except Exception:
+            pass
+        self._sessions.append({"id": sid, "title": title or "新对话",
                                "rows": [], "history": [], "updated": time.time(),
                                "pinned": False, "parent_id": parent_id or "",
                                "provider": self._provider, "model": self._model_name})
@@ -1717,6 +1720,11 @@ class Controller(
             return
         if idx < 0 or idx >= len(self._sessions) or len(self._sessions) <= 1:
             return
+        try:
+            from houdini_agent.utils.hooks import get_hook_manager as _ghm
+            _ghm().fire("on_session_end", session_id=self._sessions[idx].get("id", ""))
+        except Exception:
+            pass
         self._close_session_now(idx)
 
     def _rel_time(self, ts):
@@ -2000,11 +2008,8 @@ class Controller(
 
     def _set_language(self, lang):
         self._lang = lang
-        try:
-            from houdini_agent.ui.i18n import set_language
-            set_language(lang)
-        except Exception:
-            pass
+        from houdini_agent.utils.lang import set_language
+        set_language(lang)
         self.langChanged.emit()
 
     def _open_api_key(self):
@@ -3098,6 +3103,11 @@ class Controller(
                         kwargs = updated
             except Exception as e:
                 print("[hooks] PreToolUse 失败:", e)
+            try:
+                from houdini_agent.utils.hooks import get_hook_manager as _ghm
+                _ghm().fire("on_before_tool", tool_name=tool_name, args=kwargs)
+            except Exception:
+                pass
         try:
             res = self._tool_executor_inner(tool_name, **kwargs)
         except Exception as e:
@@ -3121,6 +3131,12 @@ class Controller(
                         _hip if isinstance(res, dict) and not res.get("success") else _hip)
         except Exception:
             pass
+        if not internal:
+            try:
+                from houdini_agent.utils.hooks import get_hook_manager as _ghm
+                _ghm().fire("on_after_tool", tool_name=tool_name, args=kwargs, result=res)
+            except Exception:
+                pass
         if not internal and isinstance(res, dict):
             try:
                 from ..core import config_hooks as _ch
@@ -3157,7 +3173,7 @@ class Controller(
 
         # per-tool approval (confirm mode; respects session-level allowlist)
         if (self._confirm_mode
-                and (tool_name in CONFIRM_TOOLS or tool_name.startswith("mcp__"))
+                and (tool_name in CONFIRM_TOOLS or tool_name in _app_tools.confirm_names())
                 and tool_name not in getattr(self, "_session_allowed_tools", ())
                 and not self._is_memory_write(tool_name, kwargs)):
             if not self._await_confirm(tool_name, kwargs):

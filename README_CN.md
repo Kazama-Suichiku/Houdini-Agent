@@ -29,7 +29,7 @@ AI 以自主 **Agent 循环** 运行：接收用户请求 → 规划步骤 → �
 - **随时中断** — 可在任意时刻停止正在运行的 Agent 循环
 - **智能上下文管理** — 按轮次裁剪对话，永不截断用户/助手消息，仅压缩工具结果
 - **记忆** — 对标 Claude Code：说明文件（`HOUDINI_AGENT.md`、用户规则）+ 文件式自动记忆（`MEMORY.md` 索引 + 一条记忆一个文件）
-- **插件系统** — 通过 `plugins/` 目录支持外部社区扩展，包含 Hook 事件、自定义工具、UI 按钮和设置
+- **插件系统** — 通过 `plugins/` 目录支持外部社区扩展，包含 Hook 事件、自定义工具和设置
 - **用户规则** — 类似 Cursor Rules 的持久上下文规则，自动注入到每次 AI 请求中
 
 ### 支持的 AI 提供商
@@ -289,20 +289,19 @@ Houdini-Agent/
     ├── bridge/                     # 独立程序⇄Houdini 进程间通信
     │   ├── client.py              # BridgeClient — localhost 套接字客户端
     │   └── server.py              # bridge 服务端（跑在 Houdini 内，主线程分发工具）
-    ├── ui/                         # 旧版 PySide widgets 界面（回退，HAGENT_UI=legacy）
-    ├── core/                       # 旧版界面核心（main_window / agent_runner / session_manager 等 Mixin）
-    ├── main.py                     # 旧版模块入口（回退）
+    ├── core/                       # Agent 运行时：系统提示词、说明文件与记忆、权限、hooks.json、
+    │                               #   任务台账、app_tools/（App 侧工具模块）
+    ├── main.py                     # Houdini 内入口（main.show_tool → QML 界面）
     ├── shelf_tool.py               # Houdini 工具架集成
     ├── qt_compat.py                # PySide2/PySide6 兼容层
     ├── launcher/                   # Houdini 探测与启动（houdini_discovery.py）
     ├── houdini_package/            # 安装进 Houdini packages/ 的 bridge package 载荷
-    ├── skills/                     # 预构建分析脚本（自动注册为 skill:xxx 工具）
+    ├── skills/                     # SKILL.md 技能（Agent Skills 标准，按需加载）
     └── utils/
         ├── ai_client.py           # AI API 客户端（流式、Function Calling、联网搜索）
         ├── ai_client_*.py         # 提供商 / 上下文 / 流式 / Agent 循环 Mixin
         ├── doc_rag.py             # 本地文档索引（节点/VEX/HOM O(1) 查找）
         ├── token_optimizer.py     # Token 预算与压缩（tiktoken 精准计数）
-        ├── ultra_optimizer.py     # 系统提示词与工具定义优化器
         ├── updater.py             # 自动更新器（GitHub Releases、ETag 缓存、通知）
         ├── plan_manager.py        # Plan 模式数据模型与持久化
         ├── hooks.py               # 插件 Hook 系统（HookManager、PluginContext、PluginLoader）
@@ -453,12 +452,10 @@ Agent 通过插件架构支持外部社区扩展：
 - **PluginContext** — 传给每个插件 `register(ctx)` 函数的 API 对象，提供：
   - `ctx.on(event, callback)` — 注册事件钩子
   - `ctx.register_tool(name, description, schema, handler)` — 注册自定义 AI 可调用工具
-  - `ctx.register_button(icon, tooltip, callback)` — 添加工具栏按钮
-  - `ctx.insert_chat_card(widget)` — 在聊天区域插入自定义 UI
   - `ctx.get_setting(key)` / `ctx.set_setting(key, value)` — 持久化插件设置
-- **装饰器 API** — `@hook`、`@tool`、`@ui_button` 装饰器，支持声明式插件开发
+- **装饰器 API** — `@hook`、`@tool` 装饰器，支持声明式插件开发
 - **7 个 Hook 事件**：`on_before_request`、`on_after_response`、`on_before_tool`、`on_after_tool`、`on_content_chunk`、`on_session_start`、`on_session_end`
-- **插件管理器 UI** — 三标签页对话框（插件/工具/技能），支持启用/禁用插件、管理工具可见性、配置用户技能目录、编辑插件设置
+- **插件管理** — 设置 › 插件（插件/工具/技能），启用/禁用插件、管理工具可见性、配置用户技能目录、编辑插件设置。插件在桌面 App 进程中加载与执行，插件工具走确认门。
 
 插件配置存储在 `config/plugins.json`。详细开发文档见 `plugins/PLUGIN_DEV_GUIDE.md`。
 

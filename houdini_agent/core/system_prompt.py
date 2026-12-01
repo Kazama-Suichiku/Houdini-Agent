@@ -12,11 +12,8 @@ from typing import Optional
 def _resolve_language(language: Optional[str] = None) -> str:
     if language:
         return language
-    try:
-        from houdini_agent.ui.i18n import get_language
-        return get_language()
-    except Exception:
-        return 'zh'
+    from houdini_agent.utils.lang import get_language
+    return get_language()
 
 
 def build_system_prompt(with_thinking: bool = True,

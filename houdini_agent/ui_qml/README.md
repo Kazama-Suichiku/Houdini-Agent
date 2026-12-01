@@ -1,9 +1,7 @@
 # Houdini Agent — QML / Qt Quick UI (Mono Editorial)
 
-Declarative rewrite of the Houdini Agent frontend. Replaces the PySide
-QtWidgets god-class (`ui/ai_tab.py` + 16 mixins) with a QML view + a thin
-Python bridge. **Backend (AIClient / HoudiniMCP / memory / plan) is untouched** —
-the UI talks to it through one `Controller` seam.
+The Houdini Agent frontend: a QML view + a thin Python bridge. The backend (AIClient / HoudiniMCP / memory / plan) is reached
+through one `Controller` seam.
 
 ## Run
 
@@ -118,7 +116,7 @@ AgentSession history). SessionTabs is controller-driven (`sessionItems()` +
 `cache/qml_sessions/` (manifest.json + session_<id>.json holding rows + history)
 on each finished turn / switch / new; `Controller.restore()` reloads them at
 startup (called from app.py before the view loads). Sessions auto-name from the
-first user message. Separate dir from the legacy UI cache — no interference.
+first user message.
 
 Also implemented:
 - **Confirm mode** (⋯ menu → 执行前确认): dangerous tools show an inline ConfirmCard
