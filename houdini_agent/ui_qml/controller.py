@@ -2966,6 +2966,34 @@ class Controller(
         return None
 
     def _tool_executor(self, tool_name, **kwargs):
+        # 工具调用观测：整体计时（覆盖 ui-local/meshy/bridge/主线程全部分支）
+        _t0 = time.monotonic()
+        try:
+            res = self._tool_executor_inner(tool_name, **kwargs)
+        except Exception as e:
+            try:
+                from ..core import tool_observability as _obs
+                _obs.record(tool_name, False, (time.monotonic() - _t0) * 1000.0, str(e))
+            except Exception:
+                pass
+            raise
+        try:
+            from ..core import tool_observability as _obs
+            _hip = ""
+            for inst in (self._houdini_instances or []):
+                if inst.get("active") and inst.get("hip_path"):
+                    _hip = inst["hip_path"]
+                    break
+            _obs.record(tool_name,
+                        bool(isinstance(res, dict) and res.get("success")),
+                        (time.monotonic() - _t0) * 1000.0,
+                        "" if isinstance(res, dict) else "non-dict result",
+                        _hip if isinstance(res, dict) and not res.get("success") else _hip)
+        except Exception:
+            pass
+        return res
+
+    def _tool_executor_inner(self, tool_name, **kwargs):
         self._last_activity = time.monotonic()
         if self._session and self._session.client.is_stop_requested():
             return {"success": False, "error": "stopped"}
