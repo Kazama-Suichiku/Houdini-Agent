@@ -31,6 +31,32 @@ Item {
         // rows. This avoids scrollbar thumb jumps while dragging across mixed
         // user/AI/plan message heights.
         property bool stick: true
+
+        // ---- Resize thawing: continuous width updates while dragging the window
+        // edge would re-wrap every RichText message (prose TextEdits, tables,
+        // code blocks) each frame - that was the "window resize is unusable"
+        // lag on long sessions. During the drag the column keeps its frozen
+        // width (only the window chrome animates); 160ms after the last width
+        // change messages re-flow once to the new width.
+        property real liveWidth: width
+        property bool _resizeTimerArmed: false
+        onWidthChanged: {
+            if (!_resizeTimerArmed) {
+                _resizeTimerArmed = true
+                freezeTimer.restart()
+            } else {
+                freezeTimer.restart()
+            }
+        }
+        Timer {
+            id: freezeTimer
+            interval: 160
+            onTriggered: {
+                view.liveWidth = view.width
+                view._resizeTimerArmed = false
+            }
+        }
+        Component.onCompleted: liveWidth = width
         function nearBottom() {
             return contentHeight <= height || (contentY >= contentHeight - height - 48)
         }
@@ -84,7 +110,8 @@ Item {
 
         Column {
             id: rows
-            width: Math.max(240, Math.min(view.width - 36, 768))   // Claude: 48rem chat column
+            // 冻结宽度（liveWidth）：拖动 resize 期间不重排消息，停顿 160ms 后一次到位
+            width: Math.max(240, Math.min(view.liveWidth - 36, 768))   // Claude: 48rem chat column
             x: Math.round((view.width - width) / 2)
             y: 20
             spacing: 22
