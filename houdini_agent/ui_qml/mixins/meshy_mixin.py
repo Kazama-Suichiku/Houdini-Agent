@@ -364,25 +364,21 @@ class ControllerMeshyMixin:
         return {"success": True, "error": "", "result": "\n".join(lines),
                 "data": {"tasks": items}}
 
-    def _run_meshy_concept(self, kwargs, mode="concept", tool_name=""):
-        """Concept/image gallery flow (human-in-the-loop, worker thread): generate
-        N images in parallel -> gallery (multi-select + editable prompt + regenerate
-        + 二次图生图编辑) -> finish with images (mode 'image') or image-to-3d for the
-        chosen ones (mode 'concept'). Loops in-place (no LLM round-trip). If reference
-        images are supplied (meshy_image_to_image, or the user picks 'edit'),
-        generation goes through Meshy image-to-image."""
+    def _run_meshy_image_gen(self, kwargs, tool_name="meshy_text_to_image"):
+        """Agent-driven image generation (gallery removed by design): generate
+        up to 4 images in parallel, stream progress on a MeshyCard, return every
+        surviving local path + inject the images back to the agent as vision
+        input so IT picks the best one. No human pick step. 可转入后台."""
         maxp = getattr(_meshy, "MAX_PARALLEL", 4)
         prompt = (kwargs.get("prompt") or "").strip()
         prompts_in = kwargs.get("prompts")
         prompt_drop = 0
         if isinstance(prompts_in, (list, tuple)) and any(str(p).strip() for p in prompts_in):
-            # 多个不同提示词，各并行出一张
             clean = [str(p).strip() for p in prompts_in if str(p).strip()]
             if len(clean) > maxp:
-                prompt_drop = len(clean) - maxp   # 超出单次上限的提示词，明确告知而非静默丢
+                prompt_drop = len(clean) - maxp
             prompt_list = clean[:maxp]
         elif prompt:
-            # 单一提示词的 count 个变体
             cnt = max(1, min(int(kwargs.get("count", 2) or 2), maxp))
             prompt_list = [prompt] * cnt
         else:
@@ -391,331 +387,155 @@ class ControllerMeshyMixin:
         raw_model = str(kwargs.get("ai_model") or "").strip()
         ai_model = raw_model if raw_model else self._effective_default_image_model()
         aspect_ratio = kwargs.get("aspect_ratio", "1:1")
-        enable_pbr = bool(kwargs.get("enable_pbr", True))
-        topology = kwargs.get("topology", "triangle")
-        poly = int(kwargs.get("target_polycount", 30000) or 30000)
 
-        # 初始参考图（meshy_image_to_image 用 image/images）：有则首轮即走图生图
-        refs_in = kwargs.get("images")
-        if not (isinstance(refs_in, (list, tuple)) and refs_in):
-            single = kwargs.get("image")
-            refs_in = [single] if single else []
-        base_refs = [r for r in refs_in if r] or None
-        # 图生图参考图优先级：
-        #  1) 模型显式给的、确实存在的本地文件——这正是画廊"二次编辑选中概念图"指令里
-        #     回传的真实概念图路径，必须优先，绝不能被会话里更早的旧附图覆盖（否则
-        #     用户一旦本会话传过任意图，之后所有概念图二次编辑都会去改那张旧图）。
-        #  2) 否则用用户本会话附带的图（模型常编造不存在的 URL/路径，附图更可信）。
-        #  3) 否则用模型给的 URL/data URI 原样。
+        # 参考图规整（image_to_image）：模型给的本地文件 > 会话附图 > 原样(URL/dataURI)
+        base_refs = None
         if tool_name == "meshy_image_to_image":
-            model_local = [r for r in (base_refs or []) if os.path.isfile(str(r))]
+            refs_in = kwargs.get("images")
+            if not (isinstance(refs_in, (list, tuple)) and refs_in):
+                single = kwargs.get("image")
+                refs_in = [single] if single else []
+            refs = [r for r in refs_in if r] or None
+            model_local = [r for r in (refs or []) if os.path.isfile(str(r))]
             attached = list(getattr(self, "_last_attached_images", []) or [])
             if model_local:
                 base_refs = model_local[:5]
             elif attached:
                 base_refs = attached[:5]
-            if base_refs is None:
+            else:
+                base_refs = refs
+            if not base_refs:
                 return {"success": False,
                         "error": "meshy_image_to_image 需要参考图：请在对话中附带一张图片，"
                                  "或用 image 参数给出图片的本地路径/URL。"}
 
         self._int_seq += 1
-        token = "concept%d" % self._int_seq
-        q = queue.Queue()
-        self._interactive[token] = q
-
-        # 注册为可后台化任务（用 token 当 op）：长生成阶段可「转入后台」
+        token = "img%d" % self._int_seq
         label = MESHY_LABELS.get(tool_name, "图片生成")
         bg_evt = threading.Event()
         self._meshy_bg_requests[token] = bg_evt
-        self._meshy_bg[token] = {"op": token, "tool": tool_name or "meshy_image_to_image",
-                                 "label": label, "stage": "生成图片", "progress": 0,
+        self._meshy_bg[token] = {"op": token, "tool": tool_name, "label": label,
+                                 "stage": "生成图片", "progress": 0,
                                  "status": "IN_PROGRESS", "done": False, "ok": None, "summary": ""}
-        _STAGE = {"gen": "生成图片", "making3d": "生成3D", "pick": "等待选择",
-                  "done": "完成", "cancelled": "已取消", "background": "已转入后台"}
 
-        def show(**fields):
+        def emit(**fields):
             t = self._meshy_bg.get(token)
             if t is not None:
                 if "progress" in fields:
+                    x = fields.get("progress")
                     try:
-                        t["progress"] = int(fields["progress"])
-                    except Exception:
+                        t["progress"] = int(x)
+                    except (TypeError, ValueError):
                         pass
                 ph = fields.get("phase")
                 if ph:
-                    t["stage"] = _STAGE.get(ph, ph)
-            payload = {"token": token, "mode": mode, "op": token, "model": ai_model}
-            payload.update(fields)
+                    t["stage"] = {"gen": "生成图片", "done": "完成",
+                                  "cancelled": "失败", "background": "已转入后台"}.get(ph, ph)
+            # MeshyCard 进度卡（kind:"meshy"）：画廊已移除，生成进度一律走这张卡。
+            payload = {"op": token, "tool": tool_name, "label": label,
+                       "stage": t["stage"] if t else fields.get("phase", ""),
+                       "progress": fields.get("progress", 0),
+                       "status": fields.get("status", "IN_PROGRESS"),
+                       "done": fields.get("phase") in ("done", "cancelled"),
+                       "ok": fields.get("phase") != "cancelled",
+                       "thumb": "", "summary": fields.get("note", "")}
             try:
-                self._sigConcept.emit(json.dumps(payload, default=str))
+                self._sigMeshyProgress.emit(json.dumps(payload, default=str))
             except Exception:
                 pass
 
         def should_stop():
             if bg_evt.is_set():
-                return False   # 已转后台：不随 agent 的停止 / 新一轮而中断
+                return False
             try:
                 return bool(self._session and self._session.client.is_stop_requested())
             except Exception:
                 return False
 
-        def imgs(concepts):
-            return [{"index": c["index"], "image": c["image"], "prompt": c.get("prompt", "")}
-                    for c in concepts]
+        done_imgs = []
+        emit(phase="gen", images=list(done_imgs), progress=0,
+             note="并行生成 %d 张图片…" % len(prompt_list))
 
-        # 待生成请求 {prompts, refs}：首轮取初始提示词（图生图工具带初始参考图）；
-        # 之后由 regenerate / edit 重新设置。refs 非空 → 走图生图。
-        pending = {"prompts": prompt_list, "refs": base_refs}
-        concepts = []
+        def on_img(c):
+            done_imgs.append({"index": c["index"], "image": c["image"],
+                              "prompt": c.get("prompt", "")})
+            emit(phase="gen", images=list(done_imgs),
+                 progress=len(done_imgs) * 100 // len(prompt_list),
+                 note="%d/%d 完成" % (len(done_imgs), len(prompt_list)))
+
+        def deliver_bg(res, err):
+            if err or not res:
+                self._enqueue_bg_feedback("【后台任务】%s 失败：%s" % (label, err or "未知"), label)
+                return
+            self._enqueue_bg_feedback("【后台任务完成】" + _img_summary(res, err), label)
+
+        def _img_summary(concepts, err=None):
+            lines = ["已生成 %d 张图片（每张都会作为图片回传给你）：\n" % len(concepts)]
+            for c in concepts:
+                lines.append("- %s  （prompt: %s）" % (c["image"], c.get("prompt", "")))
+            if prompt_drop:
+                lines.append("注意：你给了 %d 个提示词，单次最多 %d 个，多余的已略去；需要其余方向请再次调用。"
+                             % (prompt_drop + len(prompt_list), maxp))
+            lines.append("请自己查看这些图（已附在消息中），挑选最贴合用户需求的一张/几张，"
+                         "并告诉用户你选了哪张、为什么。要把某张做成 3D："
+                         "meshy_image_to_3d(image=\"<路径>\")；要继续改图："
+                         "meshy_image_to_image(image=\"<路径>\", prompt=\"改动\")。")
+            return "\n".join(lines)
 
         try:
-            while True:
-                if should_stop():
-                    show(phase="cancelled", note="已停止")
-                    return {"success": False, "error": "stopped"}
+            status, concepts, gerr = self._await_or_background(
+                token,
+                lambda: _meshy.generate_concepts(
+                    prompt_list, ai_model=ai_model, aspect_ratio=aspect_ratio,
+                    reference_images=base_refs,
+                    on_image=on_img,
+                    should_stop=should_stop),
+                deliver_bg)
 
-                if pending is not None:
-                    gen_prompts = pending["prompts"]
-                    gen_refs = pending.get("refs")
-                    gen_per_refs = pending.get("per_refs")
-                    gen_count = max(1, len(gen_prompts))
-                    pending = None
-                    editing = bool(gen_refs or gen_per_refs)
-                    note0 = (("图生图编辑中 · %d 张…" % gen_count) if editing
-                             else ("并行生成 %d 张图片…" % gen_count))
-                    if prompt_drop:
-                        note0 += "（单次最多 %d 张，已略去多余的 %d 个提示词）" % (maxp, prompt_drop)
-                        prompt_drop = 0   # 只提示一次
-                    # render N empty slots up-front so parallel generation is visible
-                    show(phase="gen", prompt=card_prompt, count=gen_count, progress=0,
-                         images=[], selected=[], note=note0)
-                    done_imgs = []
+            if status == "bg":
+                emit(phase="background", count=len(prompt_list), images=list(done_imgs),
+                     note="已转入后台运行中…完成后结果会自动发给 Agent")
+                return {"success": True, "error": "",
+                        "result": ("已将【%s】转入后台运行（任务号 %s）。完成后结果会自动作为"
+                                   "新消息发给你——无需轮询。" % (label, token[:8])),
+                        "data": {"background": True, "op": token}}
+            if gerr:
+                emit(phase="cancelled", note="失败: %s" % gerr)
+                return {"success": False, "error": "图片生成失败: %s" % gerr}
+            if not concepts:
+                emit(phase="cancelled", note="未产出图片")
+                return {"success": False, "error": "图片生成失败: 未产出任何图片"}
 
-                    def on_img(c, _n=gen_count):
-                        done_imgs.append({"index": c["index"], "image": c["image"],
-                                          "prompt": c.get("prompt", "")})
-                        show(phase="gen", prompt=card_prompt, count=_n,
-                             images=list(done_imgs), progress=len(done_imgs) * 100 // _n,
-                             note="%d/%d 完成" % (len(done_imgs), _n))
-
-                    def deliver_gen_bg(res, err):
-                        # 后台生成完成：在独立消息行弹出完整可交互画廊，让用户照常挑选
-                        if err or not res:
-                            self._enqueue_bg_feedback(
-                                "【后台任务】%s 失败：%s" % (label, err or "未知"), label)
-                            return
-                        concepts_full = [{"index": c["index"], "image": c["image"],
-                                          "prompt": c.get("prompt", "")} for c in res]
-                        with self._meshy_bg_lock:
-                            self._bg_galleries[token] = {
-                                "concepts": concepts_full, "mode": mode, "model": ai_model,
-                                "card_prompt": card_prompt, "tool": tool_name, "label": label}
-                            self._meshy_bg.pop(token, None)   # 不再算"运行中"
-                        self._sigShowBgGallery.emit(token)
-
-                    status, concepts, gerr = self._await_or_background(
-                        token,
-                        lambda: _meshy.generate_concepts(
-                            gen_prompts, ai_model, aspect_ratio=aspect_ratio,
-                            reference_images=gen_refs, per_prompt_refs=gen_per_refs,
-                            on_progress=lambda s, p, st: None,
-                            on_image=on_img, should_stop=should_stop),
-                        deliver_gen_bg)
-                    if status == "bg":
-                        # 转后台：这张卡片定格（显示已生成的部分），完成后会另弹一张可交互画廊
-                        show(phase="background", prompt=card_prompt,
-                             images=list(done_imgs),
-                             note="已转入后台运行中…完成后会在下方弹出可挑选的画廊")
-                        return {"success": True, "error": "",
-                                "result": ("已将【%s】的概念图生成转入后台（任务号 %s）。完成后会"
-                                           "【自动弹出可交互画廊让用户挑选】——你无需处理这批图，"
-                                           "继续响应用户的其他需求即可。" % (label, token[:8])),
-                                "data": {"background": True, "op": token}}
-                    if gerr:
-                        show(phase="cancelled", note="生成失败: %s" % gerr)
-                        return {"success": False, "error": "图片生成失败: %s" % gerr}
-
-                show(phase="pick", prompt=card_prompt, count=len(concepts),
-                     images=imgs(concepts), selected=[], progress=100, note="")
-                # 分段等待用户选择：每 0.3s 检查一次停止/转后台请求，最长 1800s。
-                # 否则一次性 q.get(1800) 阻塞期间用户点 Stop 完全没反应（要等满 30 分钟）。
-                decision = None
-                _waited = 0.0
-                while decision is None:
-                    if should_stop():
-                        show(phase="cancelled", note="已停止")
-                        return {"success": False, "error": "stopped"}
-                    if bg_evt.is_set():
-                        decision = {"action": "cancel"}
-                        break
+            emit(phase="done", images=list(done_imgs), progress=100,
+                 note="生成结果 · %d 张，已回传给你挑选" % len(concepts))
+            result_text = _img_summary(concepts)
+            res = {"success": True, "result": result_text, "error": "",
+                   "data": {"images": [{"index": c["index"], "image": c["image"],
+                                        "prompt": c.get("prompt", "")} for c in concepts]}}
+            # vision 回传：全部生成图注入给 agent —— _viewport_images 多图通道，
+            # agent 下一轮直接"看到"所有候选，自己挑、自己决定要不要重做。
+            try:
+                import base64 as _b64
+                imgs_b64 = []
+                for c in concepts:
                     try:
-                        decision = q.get(timeout=0.3)
-                    except queue.Empty:
-                        _waited += 0.3
-                        if _waited >= 1800:
-                            decision = {"action": "cancel"}
-                action = (decision or {}).get("action")
-
-                if action == "set_model":
-                    # 用户在画廊里换了生图模型：用相同提示词就地换模型重出（不绕回 Agent、不改提示词）
-                    nm = (decision.get("model") or "").strip()
-                    if nm:
-                        ai_model = nm
-                    cur_prompts = [c.get("prompt") for c in concepts if c.get("prompt")] or prompt_list
-                    pending = {"prompts": cur_prompts, "refs": base_refs}
-                    show(phase="gen", prompt=card_prompt, count=len(cur_prompts),
-                         images=[], selected=[], progress=0,
-                         note="切换模型 %s · 重新生成…" % self.imageModelDisplayName(ai_model))
-                    continue
-
-                if action == "regenerate":
-                    # 不直接拿用户文字调 API：把反馈交回 Agent，让它理解意图、改写提示词后重做
-                    fb = (decision.get("prompt") or "").strip()
-                    gen_tool = "meshy_image_to_image" if base_refs else "meshy_text_to_image"
-                    show(phase="done", images=imgs(concepts), progress=100,
-                         note="已把你的意见交给 Agent，优化提示词后重做…")
-                    lines = ["【用户反馈 · 要求重做这批图】"]
-                    lines.append("用户意见：%s" % fb if fb
-                                 else "用户没满意但未给具体意见——请你判断如何改进。")
-                    lines.append("当前提示词：%s" % card_prompt)
-                    lines.append("请【理解用户意图、自行改写/优化提示词】（不要原样照搬用户字面），"
-                                 "然后重新调用 %s 生成新的一批。" % gen_tool)
-                    return {"success": True, "result": "\n".join(lines), "error": "",
-                            "data": {"action": "regenerate", "feedback": fb,
-                                     "prev_prompt": card_prompt}}
-
-                if action == "edit":
-                    # 不直接调 API：把"选中的图 + 用户改动意见"交回 Agent，由它写出更好的
-                    # 图生图提示词，再调用 meshy_image_to_image(image=该图路径) 重做。
-                    fb = (decision.get("prompt") or "").strip()
-                    sel = [int(i) for i in (decision.get("selected") or [])]
-                    sel_imgs = [c["image"] for c in concepts if c["index"] in sel]
-                    if not sel_imgs:
-                        show(phase="pick", prompt=card_prompt, count=len(concepts),
-                             images=imgs(concepts), note="请先选中要编辑的图片，再点二次编辑")
-                        continue
-                    if not fb:
-                        show(phase="pick", prompt=card_prompt, count=len(concepts),
-                             images=imgs(concepts), note="请在提示词框写明想要的改动，再点二次编辑")
-                        continue
-                    show(phase="done", images=imgs(concepts), selected=sel, progress=100,
-                         note="已把你的反馈交给 Agent，做二次编辑…")
-                    lines = ["【用户反馈 · 二次编辑选中图】",
-                             "用户希望的改动：%s" % fb,
-                             "选中的参考图（本地路径）："]
-                    lines += ["- %s" % p for p in sel_imgs]
-                    lines.append("请理解意图、写出更好的英文编辑提示词，然后调用 "
-                                 "meshy_image_to_image(image=\"<上面某个路径>\", prompt=\"<优化后的编辑提示>\") 重做"
-                                 "（要同时参考多张就用 images=[...]）。")
-                    return {"success": True, "result": "\n".join(lines), "error": "",
-                            "data": {"action": "edit", "feedback": fb, "images": sel_imgs}}
-
-                if action == "done":
-                    # 2D-only: finish with the (selected, or all) images, no 3D
-                    selset = set(int(i) for i in (decision.get("selected") or []))
-                    kept = [c for c in concepts if c["index"] in selset] or concepts
-                    show(phase="done", images=imgs(concepts),
-                         selected=sorted(selset), progress=100,
-                         note="已保留 %d 张图片" % len(kept))
-                    lines = ["已生成 %d 张图片：" % len(kept)]
-                    for c in kept:
-                        lines.append("- %s" % c["image"])
-                    lines.append("若要把某张做成 3D，调用 meshy_image_to_3d(image=\"<本地路径>\")；"
-                                 "若要在某张基础上继续改图，调用 meshy_image_to_image(image=\"<本地路径>\", prompt=\"…\")。")
-                    return {"success": True, "result": "\n".join(lines), "error": "",
-                            "data": {"images": kept}}
-
-                if action != "submit":
-                    show(phase="cancelled", note="已取消")
-                    return {"success": False, "error": "用户取消了图片选择"}
-
-                sel = [int(i) for i in (decision.get("selected") or [])]
-                chosen = [c for c in concepts if c["index"] in sel]
-                if not chosen:
-                    # 未选中任何图就点"做成 3D"：不默认拿第一张去计费（每个都烧 credits），
-                    # 回到选择态提示用户先选，避免无感知扣费。
-                    show(phase="pick", prompt=card_prompt, count=len(concepts),
-                         images=imgs(concepts),
-                         note="请先选中要做成 3D 的图片（每个都会消耗 credits），再点生成")
-                    continue
-                sel_count = len(chosen)
-                dropped_n = 0
-                if sel_count > maxp:
-                    # 单次最多并行 maxp 个 image-to-3d；超出的不静默丢弃，明确告知。
-                    dropped_n = sel_count - maxp
-                    chosen = chosen[:maxp]
-                note3d = "生成 %d 个 3D 模型中…" % len(chosen)
-                if dropped_n:
-                    note3d += "（单次最多 %d 个，另 %d 张本次未处理）" % (maxp, dropped_n)
-                show(phase="making3d", prompt=card_prompt, images=imgs(concepts),
-                     selected=sel, progress=0, note=note3d)
-
-                _PROC_NOTE = (
-                    "【流程说明 · 概念图→3D 已完成】用户在画廊里选中了图片，并选择把它们"
-                    "【直接升级成 3D 模型】——这是预期内的流程。下面是最终产物：【3D 模型】"
-                    "（不是概念图）。请直接用 import_3d_asset 导入，"
-                    "【不要再重新生成概念图，也不要重做 2D 图】。\n")
-
-                m3errs = []
-
-                def _models_summary(results):
-                    out = ["3D 生成完成，共 %d 个模型：" % len(results)]
-                    for r in results:
-                        g = r.get("glb"); td = r.get("texture_dir")
-                        out.append("- glb: %s%s" % (g, (" · texture_dir: %s" % td) if td else ""))
-                    if dropped_n:
-                        out.append("注意：你选了 %d 张，但单次最多并行 %d 个 image-to-3d，"
-                                   "其余 %d 张本次未生成；如需补做请对它们再次发起 meshy_image_to_3d。"
-                                   % (sel_count, maxp, dropped_n))
-                    if m3errs:
-                        out.append("注意：有 %d 张图的 3D 生成失败（可能已消耗 credits）：%s"
-                                   % (len(m3errs), "; ".join(str(e)[:80] for e in m3errs)))
-                    out.append("请对每个 glb 调用 import_3d_asset 导入 Houdini。")
-                    return "\n".join(out)
-
-                def deliver_3d_bg(results, err):
-                    # 后台 3D 完成：不再更新卡片（已冻结），只把模型路径 + 流程说明发给 agent
-                    if err or not results:
-                        self._enqueue_bg_feedback("【后台任务】%s 3D 生成失败：%s"
-                                                  % (label, err or "未知"), label)
-                        return
-                    self._enqueue_bg_feedback("【后台任务完成】" + _PROC_NOTE + _models_summary(results), label)
-
-                status, results, m3err = self._await_or_background(
-                    token,
-                    lambda: _meshy.concepts_to_3d(
-                        chosen, enable_pbr=enable_pbr, topology=topology,
-                        target_polycount=poly,
-                        on_progress=lambda s, p, st: show(phase="making3d", progress=p,
-                                                          note="%s %s" % (s, st),
-                                                          images=imgs(concepts), selected=sel),
-                        should_stop=should_stop, errors_out=m3errs),
-                    deliver_3d_bg)
-                if status == "bg":
-                    # 冻结卡片为"已转入后台"终态
-                    show(phase="background", prompt=card_prompt, images=imgs(concepts),
-                         selected=sel, note="已转入后台运行中…3D 完成后结果会自动发给 Agent")
-                    return {"success": True, "error": "",
-                            "result": ("已将【%s 的 3D 生成】转入后台（任务号 %s）。完成后我会把"
-                                       "模型路径自动发给你以便导入。" % (label, token[:8])),
-                            "data": {"background": True, "op": token}}
-                if m3err:
-                    show(phase="cancelled", note="3D 生成失败: %s" % m3err)
-                    return {"success": False, "error": "3D 生成失败: %s" % m3err}
-
-                res_thumbs = [{"index": r.get("concept_index", i),
-                               "image": r.get("thumbnail") or ""}
-                              for i, r in enumerate(results)]
-                show(phase="done", images=imgs(concepts), selected=sel,
-                     results=res_thumbs, progress=100,
-                     note="生成的 3D 模型 · %d" % len(results))
-                return {"success": True, "result": _PROC_NOTE + _models_summary(results),
-                        "error": "", "data": {"models": results}}
+                        with open(c["image"], "rb") as f:
+                            imgs_b64.append(_b64.b64encode(f.read()).decode("ascii"))
+                    except Exception as e:
+                        print("[meshy] vision read failed (%s): %s" % (c["image"], e))
+                if imgs_b64:
+                    res["_viewport_images"] = imgs_b64
+                    res["_image_media_type"] = "image/png"
+                    res["_image_note"] = (
+                        "[生成结果 %d 张已附上] 请逐张查看，挑选最贴合用户需求的一张/几张："
+                        "好的直接 meshy_image_to_3d(image=\"<该图路径>\") 转 3D；"
+                        "不满意的换提示词重新生成。向用户说明你的选择理由。" % len(imgs_b64))
+            except Exception as e:
+                print("[meshy] vision inject failed:", e)
+            return res
         finally:
             self._interactive.pop(token, None)
             self._meshy_bg_requests.pop(token, None)
-            # 内联完成（未转后台）的画廊任务不留在后台列表里
             if not bg_evt.is_set():
                 self._meshy_bg.pop(token, None)
             self._last_activity = time.monotonic()
@@ -729,8 +549,8 @@ class ControllerMeshyMixin:
         count = max(1, min(int(count or 1), getattr(_meshy, "MAX_PARALLEL", 4)))
         self._int_seq += 1
         token = "batch%d" % self._int_seq
-        labels = {"meshy_text_to_3d": "文生3D", "meshy_image_to_3d": "图生3D",
-                  "meshy_retexture": "重打材质", "meshy_remesh": "重拓扑"}
+        labels = {"meshy_image_to_3d": "图生3D", "meshy_retexture": "重打材质",
+                  "meshy_remesh": "重拓扑"}
         title = "%s ×%d" % (labels.get(tool_name, tool_name), count)
         label = labels.get(tool_name, tool_name)
 
@@ -741,11 +561,29 @@ class ControllerMeshyMixin:
                                  "done": False, "ok": None, "summary": ""}
 
         def show(**fields):
-            payload = {"token": token, "mode": "batch", "title": title,
-                       "backgroundable": True}
-            payload.update(fields)
+            # MeshyCard 进度卡（画廊卡已移除）：按 op 建/更新一张 kind:"meshy" 卡
+            t = self._meshy_bg.get(token)
+            if t is not None:
+                if "progress" in fields:
+                    try:
+                        t["progress"] = int(fields["progress"])
+                    except Exception:
+                        pass
+                ph = fields.get("phase")
+                if ph:
+                    t["stage"] = {"gen": "生成", "done": "完成",
+                                  "cancelled": "失败", "background": "已转入后台"}.get(ph, ph)
+            payload = {"op": token, "tool": tool_name, "label": label,
+                       "stage": t["stage"] if t else "生成",
+                       "progress": fields.get("progress", 0),
+                       "status": fields.get("status", "IN_PROGRESS"),
+                       "done": fields.get("phase") in ("done", "cancelled"),
+                       "ok": fields.get("phase") != "cancelled",
+                       "thumb": (fields.get("images") or [{}])[-1].get("image", "")
+                                if fields.get("images") else "",
+                       "summary": fields.get("note", "")}
             try:
-                self._sigConcept.emit(json.dumps(payload, default=str))
+                self._sigMeshyProgress.emit(json.dumps(payload, default=str))
             except Exception:
                 pass
 
@@ -827,6 +665,7 @@ class ControllerMeshyMixin:
         # Meshy 生成期间只发进度信号、不走 content/tool 回调；这里刷新活动时间，
         # 否则长达数分钟的正常生成会被看门狗误判为"超过 45 秒无进展"。
         self._touch_activity()
+        self._meshy_ledger_ensure()
         op = d.get("op")
         block = self._meshy_ops.get(op)
         if block is None:
@@ -843,185 +682,61 @@ class ControllerMeshyMixin:
             block["ok"] = bool(d.get("ok", True))
             block["thumb"] = d.get("thumb", "")
             block["summary"] = d.get("summary", "")
+        # 台账持久化：任务注册表落盘 cache/meshy/index.json，重启后
+        # meshy_task_status 仍能报告历史任务（ credits 已花、结果可从资产库拉回）。
+        t = self._meshy_bg.get(op)
+        if t is not None:
+            t.update(stage=block["stage"], progress=int(block.get("progress", 0) or 0),
+                     status=block["status"], done=block["done"], ok=block["ok"],
+                     summary=block["summary"])
+        self._meshy_ledger_save()
         self._flush()
+        self.bgTasksChanged.emit()
+
+    # ---------------- Meshy 任务台账（cache/meshy/index.json） ----------------
+
+    def _meshy_ledger_ensure(self):
+        """首次用到时把上一次运行的台账合并进来（内存里同 op 的活任务优先）。"""
+        if self._meshy_ledger_loaded:
+            return
+        self._meshy_ledger_loaded = True
+        try:
+            p = self._meshy_ledger_path()
+            with open(p, encoding="utf-8") as f:
+                old = json.load(f)
+            if isinstance(old, dict):
+                for k, v in old.items():
+                    if k not in self._meshy_bg:
+                        self._meshy_bg[k] = v
+        except Exception:
+            pass
+
+    def _meshy_ledger_path(self):
+        try:
+            from houdini_agent.meshy import config as _mcfg
+            d = os.path.dirname(_mcfg.assets_dir("_"))   # cache/meshy/
+        except Exception:
+            d = os.path.join("cache", "meshy")
+        os.makedirs(d, exist_ok=True)
+        return os.path.join(d, "index.json")
+
+    def _meshy_ledger_save(self):
+        try:
+            p = self._meshy_ledger_path()
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(self._meshy_bg, f, ensure_ascii=False, default=str)
+        except Exception:
+            pass
 
     @Slot(str)
     def _ui_concept(self, js):
-        try:
-            d = json.loads(js)
-        except Exception:
-            return
-        self._touch_activity()   # 画廊生成/等待选择期间同样刷新活动时间，避免看门狗误报
-        token = d.get("token")
-        if not token:
-            return
-        block = self._concept_blocks.get(token)
-        if block is None:
-            block = {"kind": "concept", "token": token, "phase": "gen",
-                     "prompt": "", "images": [], "selected": [], "progress": 0,
-                     "note": "", "count": 2}
-            self._concept_blocks[token] = block
-            self._blocks.append(block)
-        for k, v in d.items():
-            if k == "token":
-                continue
-            block[k] = v
-        self._flush()
+        # 【画廊已移除】保留 slot 以防残留信号连接；直接忽略。
+        return
 
     @Slot(str, str)
     def resolveConcept(self, token, decision_json):
-        """QML -> worker: {action:'submit',selected:[..]} | {action:'regenerate',prompt} | {action:'cancel'}"""
-        try:
-            d = json.loads(decision_json) if decision_json else {}
-        except Exception:
-            d = {}
-        q = self._interactive.get(token)
-        if q is not None:
-            q.put(d)
-            return
-        # 后台跑完弹出的画廊：原阻塞流程已结束，挑选结果转成给 Agent 的指令
-        if token in self._bg_galleries:
-            self._handle_bg_gallery_decision(token, d)
-
-    @Slot(str)
-    def _show_bg_gallery(self, token):
-        """后台概念图跑完：在一条独立消息行里弹出完整可交互画廊（agent 忙时排队）。"""
-        g = self._bg_galleries.get(token)
-        if not g:
-            return
-        if self._running:
-            if token not in self._pending_bg_galleries:
-                self._pending_bg_galleries.append(token)
-            return
-        concepts = g["concepts"]
-        # 独立系统消息行承载这张画廊（不调 _start_run，避免触发 agent 轮次）。
-        # 每张后台画廊各占一行、各有自己的 BlockModel；用 token→bm 映射记下，
-        # 这样后续解析某张画廊时能精确刷新它自己那一行（多张并存时不互相覆盖）。
-        bm = BlockModel()
-        self._bm = bm
-        self._ai_row = self._model.append({"type": "ai", "payload": {"bm": bm}})
-        block = {"kind": "concept", "token": token, "phase": "pick",
-                 "mode": g.get("mode", "concept"), "prompt": g.get("card_prompt", ""),
-                 "model": g.get("model", self._effective_default_image_model()),
-                 "images": list(concepts), "selected": [], "progress": 100,
-                 "count": len(concepts),
-                 "note": "后台已生成 %d 张 · 勾选后可生成 3D / 二次编辑 / 换提示词" % len(concepts)}
-        self._blocks = [block]
-        if not isinstance(getattr(self, "_concept_blocks", None), dict):
-            self._concept_blocks = {}
-        self._concept_blocks[token] = block          # 更新而非整体替换，保留其它 token
-        if not hasattr(self, "_bg_gallery_bm"):
-            self._bg_gallery_bm = {}
-        self._bg_gallery_bm[token] = bm
-        bm.sync(self._blocks)
-        self.toast.emit("后台已生成 %d 张概念图，请在画廊里挑选" % len(concepts))
-
-    def _drain_pending_bg_galleries(self):
-        if self._running or not self._pending_bg_galleries:
-            return
-        pend = self._pending_bg_galleries
-        self._pending_bg_galleries = []
-        for tok in pend:
-            if tok in self._bg_galleries:
-                self._show_bg_gallery(tok)
-
-    def _handle_bg_gallery_decision(self, token, d):
-        """后台画廊（原阻塞已结束）里的挑选：统一转成给 Agent 的指令并发起新一轮。"""
-        g = self._bg_galleries.get(token)
-        if not g:
-            return
-        action = (d or {}).get("action")
-        concepts = g["concepts"]
-        card_prompt = g.get("card_prompt", "")
-
-        def _blk(**fields):
-            blk = (self._concept_blocks or {}).get(token)
-            if blk is None:
-                return
-            blk.update(fields)
-            # 精确刷新这张画廊自己的那一行（不依赖 self._bm 当前指向哪一行），
-            # 多张后台画廊并存时也能正确更新。
-            bm = getattr(self, "_bg_gallery_bm", {}).get(token)
-            if bm is not None:
-                bm.sync([blk])
-            else:
-                self._do_flush()
-
-        def _drop_token():
-            self._bg_galleries.pop(token, None)
-            getattr(self, "_bg_gallery_bm", {}).pop(token, None)
-
-        if action == "submit":
-            sel = [int(i) for i in (d.get("selected") or [])]
-            chosen = [c for c in concepts if c["index"] in sel] or concepts[:1]
-            paths = [c["image"] for c in chosen]
-            _blk(phase="done", selected=sel, note="已交给 Agent 生成 3D…")
-            _drop_token()
-            lines = ["【用户操作 · 把选中的概念图做成 3D】",
-                     "用户在后台完成的画廊里选了这 %d 张图，要【直接升级成 3D 模型】"
-                     "（不是要你重做 2D 图）：" % len(paths)]
-            lines += ["- %s" % p for p in paths]
-            lines.append("请对每张调用 meshy_image_to_3d(image=\"<上面的本地路径>\") 生成，"
-                         "再用 import_3d_asset 导入 Houdini。")
-            self._start_run("\n".join(lines), tools=None, max_iter=None, images=None)
-            return
-
-        if action == "edit":
-            fb = (d.get("prompt") or "").strip()
-            sel = [int(i) for i in (d.get("selected") or [])]
-            sel_imgs = [c["image"] for c in concepts if c["index"] in sel]
-            if not sel_imgs or not fb:
-                _blk(note="请先选中图片并在提示词框写明想要的改动，再点二次编辑")
-                return
-            _blk(phase="done", selected=sel, note="已把反馈交给 Agent，做二次编辑…")
-            _drop_token()
-            lines = ["【用户反馈 · 二次编辑选中图】", "用户希望的改动：%s" % fb,
-                     "选中的参考图（本地路径）："]
-            lines += ["- %s" % p for p in sel_imgs]
-            lines.append("请理解意图、写出更好的英文编辑提示词，再调用 "
-                         "meshy_image_to_image(image=\"<上面某个路径>\", prompt=\"<优化后的编辑提示>\") 重做。")
-            self._start_run("\n".join(lines), tools=None, max_iter=None, images=None)
-            return
-
-        if action == "set_model":
-            nm = (d.get("model") or "").strip()
-            gen_tool = ("meshy_image_to_image" if g.get("tool") == "meshy_image_to_image"
-                        else "meshy_text_to_image")
-            _blk(phase="done", model=nm or g.get("model", ""),
-                 note="切换模型 %s · 重新生成…" % self.imageModelDisplayName(nm))
-            _drop_token()
-            lines = ["【用户操作 · 切换生图模型重新生成】",
-                     "目标模型：%s" % nm,
-                     "原提示词：%s" % card_prompt,
-                     "请使用相同提示词调用 %s(prompt=..., ai_model=%r) 重新生成。" % (gen_tool, nm)]
-            self._start_run("\n".join(lines), tools=None, max_iter=None, images=None)
-            return
-
-        if action == "regenerate":
-            fb = (d.get("prompt") or "").strip()
-            gen_tool = ("meshy_image_to_image" if g.get("tool") == "meshy_image_to_image"
-                        else "meshy_text_to_image")
-            _blk(phase="done", note="已把你的意见交给 Agent，优化提示词后重做…")
-            _drop_token()
-            lines = ["【用户反馈 · 要求重做这批图】"]
-            lines.append("用户意见：%s" % fb if fb
-                         else "用户没满意但未给具体意见——请你判断如何改进。")
-            lines.append("当前提示词：%s" % card_prompt)
-            lines.append("请【理解用户意图、自行改写/优化提示词】（不要原样照搬用户字面），"
-                         "再重新调用 %s 生成新的一批。" % gen_tool)
-            self._start_run("\n".join(lines), tools=None, max_iter=None, images=None)
-            return
-
-        if action == "done":
-            selset = sorted(set(int(i) for i in (d.get("selected") or [])))
-            _blk(phase="done", selected=selset,
-                 note="已保留 %d 张图片" % (len(selset) or len(concepts)))
-            _drop_token()
-            return
-
-        # cancel / 其他
-        _blk(phase="cancelled", note="已取消")
-        _drop_token()
+        # 【画廊已移除】QML 端 ConceptGalleryCard 已删除，不再有决策回流。
+        return
 
     @Slot()
     def toggleLibrary(self):

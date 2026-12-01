@@ -22,7 +22,7 @@ if _root not in _sys.path:
 
 from .schemas import (
     MESHY_TOOLS, NETWORK_TOOLS, HOUDINI_TOOLS, CONFIRM_TOOLS,
-    MUTATING_TOOLS, INTERACTIVE_TOOLS, LOCAL_TOOLS, ALL_TOOL_NAMES,
+    MUTATING_TOOLS, VISION_RETURN_TOOLS, LOCAL_TOOLS, ALL_TOOL_NAMES,
 )
 from .network_ops import (
     run_network, run_network_parallel, generate_concepts, concepts_to_3d,
@@ -38,7 +38,7 @@ from . import telemetry
 
 __all__ = [
     "MESHY_TOOLS", "NETWORK_TOOLS", "HOUDINI_TOOLS", "CONFIRM_TOOLS",
-    "MUTATING_TOOLS", "INTERACTIVE_TOOLS", "LOCAL_TOOLS", "ALL_TOOL_NAMES",
+    "MUTATING_TOOLS", "VISION_RETURN_TOOLS", "LOCAL_TOOLS", "ALL_TOOL_NAMES",
     "BATCH_TOOLS", "MAX_PARALLEL",
     "run_network", "run_network_parallel", "generate_concepts", "concepts_to_3d",
     "parse_image_model", "MESHY_IMAGE_MODELS",
@@ -60,12 +60,12 @@ def _make_network_handler(name):
     return _h
 
 
-def _interactive_fallback(name):
-    """交互工具的 registry 回退 handler：非交互环境下不静默烧 credits，明确报错。
-    QML 主路径在 controller 里特殊编排（画廊/多选/重生），不走这里。"""
+def _vision_fallback(name):
+    """生图工具的 registry 回退 handler：无 QML 控制器时无法回传视觉，明确报错。
+    QML 主路径在 controller 里直接编排（并行生成 + _viewport_image 注入）。"""
     def _h(args):
         return {"success": False,
-                "error": "%s 需要交互式 UI（QML 前端）才能运行" % name}
+                "error": "%s 需要桌面应用（QML 前端）才能运行——生成结果要以图片形式回传给 agent" % name}
     return _h
 
 
@@ -89,7 +89,8 @@ def register():
         sch = schema_by_name.get(name)
         if not sch:
             continue
-        handler = (_interactive_fallback(name) if name in INTERACTIVE_TOOLS
+        # 生图工具结果要回传 agent 视觉，必须经 QML 控制器编排
+        handler = (_vision_fallback(name) if name in VISION_RETURN_TOOLS
                    else _make_network_handler(name))
         reg.register(name, sch, handler=handler,
                      source="core", tags={"meshy", "network"}, modes=modes)

@@ -8,36 +8,7 @@ Meshy 工具的 function-calling schema + 工具名集合。
   - Houdini 工具（HOUDINI_TOOLS）：在 Houdini 主线程执行，纯本地、免费
 """
 
-# ---- 网络工具（生成类，烧 credits，需确认） ----
-
-_TEXT_TO_3D = {
-    "type": "function",
-    "function": {
-        "name": "meshy_text_to_3d",
-        "description": (
-            "【生成 3D 模型/网格，不是图片】用 Meshy 由文字生成带 PBR 贴图的 3D 模型（会消耗 credits）。"
-            "注意：若用户要的是 2D 概念图/参考图/图片，请改用 meshy_text_to_image，不要用本工具。"
-            "内部自动跑完 preview→refine 两阶段并把 glb 与贴图下载到本地缓存。"
-            "返回本地 glb 路径与贴图目录——生成成功后应紧接着调用 import_3d_asset 把它导入 Houdini。"
-            "count>1 时并行生成多个变体。适合凭空起一个 3D 资产作为程序化管线的种子。"
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "prompt": {"type": "string", "description": "模型的文字描述，最多 600 字符"},
-                "count": {"type": "integer",
-                          "description": "并行生成的模型变体数量，默认 1，最多 4"},
-                "topology": {"type": "string", "enum": ["quad", "triangle"],
-                             "description": "拓扑类型，默认 triangle；需要干净四边面布线选 quad"},
-                "target_polycount": {"type": "integer",
-                                     "description": "目标面数，100–300000，默认 30000"},
-                "enable_pbr": {"type": "boolean",
-                               "description": "是否生成 PBR 贴图(金属度/粗糙度/法线)，默认 true"},
-            },
-            "required": ["prompt"],
-        },
-    },
-}
+# ---- 网络工具（生成类） ----
 
 _IMAGE_TO_3D = {
     "type": "function",
@@ -45,15 +16,18 @@ _IMAGE_TO_3D = {
         "name": "meshy_image_to_3d",
         "description": (
             "用 Meshy 由一张图片生成带 PBR 贴图的 3D 模型（会消耗 Meshy credits）。"
+            "这是文字→3D 的唯一入口的下半段：文字需求先用 meshy_text_to_image 出图（你会看到图），"
+            "选中最贴合的一张，把它的本地路径作为 image 传入本工具。"
             "image 可传：公网图片 URL、base64 data URI（data:image/png;base64,...）、或本地图片路径。"
-            "若用户在对话里附了概念图，把它作为 image 传入。"
-            "返回本地 glb 路径与贴图目录——成功后应紧接着调用 import_3d_asset 导入 Houdini。"
+            "返回本地 glb 路径、贴图目录与 task_id——成功后应紧接着调用 import_3d_asset 导入 Houdini；"
+            "task_id 可供后续 meshy_rig(source_task_id=...) 免重传绑定。"
+            "count>1 时并行生成多个变体。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "image": {"type": "string",
-                          "description": "图片 URL / base64 data URI / 本地路径"},
+                          "description": "图片 URL / base64 data URI / 本地路径（推荐：text_to_image 产出的本地图）"},
                 "count": {"type": "integer",
                           "description": "并行生成的模型变体数量，默认 1，最多 4"},
                 "topology": {"type": "string", "enum": ["quad", "triangle"],
@@ -129,13 +103,12 @@ _TEXT_TO_IMAGE = {
         "description": (
             "【2D 出图工具】由文字并行生成概念图/参考图（产出的是图片，不是 3D 模型；"
             "自动使用用户在设置中选择的默认生图模型，支持 Meshy 与 ChatGPT/Codex 订阅生图）。"
-            "只要用户提到'概念图''参考图''图片''画几张''出几张图看看''方案图'等 2D 图像需求，"
-            "一律用本工具——不要用 meshy_text_to_3d（那个出的是 3D 模型，不是图）。"
-            "会弹出画廊：可多选、可改提示词重新生成、可把选中的图直接升级成 3D，或只保留图片完成。"
-            "返回所选图片的本地路径——之后若用户想把某张做成 3D，可调用 meshy_image_to_3d(image=该路径)。"
+            "只要用户提到'概念图''参考图''图片''画几张''出几张图看看''方案图'等 2D 图像需求，一律用本工具。"
+            "生成结果会作为图片回传给你（你能直接看到），由你评估质量、自行挑选最贴合需求的一张/几张，"
+            "再决定是否调用 meshy_image_to_3d(image=\"<选中图路径>\") 做成 3D——无需询问用户选哪张。"
             "【多方向】若用户想要几个不同方向/风格的概念图，用 prompts 数组——每个元素一张、并行生成、各不相同；"
             "若只是同一描述的多个变体，用 prompt + count。两者二选一。"
-            "【纯文字出图用本工具；若用户给了参考图要在其基础上改/生成新图，请改用 meshy_image_to_image】"
+            "【纯文字出图用本工具；若要基于已有参考图改图/生成新图，请改用 meshy_image_to_image】"
         ),
         "parameters": {
             "type": "object",
@@ -161,14 +134,13 @@ _IMAGE_TO_IMAGE = {
         "description": (
             "【2D 图生图 / 图片编辑工具】基于一张或多张参考图 + 文字提示生成新图片"
             "（产出图片，不是 3D 模型；自动使用用户在设置中选择的默认生图模型，支持 Meshy 与 ChatGPT/Codex 订阅生图）。"
-            "适用场景：用户上传/给出了一张图，说'在这张图基础上改成…''换个风格''把背景换掉'"
-            "'生成一张类似但是…的图'等——把用户的图作为 image 传入、把想要的改动写进 prompt 即可。"
+            "适用场景：改风格/换背景/在参考图基础上生成新图——把参考图作为 image 传入、把想要的改动写进 prompt。"
+            "生成结果会作为图片回传给你（你能直接看到），由你判断是否达标、自行决定是否换提示词重试。"
             "image 接受：公网 URL / base64 data URI / 本地路径；要多张参考图用 images（1–5 张）。"
             "【重要】若用户是在对话里上传/附带了图片，不要自己编造 image 的 URL 或路径——"
             "直接只传 prompt 调用即可，系统会自动用用户最近附带的图片作为参考图。"
             "只有当你确实知道一个真实存在的本地路径/公网 URL（如之前生成的某张概念图）时，才填 image。"
-            "会弹画廊：可多选、改提示词重生、对选中的图再做二次图生图编辑、把选中的升级成 3D，或仅保留图片。"
-            "纯文字凭空出图请改用 meshy_text_to_image；要 3D 模型请用 meshy_image_to_3d / meshy_text_to_3d。"
+            "纯文字凭空出图请改用 meshy_text_to_image；要 3D 模型请用 meshy_image_to_3d。"
         ),
         "parameters": {
             "type": "object",
@@ -183,39 +155,6 @@ _IMAGE_TO_IMAGE = {
                              "description": "可选。不传则自动使用用户在设置中配置的默认生图模型（如 Meshy 或 Codex gpt-image-*）。除非用户明确指定模型，否则请省略此参数"},
             },
             "required": ["prompt"],
-        },
-    },
-}
-
-_CONCEPT_TO_3D = {
-    "type": "function",
-    "function": {
-        "name": "meshy_concept_to_3d",
-        "description": (
-            "概念图驱动的 3D 生成（人在环交互；概念图阶段自动使用用户在设置中选择的默认生图模型，3D 阶段消耗 Meshy credits）。"
-            "由文字先并行生成若干张概念图，弹出画廊让用户多选满意的，"
-            "再对选中的图分别生成 3D 模型（自动串接，免重传）；用户也可改提示词重新生成。"
-            "当用户想'先看几个方案再决定做哪个'、或希望对生成结果有更强的美术把控时，优先用这个而不是 meshy_text_to_3d。"
-            "返回每个选中方案的本地 glb 路径——成功后应对每个结果调用 import_3d_asset 导入 Houdini。"
-            "多方向：用 prompts 数组让每张概念图用不同提示词并行生成；或用 prompt + count 出同词变体。"
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "prompt": {"type": "string", "description": "单一描述（配合 count 出同词变体），最多 600 字符"},
-                "prompts": {"type": "array", "items": {"type": "string"},
-                            "description": "多个不同描述，每个并行出一张概念图（最多 4 个）"},
-                "count": {"type": "integer",
-                          "description": "用 prompt 时并行生成的数量，默认 2，最多 4"},
-                "ai_model": {"type": "string",
-                             "description": "可选。不传则自动使用用户在设置中配置的默认生图模型（如 Meshy 或 Codex gpt-image-*）。除非用户明确指定模型，否则请省略此参数"},
-                "enable_pbr": {"type": "boolean", "description": "3D 阶段是否生成 PBR 贴图，默认 true"},
-                "topology": {"type": "string", "enum": ["quad", "triangle"],
-                             "description": "3D 阶段拓扑，默认 triangle"},
-                "target_polycount": {"type": "integer",
-                                     "description": "3D 阶段目标面数，默认 30000"},
-            },
-            "required": [],
         },
     },
 }
@@ -402,33 +341,32 @@ _EXPORT_GLB = {
 
 # ---- 汇总 ----
 
-MESHY_TOOLS = [_TEXT_TO_3D, _IMAGE_TO_3D, _TEXT_TO_IMAGE, _IMAGE_TO_IMAGE,
-               _CONCEPT_TO_3D, _RETEXTURE, _REMESH, _RIG, _SEARCH_ANIM, _ANIMATE,
+# 【已移除 meshy_text_to_3d / meshy_concept_to_3d（画廊）】
+# 文字→3D 统一走：meshy_text_to_image → agent 自看自选 → meshy_image_to_3d。
+MESHY_TOOLS = [_IMAGE_TO_3D, _TEXT_TO_IMAGE, _IMAGE_TO_IMAGE,
+               _RETEXTURE, _REMESH, _RIG, _SEARCH_ANIM, _ANIMATE,
                _BALANCE, _TASK_STATUS, _IMPORT_ASSET, _IMPORT_RIGGED, _EXPORT_GLB]
 
 # 在 app 侧后台线程执行（调用 Meshy API，绝不进 Houdini/bridge）
 NETWORK_TOOLS = frozenset({
-    "meshy_text_to_3d", "meshy_image_to_3d", "meshy_text_to_image",
-    "meshy_image_to_image", "meshy_concept_to_3d", "meshy_retexture",
+    "meshy_image_to_3d", "meshy_text_to_image",
+    "meshy_image_to_image", "meshy_retexture",
     "meshy_remesh", "meshy_rig", "meshy_animate", "meshy_balance",
 })
 
 # 纯本地、免费、瞬时返回（不联网、不烧 credits、不弹进度卡）。controller 直接内联处理。
 LOCAL_TOOLS = frozenset({"meshy_search_animations"})
 
-# 人在环交互工具（controller 特殊编排，带画廊/多选/重生/二次编辑）
-INTERACTIVE_TOOLS = frozenset({
-    "meshy_concept_to_3d", "meshy_text_to_image", "meshy_image_to_image",
-})
+# 生成图结果会作为视觉输入回传给 agent（agent 自己看图、自己决策）。
+# 不再是人在环画廊工具——画廊已移除，全链路 agent 自主。
+VISION_RETURN_TOOLS = frozenset({"meshy_text_to_image", "meshy_image_to_image"})
 
 # 在 Houdini 主线程执行（hou.*）
 HOUDINI_TOOLS = frozenset({"import_3d_asset", "import_rigged_character", "export_node_to_glb"})
 
-# 会消耗 credits → 需要确认门（balance/search 免费，不在内）
-CONFIRM_TOOLS = frozenset({
-    "meshy_text_to_3d", "meshy_image_to_3d", "meshy_retexture", "meshy_remesh",
-    "meshy_rig", "meshy_animate",
-})
+# 【确认门已移除】用户拍板：Meshy 全链路不弹确认卡，agent 自主执行。
+# credits 预估改由工具结果文本自带（"消耗 credits: N"）。
+CONFIRM_TOOLS = frozenset()
 
 # 会修改场景（导入会建节点）→ 需 undo 分组 + 节点变更快照
 MUTATING_TOOLS = frozenset({"import_3d_asset", "import_rigged_character"})

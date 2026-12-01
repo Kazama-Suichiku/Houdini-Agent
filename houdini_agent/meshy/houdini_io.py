@@ -43,7 +43,10 @@ def _unique_name(parent, base):
 
 
 def _build_principled(geo_node, texture_dir):
-    """在 /mat 下建 principledshader::2.0，接上 PBR 贴图，返回材质节点路径。"""
+    """在 /mat 下建 principledshader::2.0，接上 PBR 贴图，返回材质节点路径。
+
+    数据贴图（roughness/metallic/normal/emissive）必须标成 Raw/非色彩 colorSpace：
+    默认按 sRGB 解读会把 roughness 做伽马变换，渲染出的高光/金属感完全错误。"""
     import hou
     mat = hou.node("/mat") or hou.node("/shop")
     if mat is None:
@@ -58,11 +61,29 @@ def _build_principled(geo_node, texture_dir):
     rough = _find_texture(texture_dir, "roughness")
     metal = _find_texture(texture_dir, "metallic")
     normal = _find_texture(texture_dir, "normal")
+    emis = (_find_texture(texture_dir, "emissive")
+            or _find_texture(texture_dir, "emission"))
 
     def _set(parm, val):
         p = shader.parm(parm)
         if p is not None:
             p.set(val)
+
+    def _raw_colorspace(parm_prefix):
+        """把 <prefix>_texture 的 colorSpace 标成非色彩。参数名在不同版本叫
+        <parm>_colorspace（菜单字符串 Raw）——逐个候选探测，存在才设，不硬猜。"""
+        for cs_parm, cs_val in (
+                ("%s_colorspace" % parm_prefix, "Raw"),
+                ("%s_colorSpace" % parm_prefix, "Raw"),
+                ("%s_colorspace" % parm_prefix, "linear")):
+            p = shader.parm(cs_parm)
+            if p is not None:
+                try:
+                    p.set(cs_val)
+                    return True
+                except Exception:
+                    continue
+        return False
 
     if base:
         _set("basecolor_useTexture", 1)
@@ -70,13 +91,21 @@ def _build_principled(geo_node, texture_dir):
     if rough:
         _set("rough_useTexture", 1)
         _set("rough_texture", rough)
+        _raw_colorspace("rough")
     if metal:
         _set("metallic_useTexture", 1)
         _set("metallic_texture", metal)
+        _raw_colorspace("metallic")
     if normal:
         _set("baseBumpAndNormal_enable", 1)
         _set("baseBumpAndNormal_type", "normal")
         _set("baseNormal_texture", normal)
+        _raw_colorspace("baseNormal")
+    if emis:
+        _set("emission_useTexture", 1)
+        _set("emission_texture", emis)
+        # emissive 是颜色信息，保持 sRGB（不需要 Raw）；发光强度默认开
+        _set("emission_enable", 1)
 
     try:
         shader.moveToGoodPosition()

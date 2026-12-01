@@ -26,19 +26,22 @@ def test_tool_names_unique():
 def test_expected_tool_count_and_membership():
     names = _names()
     assert names == s.ALL_TOOL_NAMES
-    assert len(names) == 15
-    for expected in ("meshy_text_to_3d", "meshy_image_to_3d", "meshy_text_to_image",
-                     "meshy_image_to_image", "meshy_concept_to_3d", "meshy_retexture",
+    # 2.1+: 移除 meshy_text_to_3d / meshy_concept_to_3d（画廊）——
+    # 文字→3D 统一走 meshy_text_to_image → agent 自看自选 → meshy_image_to_3d。
+    assert len(names) == 13
+    for expected in ("meshy_image_to_3d", "meshy_text_to_image",
+                     "meshy_image_to_image", "meshy_retexture",
                      "meshy_remesh", "meshy_balance", "meshy_task_status",
                      "import_3d_asset", "export_node_to_glb",
-                     # 2.0.6：角色绑定 + 动画
                      "meshy_rig", "meshy_search_animations", "meshy_animate",
                      "import_rigged_character"):
         assert expected in names
+    for removed in ("meshy_text_to_3d", "meshy_concept_to_3d"):
+        assert removed not in names
 
 
 def test_category_sets_are_subsets_of_all():
-    for category in (s.NETWORK_TOOLS, s.INTERACTIVE_TOOLS, s.HOUDINI_TOOLS,
+    for category in (s.NETWORK_TOOLS, s.VISION_RETURN_TOOLS, s.HOUDINI_TOOLS,
                      s.CONFIRM_TOOLS, s.MUTATING_TOOLS, s.LOCAL_TOOLS):
         assert category <= s.ALL_TOOL_NAMES
 
@@ -48,16 +51,16 @@ def test_network_and_houdini_tools_disjoint():
     assert not (s.NETWORK_TOOLS & s.HOUDINI_TOOLS)
 
 
-def test_interactive_tools_are_network_tools():
-    # 交互工具都属于网络工具(都要烧 credits、走 app 侧)
-    assert s.INTERACTIVE_TOOLS <= s.NETWORK_TOOLS
+def test_vision_return_tools_are_plain_network_tools():
+    # 生图工具已去画廊化：普通网络工具，结果以图片回传给 agent 自主决策
+    assert s.VISION_RETURN_TOOLS == frozenset(
+        {"meshy_text_to_image", "meshy_image_to_image"})
+    assert s.VISION_RETURN_TOOLS <= s.NETWORK_TOOLS
 
 
-def test_confirm_tools_exclude_free_ones():
-    # balance / task_status / 动作库检索 免费，不应进确认门
-    assert "meshy_balance" not in s.CONFIRM_TOOLS
-    assert "meshy_task_status" not in s.CONFIRM_TOOLS
-    assert "meshy_search_animations" not in s.CONFIRM_TOOLS
+def test_confirm_gate_removed_by_design():
+    # 用户拍板：Meshy 全链路不拦（确认门整体移除）
+    assert s.CONFIRM_TOOLS == frozenset()
 
 
 def test_houdini_tools_exact():
@@ -73,10 +76,9 @@ def test_local_tools_free_and_isolated():
     assert not (s.LOCAL_TOOLS & s.CONFIRM_TOOLS)
 
 
-def test_rig_animate_are_confirmable_network_tools():
-    # 绑定/套动作：烧 credits → 网络工具 + 确认门
+def test_rig_animate_are_network_tools():
+    # 绑定/套动作：烧 credits 的网络工具（确认门已按设计整体移除）
     for t in ("meshy_rig", "meshy_animate"):
         assert t in s.NETWORK_TOOLS
-        assert t in s.CONFIRM_TOOLS
     # 套动作产物导入会建节点 → 计入会修改场景的工具
     assert "import_rigged_character" in s.MUTATING_TOOLS

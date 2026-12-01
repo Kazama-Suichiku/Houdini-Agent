@@ -178,7 +178,12 @@ def _summary(verb, data):
     glb = data.get("glb")
     tex = data.get("texture_dir")
     credits = data.get("consumed_credits")
+    tid = data.get("task_id")
     lines = ["%s完成。" % verb]
+    if tid:
+        lines.append("task_id: %s（后续 meshy_rig(source_task_id=\"%s\") 可免重传；"
+                     "任务转后台/中断后可用 meshy_task_status(op=\"%s\") 查询）"
+                     % (tid, tid, tid))
     if glb:
         lines.append("本地 glb: %s" % glb)
     if tex:
@@ -211,25 +216,6 @@ def _err(msg, data=None):
 # ---------------- 各工具 ----------------
 
 # 单次"产出一个资产"的核心（返回 data，失败抛 MeshyError）——可被单任务与并行复用。
-
-def _produce_text_to_3d(client, kwargs, should_stop, on_progress=None):
-    prompt = _clip_prompt(kwargs.get("prompt"))
-    if not prompt:
-        raise MeshyError("缺少 prompt")
-    topo = _norm_topology(kwargs.get("topology"), "triangle")
-    poly = _clamp_poly(kwargs.get("target_polycount"))
-    enable_pbr = bool(kwargs.get("enable_pbr", True))
-    preview_id = client.create_text_to_3d_preview(prompt, topology=topo,
-                                                  target_polycount=poly)
-    client.wait("text-to-3d", preview_id,
-                on_progress=lambda p, s: on_progress and on_progress("生成几何", p, s),
-                should_stop=should_stop)
-    refine_id = client.create_text_to_3d_refine(preview_id, enable_pbr=enable_pbr)
-    task = client.wait("text-to-3d", refine_id,
-                       on_progress=lambda p, s: on_progress and on_progress("生成贴图", p, s),
-                       should_stop=should_stop)
-    return _download_assets(client, task, refine_id)
-
 
 def _produce_image_to_3d(client, kwargs, should_stop, on_progress=None):
     image = kwargs.get("image")
@@ -476,9 +462,8 @@ def search_animations(kwargs):
             "data": {"actions": items}}
 
 
-# 产出器（支持并行的 4 个独立任务）；标签用于摘要文案
+# 产出器（支持并行的 3 个独立任务）；标签用于摘要文案
 _PRODUCERS = {
-    "meshy_text_to_3d": (_produce_text_to_3d, "文生3D"),
     "meshy_image_to_3d": (_produce_image_to_3d, "图生3D"),
     "meshy_retexture": (_produce_retexture, "重打材质"),
     "meshy_remesh": (_produce_remesh, "重拓扑"),
@@ -509,9 +494,9 @@ def _run_dispatch(tool_name, client, kwargs, on_progress, should_stop):
         return _run_animate(client, kwargs, on_progress, should_stop)
     if tool_name in _PRODUCERS:
         return _run_single(tool_name, client, kwargs, on_progress, should_stop)
-    if tool_name in ("meshy_text_to_image", "meshy_image_to_image", "meshy_concept_to_3d"):
-        # 这些是人在环交互工具（带画廊/多选），必须经 UI 控制器编排，不能走无 UI 的 run_network。
-        return _err("%s 是交互式工具（需要画廊 UI），不能通过 run_network 直接执行；"
+    if tool_name in ("meshy_text_to_image", "meshy_image_to_image"):
+        # 生图工具由 UI 控制器编排（结果要回传给 agent 视觉），不能走无 UI 的 run_network。
+        return _err("%s 由控制器直接编排，不能通过 run_network 直接执行；"
                     "请在应用内通过控制器调用。" % tool_name)
     return _err("未知的 Meshy 网络工具: %s" % tool_name)
 
