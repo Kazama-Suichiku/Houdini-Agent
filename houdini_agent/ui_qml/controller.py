@@ -2607,12 +2607,13 @@ class Controller(
             def _write_all():
                 with _save_lock:
                     try:
-                        for sid, data, _sig in dirty_copy:
+                        for sid, data, sig in dirty_copy:
                             p = os.path.join(cache_dir, "session_%s.json" % sid)
                             tmp = "%s.%d.tmp" % (p, _th.get_ident())
                             with open(tmp, "w", encoding="utf-8") as f:
                                 json.dump(data, f, ensure_ascii=False, default=str)
                             os.replace(tmp, p)
+                            saved[sid] = sig   # 写完成才记账（防后续 flush 误判"无变化"而跳过）
                     except Exception as e:
                         print("[controller] bg session save failed:", e)
 
@@ -2620,8 +2621,7 @@ class Controller(
                 _write_all()
             else:
                 threading.Thread(target=_write_all, daemon=True).start()
-            for sid, _data, sig in dirty:
-                saved[sid] = sig
+            # saved_refs 记账在 _write_all 锁内完成（写完成才记账）
         except Exception as e:
             print("[controller] save sessions failed:", e)
 

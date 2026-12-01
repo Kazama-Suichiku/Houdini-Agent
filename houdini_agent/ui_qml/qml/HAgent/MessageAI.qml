@@ -91,16 +91,23 @@ Item {
                     Component { id: cMeshy; MeshyCard { block: bl.block; width: bl.width } }
                     Component {
                         id: cQueued
-                        // steer 排队/注入/撤回三态卡：Claude-Desktop 式安静的引用条
+                        // steer 排队/注入/撤回三态卡：Claude-Desktop 式安静的引用条。
+                        // 高度计算用 Column 包裹（RowLayout 的 implicitHeight 不会
+                        // 被 fillHeight 子项撑大——长正文曾溢出卡片边界）。
                         Rectangle {
                             width: bl.width
-                            height: qCol.implicitHeight + 16
+                            // implicitHeight 才是布局系统（Loader/Column）消费的属性；
+                            // 只写 height 会被外层 Loader 的 size 推送覆盖（曾经把卡片
+            // 高度压成 47 造成正文溢出边框）。
+                            implicitHeight: qRowCol.implicitHeight + 20
+                            height: implicitHeight
                             radius: Theme.radSm
                             color: Theme.surface
                             border.width: 1
                             border.color: qState === -2 ? Theme.borderSoft
                                         : qState === 0 ? Theme.accentLine : Theme.border
                             opacity: qState === -2 ? 0.55 : 1.0
+                            clip: true
 
                             readonly property int qState: bl.block.pos   // -2 撤回 / -1 待注入 / 0 已注入
                             readonly property string stateLabel: qState === -2 ? (controller ? controller.tr("已撤回") : "已撤回")
@@ -110,33 +117,36 @@ Item {
                                                                : qState === -1 ? Theme.warn
                                                                : Theme.ok
 
-                            RowLayout {
-                                id: qCol
+                            Row {
+                                id: qRow
                                 anchors.left: parent.left; anchors.right: parent.right
                                 anchors.top: parent.top
                                 anchors.margins: 10
                                 spacing: 10
+
                                 Rectangle {
-                                    Layout.preferredWidth: 3; Layout.fillHeight: true
-                                    Layout.alignment: Qt.AlignTop
-                                    implicitHeight: qBody.implicitHeight
+                                    width: 3
+                                    height: qRowCol.implicitHeight
                                     radius: 1.5
-                                    color: qCol.stateColor
+                                    color: qRow.stateColor
                                     opacity: 0.7
                                 }
-                                ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 3
+                                Column {
+                                    id: qRowCol
+                                    width: qRow.width - 13 - 10
+                                    spacing: 4
                                     RowLayout {
+                                        width: parent.width
                                         spacing: 6
                                         Text {
-                                            text: qCol.stateLabel
-                                            color: qCol.stateColor
+                                            text: qRow.stateLabel
+                                            color: qRow.stateColor
                                             font.family: Theme.fontMono; font.pixelSize: Theme.fMicro
                                         }
                                         Item { Layout.fillWidth: true }
                                         // 待注入（且未撤回）时可撤回——迭代边界还没到，模型还没看到
                                         Text {
-                                            visible: qCol.qState === -1
+                                            visible: qRow.qState === -1
                                             text: controller ? controller.tr("撤回") : "撤回"
                                             color: Theme.textMute
                                             font.family: Theme.fontBody; font.pixelSize: Theme.fMicro
@@ -144,20 +154,22 @@ Item {
                                                 anchors.fill: parent; anchors.margins: -6
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: if (controller) controller.recallSteer(bl.block.text)
-                                                HoverHandler { cursorShape: Qt.PointingHandCursor }
                                             }
                                         }
                                     }
                                     Text {
                                         id: qBody
-                                        Layout.fillWidth: true
+                                        width: parent.width
                                         text: bl.block.text || ""
                                         wrapMode: Text.Wrap
-                                        color: qCol.qState === -2 ? Theme.textMute : Theme.textDim
+                                        color: qRow.qState === -2 ? Theme.textMute : Theme.textDim
                                         font.family: Theme.fontBody; font.pixelSize: Theme.fXs
                                     }
                                 }
                             }
+                            // 高度链：qBody.implicitHeight → qRowCol(Column).implicitHeight
+                            // → Rectangle.height（Column 宽度固定，wrap 高度正确聚合）
+                            readonly property int qBodyCol: qRowCol.implicitHeight
                         }
                     }
                     Component { id: cCompact
