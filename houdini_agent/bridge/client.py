@@ -161,6 +161,13 @@ class BridgeClient:
     def undo_node_op(self, ctx):
         return self.request("undo_node_op", ctx or {}, timeout=30.0)
 
+    def shutdown_houdini(self, save="auto", save_path=None):
+        """graceful 关闭 Houdini 实例（save=auto/save_as/false）。注意：桥随
+        Houdini 退出而消失，响应按正常返回处理（hou.exit 异步生效，客户端随后
+        自行轮询确认）。"""
+        return self.request("shutdown_houdini",
+                            {"save": save, "save_path": save_path or ""},
+                            timeout=60.0)
     def scene_context(self):
         try:
             return self.request("scene_context", timeout=2.0)

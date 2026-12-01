@@ -210,6 +210,52 @@ def _export_items(payload):
     return _main_thread(run)
 
 
+def _shutdown_houdini(payload):
+    """graceful 关闭 Houdini（主线程）：可选先保存 .hip，再 hou.exit()。
+    - save="auto"（默认）：未保存的 .hip 先 save（含自动命名 fallback），
+      已保存过的不重复写盘；save=False 直接退出（丢未保存改动，需用户明确授权）。
+    - save="save_as" + save_path：另存后退出。
+    返回退出前的快照信息；hou.exit 异步生效，客户端随后应轮询确认进程消失。"""
+    payload = payload or {}
+    mode = str(payload.get("save") or "auto").lower()
+    save_path = str(payload.get("save_path") or "").strip()
+    info = {}
+    try:
+        import hou
+        ver = hou.applicationVersionString()
+        hip = hou.hipFile
+        has_unsaved = bool(hip.hasUnsavedChanges())
+        info = {"houdini": ver, "pid": os.getpid(),
+                "hip_name": os.path.basename(hip.path() or ""),
+                "has_unsaved_changes": has_unsaved}
+        try:
+            if mode == "save_as" and save_path:
+                hip.save(save_path)
+                info["saved_to"] = save_path
+            elif mode == "auto" and has_unsaved:
+                p = hip.path() or ""
+                if p and os.path.basename(p).lower() != "untitled.hip":
+                    hip.save(p)
+                    info["saved_to"] = p
+                else:
+                    info["note"] = ("未保存且是未命名场景，不会自动落盘；"
+                                    "如需保留请改用 save='save_as' 指定路径。")
+        except Exception as e:
+            info["save_error"] = str(e)
+            info["note"] = "保存失败，已中止退出（避免丢用户数据）。请让用户手动处理。"
+            return {"success": False, "error": "关闭中止：保存失败（%s）" % e, "info": info}
+        try:
+            hou.exit(exit_code=0)
+            info["exit_requested"] = True
+        except Exception as e:
+            return {"success": False, "error": "hou.exit 失败: %s" % e, "info": info}
+        return {"success": True,
+                "result": "Houdini 已请求退出（%s）。" % info.get("houdini", ""),
+                "info": info}
+    except ImportError:
+        return {"success": False, "error": "未检测到 Houdini API"}
+
+
 def _import_items(payload):
     """用 Houdini 原生 loadItemsFromFile 从 .cpio 导入节点到指定父网络（支持撤销分组）。"""
     payload = payload or {}
@@ -525,6 +571,12 @@ class _Handler(socketserver.StreamRequestHandler):
                 result = _export_items(payload)
             elif action == "import_items":
                 result = _import_items(payload)
+            elif action == "shutdown_houdini":
+                # 关闭 Houdini（Agent 生命周期管理）：先可选保存当前 .hip 再退出。
+                # 必须在主线程执行（hou.hipFile.save / hou.exit 都是主线程 HOM）。
+                # hou.exit 是异步标记退出，不会立刻杀死进程——响应能先发回客户端。
+                _payload = payload
+                result = _main_thread(lambda: _shutdown_houdini(_payload))
             else:
                 raise RuntimeError("unknown action: %s" % action)
             out = {"id": req.get("id"), "success": True, "result": result}

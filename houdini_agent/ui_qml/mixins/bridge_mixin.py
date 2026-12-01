@@ -402,6 +402,22 @@ class ControllerBridgeMixin:
                     arguments=kwargs.get("arguments") or {},
                     heartbeat=self._touch_activity,
                     read_only=(self._mode in ("Ask", "Plan")))
+            elif tool_name == "close_houdini_instance":
+                if self._mode in ("Ask", "Plan"):
+                    return {"success": False,
+                            "error": "当前处于只读模式（Ask/Plan），不能关闭 Houdini。请切换到 Agent 模式。"}
+                res = doctor.close_instance(
+                    kwargs.get("instance") or "",
+                    save=kwargs.get("save") or "auto",
+                    save_path=kwargs.get("save_path"),
+                    wait_seconds=kwargs.get("wait_seconds"),
+                    heartbeat=self._touch_activity)
+                # 被关的是本轮写锁目标 → 锁失效（下次派发会重新探测并重锁）
+                if isinstance(res, dict) and res.get("success"):
+                    try:
+                        self._turn_bridge_target = None
+                    except Exception:
+                        pass
             elif tool_name == "transfer_nodes_between_instances":
                 if self._mode in ("Ask", "Plan"):
                     return {"success": False,

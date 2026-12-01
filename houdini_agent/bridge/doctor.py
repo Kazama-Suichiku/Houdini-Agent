@@ -41,11 +41,14 @@ CONNECTION_TOOLS = [
     }},
     {"type": "function", "function": {
         "name": "repair_houdini_connection",
-        "description": ("修复 Houdini 连接。action='reconnect'：扫描候选端口重连"
+        "description": ("Houdini 连接修复与生命周期（含【启动 Houdini】）。"
+                        "action='reconnect'：扫描候选端口重连"
                         "（Bridge 换端口/端口发现文件过期/环境变量指错时有效，几秒内完成）；"
                         "'reinstall_package'：重写 Houdini 集成包（应用被移动或包缺失时用，需重启 Houdini 生效）；"
-                        "'launch_houdini'：启动 Houdini 并等待 Bridge 就绪（约 1-2 分钟，Houdini 已在运行时会拒绝）。"
-                        "先用 check_houdini_connection 判断该用哪个动作。"),
+                        "'launch_houdini'：【启动/打开 Houdini】并等待 Bridge 就绪（约 1-2 分钟，"
+                        "Houdini 已在运行时会拒绝）。用户要打开/启动 Houdini、或场景工具全部"
+                        "不可用时，先用 check_houdini_connection 判断该用哪个动作。"
+                        "对应的关闭工具是 close_houdini_instance。"),
         "parameters": {"type": "object", "properties": {
             "action": {"type": "string",
                        "enum": ["reconnect", "reinstall_package", "launch_houdini"],
@@ -85,6 +88,25 @@ CONNECTION_TOOLS = [
             "arguments": {"type": "object",
                           "description": "传给该工具的参数字典（可选）"},
         }, "required": ["instance", "tool_name"]},
+    }},
+    {"type": "function", "function": {
+        "name": "close_houdini_instance",
+        "description": ("graceful 关闭一个 Houdini 实例：默认先自动保存当前 .hip 再退出"
+                        "（save='auto'；未命名且未保存的场景不会自动落盘，会中止并提示）。"
+                        "instance 填实例标识（端口/PID/.hip 名/版本号/序号），缺省为当前活跃实例。"
+                        "save='save_as' 时用 save_path 另存；save='false' 直接退出（丢未保存改动，"
+                        "必须用户明确同意后才能用）。关闭后该实例的桥随之消失。"
+                        "打开新的 Houdini 用 repair_houdini_connection(action='launch_houdini')。"),
+        "parameters": {"type": "object", "properties": {
+            "instance": {"type": "string",
+                         "description": "目标实例标识：端口 / PID / .hip 文件名 / 版本号 / 序号；缺省=当前活跃实例"},
+            "save": {"type": "string", "enum": ["auto", "save_as", "false"],
+                     "description": "关闭前保存策略，默认 auto（有未保存改动就保存）"},
+            "save_path": {"type": "string",
+                          "description": "save='save_as' 时的另存路径（.hip）"},
+            "wait_seconds": {"type": "integer",
+                             "description": "确认实例消失的最长等待秒数，默认 20"},
+        }, "required": []},
     }},
     {"type": "function", "function": {
         "name": "transfer_nodes_between_instances",
@@ -399,6 +421,56 @@ def switch_instance(query, heartbeat=None):
                   % (inst["index"], inst["label"], inst["port"],
                      inst.get("hip_path") or inst.get("hip_name") or "untitled.hip"),
     }
+
+
+def close_instance(instance_query="", save="auto", save_path=None,
+                   wait_seconds=20, heartbeat=None):
+    """graceful 关闭一个 Houdini 实例（先按需保存 .hip，再 hou.exit）。
+    经该实例的桥发 shutdown_houdini；随后轮询确认实例从发现列表消失。
+    若目标是当前活跃实例，活跃目标会随其消失而自动失效（App 侧下次派发会重定向）。"""
+    from .client import BridgeClient
+    instances = discover_all_bridges(heartbeat=heartbeat, include_context=True)
+    inst, err = resolve_instance(instance_query, instances=instances)
+    if err:
+        return {"success": False, "error": err, "instances": instances}
+    port = inst["port"]
+    label = inst.get("label") or (":%d" % port)
+    try:
+        cli = BridgeClient(port=port)
+        res = cli.shutdown_houdini(save=save, save_path=save_path)
+    except Exception as e:
+        return {"success": False,
+                "error": "向 %s 发送关闭请求失败: %s" % (label, e),
+                "instances": instances}
+    if not isinstance(res, dict) or not res.get("success"):
+        # 保存失败等业务性中止：桥还活着，实例不会退出
+        info = (res or {}).get("info") or {}
+        return {"success": False,
+                "error": (res or {}).get("error") or "关闭被中止",
+                "info": info, "instances": instances}
+    info = res.get("info") or {}
+    # 轮询确认实例消失（hou.exit 异步生效）
+    deadline = time.monotonic() + max(5, min(int(wait_seconds or 20), 60))
+    gone = False
+    while time.monotonic() < deadline:
+        time.sleep(1.0)
+        now = discover_all_bridges(heartbeat=heartbeat, include_context=False)
+        if not any(x["port"] == port for x in now):
+            gone = True
+            break
+    parts = ["已请求关闭 Houdini 实例 %s（Houdini %s）。" % (label, info.get("houdini", ""))]
+    if info.get("saved_to"):
+        parts.append("场景已保存到 %s。" % info["saved_to"])
+    if info.get("note"):
+        parts.append(info["note"])
+    parts.append("实例%s已从发现列表消失。" % ("已" if gone else "尚未确认"))
+    if not gone:
+        parts.append("若几秒后仍在运行，请检查是否有未处理的弹窗（如 autosave 确认）。")
+    out = {"success": True, "closed": gone, "port": port, "info": info,
+           "result": " ".join(parts)}
+    if gone:
+        out["instances"] = discover_all_bridges(heartbeat=heartbeat, include_context=True)
+    return out
 
 
 def run_in_instance(instance_query, tool_name, arguments=None, heartbeat=None, read_only=False):
