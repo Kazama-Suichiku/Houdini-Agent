@@ -2551,6 +2551,7 @@ class Controller(
             # 只重写有变化的会话：rows / history 每次快照都是新对象，比较身份即可。
             # 以前每轮结束把所有会话整体重新序列化写盘，长会话下这一步就要几百毫秒。
             saved = self._saved_refs
+            dirty = []
             for s in self._sessions:
                 sig = self._session_sig(s)
                 old = saved.get(s["id"])
@@ -2563,12 +2564,33 @@ class Controller(
                         "provider": s.get("provider", self._provider),
                         "model": s.get("model", self._model_name),
                         "usage": s.get("usage") or {}}
-                (self._cache_dir / ("session_%s.json" % s["id"])).write_text(
-                    json.dumps(data, ensure_ascii=False, default=str), encoding="utf-8")
-                saved[s["id"]] = sig
+                dirty.append((s["id"], data, sig))
+            # 已删除的会话从签名表清理（即使本轮没有 dirty 也要做）
             live = {s["id"] for s in self._sessions}
             for k in [k for k in saved if k not in live]:
                 del saved[k]
+            if not dirty:
+                return
+            # json.dumps + 写盘挪到后台线程：活跃会话几十 MB 时主线程同步序列化
+            # 会卡 UI 一拍（每轮结束都能感到的顿挫）。深拷贝快照后立即返回，后台
+            # 线程只碰自己的拷贝，不与 UI 并发修改；tmp+os.replace 原子落盘，
+            # 写一半崩溃不会损坏会话文件。
+            dirty_copy = [(sid, copy.deepcopy(data), sig) for sid, data, sig in dirty]
+            cache_dir = str(self._cache_dir)
+
+            def _bg_write():
+                try:
+                    for sid, data, _sig in dirty_copy:
+                        p = os.path.join(cache_dir, "session_%s.json" % sid)
+                        tmp = p + ".tmp"
+                        with open(tmp, "w", encoding="utf-8") as f:
+                            json.dump(data, f, ensure_ascii=False, default=str)
+                        os.replace(tmp, p)
+                except Exception as e:
+                    print("[controller] bg session save failed:", e)
+            threading.Thread(target=_bg_write, daemon=True).start()
+            for sid, _data, sig in dirty:
+                saved[sid] = sig
         except Exception as e:
             print("[controller] save sessions failed:", e)
 
@@ -3317,19 +3339,29 @@ class Controller(
             nm = p.rsplit("/", 1)[-1]
             if nm and nm not in self._node_name_map:
                 self._node_name_map[nm] = p
+                self._node_names_dirty = True   # 合成正则需重建
 
     def _resolve_bare(self, html):
         import re as _re
         if not self._node_name_map:
             return html
-        for nm in sorted(self._node_name_map, key=len, reverse=True):
-            if not nm[-1:].isdigit():
-                continue
-            path = self._node_name_map[nm]
-            html = _re.sub(r"(?<![/\w>])" + _re.escape(nm) + r"(?![\w/])",
-                           "<a href='%s' style='text-decoration:none'>%s</a>" % (path, nm),
-                           html)
-        return html
+        # 合成一个 alternation 正则，一次扫描完成所有名字替换。此前是每名字
+        # 一遍全文 re.sub（森林场景 100+ 节点名 × 每个流式 tick × 每个 prose 段
+        # = 流式期间最重的热点）。数字结尾的名字（box1）仍需 word-boundary 语义。
+        pat = getattr(self, "_node_names_pat", None)
+        if pat is None or getattr(self, "_node_names_dirty", False):
+            names = [nm for nm in self._node_name_map if nm[-1:].isdigit()]
+            if not names:
+                return html
+            names.sort(key=len, reverse=True)   # 长名优先，避免前缀名截胡
+            pat = _re.compile(r"(?<![/\w>])(" + "|".join(_re.escape(n) for n in names) + r")(?![\w/])")
+            self._node_names_pat = pat
+            self._node_names_dirty = False
+
+        def _sub(m):
+            return "<a href='%s' style='text-decoration:none'>%s</a>" % (
+                self._node_name_map[m.group(1)], m.group(1))
+        return pat.sub(_sub, html)
 
     # ---- token display ----
     def _context_limit(self):
@@ -3703,22 +3735,65 @@ class Controller(
     def _recompute_answer(self):
         """Re-parse the accumulated answer into prose/code segments (no flush).
 
-        Segments are reused in place (same dict per position/kind) so the block
-        model keeps the same rows and only the segment that actually changed —
-        normally the last one — is re-pushed to QML, instead of destroying and
-        re-creating every prose/code delegate of the answer on each tick."""
-        segs = self._parse_answer(self._prose_text) if self._prose_text.strip() else []
-        cache = getattr(self, "_resolve_cache", None)
+        Incremental: markdown segments split on ``` fences. Appending text can
+        only ever change the LAST 1-2 parts of that split (the tail part being
+        appended to, plus the code part if the last fence just closed) — all
+        earlier parts are byte-identical to the previous tick. So we split
+        (cheap), reuse the cached parsed segments for every unchanged part,
+        and only run the expensive markdown/highlight passes on the tail.
+
+        This used to re-run the full parse (6+ regexes per line over the whole
+        accumulated text, plus math extraction) every 40ms flush: O(n²)
+        cumulative work over a long streaming answer.
+        """
+        text = self._prose_text
+        if not text.strip():
+            return
+        parts = text.split("```")
+        # parts[0] = leading prose, then alternating (code-with-lang-tag / prose).
+        # 除最后 2 个 part 外全部稳定：最后一个 part 是正在追加的尾巴；倒数第二个
+        # 是"可能刚闭合的 code 段"（其语言标签行只在下一个 fence 到来后才确定）。
+        stable_n = max(0, len(parts) - 2)
+        cache = getattr(self, "_answer_parse_cache", None)
         if cache is None:
-            cache = self._resolve_cache = {}
+            cache = self._answer_parse_cache = {"parts": [], "segs": []}
+        segs = []
+        reuse_n = min(stable_n, len(cache["parts"]))
+        # 前缀必须与缓存逐字节一致才复用（fence 数可能回退？不会——追加-only）。
+        for i in range(reuse_n):
+            if cache["parts"][i] != parts[i]:
+                reuse_n = i
+                break
+        segs.extend(cache["segs"][:reuse_n])
+        cls = type(self)
+        for i in range(reuse_n, len(parts)):
+            part = parts[i]
+            if i % 2 == 0:
+                if part.strip():
+                    segs.append({"kind": "prose", "html": cls._md_html(part.strip("\n"))})
+            else:
+                lines = part.split("\n")
+                first = lines[0].strip()
+                if cls._is_lang_tag(first):
+                    code = "\n".join(lines[1:]).strip("\n")
+                    segs.append({"kind": "code", "lang": first, "code": code,
+                                 "html": cls._highlight(code, first)})
+                else:
+                    segs.append({"kind": "prose", "html": cls._md_html(part.strip("\n"))})
+        cache["parts"] = parts
+        cache["segs"] = list(segs)
+
         for seg in segs:
             if seg.get("kind") == "prose":
                 raw = seg["html"]
-                hit = cache.get(raw)
+                hit = cache.get(raw) if isinstance(raw, str) else None
                 if hit is None:
-                    if len(cache) > 256:
-                        cache.clear()
-                    hit = cache[raw] = self._resolve_bare(raw)
+                    rc = cache.setdefault("_rc", {})
+                    hit = rc.get(raw)
+                    if hit is None:
+                        if len(rc) > 256:
+                            rc.clear()
+                        hit = rc[raw] = self._resolve_bare(raw)
                 seg["html"] = hit
         old = self._answer_blocks
         merged = []

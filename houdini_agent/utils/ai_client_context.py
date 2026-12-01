@@ -217,8 +217,22 @@ class AIClientContextMixin:
 
     @classmethod
     def _estimate_messages_tokens(cls, messages: list, tools: Optional[list] = None) -> int:
-        """快速估算消息列表 + 工具定义的 token 数。"""
-        total = 0
+        """快速估算消息列表 + 工具定义的 token 数。
+        tools 部分一轮对话内不变（schema 很大，json.dumps 占大头），按对象 id 缓存。"""
+        tools_key = id(tools) if tools else None
+        if tools_key is not None:
+            cached = cls._tools_tok_cache.get(tools_key)
+            if cached is not None:
+                tools_total = cached
+            else:
+                tools_total = cls._compute_tools_tokens(tools)
+                if len(cls._tools_tok_cache) > 8:
+                    cls._tools_tok_cache.clear()
+                cls._tools_tok_cache[tools_key] = tools_total
+        else:
+            tools_total = 0
+
+        total = tools_total
         for msg in messages:
             content = msg.get('content') or ''
             if isinstance(content, list):
@@ -241,19 +255,24 @@ class AIClientContextMixin:
                     total += 8
             total += 4
 
-        if tools:
-            for t in tools:
-                fn = t.get('function', {})
-                total += cls._estimate_text_tokens(fn.get('name', ''))
-                total += cls._estimate_text_tokens(fn.get('description', ''))
-                params = fn.get('parameters', {})
-                if params:
-                    try:
-                        total += cls._estimate_text_tokens(json.dumps(params, ensure_ascii=False))
-                    except Exception:
-                        total += cls._estimate_text_tokens(str(params))
-                total += 24
+        return total
 
+    _tools_tok_cache: dict = {}
+
+    @classmethod
+    def _compute_tools_tokens(cls, tools: list) -> int:
+        total = 0
+        for t in tools:
+            fn = t.get("function", {})
+            total += cls._estimate_text_tokens(fn.get("name", ""))
+            total += cls._estimate_text_tokens(fn.get("description", ""))
+            params = fn.get("parameters", {})
+            if params:
+                try:
+                    total += cls._estimate_text_tokens(json.dumps(params, ensure_ascii=False))
+                except Exception:
+                    total += cls._estimate_text_tokens(str(params))
+            total += 24
         return total
 
     @staticmethod

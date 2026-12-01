@@ -5,6 +5,7 @@
 """
 import base64
 import json
+import time
 
 import pytest
 
@@ -171,33 +172,55 @@ class TestImageExternalize:
 
 # ---------------------------------------------------------------- incremental save
 class TestIncrementalSave:
+    @staticmethod
+    def _wait_file(p, want_text=None, timeout=3.0):
+        """_save_all 现在把 json 序列化+写盘放后台线程——轮询等它落地。"""
+        import time
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if p.exists():
+                if want_text is None:
+                    return True
+                try:
+                    if p.read_text(encoding="utf-8") != "SENTINEL":
+                        return True
+                except Exception:
+                    pass
+            time.sleep(0.02)
+        return False
+
     def test_only_changed_sessions_are_rewritten(self, tmp_path):
         c = _bare_controller(tmp_path)
         c._sessions = [{"id": "aaa", "title": "A", "rows": [], "history": []},
                        {"id": "bbb", "title": "B", "rows": [], "history": []}]
         c._save_all()
         pa, pb = tmp_path / "session_aaa.json", tmp_path / "session_bbb.json"
-        assert pa.exists() and pb.exists()
+        assert self._wait_file(pa) and self._wait_file(pb)
         pa.write_text("SENTINEL", encoding="utf-8")
         pb.write_text("SENTINEL", encoding="utf-8")
+        time.sleep(0.3)   # 确保上一次后台写已结束
         # 无变化：都不重写
         c._save_all()
+        time.sleep(0.3)
         assert pa.read_text(encoding="utf-8") == "SENTINEL"
         assert pb.read_text(encoding="utf-8") == "SENTINEL"
         # 新快照（rows 换成新对象）只重写该会话
         c._sessions[1]["rows"] = [{"type": "user", "payload": {"text": "x"}}]
         c._save_all()
         assert pa.read_text(encoding="utf-8") == "SENTINEL"
+        assert self._wait_file(pb, want_text="x")
         assert json.loads(pb.read_text(encoding="utf-8"))["rows"][0]["payload"]["text"] == "x"
         # 改标题也会重写
         c._sessions[0]["title"] = "A2"
         c._save_all()
+        assert self._wait_file(pa, want_text="A2")
         assert json.loads(pa.read_text(encoding="utf-8"))["title"] == "A2"
 
     def test_deleted_session_ref_dropped(self, tmp_path):
         c = _bare_controller(tmp_path)
         c._sessions = [{"id": "aaa", "title": "A", "rows": [], "history": []}]
         c._save_all()
+        assert self._wait_file(tmp_path / "session_aaa.json")
         c._sessions = []
         c._save_all()
         assert c._saved_refs == {}
