@@ -158,6 +158,12 @@ class BridgeClient:
     def execute_tool(self, name, args=None):
         return self.request("execute_tool", {"name": name, "args": args or {}})
 
+    def app_exec(self, code, timeout=120.0, undo_label=""):
+        """App 内部受信代码（见 bridge/app_exec.py）。旧版桥没有该 action 时
+        抛 RuntimeError('unknown action: app_exec')——调用方提示用户重启 Houdini。"""
+        return self.request("app_exec", {"code": code, "undo_label": undo_label},
+                            timeout=float(timeout or 120.0))
+
     def undo_node_op(self, ctx):
         return self.request("undo_node_op", ctx or {}, timeout=30.0)
 

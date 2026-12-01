@@ -571,6 +571,18 @@ class _Handler(socketserver.StreamRequestHandler):
                 result = _export_items(payload)
             elif action == "import_items":
                 result = _import_items(payload)
+            elif action == "app_exec":
+                # App 内部受信模板代码（检查点/ROP/窗口截图/HDA）。必须主线程。
+                _code = str(payload.get("code") or "")
+                _label = str(payload.get("undo_label") or "")
+                def _app_exec():
+                    try:
+                        from houdini_agent.bridge import app_exec as _ae
+                    except Exception:
+                        _ensure_package_path()
+                        from houdini_agent.bridge import app_exec as _ae
+                    return _ae.run(_code, _label)
+                result = _main_thread(_app_exec)
             elif action == "shutdown_houdini":
                 # 关闭 Houdini（Agent 生命周期管理）：先可选保存当前 .hip 再退出。
                 # 必须在主线程执行（hou.hipFile.save / hou.exit 都是主线程 HOM）。

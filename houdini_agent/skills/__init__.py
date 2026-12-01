@@ -221,8 +221,10 @@ def _skill_version_exact_minor(fm, name):
     return False
 
 
-def _load_skillmd_from_dir(skill_dir: Path, prefix: str = ""):
-    """扫描目录下的一级子文件夹，加载其中符合开放标准的 SKILL.md。"""
+def _load_skillmd_from_dir(skill_dir: Path, prefix: str = "", source: str = "builtin",
+                           skip_existing: bool = False):
+    """扫描目录下的一级子文件夹，加载其中符合开放标准的 SKILL.md。
+    skip_existing=True：同名 skill 已注册（内置优先）时跳过并告警。"""
     if not skill_dir.is_dir():
         return
     for d in sorted(skill_dir.iterdir()):
@@ -248,8 +250,13 @@ def _load_skillmd_from_dir(skill_dir: Path, prefix: str = ""):
                   f"{_skill_version_tag(fm, name)} 与当前环境不符")
             continue
         reg_name = f"{prefix}{name}" if prefix else name
+        if skip_existing and reg_name in _registry:
+            print(f"[Skills] 警告: 用户 skill {reg_name!r} 与已注册（内置）skill 同名，"
+                  f"已跳过: {d}")
+            continue
         rec["dir"] = d
         rec["name"] = reg_name
+        rec["source"] = source
         _registry[reg_name] = rec
 
 
@@ -348,6 +355,21 @@ def _get_user_skill_dir() -> Optional[Path]:
 
 
 
+def get_user_skill_root(create: bool = False) -> Path:
+    """标准用户 skill 根目录：%LOCALAPPDATA%/HoudiniAgent/skills
+    （无 LOCALAPPDATA 时 ~/.houdini_agent/skills）。create_skill 写到这里。
+    环境变量 HOUDINI_AGENT_USER_SKILLS 可覆盖（测试/便携部署用）。"""
+    override = os.environ.get("HOUDINI_AGENT_USER_SKILLS", "").strip()
+    if override:
+        root = Path(override)
+    else:
+        base = os.environ.get("LOCALAPPDATA", "").strip()
+        root = (Path(base) / "HoudiniAgent" / "skills") if base             else (Path.home() / ".houdini_agent" / "skills")
+    if create:
+        root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
 def _load_all():
     """扫描 skills/ 目录（内置 + 用户），加载所有 SKILL.md 文件夹
     （Agent Skills 开放标准：frontmatter + Markdown 指令 + scripts/references）。"""
@@ -360,10 +382,16 @@ def _load_all():
     builtin_dir = Path(__file__).parent
     _load_skillmd_from_dir(builtin_dir)
 
-    # 2. 用户自定义 skill 目录
+    # 2. 标准用户 skill 根目录（create_skill 写入处）——同名时内置优先
+    try:
+        _load_skillmd_from_dir(get_user_skill_root(), source="user", skip_existing=True)
+    except Exception as e:
+        print(f"[Skills] 用户 skill 根目录加载失败: {e}")
+
+    # 3. 配置文件指定的用户自定义 skill 目录
     user_dir = _get_user_skill_dir()
     if user_dir:
-        _load_skillmd_from_dir(user_dir, prefix="user_")
+        _load_skillmd_from_dir(user_dir, prefix="user_", source="user_config")
         print(f"[Skills] 用户 Skill 目录: {user_dir}")
 
     _loaded = True

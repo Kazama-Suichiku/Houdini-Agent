@@ -140,6 +140,9 @@ class AgentRunnerMixin:
         'search_memory',
         # 视口截图（只读）
         'capture_viewport',
+        # 本地只读文件工具 / skill 文档
+        'read_file', 'list_directory', 'read_image', 'run_skill',
+        'glob_files', 'grep_files', 'get_background_job', 'get_geometry_info',
     })
 
     # ---------- 自动 AI 标题生成 ----------

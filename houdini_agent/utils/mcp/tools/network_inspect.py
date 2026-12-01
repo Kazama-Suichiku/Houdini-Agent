@@ -1056,57 +1056,118 @@ class NetworkInspectMixin:
 
         return True, "\n".join(lines)
 
-    def get_geometry_info(self, node_path: str, output_index: int = 0) -> Tuple[bool, str]:
-        """获取几何体信息"""
+    def get_geometry_info(self, node_path: str, output_index: int = 0,
+                          sample_attribs=None, sample_count: int = 5,
+                          include_groups: bool = True) -> Tuple[bool, str]:
+        """几何体概况：计数、包围盒、属性（类型/元组大小）、分组，可选属性取样。
+        只读；对 SOP（或 OBJ 节点的显示 SOP）有效。"""
         if hou is None:
             return False, "未检测到 Houdini API"
 
         node = hou.node(node_path)
         if not node:
             return False, f"未找到节点: {node_path}"
+        if not hasattr(node, "geometry"):
+            disp = getattr(node, "displayNode", None)
+            node = disp() if callable(disp) else None
+            if node is None or not hasattr(node, "geometry"):
+                return False, f"节点 {node_path} 不是 SOP，也没有显示 SOP（无几何体）"
 
         try:
-            geo = node.geometry()
+            try:
+                geo = node.geometry(int(output_index or 0))
+            except TypeError:
+                geo = node.geometry()
             if not geo:
-                return False, f"节点 {node_path} 没有几何体输出"
+                return False, f"节点 {node.path()} 没有几何体输出（可能未 cook 或输出为空）"
 
-            info = {
-                "点数": geo.intrinsicValue("pointcount"),
-                "顶点数": geo.intrinsicValue("vertexcount"),
-                "图元数": geo.intrinsicValue("primitivecount"),
-            }
-
-            # 点属性
-            point_attrs = [f"{a.name()} ({a.dataType().name()})" for a in geo.pointAttribs()]
-            # 顶点属性
-            vertex_attrs = [f"{a.name()} ({a.dataType().name()})" for a in geo.vertexAttribs()]
-            # 图元属性
-            prim_attrs = [f"{a.name()} ({a.dataType().name()})" for a in geo.primAttribs()]
-            # 全局属性
-            detail_attrs = [f"{a.name()} ({a.dataType().name()})" for a in geo.globalAttribs()]
-
+            npts = geo.intrinsicValue("pointcount")
+            nprims = geo.intrinsicValue("primitivecount")
             lines = [
-                f"## 几何体信息: {node_path}",
-                f"- 点数: {info['点数']}",
-                f"- 顶点数: {info['顶点数']}",
-                f"- 图元数: {info['图元数']}",
-                "",
-                "### 属性",
+                f"## 几何体信息: {node.path()}" + (f" (output {output_index})" if output_index else ""),
+                f"- 点数: {npts}",
+                f"- 顶点数: {geo.intrinsicValue('vertexcount')}",
+                f"- 图元数: {nprims}",
             ]
+            try:
+                bb = geo.boundingBox()
+                mn, mx, sz = bb.minvec(), bb.maxvec(), bb.sizevec()
+                lines.append("- 包围盒: min(%.4g, %.4g, %.4g) max(%.4g, %.4g, %.4g) size(%.4g, %.4g, %.4g)"
+                             % (mn[0], mn[1], mn[2], mx[0], mx[1], mx[2], sz[0], sz[1], sz[2]))
+            except Exception:
+                pass
 
-            if point_attrs:
-                lines.append(f"点属性: {', '.join(point_attrs)}")
-            if vertex_attrs:
-                lines.append(f"顶点属性: {', '.join(vertex_attrs)}")
-            if prim_attrs:
-                lines.append(f"图元属性: {', '.join(prim_attrs)}")
-            if detail_attrs:
-                lines.append(f"全局属性: {', '.join(detail_attrs)}")
+            def _fmt(attrs):
+                out = []
+                for a in attrs:
+                    try:
+                        sz = a.size()
+                    except Exception:
+                        sz = 1
+                    out.append("%s(%s%s)" % (a.name(), a.dataType().name(),
+                                             "[%d]" % sz if sz != 1 else ""))
+                return out
 
-            if not any([point_attrs, vertex_attrs, prim_attrs, detail_attrs]):
-                lines.append("（无自定义属性）")
+            lines += ["", "### 属性"]
+            any_attr = False
+            for label, attrs in (("点", geo.pointAttribs()), ("顶点", geo.vertexAttribs()),
+                                 ("图元", geo.primAttribs()), ("全局", geo.globalAttribs())):
+                f = _fmt(attrs)
+                if f:
+                    any_attr = True
+                    lines.append(f"{label}属性: {', '.join(f)}")
+            if not any_attr:
+                lines.append("（无属性）")
 
-            return True, "\n".join(lines)
+            if include_groups:
+                gl = []
+                for label, getter in (("点组", "pointGroups"), ("图元组", "primGroups"),
+                                      ("边组", "edgeGroups")):
+                    try:
+                        names = [g.name() for g in getattr(geo, getter)()]
+                    except Exception:
+                        names = []
+                    if names:
+                        gl.append(f"{label}: {', '.join(names[:30])}" + (" …" if len(names) > 30 else ""))
+                if gl:
+                    lines += ["", "### 分组"] + gl
+
+            sample_attribs = [str(x) for x in (sample_attribs or []) if str(x).strip()]
+            try:
+                n = max(1, min(int(sample_count or 5), 50))
+            except Exception:
+                n = 5
+            if sample_attribs:
+                lines += ["", f"### 属性取样（前 {n} 个元素）"]
+                for name in sample_attribs[:10]:
+                    done = False
+                    for cls, finder, getter, total in (
+                            ("点", geo.findPointAttrib, geo.point, npts),
+                            ("图元", geo.findPrimAttrib, geo.prim, nprims)):
+                        try:
+                            if finder(name) is not None:
+                                vals = [getter(i).attribValue(name) for i in range(min(n, total))]
+                                lines.append(f"{cls}@{name}: {vals}")
+                                done = True
+                                break
+                        except Exception as e:
+                            lines.append(f"{cls}@{name}: 取样失败 {e}")
+                            done = True
+                            break
+                    if done:
+                        continue
+                    try:
+                        if geo.findGlobalAttrib(name) is not None:
+                            lines.append(f"detail@{name}: {geo.attribValue(name)}")
+                            continue
+                    except Exception:
+                        pass
+                    lines.append(f"{name}: 未找到该点/图元/全局属性（顶点属性不支持取样）")
+
+            text = "\n".join(lines)
+            if len(text) > 12000:
+                text = text[:12000] + "\n…(已截断)"
+            return True, text
         except Exception as e:
             return False, f"获取几何体信息失败: {str(e)}"
 

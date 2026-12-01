@@ -51,9 +51,42 @@ class BaseAgentSession:
         except Exception as e:
             print(f"[{self.__class__.__name__}] skill tools unavailable:", e)
 
+        # App 侧扩展工具（core/app_tools）；DEFERRED 工具不进初始列表，由 tool_search 按需加载
+        try:
+            from houdini_agent.core import app_tools as _apt
+            have = {(t.get("function") or {}).get("name") for t in self.tools}
+            self.tools += [t for t in _apt.all_schemas()
+                           if (t.get("function") or {}).get("name") not in have]
+        except Exception as e:
+            print(f"[{self.__class__.__name__}] app_tools unavailable:", e)
+        # 外部 MCP 服务器：后台连接，就绪后作为延迟工具注入（tool_search 可加载）
+        try:
+            from houdini_agent.core.app_tools import mcp_external as _mcp_ext
+            _mcp_ext.load_external_async(self._inject_external_tools)
+        except Exception as e:
+            print(f"[{self.__class__.__name__}] external MCP unavailable:", e)
+
         self.history = []  # OpenAI-style message list (system prompt added per run)
         self._sys_think = _make_system_prompt(True) + system_note
         self._sys_no_think = _make_system_prompt(False) + system_note
+
+    def _inject_external_tools(self, schemas):
+        """MCP 后台连接完成回调：已做过延迟拆分则并入 deferred_tools 并刷新
+        tool_search 的说明；否则先挂进 tools，首轮 apply() 时会被拆为延迟工具。"""
+        from houdini_agent.core.app_tools import tool_search as _ts
+        if getattr(self, "_deferral_applied", False):
+            dt = dict(getattr(self, "deferred_tools", {}) or {})
+            for t in schemas:
+                n = (t.get("function") or {}).get("name")
+                if n:
+                    dt[n] = t
+            self.deferred_tools = dt
+            self.tools = [t for t in self.tools
+                          if (t.get("function") or {}).get("name") != "tool_search"] + [_ts.build_schema(dt)]
+        else:
+            have = {(t.get("function") or {}).get("name") for t in self.tools}
+            self.tools = self.tools + [t for t in schemas
+                                       if (t.get("function") or {}).get("name") not in have]
 
     # ---- wiring ----
     def set_tool_executor(self, fn):
@@ -75,6 +108,12 @@ class BaseAgentSession:
             images=None, rag=True, memory=False,
             initial_actual_tokens=0, state_context=""):
         self.client.reset_stop()
+        # 低频工具延迟加载（tool_search）：首轮前拆分一次（子类 __init__ 追加的工具也已就位）
+        try:
+            from houdini_agent.core.app_tools import tool_search as _ts
+            _ts.apply(self)
+        except Exception as e:
+            print("[agent_session] tool deferral skipped:", e)
         incoming_images = images or []
         usable_images = incoming_images if supports_vision else []
         if usable_images:

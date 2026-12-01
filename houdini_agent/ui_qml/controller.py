@@ -4,10 +4,11 @@
 from .controller_shared import *  # noqa: F401,F403 — preserve all public exports
 from .controller_shared import (
     _BRIDGE_LOST_MSG, _MESHY_URLS, _MESHY_UTM, _TPL_HOU, _TPL_MESHY,
-    _block_fp, _esc, _meshy, _to_html,
+    _block_fp, _esc, _meshy, _to_html, _app_tools, _is_readonly_tool,
 )
 from ..bridge.client import BridgeBusyError
 from .mixins import (
+    ControllerAppToolsMixin,
     ControllerBridgeMixin,
     ControllerFileToolsMixin,
     ControllerManagementMixin,
@@ -21,6 +22,7 @@ from .mixins import (
 
 
 class Controller(
+    ControllerAppToolsMixin,
     ControllerBridgeMixin,
     ControllerFileToolsMixin,
     ControllerManagementMixin,
@@ -291,6 +293,12 @@ class Controller(
         self._push_nav(self._sessions[0]["id"])
         self._bind_usage(self._sessions[0])
         self._init_workbench()
+        # 定时任务调度器（App 打开即补发错过的任务，每 30s 检查）
+        try:
+            from ..core.app_tools import schedule_tools as _sched
+            _sched.start(self)
+        except Exception as e:
+            print("[controller] scheduler unavailable:", e)
 
         # streaming UI updates (queued onto main thread)
         self._sigThink.connect(self._ui_think)
@@ -2764,6 +2772,7 @@ class Controller(
         self._bm = BlockModel()
         self._ai_row = self._model.append({"type": "ai", "payload": {"bm": self._bm, "ts": time.time()}})
         self._reset_run_state()
+        self._turn_id = uuid.uuid4().hex[:10]   # 检查点按轮次去重
         self._cook_suspended = False
         self._t0 = time.monotonic()
         s = self._token_stats
@@ -2788,6 +2797,12 @@ class Controller(
         ctx_limit = self._active_model_context()
         initial_ctx = int(self._anchored_ctx() or 0)
         state_ctx = self._active_task_state_summary()
+        # 供 app_tools（子代理等）复用本轮的模型路由
+        self._run_model_info = {
+            "model": self._model_name, "provider": prov_arg, "context_limit": ctx_limit,
+            "supports_vision": supports_vision, "think_tags": self._sub_kind(prov_arg) is None,
+            "mode": self._mode,
+        }
         threading.Thread(
             target=self._worker,
             args=(user_text, self._model_name, prov_arg, self._mode, tools, max_iter,
@@ -2797,7 +2812,7 @@ class Controller(
 
     def _planning_tools(self):
         base = [t for t in self._session.tools
-                if t.get("function", {}).get("name") in PLAN_READONLY]
+                if _is_readonly_tool(t.get("function", {}).get("name", ""))]
         if PLAN_TOOL_ASK_QUESTION:
             base.append(PLAN_TOOL_ASK_QUESTION)
         if PLAN_TOOL_CREATE:
@@ -2813,7 +2828,7 @@ class Controller(
     def _ask_tools(self):
         # read-only tools only (no create/delete/set/execute)
         return [t for t in self._session.tools
-                if t.get("function", {}).get("name") in PLAN_READONLY]
+                if _is_readonly_tool(t.get("function", {}).get("name", ""))]
 
     # ---- run state ----
     def _reset_run_state(self):
@@ -2930,6 +2945,18 @@ class Controller(
             except Exception:
                 pass
 
+        # 配置式 hooks：UserPromptSubmit 可阻断或追加上下文（在 worker 线程跑，不卡 UI）
+        try:
+            from ..core import config_hooks as _ch
+            if _ch.has_hooks("UserPromptSubmit"):
+                reason, extra = _ch.user_prompt_submit(text, self.app_active_hip())
+                if reason:
+                    self._sigDone.emit("[UserPromptSubmit hook 阻止] " + reason, False)
+                    return
+                if extra:
+                    text = "%s\n\n[hook 附加上下文]\n%s" % (text, extra)
+        except Exception as e:
+            print("[hooks] UserPromptSubmit 失败:", e)
         try:
             self._log_external("Worker start provider=%s model=%s mode=%s" % (provider, model, mode))
             # 本轮开始时在后台线程锁定当前 Houdini 实例/场景指纹，防止中途关窗重连误写到另一份 .hip
@@ -3053,6 +3080,19 @@ class Controller(
     def _tool_executor(self, tool_name, **kwargs):
         # 工具调用观测：整体计时（覆盖 ui-local/meshy/bridge/主线程全部分支）
         _t0 = time.monotonic()
+        internal = str(tool_name).startswith("__")
+        # 配置式 hooks（hooks.json）：PreToolUse 可阻断或改写参数
+        if not internal:
+            try:
+                from ..core import config_hooks as _ch
+                if _ch.has_hooks("PreToolUse"):
+                    reason, updated = _ch.pre_tool_use(tool_name, kwargs, self.app_active_hip())
+                    if reason:
+                        return {"success": False, "error": "[PreToolUse hook 阻止] " + reason}
+                    if isinstance(updated, dict):
+                        kwargs = updated
+            except Exception as e:
+                print("[hooks] PreToolUse 失败:", e)
         try:
             res = self._tool_executor_inner(tool_name, **kwargs)
         except Exception as e:
@@ -3076,6 +3116,16 @@ class Controller(
                         _hip if isinstance(res, dict) and not res.get("success") else _hip)
         except Exception:
             pass
+        if not internal and isinstance(res, dict):
+            try:
+                from ..core import config_hooks as _ch
+                if _ch.has_hooks("PostToolUse"):
+                    note = _ch.post_tool_use(tool_name, kwargs, res, self.app_active_hip())
+                    if note:
+                        key = "result" if res.get("success") else "error"
+                        res[key] = (str(res.get(key) or "") + "\n[PostToolUse hook] " + note).strip()
+            except Exception as e:
+                print("[hooks] PostToolUse 失败:", e)
         return res
 
     def _tool_executor_inner(self, tool_name, **kwargs):
@@ -3101,10 +3151,24 @@ class Controller(
                 return _cache[meshy_sig]
 
         # per-tool approval (confirm mode; respects session-level allowlist)
-        if (self._confirm_mode and tool_name in CONFIRM_TOOLS
+        if (self._confirm_mode
+                and (tool_name in CONFIRM_TOOLS or tool_name.startswith("mcp__"))
                 and tool_name not in getattr(self, "_session_allowed_tools", ())):
             if not self._await_confirm(tool_name, kwargs):
                 return {"success": False, "error": "用户取消了该操作"}
+
+        # 场景检查点：本轮第一个改场景的工具执行前自动存档（确认门之后——被取消的不存）
+        try:
+            from ..core.app_tools import checkpoints as _cp
+            if tool_name in _cp.MUTATING_TOOLS:
+                _cp.maybe_auto_checkpoint(self, tool_name, getattr(self, "_turn_id", "") or "na")
+        except Exception:
+            pass
+
+        # App 侧扩展工具（core/app_tools：文件写改/后台任务/子代理/外部 MCP/检查点…）
+        app_res = _app_tools.dispatch(self, tool_name, kwargs)
+        if app_res is not None:
+            return app_res
 
         # 连接诊断/修复与多 Houdini 实例协作：必须在 app 侧执行，绝不走单一默认 bridge
         if tool_name in self._CONNECTION_TOOLS:
@@ -3272,7 +3336,10 @@ class Controller(
                     hou.undos.beginGroup("AI Agent: %s" % name)
                 except Exception:
                     use_grp = False
-            res = self._session.mcp.execute_tool(name, kwargs)
+            if name == "__app_exec__":
+                res = self._app_exec_main(kwargs)
+            else:
+                res = self._session.mcp.execute_tool(name, kwargs)
             result = res if isinstance(res, dict) else {"success": False, "error": "tool returned non-dict"}
         except Exception as e:
             result = {"success": False, "error": str(e)}
@@ -3938,6 +4005,12 @@ class Controller(
 
     @Slot(str)
     def _ui_done(self, err, stopped=False):
+        try:
+            from ..core import config_hooks as _ch
+            _ch.fire_async("Stop", {"error": err or "", "stopped": bool(stopped),
+                                    "hip": self.app_active_hip()})
+        except Exception:
+            pass
         self._set_running(False)
         self._stopping = False
         self.stoppingChanged.emit()

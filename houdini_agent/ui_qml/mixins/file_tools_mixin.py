@@ -148,6 +148,11 @@ class ControllerFileToolsMixin:
             out.append("%6d| %s" % (i, line))
         body = "\n".join(out)
         more = (offset - 1 + len(sel)) < total
+        try:   # read-before-write 守卫：edit_file/write_file 以此为准
+            from houdini_agent.core.app_tools.file_ops import mark_read
+            mark_read(path)
+        except Exception:
+            pass
         tail = ("\n[%d/%d 行，继续读用 offset=%d]"
                 % (offset - 1 + len(sel), total, offset + limit)) if more \
             else ("\n[%d 行全部显示]" % total if total else "[空文件]")

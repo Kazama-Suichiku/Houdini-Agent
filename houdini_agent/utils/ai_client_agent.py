@@ -412,7 +412,7 @@ class AIClientAgentMixin:
         # ★ 工具列表：支持外部覆盖（用于 Ask 模式等场景）
         # 注意：外部插件工具已在 ai_tab._run_agent 中合并到 tools_override，
         # 此处不再重复合并，避免工具重复。
-        effective_tools = tools_override if tools_override is not None else _get_default_tools()
+        effective_tools = list(tools_override if tools_override is not None else _get_default_tools())
 
         # 累积 usage 统计（用于 cache 命中率统计）
         total_usage = {
@@ -1150,6 +1150,17 @@ class AIClientAgentMixin:
                     'result': result
                 })
 
+                # ★ 延迟工具按需加载（tool_search）：结果里带 _add_tools 时把 schema
+                # 并入本轮后续请求的工具列表（追加在末尾，前缀不变，prompt cache 友好）
+                _add = result.get('_add_tools') if isinstance(result, dict) else None
+                if _add:
+                    _have = {(t.get('function') or {}).get('name') for t in effective_tools}
+                    for _t in _add:
+                        _n = (_t.get('function') or {}).get('name') if isinstance(_t, dict) else None
+                        if _n and _n not in _have:
+                            effective_tools.append(_t)
+                            _have.add(_n)
+
                 if on_tool_result:
                     on_tool_result(tool_name, arguments, result)
 
@@ -1541,7 +1552,7 @@ class AIClientAgentMixin:
         # ★ 工具列表：支持外部覆盖（用于 Ask 模式等场景）
         # 注意：外部插件工具已在 ai_tab._run_agent 中合并到 tools_override，
         # 此处不再重复合并，避免工具重复。
-        effective_tools = tools_override if tools_override is not None else _get_default_tools()
+        effective_tools = list(tools_override if tools_override is not None else _get_default_tools())
 
         # 添加 JSON 模式系统提示
         json_system_prompt = self._get_json_mode_system_prompt(effective_tools)

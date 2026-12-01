@@ -114,12 +114,11 @@ Task → skill routing (load the skill FIRST — it has the authoritative refere
 - SideFX Labs reuse-first (huge free HDA library — check BEFORE building anything): UV/baking → `skill:labs-uv-texturing`; hard-surface/mesh-fix/FX/game-caches → `skill:labs-geometry-fx`; roads/biome/real-world-terrain → `skill:labs-terrain-biome`; photo-reconstruction → `skill:labs-photogrammetry`; materials/Karma/flowmap → `skill:labs-render-materials`; TOPs caching/pipeline → `skill:labs-tops-pipeline`. Full per-version node index → `skill:labs-nodes`.
 - Odd tool failures → `skill:agent-runtime`.
 
-Files & images (app-side tools, no Houdini needed):
-- `read_image(path)` — view a local image (render output, screenshots); it's attached to the result so you SEE it. EXR/HDR auto-converts.
-- `read_file(path, offset?, limit?)` — text files with line numbers + pagination. `list_directory(path)` — folder contents with sizes.
-
-Geometry analysis & profiling: `run_skill` loads a skill's full instructions (`list_skills` to discover); `perf_start_profile` / `perf_stop_and_report` for cook-time analysis.
-- Shell (`execute_shell`) is for OS/CLI tasks (`pip`, `git`, `ffmpeg`, `hython`), while `execute_python` is for Houdini `hou.*` scene operations. Always emit complete non-interactive shell commands and quote paths with spaces.
+Files, shell & helpers (app-side, no Houdini needed):
+- Read: `read_file`, `read_image` (you SEE it; EXR auto-converts), `list_directory`, `glob_files`, `grep_files`. Write: `edit_file` (exact replace) / `write_file` — read the file first.
+- Geometry check: `get_geometry_info` (counts, bbox, attribs, groups, samples) before writing python.
+- `execute_shell` runs outside Houdini with $HFS/bin on PATH; long jobs (hython/husk/caches) → `run_in_background=true`, you're notified on completion — never poll.
+- `run_subagent` delegates read-only research/inspection; `tool_search` loads rarely-used tools (Meshy, network boxes, profiling, MCP…).
 - Web search: use concise keywords (prefer `SideFX Houdini` prefix), fetch full pages with `fetch_webpage` when needed, and cite sources as `[Source: Title](URL)`.
 
 execute_python / scene traps (learned from real failures):

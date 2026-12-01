@@ -128,6 +128,25 @@ HOUDINI_TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "get_geometry_info",
+            "description": "【检查几何结果首选】读取 SOP 输出几何的概况：点/顶点/图元数、包围盒、图元类型、全部属性（类型与元组大小）、点/图元/边分组；可选对指定属性取样前 N 个值。传 OBJ 节点时自动用其显示 SOP。比写 execute_python 读几何更快更稳——验证做出来的东西对不对时先用它。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "node_path": {"type": "string", "description": "SOP 节点路径（或 OBJ 节点路径）"},
+                    "output_index": {"type": "integer", "description": "多输出节点的输出序号，默认 0"},
+                    "sample_attribs": {"type": "array", "items": {"type": "string"},
+                                       "description": "要取样的属性名（如 P、Cd、name），最多 10 个"},
+                    "sample_count": {"type": "integer", "description": "每个属性取样数量，默认 5，最大 50"},
+                    "include_groups": {"type": "boolean", "description": "是否列出分组，默认 true"}
+                },
+                "required": ["node_path"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "set_node_parameter",
             "description": "设置节点参数值。注意：调用前必须先用 get_node_parameters 确认参数名和类型，不要猜测参数名。",
             "parameters": {
@@ -513,7 +532,7 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "execute_shell",
-            "description": "在系统 Shell 中执行命令（非 Houdini Python Shell）。可运行 pip、git、dir/ls、ffmpeg、ssh、scp 等系统命令。工作目录默认为项目根目录。命令有超时限制（默认30秒，最大120秒）。危险命令（如 rm -rf、format、del /s）会被拦截。注意：1)必须生成可直接运行的完整命令，不用占位符；2)需交互的命令必须传非交互式参数；3)优先用精确命令减少输出量(如 find -maxdepth 2)；4)路径有空格需引号包裹；5)命令失败时分析stderr后修正重试，不要盲目重复。",
+            "description": "在系统 Shell 中执行命令（在 App 进程里跑，不阻塞 Houdini）。可运行 pip、git、ffmpeg、hython、husk、ssh 等。已自动把当前 Houdini 版本的 $HFS/bin 加进 PATH，并设置 HIP/HIPFILE。工作目录默认为当前 .hip 所在目录。前台超时默认 60s、最大 600s；渲染/烘缓存/PDG 等长任务用 run_in_background=true——立即返回 job_id，完成后系统自动通知你（不要轮询）。危险命令（rm -rf、format、del /s 等）会被拦截。注意：1)命令必须完整可运行、不用占位符；2)交互式命令要传非交互参数；3)路径有空格加引号；4)失败先读输出分析再改，不要盲目重试。输出过长时中间部分省略，完整输出在日志文件里（结果里给出路径，可用 read_file/grep_files 查看）。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -523,15 +542,19 @@ HOUDINI_TOOLS = [
                     },
                     "cwd": {
                         "type": "string",
-                        "description": "工作目录（可选，默认为项目根目录）"
+                        "description": "工作目录（可选，默认当前 .hip 所在目录）"
                     },
                     "timeout": {
                         "type": "integer",
-                        "description": "超时秒数（可选，默认 30，最大 120）"
+                        "description": "前台超时秒数（可选，默认 60，最大 600）"
                     },
-                    "page": {
-                        "type": "integer",
-                        "description": "页码（从1开始），输出较长时翻页查看后续内容"
+                    "run_in_background": {
+                        "type": "boolean",
+                        "description": "true=后台运行，立即返回 job_id，完成后自动通知"
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "一句话说明这条命令做什么（显示给用户、用于后台任务标签）"
                     }
                 },
                 "required": ["command"]
@@ -889,7 +912,7 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "perf_start_profile",
-            "description": "启动 Houdini 性能 Profiling（基于 hou.perfMon）。用于详细分析 cook 耗时和内存增长。启动后需执行操作（如强制 cook），然后调用 perf_stop_and_report 获取分析报告。如果只需快速查看各节点 cook 时间排名，优先使用 run_skill(skill_name='analyze_cook_performance')。",
+            "description": "启动 Houdini 性能 Profiling（基于 hou.perfMon）。用于详细分析 cook 耗时和内存增长。启动后需执行操作（如强制 cook），然后调用 perf_stop_and_report 获取分析报告。",
             "parameters": {
                 "type": "object",
                 "properties": {

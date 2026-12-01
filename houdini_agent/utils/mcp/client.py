@@ -453,7 +453,11 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         node_path = args.get("node_path", "")
         if not node_path:
             return {"success": False, "error": "缺少 node_path 参数"}
-        ok, msg = self.get_geometry_info(node_path, args.get("output_index", 0))
+        ok, msg = self.get_geometry_info(
+            node_path, args.get("output_index", 0),
+            sample_attribs=args.get("sample_attribs") or [],
+            sample_count=args.get("sample_count", 5),
+            include_groups=args.get("include_groups", True))
         return {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
 
     def _tool_read_selection(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -1307,7 +1311,7 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "search_node_types": "_tool_search_node_types",
         "semantic_search_nodes": "_tool_semantic_search_nodes",
         "list_children": "_tool_list_children",
-        # "get_geometry_info" 已移除，由 skill 替代
+        "get_geometry_info": "_tool_get_geometry_info",
         "read_selection": "_tool_read_selection",
         "set_display_flag": "_tool_set_display_flag",
         "copy_node": "_tool_copy_node",
@@ -1535,6 +1539,7 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
             for rec, score in results:
                 level_name = ABSTRACTION_LEVELS.get(rec.abstraction_level, "unknown")
                 memories.append({
+                    "id": rec.id,
                     "rule": rec.rule,
                     "category": rec.category,
                     "abstraction_level": rec.abstraction_level,

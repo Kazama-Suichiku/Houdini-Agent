@@ -9,6 +9,10 @@ metadata:
 
 ## 心法（先读这个）
 
+0. **先加载工具**：Meshy 工具默认不在工具列表里（按需加载省 token）。开工前调用
+   `tool_search(query="select:meshy_text_to_image,meshy_image_to_3d,meshy_task_status,meshy_balance,import_3d_asset")`；
+   用到绑定/动画/重拓扑/重贴图时再加载 `meshy_rig,meshy_search_animations,meshy_animate,import_rigged_character,meshy_remesh,meshy_retexture,meshy_image_to_image,meshy_multi_image_to_3d,export_node_to_glb`。
+
 1. **Agent 全权决策，不问用户挑图**。概念图多张并行生成后**你自己看、自己挑**——
    Never ask the user to pick. 用户要的是结果，不是画廊。
 2. **无确认门**：Meshy 工具不弹确认卡，直接执行。每个工具结果都会标注 credit

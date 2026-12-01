@@ -1,0 +1,136 @@
+# -*- coding: utf-8 -*-
+"""App 侧工具框架（app_tools）——新增工具的统一挂载点。
+
+每个功能模块（本包下的 .py）导出：
+    TOOLS     : list[dict]      OpenAI function schema 列表
+    READONLY  : set[str]        只读工具名（Ask/Plan 规划阶段可用）
+    CONFIRM   : set[str]        确认模式下需要用户批准的工具名
+    DEFERRED  : set[str]        延迟加载工具名（只在 tool_search 里露出名字）
+    handle(ctx, name, kwargs) -> dict | None
+        命中返回结果 dict（{"success", "result"/"error", ...}），未命中返回 None。
+
+ctx 是 QML Controller（或测试里的替身），模块只通过下面这些成员访问它，
+且全部用 getattr 容错：
+    ctx.app_run_tool(name, **kwargs)     走完整执行链调用其它工具（含 bridge/主线程）
+    ctx.app_houdini_python(code, timeout=None, undo_label="") -> {"success","stdout","value","error"}
+    ctx.app_enqueue_feedback(text, label)  后台完成 → 下一轮投递给 Agent
+    ctx.app_active_hip() -> str
+    ctx.app_cache_dir() -> pathlib.Path
+    ctx.app_session                       当前 AgentSession（可能为 None）
+    ctx.app_model_info() -> dict          {"model","provider","context_limit","supports_vision","think_tags"}
+
+分派顺序由 controller 决定：确认门之后、连接工具/bridge 之前调用 dispatch()。
+"""
+
+from __future__ import annotations
+
+import importlib
+import traceback
+from typing import Any, Dict, Iterable, List, Optional
+
+# 模块按顺序加载；单个模块失败不影响其它模块（打印后跳过）。
+_MODULE_NAMES = (
+    "file_ops",        # write_file / edit_file / glob_files / grep_files
+    "bg_jobs",         # execute_shell(run_in_background) / get_background_job / stop_background_job
+    "subagent",        # run_subagent
+    "mcp_external",    # mcp__<server>__<tool>
+    "memory_tools",    # save_memory / forget_memory
+    "houdini_extra",   # get_geometry_info 兜底 / run_rop / capture_houdini_window / save_as_hda
+    "checkpoints",     # scene checkpoint（list/restore）
+    "skill_tools",     # create_skill
+    "schedule_tools",  # schedule_task / list / cancel
+    "tool_search",     # tool_search（延迟加载）
+)
+
+_modules: Optional[List[Any]] = None
+
+
+def _load() -> List[Any]:
+    global _modules
+    if _modules is not None:
+        return _modules
+    mods = []
+    for name in _MODULE_NAMES:
+        try:
+            mods.append(importlib.import_module("%s.%s" % (__name__, name)))
+        except ModuleNotFoundError as e:
+            # 模块尚未实现（或被裁剪）——静默跳过
+            if e.name and e.name.endswith(name):
+                continue
+            print("[app_tools] %s 加载失败: %s" % (name, e))
+        except Exception as e:
+            print("[app_tools] %s 加载失败: %s" % (name, e))
+            traceback.print_exc()
+    _modules = mods
+    return mods
+
+
+def reload_modules() -> None:
+    """测试/热重载用。"""
+    global _modules
+    _modules = None
+
+
+def modules() -> List[Any]:
+    return list(_load())
+
+
+def _collect(attr: str) -> set:
+    out = set()
+    for m in _load():
+        out |= set(getattr(m, attr, ()) or ())
+    return out
+
+
+def all_schemas(include_deferred: bool = False) -> List[dict]:
+    """全部 schema；默认不含 DEFERRED（它们由 tool_search 按需加载）。"""
+    deferred = set() if include_deferred else deferred_names()
+    out: List[dict] = []
+    seen = set()
+    for m in _load():
+        tools = getattr(m, "TOOLS", None)
+        if callable(tools):
+            try:
+                tools = tools()
+            except Exception as e:
+                print("[app_tools] %s.TOOLS() 失败: %s" % (m.__name__, e))
+                tools = []
+        for t in tools or []:
+            n = (t.get("function") or {}).get("name")
+            if not n or n in seen or n in deferred:
+                continue
+            seen.add(n)
+            out.append(t)
+    return out
+
+
+def readonly_names() -> set:
+    return _collect("READONLY")
+
+
+def confirm_names() -> set:
+    return _collect("CONFIRM")
+
+
+def deferred_names() -> set:
+    return _collect("DEFERRED")
+
+
+def dispatch(ctx: Any, name: str, kwargs: Dict[str, Any]) -> Optional[dict]:
+    """依次询问各模块；第一个返回非 None 的结果胜出。"""
+    for m in _load():
+        h = getattr(m, "handle", None)
+        if h is None:
+            continue
+        try:
+            res = h(ctx, name, kwargs or {})
+        except Exception as e:
+            traceback.print_exc()
+            return {"success": False, "error": "%s 执行异常: %s" % (name, e)}
+        if res is not None:
+            return res
+    return None
+
+
+def names(schemas: Iterable[dict]) -> List[str]:
+    return [(t.get("function") or {}).get("name", "") for t in schemas]

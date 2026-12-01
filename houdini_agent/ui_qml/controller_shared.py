@@ -70,9 +70,42 @@ PLAN_READONLY = {"get_network_structure", "get_node_parameters", "list_children"
                  "read_selection", "check_errors", "search_local_doc",
                  "get_houdini_node_doc", "web_search", "fetch_webpage",
                  "search_memory", "list_skills", "capture_viewport",
-                 "check_houdini_connection",
+                 "check_houdini_connection", "get_geometry_info",
                  # app 侧本地只读工具（读图/读文件/列目录）
                  "read_image", "read_file", "list_directory"}
+
+# App 侧扩展工具（core/app_tools）：只读工具并入 PLAN_READONLY，需确认的并入 CONFIRM_TOOLS
+try:
+    from houdini_agent.core import app_tools as _app_tools
+    PLAN_READONLY = PLAN_READONLY | _app_tools.readonly_names()
+except Exception as _apt_err:
+    print("[controller] app_tools unavailable:", _apt_err)
+
+    class _NoAppTools:
+        @staticmethod
+        def dispatch(ctx, name, kwargs):
+            return None
+
+        @staticmethod
+        def confirm_names():
+            return set()
+
+        @staticmethod
+        def readonly_names():
+            return set()
+
+        @staticmethod
+        def all_schemas(include_deferred=False):
+            return []
+    _app_tools = _NoAppTools()
+
+
+def _is_readonly_tool(name):
+    """Ask 模式 / Plan 规划阶段可用的只读工具。skill:<name> 与 run_skill 只读
+    Markdown 文档，始终可用（之前漏了，Ask 模式加载不了 skill）。"""
+    return (name in PLAN_READONLY or name == "run_skill" or name == "list_skills"
+            or str(name).startswith("skill:"))
+
 
 try:
     from houdini_agent.utils.plan_manager import (
@@ -86,6 +119,7 @@ CONFIRM_TOOLS = {"create_node", "create_nodes_batch", "create_wrangle_node", "de
                  "set_node_parameter", "batch_set_parameters", "connect_nodes", "copy_node",
                  "execute_python", "execute_shell", "save_hip", "run_skill",
                  "repair_houdini_connection", "transfer_nodes_between_instances"}
+CONFIRM_TOOLS = CONFIRM_TOOLS | _app_tools.confirm_names()
 
 # Meshy 集成（自包含包，import 即自注册到 ToolRegistry）。
 # 网络工具在 app 侧后台线程执行；生成类工具消耗 credits，纳入确认门。
