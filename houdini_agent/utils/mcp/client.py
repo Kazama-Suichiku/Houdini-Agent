@@ -1052,7 +1052,25 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         lines.append("✓ 验证通过：无错误。请对照期望结果确认后即可总结收尾。"
                      if passed else
                      "✗ 验证未通过：存在错误，请修复后重新调用本工具直到通过。")
-        return {"success": True, "result": "\n".join(lines), "error": ""}
+
+        out = {"success": True, "result": "\n".join(lines), "error": ""}
+
+        # ★ 验证闭环：附上视口快照，模型在收尾时【必然】看到最终画面
+        # （capture_viewport 是可选的、模型可能忘记；这里是强制环节）。
+        # 视口不可用（无 GUI/batch）时不影响验证报告本身；消费侧只在
+        # supports_vision 时注入图片，无需在此判断。
+        try:
+            ok_cap, cap = self._capture_viewport_bytes(960, 540)
+            if ok_cap:
+                import base64
+                out["_viewport_image"] = base64.b64encode(cap[0]).decode("utf-8")
+                out["_image_media_type"] = "image/jpeg"
+                out["_image_note"] = (
+                    "[verification snapshot attached — 对照这张最终画面检查期望结果是否达成；"
+                    "若画面与预期不符，即使报告通过也要修正后再收尾]")
+        except Exception:
+            pass  # 视口不可用（无 GUI/batch）时不影响验证报告本身
+        return out
 
     def _tool_search_local_doc(self, args: Dict[str, Any]) -> Dict[str, Any]:
         if not HAS_DOC_RAG:
@@ -1545,6 +1563,54 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
     # ========================================
     # 视口截图
     # ========================================
+
+    def _capture_viewport_bytes(self, width: int = 960, height: int = 540):
+        """视口单帧截图的共用实现（capture_viewport / verify_and_summarize）。
+        返回 (True, (img_bytes, tmp_file)) 或 (False, 错误文本)。
+        ★ 必须在主线程执行（flipbook 涉及 hou UI）。"""
+        try:
+            import tempfile
+            viewer = None
+            try:
+                viewer = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer)
+            except Exception:
+                pass
+            if viewer is None:
+                return False, "找不到 Scene Viewer 面板，请确保有打开的 3D 视口"
+
+            current_frame = int(hou.frame())
+            tmp_dir = tempfile.gettempdir()
+            tmp_file = os.path.join(tmp_dir, f"houdini_viewport_{int(time.time() * 1000)}.jpg")
+
+            try:
+                flip_settings = viewer.flipbookSettings().stash()
+                flip_settings.output(tmp_file)
+                flip_settings.frameRange((current_frame, current_frame))
+                flip_settings.resolution((width, height))
+                flip_settings.outputToMPlay(False)
+                viewport = viewer.curViewport()
+                viewer.flipbook(viewport, flip_settings)
+            except Exception as e:
+                return False, "Flipbook 截图失败: %s" % e
+
+            if not os.path.exists(tmp_file):
+                # flipbook 可能用帧号后缀；取【最新】的一张——最旧可能是残留的过期截图（假验证）
+                import glob
+                candidates = glob.glob(tmp_file.replace('.jpg', '*.jpg'))
+                if candidates:
+                    tmp_file = max(candidates, key=os.path.getmtime)
+                else:
+                    return False, "截图文件未生成，请检查视口状态"
+
+            with open(tmp_file, 'rb') as f:
+                img_bytes = f.read()
+            try:
+                os.remove(tmp_file)
+            except Exception:
+                pass
+            return True, (img_bytes, tmp_file)
+        except Exception as e:
+            return False, str(e)
 
     def _tool_capture_viewport(self, args: Dict[str, Any]) -> Dict[str, Any]:
         """截取当前 Houdini 3D 视口的快照，返回 base64 编码的图片。
