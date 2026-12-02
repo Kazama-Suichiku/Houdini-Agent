@@ -508,7 +508,8 @@ def wrap_ai_rows(rows):
         if it.get("type") == "ai":
             pay = it.get("payload", {}) or {}
             if "bm" not in pay:
-                it["payload"] = {"bm": BlockModel(pay.get("blocks", []))}
+                rest = {k: v for k, v in pay.items() if k != "blocks"}
+                it["payload"] = dict(rest, bm=BlockModel(pay.get("blocks", [])))
     return rows
 
 

@@ -1100,8 +1100,11 @@ class Controller(
         for it in self._model._items:
             pay = it.get("payload", {})
             if it.get("type") == "ai" and isinstance(pay, dict) and "bm" in pay:
+                # 时间、耗时、工具数、评价等随消息一起存；只把块模型换成纯列表
                 bm = pay.get("bm")
-                out.append({"type": "ai", "payload": {"blocks": bm.to_list() if bm else []}})
+                plain = {k: copy.deepcopy(v) for k, v in pay.items() if k != "bm"}
+                plain["blocks"] = bm.to_list() if bm else []
+                out.append({"type": "ai", "payload": plain})
             else:
                 out.append(copy.deepcopy(it))
         return out
@@ -1119,9 +1122,16 @@ class Controller(
     @staticmethod
     def _sanitize_rows(rows):
         # resolve any interactive cards left "pending" in a restored session
+        last_user_ts = 0
         for it in rows:
+            pay = it.get("payload") if isinstance(it.get("payload"), dict) else None
+            if it.get("type") == "user" and pay and pay.get("ts"):
+                last_user_ts = pay["ts"]
             if it.get("type") != "ai":
                 continue
+            # 以前保存的会话没存回复时间：用它所回答的那条用户消息的时间
+            if pay is not None and not pay.get("ts") and last_user_ts:
+                pay["ts"] = last_user_ts
             for b in (it.get("payload", {}) or {}).get("blocks", []):
                 k, st = b.get("kind"), b.get("state")
                 if k == "confirm" and st == "pending":
@@ -1290,9 +1300,11 @@ class Controller(
         self._sanitize_rows(rows)
         for it in rows:
             if it.get("type") == "ai":
-                blocks = (it.get("payload", {}) or {}).get("blocks", [])
+                pay = dict(it.get("payload", {}) or {})
+                blocks = pay.pop("blocks", [])
                 self._upgrade_stored_blocks(blocks)
-                it["payload"] = {"bm": BlockModel(blocks)}
+                pay["bm"] = BlockModel(blocks)      # 时间、统计、评价等其余字段原样保留
+                it["payload"] = pay
         self._model.load(rows)
         p, m = s.get("provider"), s.get("model")
         p_ok = (self._is_custom_key(p) and self._custom_provider(p) is not None) or (p in MODEL_MAP)

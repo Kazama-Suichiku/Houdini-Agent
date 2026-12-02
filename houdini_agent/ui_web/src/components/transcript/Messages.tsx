@@ -195,11 +195,12 @@ export const AiMessage = memo(function AiMessage({ row, live, running }: { row: 
             onClick={() => call("continueResponse").catch(() => undefined)} />
           <IconButton size="sm" icon={<GitFork />} label={t(L, "从这里分叉新会话", "Fork from here")} disabled={running}
             onClick={() => call("forkFromRow", row.index).catch(() => undefined)} />
-          {(meta.length > 0 || p.ts) && (
-            <Tooltip label={p.ts ? absTime(p.done_ts || p.ts, L) : ""}>
-              <span className="msg-meta">{meta.length ? meta.join(" · ") : relTime(p.ts, L)}</span>
+          {/* 对齐 Claude：操作条上显示「多久之前」；完整时间与本轮统计放在悬停提示里 */}
+          {(p.done_ts || p.ts) ? (
+            <Tooltip label={[absTime(p.done_ts || p.ts, L), ...meta].join(" · ")}>
+              <span className="msg-meta">{relTime(p.done_ts || p.ts, L)}</span>
             </Tooltip>
-          )}
+          ) : meta.length > 0 && <span className="msg-meta">{meta.join(" · ")}</span>}
         </div>
       )}
     </div>
