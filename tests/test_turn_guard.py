@@ -10,6 +10,9 @@ from houdini_agent.utils.ai_client_agent import AIClientAgentMixin
 class _ScriptedAgent(AIClientAgentMixin):
     """按脚本逐轮返回模型输出的最小 agent loop 宿主。"""
 
+    def _age_out_images(self, messages):
+        return 0
+
     def __init__(self, rounds):
         self._stop_event = threading.Event()
         self._RE_CLEAN_PATTERNS = []

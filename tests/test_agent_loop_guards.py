@@ -14,6 +14,9 @@ class _FakeAgent(AIClientAgentMixin):
     """最小可跑的 agent loop 宿主：把所有外部依赖 stub 掉，
     让 chat_stream 每轮都发同一个工具调用，模拟轮询风暴。"""
 
+    def _age_out_images(self, messages):
+        return 0
+
     def __init__(self):
         self._stop_event = threading.Event()
         self._RE_CLEAN_PATTERNS = []
