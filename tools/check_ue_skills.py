@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""核对 UE skill（skills/ue-*）：
+"""核对 UE 插件的 skill（houdini_agent/plugins/unreal/skills/ue-*）：
 
 静态（默认，不需要 UE）：python 代码块里出现的 unreal.X / unreal.X.member 必须在
   tools/ue_api_names.json（UE 5.7 + 常用插件导出的名称表）里存在，且没有被标为 deprecated。
@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ROOT / "houdini_agent" / "skills"
+SKILLS = ROOT / "houdini_agent" / "plugins" / "unreal" / "skills"
 NAMES = Path(__file__).resolve().parent / "ue_api_names.json"
 sys.path.insert(0, str(ROOT))
 
@@ -174,7 +174,7 @@ def _client(port):
 
 
 def ensure_editor(engine: Path, workdir: Path, port: int, gpu: bool = False) -> None:
-    from houdini_agent.unreal import setup
+    from houdini_agent.plugins.unreal import setup
     proj = workdir / "proj" / "UESkillTest.uproject"
     proj.parent.mkdir(parents=True, exist_ok=True)
     if not proj.exists():

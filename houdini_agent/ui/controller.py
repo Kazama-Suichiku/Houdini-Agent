@@ -21,7 +21,7 @@ from .controller_shared import (
     CONFIRM_TOOLS, CONTEXT_LIMITS, MESHY_BATCH_TOOLS, MESHY_LOCAL_TOOLS, MESHY_NETWORK_TOOLS,
     MESHY_VISION_TOOLS, MODEL_MAP, PLAN_TOOL_ASK_QUESTION, PLAN_TOOL_CREATE, PLAN_TOOL_UPDATE_STEP,
     PROVIDER_LABELS, UI_EN, VISION_MODELS, BlockModel,
-    _BRIDGE_LOST_MSG, _app_tools, _is_readonly_tool, _meshy,
+    _BRIDGE_LOST_MSG, _app_tools, _is_readonly_tool, _meshy, tool_bucket,
 )
 from ..bridge.client import BridgeBusyError
 from .mixins import (
@@ -2037,7 +2037,7 @@ class Controller(
         # 锚点真值降级为副行"最近请求实际"，两个口径各自成立。
         bd = self._estimate_breakdown() or {}
         ctx_used = (int(bd.get("messages", 0)) + int(bd.get("system_prompt", 0))
-                    + int(bd.get("system_tools", 0)) + int(bd.get("mcp_tools", 0))
+                    + int(bd.get("system_tools", 0)) + int(bd.get("mcp_tools", 0)) + int(bd.get("plugin_tools", 0))
                     + int(bd.get("skills", 0)) + int(bd.get("memory_files", 0)))
         anchored = self._estimate_ctx()
         self._ctx_text = "%s / %s" % (self._fmt_k(ctx_used), self._fmt_k(ctx_limit))
@@ -2066,12 +2066,15 @@ class Controller(
             "bd_system": bd.get("system_prompt", 0),
             "bd_systools": bd.get("system_tools", 0),
             "bd_mcp": bd.get("mcp_tools", 0),
+            "bd_plugin": bd.get("plugin_tools", 0),
             "bd_skills": bd.get("skills", 0),
             "bd_memory": bd.get("memory_files", 0),
             "bd_buffer": bd.get("autocompact_buffer", 0),
             "bd_free": bd.get("free", 0),
             "bd_systools_n": bd.get("n_system_tools", 0),
             "bd_mcp_n": bd.get("n_mcp_tools", 0),
+            "bd_plugin_n": bd.get("n_plugin_tools", 0),
+            "bd_plugin_avail": bd.get("n_plugin_available", 0),
             "bd_skills_n": bd.get("n_skills", 0),
             "bd_memory_n": bd.get("n_memory", 0),
             # 距自动压缩：真实触发点(85% 上限) - 分项和（与头部同口径）。
@@ -3281,16 +3284,16 @@ class Controller(
         except Exception:
             pass
 
-        # 工具：内置工具算「系统工具」，外部 MCP 服务器的工具（mcp__<server>__<tool>）算「MCP 工具」
+        # 工具：本次请求实际发送的定义，按 tool_bucket 分成 系统 / MCP / 插件 三类。
+        # 延迟工具（插件、外部 MCP、Meshy…）未经 tool_search 加载前不在列表里，只占 tool_search 索引的一行。
         tools = self._active_tools_for_context()
-
-        def tool_name(t):
-            return str((t.get("function") or t).get("name", ""))
-
-        mcp_tools = [t for t in tools if tool_name(t).startswith("mcp__")]
-        sys_tools = [t for t in tools if not tool_name(t).startswith("mcp__")]
+        buckets = {"system": [], "mcp": [], "plugin": []}
+        for t in tools:
+            buckets[tool_bucket(str((t.get("function") or t).get("name", "")))].append(t)
+        sys_tools, mcp_tools, plugin_tools = buckets["system"], buckets["mcp"], buckets["plugin"]
         systools_tok = chars_to_tok(sum(est_chars(t) for t in sys_tools)) if sys_tools else 0
         mcp_tok = chars_to_tok(sum(est_chars(t) for t in mcp_tools)) if mcp_tools else 0
+        plugin_tok = chars_to_tok(sum(est_chars(t) for t in plugin_tools)) if plugin_tools else 0
 
         # Skills：系统提示词里的 Skill 路由与清单（Claude Code /context 的 "Skills"），从系统提示词里扣出来单列
         skills_chars, n_skills = 0, 0
@@ -3308,7 +3311,7 @@ class Controller(
         sys_tok = max(0, len(sys_prompt) - skills_chars) // 3
 
         mem_tok = chars_to_tok(mem_chars)
-        raw_used = msgs_tok + sys_tok + systools_tok + mcp_tok + skills_tok + mem_tok
+        raw_used = msgs_tok + sys_tok + systools_tok + mcp_tok + plugin_tok + skills_tok + mem_tok
 
         # ★ 锚点校准：本地启发式（chars/3.8）对中文/JSON 密集内容系统性低估
         # （实测差 ~2 倍）。有上一轮 API 真实计量时，按比例缩放分项——比例从
@@ -3322,10 +3325,11 @@ class Controller(
                 sys_tok = int(sys_tok * scale)
                 systools_tok = int(systools_tok * scale)
                 mcp_tok = int(mcp_tok * scale)
+                plugin_tok = int(plugin_tok * scale)
                 skills_tok = int(skills_tok * scale)
                 mem_tok = int(mem_tok * scale)
 
-        used = msgs_tok + sys_tok + systools_tok + mcp_tok + skills_tok + mem_tok
+        used = msgs_tok + sys_tok + systools_tok + mcp_tok + plugin_tok + skills_tok + mem_tok
         # 自动压缩缓冲：Claude 保留约 3% 窗口；剩余全部记为可用空间
         buffer_tok = int(limit * 0.03)
         free = max(0, limit - used - buffer_tok)
@@ -3334,6 +3338,7 @@ class Controller(
             "system_prompt": sys_tok,
             "system_tools": systools_tok,
             "mcp_tools": mcp_tok,
+            "plugin_tools": plugin_tok,
             "skills": skills_tok,
             "memory_files": mem_tok,
             "autocompact_buffer": buffer_tok,
@@ -3345,6 +3350,9 @@ class Controller(
             "compaction_at": self._compaction_threshold_for(limit),
             "n_system_tools": len(sys_tools),
             "n_mcp_tools": len(mcp_tools),
+            "n_plugin_tools": len(plugin_tools),
+            "n_plugin_available": sum(1 for n in (getattr(self._session, "deferred_tools", None) or {})
+                                      if tool_bucket(n) == "plugin"),
             "n_skills": n_skills,
             "n_memory": n_mem,
         }

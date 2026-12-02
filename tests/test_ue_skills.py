@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""UE skill（skills/ue-*）里用到的 unreal.X / unreal.X.member 必须在 UE 5.7 名称表里存在且未弃用；
+"""UE 插件的 skill（plugins/unreal/skills/ue-*）里用到的 unreal.X / unreal.X.member 必须在 UE 5.7 名称表里存在且未弃用；
 UE skill 不进系统提示，由 ue_* 工具与 API 分类指过去。"""
 
 import sys
@@ -31,8 +31,7 @@ def test_checker_catches_wrong_and_deprecated_names(tmp_path, monkeypatch):
 
 def test_ue_skills_hidden_from_system_prompt_but_mapped():
     from houdini_agent.core.system_prompt import build_system_prompt
-    from houdini_agent.unreal import api_index
+    from houdini_agent.plugins.unreal import api_index
     assert "`ue-" not in build_system_prompt()
-    skills = {p.name for p in (ROOT / "houdini_agent" / "skills").glob("ue-*")}
-    assert set(api_index.SKILLS.values()) <= skills | {"ue-editor-core", "ue-import", "ue-mesh", "ue-materials",
-                                                       "ue-landscape", "ue-pcg", "ue-world"}
+    skills = {p.name for p in (ROOT / "houdini_agent" / "plugins" / "unreal" / "skills").glob("ue-*")}
+    assert set(api_index.SKILLS.values()) <= skills

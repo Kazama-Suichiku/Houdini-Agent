@@ -59,8 +59,8 @@ class BridgeAgentSession(BaseAgentSession):
             except Exception:
                 pass        # 未连接 / 旧 Bridge 不认识 stop：只停 App 侧
             try:
-                from houdini_agent.unreal import client as _ue
-                _ue.stop_all()
+                from houdini_agent import plugins as _plugins
+                _plugins.stop_all()
             except Exception:
                 pass
         threading.Thread(target=_send, name="HAgentStopHoudini", daemon=True).start()

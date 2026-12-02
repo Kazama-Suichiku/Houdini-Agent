@@ -46,6 +46,7 @@
 .seg-5 { background: color-mix(in srgb, var(--info) 55%, var(--text)); }
 .seg-6 { background: var(--text-faint); }
 .seg-7 { background: color-mix(in srgb, var(--accent) 50%, var(--text)); }
+.seg-8 { background: color-mix(in srgb, var(--ok) 45%, var(--accent)); }
 .seg-free { background: var(--surface-active); border: 1px solid var(--border-strong); }
 .tok-legend { display: flex; flex-direction: column; }
 .tok-li { display: grid; grid-template-columns: 14px 1fr 70px 54px; align-items: center; gap: 8px; padding: 5px 0; font-size: var(--fs-sm); border-bottom: 1px solid var(--border); }

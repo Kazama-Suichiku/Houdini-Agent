@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from houdini_agent.unreal import plugins as pl
+from houdini_agent.plugins.unreal import ue_plugins as pl
 
 
 def _plugin(root: Path, rel: str, **desc):
@@ -71,8 +71,8 @@ def test_unknown_plugin_suggests_close_names(env):
 def test_restart_refuses_with_untitled_map(env, monkeypatch):
     """有未保存的未命名关卡：改了文件但不自动重启（UE 会弹另存为对话框卡住）。"""
     eng, proj = env
-    from houdini_agent.core.app_tools import unreal_tools as u
-    from houdini_agent.unreal import client
+    from houdini_agent.plugins.unreal import agent_tools as u
+    from houdini_agent.plugins.unreal import client
     calls = []
 
     def fake_call(name, args=None, timeout=None):

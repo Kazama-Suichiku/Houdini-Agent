@@ -574,19 +574,19 @@ def project_info(args, stop):
 
 
 def api_search(args, stop):
-    from houdini_agent.unreal import api_index
+    from houdini_agent.plugins.unreal import api_index
     return _ok(api_index.search(unreal, args.get("query", ""), args.get("category", ""), args.get("kind", ""),
                                 args.get("limit") or 25))
 
 
 def api_describe(args, stop):
-    from houdini_agent.unreal import api_index
+    from houdini_agent.plugins.unreal import api_index
     res = api_index.describe(unreal, args.get("name", ""), args.get("member_filter", ""), args.get("limit") or 80)
     return _err(res["error"]) if "error" in res else _ok(res)
 
 
 def api_categories(args, stop):
-    from houdini_agent.unreal import api_index
+    from houdini_agent.plugins.unreal import api_index
     return _ok({"engine": unreal.SystemLibrary.get_engine_version(), "categories": api_index.categories(unreal)})
 
 

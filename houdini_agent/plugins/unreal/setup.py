@@ -25,7 +25,7 @@ def boot_dir() -> Path:
     import houdini_agent
     from houdini_agent.launcher.houdini_discovery import _bridge_python_root
     root = _bridge_python_root(Path(houdini_agent.__file__).resolve().parents[1])
-    return root / "houdini_agent" / "unreal" / "ue_boot"
+    return root / "houdini_agent" / "plugins" / "unreal" / "ue_boot"
 
 
 def _python_root() -> Path:
@@ -193,7 +193,7 @@ def wait_for_bridge(project: str = "", timeout: float = 240.0, exclude_pids=(), 
     """等一个（打开指定工程的、且不是 exclude_pids 里的）UE 编辑器连上 Bridge 并能执行工具。
     返回它的 ping 信息；超时返回 None。编辑器第一次打开工程要编译着色器，可能要几分钟。"""
     import time
-    from houdini_agent.unreal import client
+    from houdini_agent.plugins.unreal import client
     want = os.path.normcase(os.path.normpath(project)) if project else ""
     deadline = time.time() + timeout
     while time.time() < deadline:

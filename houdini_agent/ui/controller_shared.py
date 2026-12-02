@@ -79,6 +79,19 @@ except Exception as _apt_err:
     _app_tools = _NoAppTools()
 
 
+def tool_bucket(name):
+    """上下文构成里工具的归类：外部 MCP 服务器（mcp__<server>__<tool>）/ 插件（plugins/*）/ 其余内置。"""
+    if name.startswith("mcp__"):
+        return "mcp"
+    try:
+        from houdini_agent import plugins
+        if plugins.owner_of(name):
+            return "plugin"
+    except Exception:
+        pass
+    return "system"
+
+
 def _is_readonly_tool(name):
     """Ask 模式 / Plan 规划阶段可用的只读工具（run_skill / list_skills 只读 Markdown，始终可用）。"""
     return name in PLAN_READONLY or name in ("run_skill", "list_skills")
@@ -219,7 +232,7 @@ UI_EN = {
     "后台任务完成": "Background task done", "耗时较久？可转后台，完成后自动通知": "Taking a while? Run in background — auto-notified when done",
     "耗时较久？可转后台": "Taking a while? Run in background", "已转入后台，生成完成后把结果发给 Agent…": "Moved to background; results will be sent to the agent when ready…",
     "字号 +": "Font +", "字号 −": "Font −", 
-    "插件管理": "Plugins", "记忆管理": "Memory manager", "长期记忆": "Long-term memory",
+    "插件管理": "Plugins", "已启用": "enabled", "已停用": "disabled", "插件设置失败": "Plugin setting failed", "记忆管理": "Memory manager", "长期记忆": "Long-term memory",
     "全局记忆": "Global", "项目记忆": "Project", "说明文件": "Instructions",
     "打开记忆目录": "Open memory folder", "编辑用户说明": "Edit user instructions",
     "编辑项目说明": "Edit project instructions", "本轮调取了 %d 条相关记忆": "Recalled %d memories",

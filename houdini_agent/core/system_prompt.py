@@ -72,8 +72,8 @@ def _other_skills_text() -> str:
     for name, entry in _registry.items():
         if name in routed or not (isinstance(entry, dict) and "frontmatter" in entry):
             continue
-        if name.startswith("ue-"):
-            continue        # UE 的 skill 不进系统提示：由 ue_* 工具（ue_status / ue_api_categories）指过去
+        if str(entry.get("source", "")).startswith("plugin:"):
+            continue        # 插件的 skill 不进系统提示：由插件工具的描述指过去
         d = str(entry["frontmatter"].get("description") or "").strip()
         cut = d.split("。")[0].split(". ")[0].split(" — ")[0]
         if len(cut) > 72:

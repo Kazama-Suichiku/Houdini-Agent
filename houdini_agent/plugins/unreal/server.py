@@ -147,7 +147,7 @@ def _execute_tool(payload):
     released = [False]
 
     def run():
-        from houdini_agent.unreal import ue_tools
+        from houdini_agent.plugins.unreal import ue_tools
         return ue_tools.dispatch(name, args, _STOP)
 
     try:

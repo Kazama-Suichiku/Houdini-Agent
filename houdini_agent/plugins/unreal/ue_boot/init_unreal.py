@@ -20,10 +20,10 @@ def _start():
     except NameError:                      # 以 exec 方式执行时没有 __file__
         import inspect
         here = os.path.abspath(inspect.currentframe().f_code.co_filename)
-    root = os.environ.get("HAGENT_REPO") or os.path.abspath(os.path.join(os.path.dirname(here), "..", "..", ".."))
+    root = os.environ.get("HAGENT_REPO") or os.path.abspath(os.path.join(os.path.dirname(here), "..", "..", "..", ".."))
     if root not in sys.path:
         sys.path.insert(0, root)
-    from houdini_agent.unreal import server
+    from houdini_agent.plugins.unreal import server
     server.start()
 
 

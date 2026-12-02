@@ -176,8 +176,8 @@ interface TokenStats {
   requests?: number; input?: number; output?: number; reasoning?: number; cache_read?: number; cache_write?: number;
   cache_miss?: number; total?: number; avg_per_request?: number; ctx_used?: number; ctx_limit?: number; ctx_pct?: number;
   ctx_actual?: number; cache_hit_rate?: number; model?: string; has_breakdown?: boolean;
-  bd_messages?: number; bd_system?: number; bd_systools?: number; bd_mcp?: number; bd_skills?: number; bd_memory?: number; bd_buffer?: number;
-  bd_free?: number; bd_systools_n?: number; bd_mcp_n?: number; bd_skills_n?: number; bd_memory_n?: number; until_compact?: number;
+  bd_messages?: number; bd_system?: number; bd_systools?: number; bd_mcp?: number; bd_plugin?: number; bd_skills?: number; bd_memory?: number; bd_buffer?: number;
+  bd_free?: number; bd_systools_n?: number; bd_mcp_n?: number; bd_plugin_n?: number; bd_plugin_avail?: number; bd_skills_n?: number; bd_memory_n?: number; until_compact?: number;
 }
 
 const pctText = (x: number) => {
@@ -201,6 +201,7 @@ export function TokenDialog({ open, onClose }: { open: boolean; onClose: () => v
     { k: t(lang, "系统提示词", "System prompt"), v: s.bd_system || 0, c: "seg-3" },
     { k: t(lang, "系统工具", "System tools"), v: s.bd_systools || 0, c: "seg-2" },
     { k: t(lang, "MCP 工具", "MCP tools"), v: s.bd_mcp || 0, c: "seg-7" },
+    { k: t(lang, "插件工具", "Plugin tools"), v: s.bd_plugin || 0, c: "seg-8" },
     { k: "Skills", v: s.bd_skills || 0, c: "seg-4" },
     { k: t(lang, "记忆文件", "Memory files"), v: s.bd_memory || 0, c: "seg-5" },
     { k: t(lang, "自动压缩缓冲", "Autocompact buffer"), v: s.bd_buffer || 0, c: "seg-6" },
@@ -209,6 +210,7 @@ export function TokenDialog({ open, onClose }: { open: boolean; onClose: () => v
   const counts = [
     { k: t(lang, "系统工具", "System tools"), v: s.bd_systools_n || 0 },
     { k: t(lang, "MCP 工具", "MCP tools"), v: s.bd_mcp_n || 0 },
+    { k: t(lang, "插件工具", "Plugin tools"), v: s.bd_plugin_n || 0 },
     { k: "Skills", v: s.bd_skills_n || 0 },
     { k: t(lang, "记忆文件", "Memory files"), v: s.bd_memory_n || 0 },
   ];

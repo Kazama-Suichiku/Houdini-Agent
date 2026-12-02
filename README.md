@@ -238,15 +238,24 @@ The `houdini_agent/meshy/` package wraps the [Meshy](https://meshy.ai) API. API 
 
 Each generation shows a progress card; a running generation can be **moved to the background**, and its result is delivered to the agent as a new message when it finishes. Text and image generation use the default image model from Settings › General: Meshy, or Codex image models (`gpt-image-*`) when signed in to a ChatGPT subscription.
 
-### Unreal Engine
+### Plugins
+
+Software other than Houdini is connected through plugins (`houdini_agent/plugins/<id>/`). Settings › Plugins lists them with an on/off switch; the state is saved in `%LOCALAPPDATA%/HoudiniAgent/plugins.json`.
+
+- **What a plugin contains** — a `plugin.json` (id, name, description, version, `tools` module, `skills` folder, `default_enabled`), a tools module with the same contract as the built-in app tools (`TOOLS`, `READONLY`, `CONFIRM`, `handle(ctx, name, kwargs)`, optional `on_stop()` called when you press Stop), and optional `SKILL.md` folders.
+- **Nothing is sent until it is needed** — a plugin's tools are always deferred: each takes one line in the `tool_search` index, and its full definition joins the request only after the model loads it with `tool_search`. Plugin skills are not listed in the system prompt; the plugin's tool descriptions point to them. The context-window breakdown shows loaded plugin tools as their own row ("Plugin tools").
+- **Disabling** removes the plugin's tools (including ones already loaded), its index lines and its skills. The current conversation picks up the change from the next message (the tool list changes, so the prompt cache is rebuilt once).
+- Adding a plugin: create `houdini_agent/plugins/<id>/plugin.json` plus its tools module and skills; nothing else needs registering.
+
+### Unreal Engine (plugin `unreal`)
 
 The agent can drive a running Unreal Editor the same way it drives Houdini. Tested with UE 5.7; source builds are detected too.
 
-- **How UE loads it** — at startup UE runs every `init_unreal.py` found in the folders listed in `UE_PYTHONPATH`. Ours (`houdini_agent/unreal/ue_boot/`) starts a localhost bridge on ports 45300+. Nothing is written into your projects. It does not start in commandlets (`-run=…`) or `-game`; `HAGENT_UE_BRIDGE=0` turns it off.
+- **How UE loads it** — at startup UE runs every `init_unreal.py` found in the folders listed in `UE_PYTHONPATH`. Ours (`houdini_agent/plugins/unreal/ue_boot/`) starts a localhost bridge on ports 45300+. Nothing is written into your projects. It does not start in commandlets (`-run=…`) or `-game`; `HAGENT_UE_BRIDGE=0` turns it off.
 - **Connecting** — ask the agent; it calls `ue_status` and then `ue_setup`: `launch` opens a project with the matching engine (by its `EngineAssociation`) and loads the bridge for that process only; `install_env` adds the bridge folder to your user `UE_PYTHONPATH` so any UE you open loads it (restart an already open Epic launcher first); `select` picks one of several open editors.
 - **Tools** (`ue_*`, loaded on demand through `tool_search`): API lookup in the running editor (`ue_api_categories` / `ue_api_search` / `ue_api_describe` — what the `unreal` Python module offers there, grouped into areas such as PCG, geometry, landscape / water, materials, Sequencer; deprecated APIs are flagged), so `ue_execute_python` code uses calls that exist in that engine and plugin set; editor state; list / inspect / spawn / modify / delete / select actors (properties not on the actor go to its root component); list / inspect assets; import FBX / OBJ / glTF / textures; open and save levels; console commands; viewport screenshot (the model sees it); Python in the editor with a timeout. Each change is one editor transaction, so Ctrl+Z in UE undoes it. Changes need confirmation in confirm mode, like the Houdini tools.
 - **Plugins** — UE's Python API can only read plugin info, so `ue_list_plugins` scans the engine's and the project's `.uplugin` files and `ue_set_plugins` enables / disables plugins the way the editor's Plugins window does: it edits the project's `.uproject` (keeping its formatting), then saves, quits and reopens the editor and waits for it to reconnect. It won't auto-restart with an unsaved untitled level open (UE would block on a Save As dialog). `ue_setup(action='launch')` also waits until the new editor is connected.
-- **UE skills** — the UE Python API is too large to describe in tool texts, so domain knowledge lives in skills the agent loads before writing `ue_execute_python` code: `ue-editor-core` (subsystems vs. deprecated libraries, units, actors, assets, levels, undo), `ue-import`, `ue-mesh`, `ue-materials`, `ue-landscape`, `ue-pcg`, `ue-world` (World Partition, Data Layers, HLOD, Level Instances). They are not listed in the Houdini system prompt; the `ue_*` tool descriptions and `ue_api_categories` point to them. Every recipe has a check that runs in a real editor: `python tools/check_ue_skills.py` checks the API names against `tools/ue_api_names.json` (UE 5.7 with the plugins), and `--live [skill…]` runs every code block in a headless test editor (`--workdir`, `--port`, `--keep`; `--rebuild-names dump.json` refreshes the names table for a new engine).
+- **UE skills** — the UE Python API is too large to describe in tool texts, so domain knowledge lives in the plugin's skills (`houdini_agent/plugins/unreal/skills/`) that the agent loads before writing `ue_execute_python` code: `ue-editor-core` (subsystems vs. deprecated libraries, units, actors, assets, levels, undo), `ue-import`, `ue-mesh`, `ue-materials`, `ue-landscape`, `ue-pcg`, `ue-world` (World Partition, Data Layers, HLOD, Level Instances). Like all plugin skills they are not listed in the system prompt; the `ue_*` tool descriptions and `ue_api_categories` point to them. Every recipe has a check that runs in a real editor: `python tools/check_ue_skills.py` checks the API names against `tools/ue_api_names.json` (UE 5.7 with the plugins), and `--live [skill…]` runs every code block in a headless test editor, a fresh one per skill (`--workdir`, `--port`, `--keep`, `--gpu`; `--rebuild-names dump.json` refreshes the names table for a new engine).
 - **Busy vs. gone** — tools run on UE's game thread, one at a time. Pings are answered off that thread, so an editor compiling shaders or importing shows as busy, not disconnected. Stop also interrupts Python running in UE.
 - Units are centimetres, Z up. To bring Houdini results over, export from Houdini and `ue_import_files` the written files.
 
@@ -364,6 +373,8 @@ Houdini-Agent/
     │                            #   houdini_extra, checkpoints, skill_tools, schedule_tools, tool_search
     ├── meshy/                   # Meshy client, schemas, background orchestration, Houdini import/export,
     │                            #   animation library, telemetry
+    ├── plugins/                 # Plugin framework (__init__.py) + plugins: unreal/ (plugin.json, agent_tools,
+    │                            #   UE-side bridge server and boot script, UE plugin files, skills/ue-*)
     ├── skills/                  # Built-in SKILL.md skills + loader
     ├── subscription/cpa.py      # Local CLIProxyAPI management for subscription providers
     ├── ui/

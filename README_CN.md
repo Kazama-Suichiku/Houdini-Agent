@@ -238,14 +238,24 @@
 
 每次生成都有进度卡片；运行中的生成可以**转入后台**，完成后结果会作为新消息发给 Agent。文生图和图生图使用 设置 › 常规 中的默认生图模型：Meshy，或登录 ChatGPT 订阅后使用 Codex 生图模型（`gpt-image-*`）。
 
-### Unreal Engine
+### 插件
+
+Houdini 之外的软件通过插件接入（`houdini_agent/plugins/<id>/`）。设置 › 插件里列出全部插件，每个都有开关；状态保存在 `%LOCALAPPDATA%/HoudiniAgent/plugins.json`。
+
+- **插件由什么组成** — 一份 `plugin.json`（id、名称、说明、版本、`tools` 模块、`skills` 目录、`default_enabled`）；一个工具模块，约定与内置 App 工具相同（`TOOLS`、`READONLY`、`CONFIRM`、`handle(ctx, name, kwargs)`，可选 `on_stop()`，按「停止」时调用）；可选的 `SKILL.md` 文件夹。
+- **用到才发给模型** — 插件的工具一律延迟加载：每个工具只在 `tool_search` 的索引里占一行，模型用 `tool_search` 加载后，完整定义才进入请求。插件的 Skill 不列进系统提示词，由插件工具的描述指过去。上下文面板里已加载的插件工具单独一行（「插件工具」）。
+- **停用** 会移除插件的工具（包括已加载的）、索引行和 Skill。当前对话从下一条消息起生效（工具列表变了，提示词缓存会重建一次）。
+- 新增插件：建 `houdini_agent/plugins/<id>/plugin.json`，加上工具模块和 Skill 即可，不用在别处登记。
+
+### Unreal Engine（插件 `unreal`）
 
 Agent 可以像操作 Houdini 一样操作正在运行的 Unreal 编辑器。已在 UE 5.7 上测试；源码编译版引擎也能识别。
 
-- **UE 怎么加载** — UE 启动时会执行 `UE_PYTHONPATH` 里每个目录下的 `init_unreal.py`。我们的（`houdini_agent/unreal/ue_boot/`）在本机 45300 起的端口启动 Bridge，不往你的工程里写任何东西。命令行 commandlet（`-run=…`）和 `-game` 不启动；`HAGENT_UE_BRIDGE=0` 可关闭。
+- **UE 怎么加载** — UE 启动时会执行 `UE_PYTHONPATH` 里每个目录下的 `init_unreal.py`。我们的（`houdini_agent/plugins/unreal/ue_boot/`）在本机 45300 起的端口启动 Bridge，不往你的工程里写任何东西。命令行 commandlet（`-run=…`）和 `-game` 不启动；`HAGENT_UE_BRIDGE=0` 可关闭。
 - **接入** — 直接跟 Agent 说；它会先调 `ue_status`，再用 `ue_setup`：`launch` 按工程的 `EngineAssociation` 选引擎打开工程，只给这个进程加载 Bridge；`install_env` 把 Bridge 目录加进当前用户的 `UE_PYTHONPATH`，之后打开的 UE 都会加载（已开着的 Epic 启动器先重开一次）；`select` 在多个编辑器之间选目标。
 - **工具**（`ue_*`，经 `tool_search` 按需加载）：在运行中的编辑器里查 API（`ue_api_categories` / `ue_api_search` / `ue_api_describe`：这个编辑器的 `unreal` Python 模块提供什么，按 PCG、几何建模、地形水体、材质、Sequencer 等领域分好，已弃用的接口会标出），让 `ue_execute_python` 用的都是这个引擎和插件组合里真实存在的接口；编辑器状态；actor 的列出 / 查看 / 生成 / 修改 / 删除 / 选中（actor 上没有的属性落到根组件）；资产列出 / 查看；导入 FBX / OBJ / glTF / 贴图；打开与保存关卡；控制台命令；视口截图（模型能看到）；在编辑器里执行 Python（带超时）。每次改动是一个编辑器事务，在 UE 里 Ctrl+Z 一次撤销。确认模式下改动类工具需要确认，与 Houdini 工具一致。
 - **插件** — UE 的 Python 接口只能读插件信息，所以 `ue_list_plugins` 扫描引擎和工程里的 `.uplugin`，`ue_set_plugins` 按编辑器「插件」窗口的做法启用 / 禁用：改工程 `.uproject`（保留原格式），再保存、关闭、重新打开编辑器并等它连回来。有未保存的未命名关卡时不自动重启（UE 会卡在另存为对话框）。`ue_setup(action='launch')` 同样会等新编辑器连上再返回。
+- **UE Skill** — UE 的 Python API 太大，没法都写进工具说明，所以领域知识放在插件自带的 Skill 里（`houdini_agent/plugins/unreal/skills/`），Agent 写 `ue_execute_python` 代码前先加载：`ue-editor-core`（子系统与已弃用库、单位、actor、资产、关卡、撤销）、`ue-import`、`ue-mesh`、`ue-materials`、`ue-landscape`、`ue-pcg`、`ue-world`（World Partition、Data Layer、HLOD、Level Instance）。和所有插件 Skill 一样不列进系统提示词，由 `ue_*` 工具说明和 `ue_api_categories` 指过去。每段代码都带一个在真实编辑器里运行的检查：`python tools/check_ue_skills.py` 按 `tools/ue_api_names.json`（UE 5.7 含插件）核对 API 名称，`--live [skill…]` 在无界面测试编辑器里逐段运行（每个 skill 一个新编辑器；`--workdir`、`--port`、`--keep`、`--gpu`；`--rebuild-names dump.json` 为新引擎重建名称表）。
 - **忙与断开** — 工具在 UE 游戏线程上逐个执行；ping 不经过游戏线程，所以编译着色器、导入资产时显示为忙而不是断开。「停止」同样会中断 UE 里正在执行的 Python。
 - 单位是厘米，Z 轴朝上。把 Houdini 的结果带过去：在 Houdini 里导出，再用 `ue_import_files` 导入写出的文件。
 
@@ -362,6 +372,8 @@ Houdini-Agent/
     │   └── app_tools/           # 程序侧工具：file_ops、bg_jobs、subagent、mcp_external、memory_tools、
     │                            #   houdini_extra、checkpoints、skill_tools、schedule_tools、tool_search
     ├── meshy/                   # Meshy 客户端、工具定义、后台编排、Houdini 导入导出、动作库、用量埋点
+    ├── plugins/                 # 插件框架（__init__.py）+ 插件：unreal/（plugin.json、agent_tools、
+    │                            #   UE 侧 Bridge 与启动脚本、UE 插件文件读写、skills/ue-*）
     ├── skills/                  # 内置 SKILL.md Skill + 加载器
     ├── subscription/cpa.py      # 订阅类提供商所用的本机 CLIProxyAPI 管理
     ├── ui/

@@ -82,6 +82,36 @@ class ControllerManagementMixin:
         except Exception as e:
             return [{"name": "Load failed", "description": str(e), "parameters": {}}]
 
+    @Slot(result="QVariantList")
+    def pluginItems(self):
+        try:
+            from houdini_agent import plugins
+            return plugins.describe(getattr(self, "_lang", "zh"))
+        except Exception as e:
+            return [{"id": "", "name": "Load failed", "description": str(e), "enabled": False, "tools": [], "skills": []}]
+
+    @Slot(str, bool)
+    def setPluginEnabled(self, pid, on):
+        """启停插件：写入状态、重载 skill，并立即更新当前会话的工具（下一条消息起生效）。"""
+        try:
+            from houdini_agent import plugins
+            from houdini_agent.core.app_tools import tool_search
+            from houdini_agent.skills import reload_skills
+            plugins.set_enabled(str(pid), bool(on))
+            reload_skills()
+            if getattr(self, "_session", None) is not None:
+                tool_search.refresh_plugins(self._session)
+            p = plugins.get(str(pid))
+            name = (p.name_en if getattr(self, "_lang", "zh") == "en" else p.name) if p else str(pid)
+            self.toast.emit("%s %s" % (name, self.tr("已启用") if on else self.tr("已停用")))
+        except Exception as e:
+            self.toast.emit(self.tr("插件设置失败") + ": %s" % e)
+        self.managementChanged.emit()
+        try:
+            self._refresh_tokens()
+        except Exception:
+            pass
+
     @Slot(result=str)
     def userSkillDir(self):
         try:

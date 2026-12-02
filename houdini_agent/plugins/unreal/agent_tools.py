@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unreal Engine 工具（ue_*）：经本机 UE Bridge 像操作 Houdini 一样操作 UE 编辑器。
 
-全部延迟加载（tool_search 里只露名字），不用 UE 的会话不占提示词。
+插件工具一律延迟加载（tool_search 里只露名字），不用 UE 的会话不占提示词。
 坐标单位是 UE 的厘米，Z 轴朝上；rotation 为 [pitch, yaw, roll]（度）。
 """
 
@@ -116,14 +116,19 @@ _UE_NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
             "ue_list_assets", "ue_get_asset", "ue_capture_viewport"}
 CONFIRM = _UE_NAMES - READONLY
-DEFERRED = set(_UE_NAMES)
+
+
+def on_stop() -> None:
+    """用户按停止：让所有在线 UE 中断正在执行的 Python。"""
+    from houdini_agent.plugins.unreal import client
+    client.stop_all()
 
 _NOT_CONNECTED = ("没有连上 UE 编辑器（没有带 Houdini Agent Bridge 的 UE 在运行）。先调用 ue_status 看情况，"
                   "再用 ue_setup：action=launch 打开工程，或 action=install_env 后让用户重新打开 UE。")
 
 
 def _status() -> Dict[str, Any]:
-    from houdini_agent.unreal import client, setup
+    from houdini_agent.plugins.unreal import client, setup
     engines = setup.find_engines()
     bridges = client.discover()
     running = setup.running_editors()
@@ -150,7 +155,7 @@ def _status() -> Dict[str, Any]:
 
 
 def _setup(kw) -> Dict[str, Any]:
-    from houdini_agent.unreal import client, setup
+    from houdini_agent.plugins.unreal import client, setup
     action = str(kw.get("action") or "")
     if action == "install_env":
         value = setup.install_env()
@@ -186,7 +191,7 @@ def _setup(kw) -> Dict[str, Any]:
 
 def _project_context(kw):
     """(工程路径, 引擎目录, 已加载插件, 未保存的包, 是否连着 UE)。连着 UE 时从编辑器取，否则用 kw['project']。"""
-    from houdini_agent.unreal import client, setup
+    from houdini_agent.plugins.unreal import client, setup
     try:
         info = client.call("project_info", {})
     except LookupError:
@@ -204,7 +209,7 @@ def _project_context(kw):
 
 
 def _list_plugins(kw):
-    from houdini_agent.unreal import plugins
+    from houdini_agent.plugins.unreal import ue_plugins as plugins
     project, engine_dir, loaded, _dirty, live = _project_context(kw)
     allp = plugins.available(engine_dir, project)
     state = plugins.enabled_now(project, allp)
@@ -225,7 +230,7 @@ def _list_plugins(kw):
 
 def _set_plugins(kw):
     import time
-    from houdini_agent.unreal import client, plugins, setup
+    from houdini_agent.plugins.unreal import client, setup, ue_plugins as plugins
     enable = [str(x) for x in kw.get("enable") or []]
     disable = [str(x) for x in kw.get("disable") or []]
     if not enable and not disable:
@@ -284,7 +289,7 @@ def handle(ctx, name: str, kw: dict):
             return {"success": False, "error": _NOT_CONNECTED + "（或者给 project=.uproject 路径）"}
         except Exception as e:
             return {"success": False, "error": "处理插件失败：%s" % e}
-    from houdini_agent.unreal import client
+    from houdini_agent.plugins.unreal import client
     try:
         res = client.call(name[3:], kw or {})
     except LookupError:

@@ -170,8 +170,6 @@ def scan(names: Names = None) -> Dict[str, Tuple[List[str], List[str]]]:
     names = names or Names()
     out = {}
     for md in sorted(SKILLS.rglob("*.md")):
-        if md.relative_to(SKILLS).parts[0].startswith("ue-"):
-            continue        # UE 的 skill 由 tools/check_ue_skills.py 按 UE API 核对
         e, s = check_text(md.read_text(encoding="utf-8", errors="replace"), names)
         if e or s:
             out[str(md.relative_to(SKILLS)).replace("\\", "/")] = (e, s)

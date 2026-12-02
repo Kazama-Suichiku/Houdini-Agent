@@ -1,0 +1,11 @@
+{
+  "id": "unreal",
+  "name": "Unreal Engine",
+  "name_en": "Unreal Engine",
+  "description": "像操作 Houdini 一样操作 UE 编辑器：经本机 Bridge 查看和修改 actor、资产、关卡，导入文件，截图，运行 UE Python，查询当前引擎的 Python API，管理 UE 插件；附带 UE 编辑器 Python 的 skill（导入、网格、材质、地形、PCG、世界分区）。",
+  "description_en": "Drive the Unreal Editor the way the agent drives Houdini: inspect and change actors, assets and levels over a local bridge, import files, take screenshots, run UE Python, look up the engine's Python API and manage UE plugins. Includes skills for UE editor Python (import, meshes, materials, landscape, PCG, World Partition).",
+  "version": "1.0",
+  "tools": "agent_tools",
+  "skills": "skills",
+  "default_enabled": true
+}

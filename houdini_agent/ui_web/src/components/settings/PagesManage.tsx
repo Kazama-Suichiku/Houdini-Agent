@@ -1,4 +1,4 @@
-// 设置：记忆 / Skills
+// 设置：记忆 / Skills / 插件
 import { useState } from "react";
 import { Brain, FilePen, FolderOpen, Search, Trash2, ExternalLink } from "lucide-react";
 import { Button, IconButton, Switch } from "../ui";
@@ -78,7 +78,7 @@ export function MemoryPage() {
 
 /* ---------------- Skills ---------------- */
 
-interface Skill { name: string; description: string; resources?: string[] }
+interface Skill { name: string; description: string; resources?: string[]; source?: string }
 
 export function SkillsPage() {
   const lang = useLang();
@@ -116,13 +116,56 @@ export function SkillsPage() {
         {shown.map((s) => (
           <div key={s.name} className="kit-item">
             <div className="kit-item-main">
-              <div className="kit-item-title"><span className="kit-mono">{s.name}</span></div>
+              <div className="kit-item-title">
+                <span className="kit-mono">{s.name}</span>
+                {s.source?.startsWith("plugin:") && <span className="kit-badge">{t(lang, "插件", "Plugin")} · {s.source.slice(7)}</span>}
+              </div>
               {s.description && <div className="kit-item-desc">{s.description}</div>}
               {!!s.resources?.length && <div className="kit-item-meta">{s.resources.length} {t(lang, "个资源文件", "resources")}</div>}
             </div>
           </div>
         ))}
       </div>
+    </>
+  );
+}
+
+/* ---------------- 插件 ---------------- */
+
+interface PluginItem { id: string; name: string; description: string; version?: string; enabled: boolean; tools: string[]; skills: string[] }
+
+export function PluginsPage() {
+  const lang = useLang();
+  const { data: items, reload } = useRpc<PluginItem[]>("pluginItems", [], [], { signals: ["managementChanged"] });
+  return (
+    <>
+      <div className="st-intro">
+        {t(lang,
+          "插件把 Houdini 之外的软件接进 Agent。插件的工具平时不发给模型，只在工具索引里各占一行，模型用到时才加载完整定义；插件的 Skill 不进系统提示词。停用后工具、Skill 和索引都不再出现，当前对话从下一条消息起生效。",
+          "Plugins connect software other than Houdini. Their tools are not sent to the model up front: each takes one line in the tool index and its full definition loads only when the model needs it. Plugin skills stay out of the system prompt. A disabled plugin's tools, skills and index lines disappear; the current conversation picks it up from the next message.")}
+      </div>
+      {items.length === 0 ? <Empty title={t(lang, "没有插件", "No plugins")} /> : (
+        <div className="kit-list">
+          {items.map((p) => (
+            <div key={p.id} className="kit-item">
+              <div className="kit-item-main">
+                <div className="kit-item-title">
+                  <span>{p.name}</span>
+                  {p.version && <span className="kit-badge">v{p.version}</span>}
+                </div>
+                {p.description && <div className="kit-item-desc st-desc-full">{p.description}</div>}
+                <div className="kit-item-meta">
+                  {p.tools.length} {t(lang, "个工具", "tools")} · {p.skills.length} Skills{p.skills.length ? " (" + p.skills.join(", ") + ")" : ""}
+                </div>
+              </div>
+              <div className="kit-item-actions">
+                <Switch checked={p.enabled} label={p.id}
+                  onChange={(v) => rpc("setPluginEnabled", p.id, v).then(reload)} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

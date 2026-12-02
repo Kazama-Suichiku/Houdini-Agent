@@ -34,6 +34,8 @@
 .st-hint.is-inline { padding: 0; font-size: var(--fs-xs); }
 .st-lead { margin: 0 0 14px; font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.6; }
 .st-gap { margin-top: 12px; margin-bottom: 4px; }
+.st-intro { color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.6; margin-bottom: 12px; }
+.kit-item-desc.st-desc-full { display: block; -webkit-line-clamp: unset; }
 .st-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .st-danger-text { color: var(--danger) !important; }
 .st-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; }

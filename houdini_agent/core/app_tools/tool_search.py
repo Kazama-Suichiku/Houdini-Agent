@@ -108,6 +108,27 @@ def apply(session) -> None:
     session._deferral_applied = True
 
 
+def refresh_plugins(session) -> None:
+    """插件启用状态变化后重建会话的延迟工具与 tool_search 索引：
+    停用插件的工具（含已加载的）全部移除，新启用插件的工具进入延迟列表。
+    工具列表变了，下一次请求的提示词缓存会失效一次。"""
+    from houdini_agent import plugins
+    from houdini_agent.core import app_tools
+    on = {n for p in plugins.enabled_plugins() for n in plugins.tool_names(p.id)}
+    drop = {n for p in plugins.all_plugins() for n in plugins.tool_names(p.id)} - on
+    tools = [t for t in (getattr(session, "tools", None) or [])
+             if _name(t) != "tool_search" and _name(t) not in drop]
+    deferred = {n: t for n, t in (getattr(session, "deferred_tools", None) or {}).items() if n not in drop}
+    have = {_name(t) for t in tools}
+    for t in app_tools.all_schemas(include_deferred=True):
+        n = _name(t)
+        if n in on and n not in deferred and n not in have:
+            deferred[n] = t
+    session.deferred_tools = deferred
+    session.tools = tools + ([build_schema(deferred)] if deferred else [])
+    session._deferral_applied = True
+
+
 def _score(query: str, name: str, desc: str) -> float:
     q = query.lower()
     toks = [t for t in re.split(r"[\s,，、/]+", q) if t]

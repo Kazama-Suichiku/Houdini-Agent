@@ -346,13 +346,21 @@ def _load_all():
     builtin_dir = Path(__file__).parent
     _load_skillmd_from_dir(builtin_dir)
 
-    # 2. 标准用户 skill 根目录（create_skill 写入处）——同名时内置优先
+    # 2. 启用的插件自带的 skill（source="plugin:<id>"；不进系统提示，由插件工具指过去）
+    try:
+        from houdini_agent import plugins as _plugins
+        for pid, d in _plugins.enabled_skill_dirs():
+            _load_skillmd_from_dir(d, source="plugin:" + pid, skip_existing=True)
+    except Exception as e:
+        print(f"[Skills] 插件 skill 加载失败: {e}")
+
+    # 3. 标准用户 skill 根目录（create_skill 写入处）——同名时内置优先
     try:
         _load_skillmd_from_dir(get_user_skill_root(), source="user", skip_existing=True)
     except Exception as e:
         print(f"[Skills] 用户 skill 根目录加载失败: {e}")
 
-    # 3. 配置文件指定的用户自定义 skill 目录
+    # 4. 配置文件指定的用户自定义 skill 目录
     user_dir = _get_user_skill_dir()
     if user_dir:
         _load_skillmd_from_dir(user_dir, prefix="user_", source="user_config")
@@ -374,6 +382,7 @@ def list_skills() -> List[Dict[str, Any]]:
                 "name": name,
                 "description": fm.get("description", ""),
                 "resources": _skillmd_resources(entry),
+                "source": entry.get("source", "builtin"),
             })
     return result
 

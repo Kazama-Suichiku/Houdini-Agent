@@ -139,6 +139,13 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   skillItems: () => [
     { name: "terrain-heightfield", description: "HeightField 地形全流程：噪声、侵蚀、遮罩与散布。", resources: ["references/erode.md"] },
     { name: "karma-setup", description: "Karma XPU 渲染设置与灯光模板。", resources: [] },
+    { name: "ue-editor-core", description: "Unreal Editor Python basics for the ue_* tools.", resources: [], source: "plugin:unreal" },
+  ],
+  pluginItems: () => [
+    { id: "unreal", name: "Unreal Engine", version: "1.0", enabled: true,
+      description: "像操作 Houdini 一样操作 UE 编辑器：经本机 Bridge 查看和修改 actor、资产、关卡，导入文件，截图，运行 UE Python，查询当前引擎的 Python API，管理 UE 插件；附带 UE 编辑器 Python 的 skill（导入、网格、材质、地形、PCG、世界分区）。",
+      tools: Array.from({ length: 22 }, (_, i) => "ue_tool_" + i),
+      skills: ["ue-editor-core", "ue-import", "ue-landscape", "ue-materials", "ue-mesh", "ue-pcg", "ue-world"] },
   ],
   userSkillDir: () => "D:/houdini_skills",
 
@@ -195,8 +202,8 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   tokenStats: () => ({
     requests: 14, input: 182400, output: 22100, reasoning: 6400, cache_read: 151000, cache_write: 18200, cache_miss: 13200,
     total: 204500, avg_per_request: 14607, ctx_used: 18200, ctx_limit: 200000, ctx_pct: 0.091, ctx_actual: 17650,
-    cache_hit_rate: 0.83, model: "claude-opus-5-5", has_breakdown: true, bd_messages: 7400, bd_system: 3900, bd_systools: 4600, bd_mcp: 600,
-    bd_skills: 900, bd_memory: 800, bd_buffer: 30000, bd_free: 151800, bd_systools_n: 38, bd_mcp_n: 3, bd_skills_n: 40, bd_memory_n: 4, until_compact: 151800,
+    cache_hit_rate: 0.83, model: "claude-opus-5-5", has_breakdown: true, bd_messages: 7400, bd_system: 3900, bd_systools: 4600, bd_mcp: 600, bd_plugin: 1200,
+    bd_skills: 900, bd_memory: 800, bd_buffer: 30000, bd_free: 151800, bd_systools_n: 38, bd_mcp_n: 3, bd_plugin_n: 2, bd_plugin_avail: 20, bd_skills_n: 40, bd_memory_n: 4, until_compact: 151800,
   }),
   watchItems: () => watch,
   addWatchTask: (name, iv, kind, prompt) => {

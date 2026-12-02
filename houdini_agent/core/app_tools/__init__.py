@@ -40,7 +40,6 @@ _MODULE_NAMES = (
     "checkpoints",     # scene checkpoint（list/restore）
     "skill_tools",     # create_skill
     "schedule_tools",  # schedule_task / list / cancel
-    "unreal_tools",    # ue_*（Unreal Engine 编辑器，经本机 UE Bridge）
     "tool_search",     # tool_search（延迟加载）
 )
 
@@ -67,13 +66,25 @@ def _load() -> List[Any]:
     return mods
 
 
+def _plugin_modules() -> List[Any]:
+    try:
+        from houdini_agent import plugins
+        return plugins.enabled_tool_modules()
+    except Exception as e:
+        print("[app_tools] 插件工具加载失败: %s" % e)
+        return []
+
+
 def modules() -> List[Any]:
-    return list(_load())
+    """内置模块 + 启用插件的工具模块（插件随启用状态变化，每次现取）。"""
+    mods = list(_load())
+    i = next((k for k, m in enumerate(mods) if m.__name__.endswith(".tool_search")), len(mods))
+    return mods[:i] + _plugin_modules() + mods[i:]        # tool_search 保持最后
 
 
 def _collect(attr: str) -> set:
     out = set()
-    for m in _load():
+    for m in modules():
         out |= set(getattr(m, attr, ()) or ())
     return out
 
@@ -83,7 +94,7 @@ def all_schemas(include_deferred: bool = False) -> List[dict]:
     deferred = set() if include_deferred else deferred_names()
     out: List[dict] = []
     seen = set()
-    for m in _load():
+    for m in modules():
         tools = getattr(m, "TOOLS", None)
         if callable(tools):
             try:
@@ -109,12 +120,17 @@ def confirm_names() -> set:
 
 
 def deferred_names() -> set:
-    return _collect("DEFERRED")
+    """延迟工具名：模块声明的 DEFERRED + 启用插件的全部工具（插件工具一律延迟）。"""
+    out = _collect("DEFERRED")
+    for m in _plugin_modules():
+        out |= {(t.get("function") or {}).get("name") for t in (getattr(m, "TOOLS", None) or [])}
+    out.discard(None)
+    return out
 
 
 def dispatch(ctx: Any, name: str, kwargs: Dict[str, Any]) -> Optional[dict]:
-    """依次询问各模块；第一个返回非 None 的结果胜出。"""
-    for m in _load():
+    """依次询问各模块（含启用的插件）；第一个返回非 None 的结果胜出。"""
+    for m in modules():
         h = getattr(m, "handle", None)
         if h is None:
             continue

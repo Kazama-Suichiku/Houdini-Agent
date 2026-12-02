@@ -5,7 +5,7 @@ import types
 
 import pytest
 
-from houdini_agent.unreal import api_index as ai
+from houdini_agent.plugins.unreal import api_index as ai
 
 
 def _fake_unreal():

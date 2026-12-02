@@ -23,7 +23,7 @@ def ue_server(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "unreal", fake)
     monkeypatch.setenv("HAGENT_STATE_DIR", str(tmp_path))
     monkeypatch.setenv("HAGENT_UE_BRIDGE_PORT", "45370")
-    from houdini_agent.unreal import server, ue_tools
+    from houdini_agent.plugins.unreal import server, ue_tools
     calls = []
 
     def fake_dispatch(name, args, stop):
@@ -88,8 +88,8 @@ def test_screenshot_file_is_awaited_off_game_thread(ue_server):
 
 
 def test_app_side_discovery_and_tool_mapping(ue_server, monkeypatch):
-    from houdini_agent.core.app_tools import unreal_tools as u
-    from houdini_agent.unreal import client
+    from houdini_agent.plugins.unreal import agent_tools as u
+    from houdini_agent.plugins.unreal import client
     server, port, calls, tmp = ue_server
     # 一个已经不在的实例：登记会被清掉
     (tmp / "ue_bridges" / "99999.json").write_text(json.dumps({"port": 45399, "pid": 99999, "started_at": 1}),
@@ -105,7 +105,7 @@ def test_app_side_discovery_and_tool_mapping(ue_server, monkeypatch):
 
 def test_not_connected_message(tmp_path, monkeypatch):
     monkeypatch.setenv("HAGENT_STATE_DIR", str(tmp_path))
-    from houdini_agent.core.app_tools import unreal_tools as u
+    from houdini_agent.plugins.unreal import agent_tools as u
     r = u.handle(None, "ue_get_editor_state", {})
     assert not r["success"] and "ue_status" in r["error"] and "ue_setup" in r["error"]
 
@@ -120,14 +120,14 @@ def test_tool_registration_split():
     # UE 侧工具名与 App 侧 ue_* 一一对应
     import ast
     from pathlib import Path
-    src = (Path(__file__).resolve().parents[1] / "houdini_agent" / "unreal" / "ue_tools.py").read_text(encoding="utf-8")
+    src = (Path(__file__).resolve().parents[1] / "houdini_agent" / "plugins" / "unreal" / "ue_tools.py").read_text(encoding="utf-8")
     tools_dict = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOOLS")
     ue_side = {k.value for k in tools_dict.value.keys}
     assert {"ue_" + n for n in ue_side} - {"ue_project_info"} == ue - {"ue_status", "ue_setup", "ue_list_plugins", "ue_set_plugins"}
 
 
 def test_engine_for_project(tmp_path):
-    from houdini_agent.unreal import setup
+    from houdini_agent.plugins.unreal import setup
     engines = [{"version": "5.7", "key": "5.7", "editor": "a"}, {"version": "5.6", "key": "5.6", "editor": "b"},
                {"version": "5.7", "key": "{72C19F61-4F0D-EED1-EE1A-03BC562855FF}", "editor": "src"}]
     p = tmp_path / "X.uproject"
