@@ -214,10 +214,11 @@ To look through a camera in the editor: `unreal.get_editor_subsystem(unreal.Leve
 ## Screenshots
 
 ```python
-def screenshot(path, width=1280, height=720, camera=None):
-    """Request a PNG of the level viewport (or through a CameraActor / CineCameraActor). The file is written
-    after this Python call returns — check for it in the next call. One request per call."""
-    return unreal.AutomationLibrary.take_high_res_screenshot(width, height, path, camera=camera)
+def screenshot(path, width=1280, height=720):
+    """Request a PNG of the level viewport. The file is written after this Python call returns — check for it
+    in the next call. One request per call. Shots through a camera or framing actors: use the
+    ue_capture_viewport tool (camera= / frame=), which renders off-screen and leaves the viewport alone."""
+    return unreal.AutomationLibrary.take_high_res_screenshot(width, height, path)
 ```
 <!-- ue-check:
 import os, tempfile
@@ -225,8 +226,7 @@ shot = os.path.join(tempfile.gettempdir(), "hagent_skill_shot.png")
 if os.path.exists(shot):
     os.remove(shot)
 if rendering_available():
-    cam = [a for a in ACTORS.get_all_level_actors() if a.get_actor_label() == "ShotCam"][0]
-    screenshot(shot, 640, 360, camera=cam)
+    screenshot(shot, 640, 360)
 print("requested", rendering_available())
 -->
 ## Render quality console variables
@@ -252,6 +252,8 @@ Useful: `r.ScreenPercentage`, `r.Lumen.HardwareRayTracing 1`, `r.Shadow.Virtual.
 ## Pitfalls
 - Auto exposure adapts over several frames: screenshots right after a lighting change can be too bright or dark. Set a manual exposure (`global_post_process(exposure_ev=...)`) for consistent previews.
 - `take_high_res_screenshot` ignores a second request made in the same Python call; two shots = two calls.
+- Do not pass `camera=` to `take_high_res_screenshot`, and do not pilot a CineCamera just to take a picture: the level viewport keeps that camera's field of view afterwards (5.7; ejecting does not reset it and Python cannot set the viewport FOV). `ue_capture_viewport(camera=…)` renders through a temporary SceneCapture2D instead.
+- A freshly spawned CineCamera reports `field_of_view` = 90 until it has rendered; compute its horizontal FOV from the lens: `2 * atan(filmback.sensor_width / (2 * current_focal_length))`.
 - Spawning a second DirectionalLight with `atmosphere_sun_light` gives two suns in the sky; reuse the existing one (`sky_rig` does).
 - A headless editor (`-nullrhi`, used for batch / CI runs) renders nothing and crashes when a `CineCameraActor` is spawned (5.7); camera and screenshot code needs a normal editor. `rendering_available()` tells them apart.
 - Static / stationary lights need a lighting build for baked results; with Lumen (default in 5.x) keep lights movable.

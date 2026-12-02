@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import types
+from pathlib import Path
 
 import pytest
 
@@ -87,6 +88,24 @@ def test_screenshot_file_is_awaited_off_game_thread(ue_server):
     assert r["_image_media_type"] == "image/png" and r["_viewport_image"] and "_await_file" not in r
 
 
+def test_capture_with_camera_or_frame_needs_new_bridge(monkeypatch):
+    from houdini_agent.plugins.unreal import agent_tools, client
+    sent = []
+    monkeypatch.setattr(client, "active_port", lambda: 45370)
+    monkeypatch.setattr(client, "call", lambda name, args=None, timeout=None: sent.append(name) or {"success": True})
+
+    class Old:
+        def __init__(self, port):
+            pass
+
+        def ping(self, timeout=2.0):
+            return {"status": "ok", "bridge_rev": 1}
+    monkeypatch.setattr(client, "BridgeClient", Old)
+    r = agent_tools.handle(None, "ue_capture_viewport", {"camera": "ShotCam"})
+    assert not r["success"] and "重启 UE" in r["error"] and sent == []
+    assert agent_tools.handle(None, "ue_capture_viewport", {})["success"] and sent == ["capture_viewport"]
+
+
 def test_app_side_discovery_and_tool_mapping(ue_server, monkeypatch):
     from houdini_agent.plugins.unreal import agent_tools as u
     from houdini_agent.plugins.unreal import client
@@ -124,6 +143,24 @@ def test_tool_registration_split():
     tools_dict = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOOLS")
     ue_side = {k.value for k in tools_dict.value.keys}
     assert {"ue_" + n for n in ue_side} - {"ue_project_info"} == ue - {"ue_status", "ue_setup", "ue_list_plugins", "ue_set_plugins"}
+
+
+def test_launch_paths_let_ue_import_houdini_agent(tmp_path, monkeypatch):
+    """launch 给 UE 的 HAGENT_REPO 必须是含 houdini_agent 包的目录；没有 HAGENT_REPO 时启动脚本自己往上找也要找对。"""
+    import subprocess
+    from houdini_agent.plugins.unreal import setup
+    root = setup._python_root()
+    assert (root / "houdini_agent" / "__init__.py").is_file()
+    assert (setup.boot_dir() / "init_unreal.py").is_file()
+    seen = {}
+    monkeypatch.setattr(setup, "find_engines", lambda: [{"version": "5.7", "path": str(tmp_path), "editor": str(tmp_path / "UnrealEditor.exe"),
+                                                        "source": "launcher", "key": "5.7"}])
+    monkeypatch.setattr(subprocess, "Popen", lambda args, cwd=None, env=None: seen.update(env=env))
+    setup.launch()
+    assert (Path(seen["env"]["HAGENT_REPO"]) / "houdini_agent" / "__init__.py").is_file()
+    boot = (setup.boot_dir() / "init_unreal.py").read_text(encoding="utf-8")
+    ups = boot.split('os.path.join(os.path.dirname(here)', 1)[1].split(")", 1)[0].count('".."')
+    assert (setup.boot_dir().joinpath(*[".."] * ups).resolve() / "houdini_agent").is_dir()
 
 
 def test_engine_for_project(tmp_path):

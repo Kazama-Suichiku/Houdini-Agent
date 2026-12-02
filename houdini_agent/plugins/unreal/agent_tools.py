@@ -101,8 +101,16 @@ TOOLS = [
         {"current_level_only": {"type": "boolean"}}),
     _fn("ue_run_console_command", "执行 UE 控制台命令（如 stat fps、r.ScreenPercentage 50）。",
         {"command": {"type": "string"}}, ["command"]),
-    _fn("ue_capture_viewport", "截取 UE 关卡视口并作为图片返回，用来检查结果。编辑器窗口最小化时可能截不到。",
-        {"width": {"type": "integer"}, "height": {"type": "integer"}}),
+    _fn("ue_capture_viewport", "截取 UE 画面并作为图片返回，用来检查结果。默认截当前关卡视口；"
+        "camera=相机 actor（CameraActor / CineCameraActor 的 label）时截它的视角；"
+        "frame=[actor…] 时从能框住这些 actor 的位置拍（pitch / yaw 指定角度，默认沿用当前视口的方向；margin 留边，默认 1.3）。"
+        "camera / frame 用临时的场景捕获渲染，不会改动用户的编辑器视口。当前视口截图在编辑器窗口最小化时可能截不到。",
+        {"width": {"type": "integer"}, "height": {"type": "integer"},
+         "camera": {"type": "string", "description": "相机 actor 的 label / 名字"},
+         "frame": {"type": "array", "items": {"type": "string"}, "description": "要框住的 actor（label / 名字 / 路径）"},
+         "pitch": {"type": "number", "description": "frame 时的俯仰角（度，负数为俯视）"},
+         "yaw": {"type": "number", "description": "frame 时的朝向（度）"},
+         "margin": {"type": "number", "description": "frame 时的留边倍数"}}),
     _fn("ue_api_categories", "当前 UE 编辑器的 Python API 分领域概览：每个领域（PCG、几何建模、地形水体、材质、Sequencer…）"
         "有多少类型、主要入口（子系统 / 函数库）。不知道从哪找时先看它。随工程启用的插件变化。"),
     _fn("ue_api_search", "在当前 UE 编辑器的 unreal Python 模块里搜类、结构体、枚举、函数（按名字、成员名、文档匹配）。"
@@ -327,6 +335,12 @@ def handle(ctx, name: str, kw: dict):
         except Exception as e:
             return {"success": False, "error": "处理插件失败：%s" % e}
     from houdini_agent.plugins.unreal import client
+    if name == "ue_capture_viewport" and ((kw or {}).get("camera") or (kw or {}).get("frame")):
+        port = client.active_port()
+        info = client.BridgeClient(port=port).ping(timeout=2.0) if port else None
+        if isinstance(info, dict) and int(info.get("bridge_rev") or 1) < 2:
+            return {"success": False, "error": "这个 UE 编辑器启动时加载的是旧版 Bridge，不支持 camera / frame 参数，"
+                                               "请用户重启 UE 后再用；不带这两个参数的当前视口截图仍可用。"}
     try:
         res = client.call(name[3:], kw or {})
     except LookupError:

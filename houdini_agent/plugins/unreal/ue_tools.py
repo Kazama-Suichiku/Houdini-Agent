@@ -504,14 +504,81 @@ def run_console_command(args, stop):
     return _ok({"executed": cmd})
 
 
+_FRAME_FOV = 60.0         # frame 截图的水平视角（度）
+
+
+def _frame_view(actors, w, h, pitch=None, yaw=None, margin=1.3):
+    """能装下这些 actor 的相机位置与朝向（不给 pitch / yaw 就沿用当前视口的视角方向）。"""
+    import math
+    center, ext = unreal.GameplayStatics.get_actor_array_bounds(actors, False)
+    _loc, cur = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_level_viewport_camera_info()
+    rot = unreal.Rotator(pitch=cur.pitch if pitch is None else float(pitch),
+                         yaw=cur.yaw if yaw is None else float(yaw), roll=0)
+    radius = max(ext.length(), 1.0) * float(margin or 1.3)
+    hfov = math.radians(_FRAME_FOV)
+    vfov = 2.0 * math.atan(math.tan(hfov / 2.0) * float(h) / float(w))
+    dist = radius / math.tan(min(hfov, vfov) / 2.0)
+    return center - rot.get_forward_vector() * dist, rot
+
+
 def capture_viewport(args, stop):
+    """截图：当前视口；camera=相机 actor 的视角；frame=[actor…] 从能框住它们的位置拍。后两种不改动编辑器视口。"""
     w = int(args.get("width") or 1280)
     h = int(args.get("height") or 720)
+    if "-nullrhi" in unreal.SystemLibrary.get_command_line().lower():
+        return _err("这个 UE 是无渲染模式（-nullrhi）启动的，截不了图")
     path = os.path.join(tempfile.gettempdir(), "hagent_ue_shot_%d.png" % int(time.time() * 1000))
-    if not unreal.AutomationLibrary.take_high_res_screenshot(w, h, path):
-        return _err("截图请求失败")
-    return {"success": True, "result": "当前关卡视口截图（%dx%d）" % (w, h), "_await_file": path,
-            "_image_note": "[UE viewport screenshot attached — check the current level visually]"}
+    cam_id, frame = str(args.get("camera") or "").strip(), list(args.get("frame") or [])
+    if cam_id and frame:
+        return _err("camera 和 frame 二选一")
+    if cam_id:
+        found, _missing = _find_actors([cam_id])
+        cam = next((a for a in found if isinstance(a, unreal.CameraActor)), None)
+        if cam is None:
+            return _err("没有叫 %s 的相机（CameraActor / CineCameraActor）" % cam_id)
+        _scene_capture(cam.get_actor_location(), cam.get_actor_rotation(), _camera_hfov(cam), w, h, path)
+        what = "相机 %s 的视角" % cam.get_actor_label()
+    elif frame:
+        actors, missing = _find_actors(frame)
+        if not actors:
+            return _err("没有找到要框住的 actor：%s" % ", ".join(missing))
+        loc, rot = _frame_view(actors, w, h, args.get("pitch"), args.get("yaw"), args.get("margin"))
+        _scene_capture(loc, rot, _FRAME_FOV, w, h, path)
+        what = "框住 %d 个 actor 的视角%s" % (len(actors), ("（没找到：%s）" % ", ".join(missing)) if missing else "")
+    else:
+        if not unreal.AutomationLibrary.take_high_res_screenshot(w, h, path):
+            return _err("截图请求失败")
+        what = "当前关卡视口"
+    return {"success": True, "result": "%s截图（%dx%d）" % (what, w, h), "_await_file": path,
+            "_image_note": "[UE screenshot attached — check the level visually]"}
+
+
+def _camera_hfov(cam):
+    """相机的水平视角（度）。CineCamera 按焦距与胶片宽度算——它的 field_of_view 在被用来渲染之前一直是 90。"""
+    import math
+    comp = cam.get_component_by_class(unreal.CameraComponent)
+    if isinstance(comp, unreal.CineCameraComponent):
+        sensor = comp.get_editor_property("filmback").sensor_width
+        focal = comp.get_editor_property("current_focal_length")
+        if sensor > 0 and focal > 0:
+            return math.degrees(2.0 * math.atan(sensor / (2.0 * focal)))
+    return comp.get_editor_property("field_of_view")
+
+
+def _scene_capture(location, rotation, fov, w, h, path):
+    """用临时 SceneCapture2D 渲染一张图写到 path（同步）。不碰编辑器视口：
+    让视口驾驶相机截图（take_high_res_screenshot 的 camera 参数 / pilot）会把相机的 FOV 留在视口上，Python 改不回来。"""
+    world = _world()
+    rt = unreal.RenderingLibrary.create_render_target2d(world, w, h, unreal.TextureRenderTargetFormat.RTF_RGBA8)
+    cap = _actor_sub().spawn_actor_from_class(unreal.SceneCapture2D, location, rotation)
+    try:
+        cap.capture_component2d.set_editor_properties({
+            "fov_angle": float(fov), "texture_target": rt, "capture_every_frame": False, "capture_on_movement": False,
+            "capture_source": unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR})
+        cap.capture_component2d.capture_scene()
+        unreal.RenderingLibrary.export_render_target(world, rt, os.path.dirname(path), os.path.basename(path))
+    finally:
+        _actor_sub().destroy_actor(cap)
 
 
 def execute_python(args, stop):

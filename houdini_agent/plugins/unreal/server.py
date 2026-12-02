@@ -24,7 +24,7 @@ import time
 import traceback
 from pathlib import Path
 
-BRIDGE_REV = 1
+BRIDGE_REV = 2        # 2 = ue_capture_viewport 支持 camera / frame
 HOST = "127.0.0.1"
 BASE_PORT = 45300
 PORT_SPAN = 20

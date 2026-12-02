@@ -20,16 +20,16 @@ from typing import List, Optional
 ENV_VAR = "UE_PYTHONPATH"
 
 
-def boot_dir() -> Path:
-    """UE 要加载的 init_unreal.py 所在目录（打包运行时在 bridge_payload 里）。"""
+def _python_root() -> Path:
+    """含 houdini_agent 包的目录（UE 里 import houdini_agent 用；打包运行时是 bridge_payload）。"""
     import houdini_agent
     from houdini_agent.launcher.houdini_discovery import _bridge_python_root
-    root = _bridge_python_root(Path(houdini_agent.__file__).resolve().parents[1])
-    return root / "houdini_agent" / "plugins" / "unreal" / "ue_boot"
+    return _bridge_python_root(Path(houdini_agent.__file__).resolve().parents[1])
 
 
-def _python_root() -> Path:
-    return boot_dir().parents[2]
+def boot_dir() -> Path:
+    """UE 要加载的 init_unreal.py 所在目录。"""
+    return _python_root() / "houdini_agent" / "plugins" / "unreal" / "ue_boot"
 
 
 # ─────────────────────────── 引擎安装 ───────────────────────────
