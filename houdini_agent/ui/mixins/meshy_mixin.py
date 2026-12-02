@@ -438,7 +438,11 @@ class ControllerMeshyMixin:
                        "status": fields.get("status", "IN_PROGRESS"),
                        "done": fields.get("phase") in ("done", "cancelled"),
                        "ok": fields.get("phase") != "cancelled",
-                       "thumb": "", "summary": fields.get("note", "")}
+                       "thumb": "", "summary": fields.get("note", ""),
+                       # 卡片上的缩略图格：生成一张填一格
+                       "count": len(prompt_list),
+                       "images": [{"index": c["index"], "path": c["image"], "prompt": c.get("prompt", "")}
+                                  for c in fields.get("images") or []]}
             try:
                 self._sigMeshyProgress.emit(json.dumps(payload, default=str))
             except Exception:
@@ -507,7 +511,8 @@ class ControllerMeshyMixin:
                 return {"success": False, "error": "图片生成失败: 未产出任何图片"}
 
             emit(phase="done", images=list(done_imgs), progress=100,
-                 note="生成结果 · %d 张，已回传给你挑选" % len(concepts))
+                 note=("已生成 %d 张" % len(concepts)) if len(concepts) == len(prompt_list)
+                 else ("已生成 %d/%d 张，其余失败" % (len(concepts), len(prompt_list))))
             result_text = _img_summary(concepts)
             res = {"success": True, "result": result_text, "error": "",
                    "data": {"images": [{"index": c["index"], "image": c["image"],
@@ -676,6 +681,10 @@ class ControllerMeshyMixin:
             self._blocks.append(block)
         block["stage"] = d.get("stage", block["stage"])
         block["progress"] = d.get("progress", block["progress"])
+        if d.get("count"):
+            block["count"] = int(d["count"])
+        if d.get("images"):
+            block["images"] = sorted(d["images"], key=lambda x: x.get("index", 0))
         block["status"] = d.get("status", block["status"])
         if d.get("done"):
             block["done"] = True

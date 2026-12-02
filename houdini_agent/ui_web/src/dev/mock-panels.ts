@@ -60,7 +60,6 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   setDefaultImageModel: (v) => setProp({ defaultImageModel: v }),
   menuAction: (a) => {
     if (a === "lang_zh" || a === "lang_en") setProp({ lang: a === "lang_zh" ? "zh" : "en" });
-    else if (a === "update") window.setTimeout(() => signal("openUpdateDialog", "发现新版本 2.2.0", "· 侧面板支持拖拽调宽\n· 设置窗口重新设计\n· 修复若干问题"), 600);
     else if (a === "cache") signal("openInfoDialog", "缓存位置", "C:/Users/demo/AppData/Local/HoudiniAgent/cache");
     else toast(`menuAction: ${a}`);
   },

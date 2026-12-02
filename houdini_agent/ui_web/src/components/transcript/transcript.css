@@ -274,6 +274,18 @@
 .tr-meshy-stage { font-size: var(--fs-xs); }
 .tr-meshy-bg { display: flex; align-items: center; gap: 10px; justify-content: space-between; font-size: var(--fs-xs); color: var(--text-muted); }
 .tr-meshy-thumb { max-width: 260px; border-radius: var(--r-md); border: 1px solid var(--border); cursor: zoom-in; }
+.tr-meshy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-width: 640px; }
+.tr-meshy-grid.is-one { grid-template-columns: minmax(0, 300px); }
+.tr-meshy-grid > img, .tr-meshy-slot {
+  width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-md); border: 1px solid var(--border);
+}
+.tr-meshy-grid > img { cursor: zoom-in; background: var(--surface-2); animation: ui-fade var(--dur) var(--ease); }
+.tr-meshy-slot {
+  background: linear-gradient(100deg, var(--surface-2) 30%, var(--surface-hover) 50%, var(--surface-2) 70%);
+  background-size: 300% 100%; animation: tr-slot-shimmer 1.6s linear infinite;
+}
+@keyframes tr-slot-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.tr-meshy-grid + .tr-meshy-summary, .tr-meshy-grid + .tr-meshy-bg { margin-top: 8px; }
 .tr-meshy-summary { color: var(--text-muted); white-space: pre-wrap; line-height: 1.55; font-size: var(--fs-xs); max-height: 220px; overflow: auto; }
 .tr-meshy-summary.is-warn { color: var(--warn); }
 

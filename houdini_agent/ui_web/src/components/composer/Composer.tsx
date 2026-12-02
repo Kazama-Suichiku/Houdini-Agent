@@ -283,7 +283,6 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   return (
     <div className={cx("cp", `cp-${variant}`)}>
       <div className="cp-col">
-        {variant === "dock" && <UpdateBanner lang={lang} />}
         {variant === "dock" && <PendingBar lang={lang} />}
         {variant === "dock" && <StatusLine lang={lang} />}
         <QueueBand lang={lang} items={queued} running={running} />
@@ -510,27 +509,6 @@ function PendingBar({ lang }: { lang: Lang }) {
       <span>{n} {t(lang, "个场景操作待确认", "scene operations pending")}</span>
       <Button size="sm" variant="ghost" onClick={() => act("undoAll")}>{t(lang, "全部撤销", "Undo all")}</Button>
       <Button size="sm" variant="secondary" onClick={() => act("keepAll")}>{t(lang, "全部保留", "Keep all")}</Button>
-    </div>
-  );
-}
-
-function UpdateBanner({ lang }: { lang: Lang }) {
-  const text = useCtl<string>("updateText") || "";
-  const state = useCtl<string>("updateState") || "";
-  const progress = Number(useCtl<number>("updateProgress")) || 0;
-  if (!text) return null;
-  const busy = state === "downloading" || state === "installing";
-  return (
-    <div className="cp-update">
-      <span className="cp-update-text">{text}{busy && progress > 0 ? ` ${Math.round(progress)}%` : ""}</span>
-      {(state === "available" || state === "staged") && (
-        <Button size="sm" variant="secondary" onClick={() => act("startUpdate")}>
-          {state === "staged" ? t(lang, "立即重启", "Restart now") : t(lang, "立即更新", "Update now")}
-        </Button>
-      )}
-      {!busy && (
-        <button className="cp-update-x" aria-label={t(lang, "关闭", "Dismiss")} onClick={() => act("dismissUpdate")}><X /></button>
-      )}
     </div>
   );
 }

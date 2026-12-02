@@ -12,6 +12,7 @@ import { Button, IconButton, Menu, Popover, Tooltip, cx, type MenuItem } from ".
 import { act, openDialog, openPanel, query, useSessions } from "../sidebar/rpc";
 import { ContextIndicator } from "./ContextUsage";
 import "./header.css";
+import { UpdatePill } from "../update/Update";
 
 type Lang = "zh" | "en";
 
@@ -44,6 +45,7 @@ export function ChatHeader({ sidebarOpen, onToggleSidebar }: { sidebarOpen: bool
         {active && !empty && <TitleButton lang={lang} idx={active.idx} title={active.title || t(lang, "新对话", "New chat")} />}
       </div>
       <div className="ch-right">
+        {!sidebarOpen && <UpdatePill />}
         <PendingOps lang={lang} />
         <HoudiniChip lang={lang} />
         {!empty && <ContextIndicator />}

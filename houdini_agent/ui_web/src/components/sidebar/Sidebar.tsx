@@ -11,6 +11,7 @@ import { t, useLang, useSignal } from "../../hooks";
 import { Button, Dialog, IconButton, Menu, Popover, Spinner, Tooltip, cx, type MenuItem } from "../ui";
 import { act, openDialog, openPanel, query, useSessions, type SessionItem } from "./rpc";
 import "./sidebar.css";
+import { UpdateCard } from "../update/Update";
 
 type Lang = "zh" | "en";
 
@@ -153,6 +154,7 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
         ))}
       </div>
 
+      <UpdateCard />
       <AccountRow lang={lang} />
 
       <DeleteDialog lang={lang} item={toDelete} onClose={() => setToDelete(null)} />
@@ -282,7 +284,6 @@ function AccountRow({ lang }: { lang: Lang }) {
   const model = useCtl<string>("model") || "";
   const version = useCtl<string>("appVersion") || "";
   const theme = useCtl<string>("appTheme") || "graphite";
-  const updateState = useCtl<string>("updateState") || "";
   const hasWindow = useApp((s) => !!s.win);
   const [sub, setSub] = useState<{ email?: string; plan?: string } | null>(null);
   const [open, setOpen] = useState(false);
@@ -308,8 +309,6 @@ function AccountRow({ lang }: { lang: Lang }) {
     ["day", t(lang, "日光", "Day")], ["graphite", t(lang, "石墨", "Graphite")],
     ["noir", t(lang, "墨黑", "Noir")], ["midnight", t(lang, "午夜", "Midnight")],
   ];
-  const updateHint = updateState === "available" ? t(lang, "有新版本", "Update available")
-    : updateState === "staged" ? t(lang, "重启即可更新", "Restart to update") : undefined;
   const top: MenuItem[] = [
     { key: "settings", label: t(lang, "设置", "Settings"), icon: <Settings />, shortcut: "Ctrl+,", onSelect: () => openDialog("settings") },
     { key: "prov", label: t(lang, "模型与供应商", "Models & providers"), icon: <Blocks />, onSelect: () => openDialog("providers") },
@@ -323,8 +322,8 @@ function AccountRow({ lang }: { lang: Lang }) {
   const bottom: MenuItem[] = [
     ...(hasWindow ? [{ key: "quick", label: t(lang, "快速输入窗口", "Quick entry window"), icon: <Zap />,
       onSelect: () => { callWindow("openQuickWindow").catch(() => {}); } }] : []),
-    { key: "update", label: t(lang, "检查更新", "Check for updates"), icon: <RefreshCw />, hint: updateHint,
-      onSelect: () => act("menuAction", "update") },
+    { key: "update", label: t(lang, "检查更新", "Check for updates"), icon: <RefreshCw />,
+      onSelect: () => act("checkForUpdates") },
     { key: "about", label: t(lang, "关于 Houdini Agent", "About Houdini Agent") + (version ? `  v${version}` : ""), icon: <Info />,
       onSelect: () => openDialog("about") },
   ];
@@ -338,7 +337,6 @@ function AccountRow({ lang }: { lang: Lang }) {
           <span className="sb-account-name">{providerLabel || "Houdini Agent"}</span>
           <span className="sb-account-sub">{subLine}</span>
         </span>
-        {updateHint && <span className="sb-update-dot" />}
         <Settings className="sb-account-gear" />
       </button>
       <Popover open={open} onClose={close} anchor={btnRef.current} placement="top-start" className="sb-account-menu">

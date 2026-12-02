@@ -411,7 +411,7 @@ Houdini-Agent/
 3. Start Houdini (or pick a version in the app to launch). The package starts the bridge server inside Houdini and the app connects automatically; several Houdini sessions can be connected at once.
 4. Add an API key or sign in to a subscription in Settings › Model & Provider.
 
-The app checks for updates (the website's `latest.json`, then GitHub Releases) at startup and every 4 hours. The installer is verified by size and sha256 before it runs; with "automatic background updates" on (Settings › About, default on) it is downloaded in the background and applied on restart.
+The app checks for updates (the website's `latest.json`, then GitHub Releases) at startup and every 4 hours. With "download updates in the background" on (Settings › Updates, default on) the new version is downloaded and verified (size and sha256) in the background; a card at the bottom of the sidebar (a button in the title bar when the sidebar is closed) shows the download and then **Relaunch to update**. If the agent is working at that moment you choose: cancel, wait for it to finish (relaunches automatically), or update anyway. Without a relaunch the update installs when you next quit. A new version that fails to start twice is rolled back and shown as **Relaunch to retry update**; it is not downloaded again automatically. After an update the sidebar offers that version's release notes once.
 
 > **Developers** — run from source with `python launcher.py`, or inside Houdini:
 > ```python

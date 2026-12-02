@@ -307,6 +307,48 @@ export const MeshyCard = memo(function MeshyCard({ block }: { block: Block }) {
   const op = String(block.op || "");
   const backgroundable = !!block.backgroundable && !done && !!op;
   const thumb = block.thumb ? fileUrl(block.thumb) : "";
+  // 生图：按张数排格子，生成一张填一张，点击放大
+  const count = Number(block.count || 0);
+  const imgs: { path: string; prompt?: string }[] = Array.isArray(block.images) ? block.images : [];
+  if (count > 0 || imgs.length > 0) {
+    const srcs = imgs.map((x) => fileUrl(String(x.path)));
+    const slots = done ? imgs.length : Math.max(count, imgs.length);
+    return (
+      <div className="tr-card tr-meshy">
+        <div className="tr-card-head">
+          <Sparkles size={15} className="tr-accent" />
+          <span className="tr-card-title">Meshy</span>
+          <span className="tr-card-sub tr-mono">{String(block.tool || "").replace(/^meshy_/, "")}</span>
+          <span className="tr-card-right">
+            {!done ? <span className="tr-card-sub">{imgs.length}/{slots}</span> :
+              bg ? <span className="tr-card-sub">{t(L, "已转入后台", "Moved to background")}</span> :
+              ok ? <Check size={14} className="tr-ok" /> : <AlertCircle size={14} className="tr-warn" />}
+          </span>
+        </div>
+        <div className="tr-card-body">
+          {slots > 0 && (
+            <div className={cx("tr-meshy-grid", slots === 1 && "is-one")}>
+              {Array.from({ length: slots }, (_, k) => (k < srcs.length ? (
+                <img key={k} src={srcs[k]} alt="" loading="lazy" title={imgs[k]?.prompt || ""}
+                  onClick={() => openLightbox(srcs, k)} />
+              ) : (
+                <div key={k} className="tr-meshy-slot" />
+              )))}
+            </div>
+          )}
+          {backgroundable && (
+            <div className="tr-meshy-bg">
+              <span>{t(L, "耗时较久？可转入后台，完成后自动通知", "Taking a while? Move it to the background and get notified when done")}</span>
+              <Button size="sm" variant="secondary" onClick={() => call("backgroundMeshyTask", op).catch(() => undefined)}>
+                {t(L, "转入后台", "Run in background")}
+              </Button>
+            </div>
+          )}
+          {done && block.summary && <div className={cx("tr-meshy-summary", !ok && "is-warn")}>{block.summary}</div>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="tr-card tr-meshy">
       <div className="tr-card-head">

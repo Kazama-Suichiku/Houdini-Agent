@@ -9,6 +9,14 @@ const svg = (hue: number, label: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},45%,62%)"/><stop offset="1" stop-color="hsl(${hue + 40},40%,30%)"/></linearGradient></defs><rect width="640" height="400" fill="url(#g)"/><text x="32" y="368" font-family="sans-serif" font-size="28" fill="white" opacity="0.85">${label}</text></svg>`,
   );
 
+const SWATCH = ["#8a7a66", "#6f7d5c", "#9c6b4e", "#7b8794", "#b9a68a"];
+function swatch(i: number) {
+  const c = SWATCH[i % SWATCH.length];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${c}"/>` +
+    `<path d="M0 64H256M0 128H256M0 192H256M64 0V64M192 0V64M128 64V128M32 128V192M160 128V192M96 192V256M224 192V256" stroke="#0003" stroke-width="6"/></svg>`;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+
 export const mockRows: Row[] = [
   { index: 0, type: "user", payload: { text: "做一个带侵蚀的山地地形，再按坡度撒松树。参考图在附件里。", ts: now - 3600, images: [svg(120, "ref 1"), svg(200, "ref 2")] }, blocks: [] },
   {
@@ -69,6 +77,10 @@ export const mockRows: Row[] = [
     index: 5, type: "ai", payload: { ts: now - 895, duration_s: 96.4, tool_calls: 2 },
     blocks: [
       { kind: "concept", token: "concept1", phase: "done", prompt: "阿尔卑斯松林，晨雾，体积光，写实", images: [{ image: svg(100, "1") }, { image: svg(140, "2") }, { image: svg(160, "3") }, { image: svg(90, "4") }], selected: [], progress: 100, note: "生成结果 · 4 张，已回传给你挑选", count: 4, mode: "image", model: "nano-banana" },
+      { kind: "meshy", op: "img1", tool: "meshy_text_to_image", stage: "完成", progress: 100, status: "SUCCEEDED", done: true, ok: true, thumb: "",
+        summary: "已生成 4 张", count: 4, images: [0, 1, 2, 3].map((i) => ({ index: i, path: swatch(i), prompt: "石墙贴图 " + i })) },
+      { kind: "meshy", op: "img2", tool: "meshy_image_to_image", stage: "生成图片", progress: 50, status: "IN_PROGRESS", done: false, ok: true, thumb: "",
+        summary: "", count: 2, backgroundable: true, images: [{ index: 0, path: swatch(4), prompt: "灰泥" }] },
       { kind: "meshy", op: "op-77", tool: "meshy_image_to_3d", stage: "纹理烘焙", progress: 62, status: "IN_PROGRESS", done: false, ok: true, thumb: "", summary: "", backgroundable: true },
       { kind: "meshy", op: "op-76", tool: "meshy_rig", stage: "完成", progress: 100, status: "SUCCEEDED", done: true, ok: true, thumb: "", summary: "已完成绑定：骨骼 24 根，已导入到 /obj/pine_rig" },
       { kind: "compaction", before: "852.6k", after: "34.8k", used_llm: true, label: "852.6k → 34.8k tokens · LLM" },

@@ -104,7 +104,6 @@ body.is-col-resizing { cursor: col-resize; user-select: none; }
 .sb-account-name { color: var(--text); font-weight: 500; font-size: var(--fs-sm); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sb-account-sub { color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sb-account-gear { width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0; }
-.sb-update-dot { position: absolute; left: 30px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-sidebar); }
 .sb-account-menu { min-width: 248px; }
 
 .sb-resize { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 5; }

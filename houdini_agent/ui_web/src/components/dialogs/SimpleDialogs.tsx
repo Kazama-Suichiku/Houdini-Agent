@@ -5,7 +5,7 @@ import { Check, Copy, Eye, EyeOff, ExternalLink, Monitor, Plus, RefreshCw } from
 import { Button, IconButton, Spinner, cx } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
-import { Badge, Field, Modal, Progress, Segmented, TextInput, fmtK } from "./kit";
+import { Badge, Field, Modal, Segmented, TextInput, fmtK } from "./kit";
 import { openDialog, rpc, rpcSafe } from "./rpc";
 
 /* ---------------- confirm ---------------- */
@@ -49,14 +49,10 @@ export function ConfirmDialog({ req, onDone }: { req: ConfirmReq | null; onDone:
   );
 }
 
-/* ---------------- info / update ---------------- */
+/* ---------------- info ---------------- */
 
-export function InfoDialog({ req, onClose, update }: {
-  req: { title: string; body: string } | null; onClose: () => void; update?: boolean;
-}) {
+export function InfoDialog({ req, onClose }: { req: { title: string; body: string } | null; onClose: () => void }) {
   const lang = useLang();
-  const state = useCtl<string>("updateState") || "";
-  const progress = useCtl<number>("updateProgress") || 0;
   const [copied, setCopied] = useState(false);
   if (!req) return null;
   const copy = () => {
@@ -64,9 +60,8 @@ export function InfoDialog({ req, onClose, update }: {
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
   };
-  const busy = state === "downloading" || state === "installing" || state === "waiting";
   return (
-    <Modal open onClose={onClose} title={req.title} width={update ? 520 : 480}
+    <Modal open onClose={onClose} title={req.title} width={480}
       footer={(
         <>
           <div className="kit-foot-left">
@@ -75,34 +70,10 @@ export function InfoDialog({ req, onClose, update }: {
               {copied ? t(lang, "已复制", "Copied") : t(lang, "复制", "Copy")}
             </Button>
           </div>
-          {update ? (
-            <>
-              <Button variant="ghost" onClick={onClose}>{t(lang, "稍后", "Later")}</Button>
-              {state === "available" && (
-                <Button variant="primary" onClick={() => {
-                  rpc("startUpdate").catch(() => {});
-                  onClose();
-                }}>{t(lang, "立即更新", "Update now")}</Button>
-              )}
-              {state === "staged" && (
-                <Button variant="primary" onClick={() => {
-                  rpc("startUpdate").catch(() => {});
-                  onClose();
-                }}>{t(lang, "立即重启更新", "Restart to update")}</Button>
-              )}
-            </>
-          ) : (
-            <Button variant="primary" onClick={onClose} autoFocus>{t(lang, "关闭", "Close")}</Button>
-          )}
+          <Button variant="primary" onClick={onClose} autoFocus>{t(lang, "关闭", "Close")}</Button>
         </>
       )}>
-      {update && busy && (
-        <div className="dlg-update-progress">
-          <Progress value={progress / 100} />
-          <span className="kit-muted">{progress}%</span>
-        </div>
-      )}
-      <div className={cx("dlg-prose", "dlg-scroll", update && "is-notes")}>{req.body}</div>
+      <div className={cx("dlg-prose", "dlg-scroll")}>{req.body}</div>
     </Modal>
   );
 }

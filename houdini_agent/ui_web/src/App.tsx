@@ -11,6 +11,7 @@ import { EmptyHome } from "./components/home/EmptyHome";
 import { SidePanel } from "./components/panels/SidePanel";
 import { DialogsHost } from "./components/dialogs/DialogsHost";
 import { CommandPalette } from "./components/palette/CommandPalette";
+import { UpdateDialogs } from "./components/update/Update";
 
 /** 窄窗（< 860px，Houdini 内的停靠面板常见宽度）：侧栏默认收起，打开时作为浮层抽屉 */
 const NARROW = "(max-width: 860px)";
@@ -83,6 +84,7 @@ export function App() {
       </div>
       <DialogsHost />
       <CommandPalette />
+      <UpdateDialogs />
       <ToastHost />
     </div>
   );

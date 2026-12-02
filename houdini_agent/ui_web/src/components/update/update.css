@@ -1,0 +1,38 @@
+/* 侧栏底部的更新卡片 */
+.up-card {
+  position: relative; flex-shrink: 0; margin: 0 8px 6px; border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--surface); overflow: hidden; animation: ui-fade var(--dur) var(--ease);
+}
+.up-card-main {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 34px 9px 12px; border: none; background: transparent;
+  color: var(--text); text-align: left; font: inherit;
+}
+button.up-card-main { cursor: pointer; }
+.up-card.is-action button.up-card-main:hover, .up-card.is-news button.up-card-main:hover { background: var(--surface-hover); }
+.up-card-icon { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-muted); }
+.up-card.is-action .up-card-icon, .up-card.is-news .up-card-icon { color: var(--accent); }
+.up-card-text { display: flex; flex-direction: column; min-width: 0; }
+.up-card-title { font-size: var(--fs-sm); font-weight: 500; }
+.up-card-sub { font-size: var(--fs-xs); color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.up-card-x {
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%); display: grid; place-items: center;
+  width: 24px; height: 24px; border: none; border-radius: var(--r-sm); background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.up-card-x:hover { background: var(--surface-hover); color: var(--text); }
+.up-card-x svg { width: 14px; height: 14px; }
+.up-card-bar { height: 2px; background: var(--surface-2); }
+.up-card-bar > span { display: block; height: 100%; background: var(--accent); transition: width var(--dur) var(--ease); }
+.up-spin { animation: up-spin 1s linear infinite; }
+@keyframes up-spin { to { transform: rotate(360deg); } }
+
+/* 侧栏收起时：标题栏小按钮 */
+.up-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: 999px; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-xs); white-space: nowrap;
+}
+.up-pill svg { width: 14px; height: 14px; }
+.up-pill.is-action { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); cursor: pointer; }
+.up-pill.is-action:hover { background: var(--surface-hover); }
+@container main (max-width: 560px) { .up-pill > span { display: none; } }
+
+.up-notes { max-height: 60vh; overflow: auto; }

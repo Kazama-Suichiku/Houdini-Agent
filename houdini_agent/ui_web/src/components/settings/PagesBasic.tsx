@@ -7,6 +7,7 @@ import { useSignal, t, useLang } from "../../hooks";
 import { Badge, Progress, Row, Section, Segmented } from "../dialogs/kit";
 import { FontScaleControl } from "../dialogs/SimpleDialogs";
 import { openDialog, openPanel, readPrefs, rpc, rpcSafe, writePrefs } from "../dialogs/rpc";
+import { startUpdate } from "../update/Update";
 
 const set = (slot: string, ...a: unknown[]) => rpc(slot, ...a).catch(() => {});
 
@@ -193,48 +194,48 @@ export function UpdatesPage() {
   const lang = useLang();
   const version = useCtl<string>("appVersion");
   const state = useCtl<string>("updateState") || "";
-  const text = useCtl<string>("updateText") || "";
+  const target = useCtl<string>("updateVersion") || "";
+  const detail = useCtl<string>("updateDetail") || "";
   const progress = useCtl<number>("updateProgress") || 0;
   const silent = useCtl<boolean>("autoSilentUpdate");
-  const [checking, setChecking] = useState(false);
-  useEffect(() => setChecking(false), [state, text]);
-  const busy = state === "downloading" || state === "installing" || state === "waiting";
+  const busy = state === "checking" || state === "downloading" || state === "installing" || state === "waiting";
   const stateLabel: Record<string, [string, string]> = {
+    checking: [t(lang, "检查中", "Checking"), "info"],
     available: [t(lang, "有新版本", "Update available"), "accent"],
     downloading: [t(lang, "下载中", "Downloading"), "info"],
-    waiting: [t(lang, "等待中", "Waiting"), "info"],
-    installing: [t(lang, "安装中", "Installing"), "info"],
-    staged: [t(lang, "已就绪，重启生效", "Ready — restart to apply"), "ok"],
-    error: [t(lang, "更新失败", "Update failed"), "danger"],
-    failed: [t(lang, "更新失败", "Update failed"), "danger"],
+    waiting: [t(lang, "等任务结束", "Waiting for the agent"), "info"],
+    installing: [t(lang, "更新中", "Updating"), "info"],
+    staged: [t(lang, "已就绪，重启生效", "Ready — relaunch to apply"), "ok"],
+    failed: [t(lang, "上次更新没有完成", "Last update didn't complete"), "danger"],
   };
   const sl = stateLabel[state];
+  const desc = state === "failed" ? detail
+    : target && state !== "checking" ? t(lang, `新版本 v${target}`, `New version v${target}`)
+    : t(lang, "检查是否有新版本。", "Check whether a newer version is available.");
   return (
     <>
       <Section title={t(lang, "版本", "Version")}>
-        <Row label={`Houdini Agent ${version || ""}`}
-          desc={text || (state ? "" : t(lang, "检查是否有新版本。", "Check whether a newer version is available."))}>
+        <Row label={`Houdini Agent ${version || ""}`} desc={desc}>
           {sl && <Badge tone={sl[1] as any}>{sl[0]}</Badge>}
-          {state === "available" && <Button size="sm" variant="primary" onClick={() => set("startUpdate")}>{t(lang, "立即更新", "Update now")}</Button>}
-          {state === "staged" && <Button size="sm" variant="primary" onClick={() => set("startUpdate")}>{t(lang, "立即重启更新", "Restart to update")}</Button>}
-          {(state === "available" || state === "staged" || state === "error" || state === "failed") && (
-            <Button size="sm" variant="ghost" onClick={() => set("dismissUpdate")}>{t(lang, "忽略", "Dismiss")}</Button>
+          {(state === "available" || state === "staged" || state === "failed") && (
+            <Button size="sm" variant="primary" onClick={() => startUpdate()}>
+              {state === "available" ? t(lang, "更新", "Update")
+                : state === "failed" ? t(lang, "重启以重试", "Relaunch to retry") : t(lang, "重启以更新", "Relaunch to update")}
+            </Button>
           )}
-          {!busy && state !== "available" && state !== "staged" && (
-            <Button size="sm" variant="secondary" disabled={checking} onClick={() => {
-              setChecking(true);
-              set("menuAction", "update");
-              window.setTimeout(() => setChecking(false), 8000);
-            }}>{checking && <Spinner size={12} />}{t(lang, "检查更新", "Check for updates")}</Button>
+          {!busy && state !== "staged" && (
+            <Button size="sm" variant="secondary" onClick={() => set("checkForUpdates")}>{t(lang, "检查更新", "Check for updates")}</Button>
           )}
+          {state === "checking" && <Spinner size={12} />}
         </Row>
-        {busy && (
+        {state === "downloading" && (
           <div className="st-update-progress"><Progress value={progress / 100} tone="info" /><span className="kit-muted">{progress}%</span></div>
         )}
       </Section>
       <Section title={t(lang, "自动更新", "Automatic updates")}>
-        <Row label={t(lang, "后台自动静默更新", "Silent background updates")}
-          desc={t(lang, "在后台下载并校验新版本，重启或重新打开应用即自动生效。", "Download and verify new versions in the background; they apply on the next restart.")}>
+        <Row label={t(lang, "在后台下载更新", "Download updates in the background")}
+          desc={t(lang, "新版本在后台下载并校验，侧栏出现「重启以更新」；不重启的话，下次关闭应用时自动装好。",
+            "New versions download and verify in the background; relaunch from the sidebar, or they install when you next quit.")}>
           <Switch checked={!!silent} onChange={(v) => set("setAutoSilentUpdate", v)} label="silent update" />
         </Row>
       </Section>

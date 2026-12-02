@@ -23,7 +23,6 @@ export function DialogsHost() {
   });
   const [confirms, setConfirms] = useState<ConfirmReq[]>([]);
   const [info, setInfo] = useState<{ title: string; body: string } | null>(null);
-  const [update, setUpdate] = useState<{ title: string; body: string } | null>(null);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [custom, setCustom] = useState<CustomReq | null>(null);
 
@@ -42,7 +41,6 @@ export function DialogsHost() {
   useSignal("openTemplates", () => show("templates"));
   useSignal("openApiKeyDialog", (provider: string) => setApiKey(String(provider || "")));
   useSignal("openInfoDialog", (title: string, body: string) => setInfo({ title: String(title || ""), body: String(body || "") }));
-  useSignal("openUpdateDialog", (title: string, body: string) => setUpdate({ title: String(title || ""), body: String(body || "") }));
   useSignal("openConfirmDialog", (title: string, body: string, token: string) =>
     setConfirms((q) => [...q, { title: String(title || ""), body: String(body || ""), token: String(token || "") }]));
   useSignal("openCustomProviderDialog", (url: string, key: string, model: string, anthropic: boolean, ctx: string | number, vision: boolean) =>
@@ -60,10 +58,7 @@ export function DialogsHost() {
       case "rules": openSettings("rules"); break;
       case "plugins": case "tools": case "skills": openSettings("plugins"); break;
       case "about": openSettings("about"); break;
-      case "update": case "updates":
-        if (d.title || d.body) setUpdate({ title: String(d.title || ""), body: String(d.body || "") });
-        else openSettings("updates");
-        break;
+      case "update": case "updates": openSettings("updates"); break;
       case "subscription":
         if (d.provider) rpc("openProviderApiKey", d.provider).catch(() => show("subscription"));
         else show("subscription");
@@ -96,7 +91,6 @@ export function DialogsHost() {
       <SubscriptionDialog open={simple.subscription} onClose={() => hide("subscription")} />
       <ApiKeyDialog provider={apiKey} onClose={() => setApiKey(null)} />
       <CustomProviderDialog req={custom} onClose={() => setCustom(null)} />
-      <InfoDialog req={update} update onClose={() => setUpdate(null)} />
       <InfoDialog req={info} onClose={() => setInfo(null)} />
       <ConfirmDialog req={confirms[0] || null} onDone={() => setConfirms((q) => q.slice(1))} />
     </>

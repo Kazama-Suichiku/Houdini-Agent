@@ -64,7 +64,6 @@ class Controller(
     _sigPreview = Signal(str, str)        # tool_name, code -> streaming code preview
     _sigPlanStream = Signal(str)          # accumulated create_plan json -> live plan card
     _sigInfo = Signal(str, str)           # title, body -> info dialog
-    _sigUpdateDialog = Signal(str, str)   # worker -> main: 检查更新发现新版本（带「立即更新」按钮的对话框）
     _sigSub = Signal(str, str)            # worker -> main: ChatGPT 订阅状态事件 (kind, json)
     _sigModels = Signal(str)              # worker -> main: 模型目录刷新结果 (json -> _on_models_refreshed)
     _sigOptimizeDone = Signal(str)        # worker -> main: 手动上下文压缩结果 (json -> _on_optimize_done)
@@ -84,7 +83,6 @@ class Controller(
     openFontDialog = Signal()             # request the font-size slider popup
     openTokenDialog = Signal()            # request the token analytics popup
     openInfoDialog = Signal(str, str)      # title, body
-    openUpdateDialog = Signal(str, str)    # title, body：检查更新发现新版本，对话框里直接给「立即更新」
     openSubscriptionDialog = Signal()      # 打开「ChatGPT 订阅」登录对话框
     subscriptionChanged = Signal()         # 订阅状态变化（界面重新取 subscriptionStatus()）
     openApiKeyDialog = Signal(str)         # provider
@@ -140,7 +138,6 @@ class Controller(
     _sigUpdateState = Signal(str, int, str)
     # worker -> main thread: 检查到新版本，显示更新横幅。必须走信号：在 Python 后台线程里
     # 调 QTimer.singleShot 回调永远不会执行（该线程没有事件循环），横幅因此从未出现过。
-    _sigUpdateFound = Signal(str)
 
     def __init__(self, model, use_backend=False, parent=None):
         super().__init__(parent)
@@ -207,10 +204,12 @@ class Controller(
         self._token_text = "0 tokens"
         self._status_phase = ""      # "", thinking, generating, tool:<name>, planning
         self._pending_ops = 0
-        self._update_info = None
-        self._update_state = ""        # "" | available | downloading | ready | failed
+        self._update_state = ""        # 见 updater_mixin 模块说明
+        self._update_version = ""      # 目标版本
+        self._update_detail = ""       # failed 时的原因
         self._update_progress = 0
-        self._update_installer_path = ""
+        self._update_go = False        # 用户已点更新：下载完直接安装
+        self._update_force = False     # "仍然更新"：不再等 Meshy 后台任务
         # 模型目录刷新（refreshModels）：_models_updated_at 从磁盘缓存推断（"HH:MM" 或 ""）
         self._models_refreshing = False
         self._models_refresh_quiet = False
@@ -324,7 +323,6 @@ class Controller(
         self._sigPreview.connect(self._ui_preview)
         self._sigPlanStream.connect(self._ui_plan_stream)
         self._sigInfo.connect(self._info)
-        self._sigUpdateDialog.connect(self._show_update_dialog)
         self._sigSub.connect(self._on_sub_event)
         self._sigModels.connect(self._on_models_refreshed)
         self._sigOptimizeDone.connect(self._on_optimize_done)
@@ -354,7 +352,6 @@ class Controller(
                      "loginUrl": "", "deviceUrl": "", "deviceCode": ""}
         self._sigCtxRefresh.connect(self.refreshContext)
         self._sigUpdateState.connect(self._on_update_state)
-        self._sigUpdateFound.connect(self._set_update)
 
         # coalesce UI flushes to ~25fps (avoids O(N^2) re-render on long runs)
         self._flush_timer = QTimer(self)
@@ -763,8 +760,10 @@ class Controller(
     def _get_pending(self): return self._pending_ops
     pendingOps = Property(int, _get_pending, notify=pendingOpsChanged)
 
-    def _get_update_text(self): return self._update_info or ""
-    updateText = Property(str, _get_update_text, notify=updateAvailableChanged)
+    def _get_update_version(self): return self._update_version
+    updateVersion = Property(str, _get_update_version, notify=updateAvailableChanged)
+    def _get_update_detail(self): return self._update_detail
+    updateDetail = Property(str, _get_update_detail, notify=updateAvailableChanged)
     def _get_update_state(self): return self._update_state
     updateState = Property(str, _get_update_state, notify=updateAvailableChanged)
     def _get_update_progress(self): return self._update_progress
@@ -1822,7 +1821,7 @@ class Controller(
         elif action == "cache":
             self._info("缓存位置", str(self._cache_dir or "(unavailable)"))
         elif action == "update":
-            self._check_update()
+            self.checkForUpdates()
         elif action == "rules":
             self.openRulesDialog.emit()
         elif action == "plugins":
@@ -3171,7 +3170,15 @@ class Controller(
             _cache = getattr(self, "_meshy_turn_cache", None)
             if _cache is not None and meshy_sig in _cache:
                 print("[meshy] 同轮去重（确认前）：跳过重复调用 %s" % tool_name)
-                return _cache[meshy_sig]
+                prev = _cache[meshy_sig]
+                if tool_name in MESHY_VISION_TOOLS:
+                    # 生图：明确告诉模型没有重新生成（不重复回传图片），避免它误以为"结果被缓存了"反复重试
+                    paths = [str(i.get("image", "")) for i in ((prev.get("data") or {}).get("images") or [])]
+                    return {"success": True, "error": "", "data": prev.get("data"),
+                            "result": ("本轮已用完全相同的参数生成过，这次没有重新生成，也没有扣费。"
+                                       "上次的结果：%s。要新的图，请修改提示词（加入不同的细节或方向）后再调用。"
+                                       % ("、".join(paths) or "见上文"))}
+                return prev
 
         # per-tool approval (confirm mode; respects session-level allowlist)
         if (self._confirm_mode
