@@ -40,5 +40,5 @@ metadata:
 
 ## 协作
 
-- TOPs/PDG 核心（wedge/依赖/调度）：skill:tops-pdg。
-- 渲染编排：skill:labs-render-materials 的 karma/ropkarma。
+- TOPs/PDG 核心（wedge/依赖/调度）：run_skill("tops-pdg")。
+- 渲染编排：run_skill("labs-render-materials") 的 karma/ropkarma。

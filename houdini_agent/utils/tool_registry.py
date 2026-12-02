@@ -104,7 +104,7 @@ def _infer_tags(name: str) -> Set[str]:
     if name in ('web_search', 'fetch_webpage', 'search_local_doc', 'get_houdini_node_doc'):
         tags.add("docs")
     # Skill
-    if name.startswith("skill:") or name in ('run_skill', 'list_skills'):
+    if name in ('run_skill', 'list_skills'):
         tags.add("skill")
     # 任务管理
     if name in ('add_todo', 'update_todo'):

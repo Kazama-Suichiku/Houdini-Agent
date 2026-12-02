@@ -22,11 +22,11 @@ compatibility: SOP context
 | `softtransform` / `softpeak` / `brush` | Falloff edits: radius, `falloff` kernel (smooth/linear/quadratic…), `point_group`-restricted |
 | `bulge` | Magnet-style deformation from second input's points |
 | `ripple` / `waves`-style | Procedural wave deformation (time-dependent — flags time dependency!) |
-| `curveadvance`-family / `curve deformation` via `pathdeform` (Labs) | Deform along curves (see skill:labs-nodes) |
+| `curveadvance`-family / `curve deformation` via `pathdeform` (Labs) | Deform along curves (see run_skill("labs-nodes")) |
 | `mountain` | Noise displacement on surfaces AND volumes: `height`, `noise_type`, `element_size` (pattern scale), `layers`-style octaves, `path`-mode for curve fattening |
 | `orthogonaljitter`-style / `pointjitter` / `jitter` | Random point displacement (deterministic via seed) |
 | `smooth` / `smoothpaint` | Connectivity-based value/position smoothing (`strength`, maskable) |
-| `polybevel`, `polyextrude` (shaping tabs) | See skill:sop-modeling |
+| `polybevel`, `polyextrude` (shaping tabs) | See run_skill("sop-modeling") |
 
 ## Noise/displacement conventions
 
@@ -42,7 +42,7 @@ compatibility: SOP context
 | SOP | Purpose / key params |
 |---|---|
 | `retime` | Change playback speed: `retime_type` (speed multiplier / new range / by attribute/curve), interpolation quality for frame blending |
-| `simple_retime` (Labs) | Ramp-driven retime (see skill:labs-nodes) |
+| `simple_retime` (Labs) | Ramp-driven retime (see run_skill("labs-nodes")) |
 | `timeoffset` / `timeshift`-style | Fixed frame offset |
 | `timeblend`-family / `framemix` | Blend frames for slow-motion (motion-blur-like mixing) |
 | `trail` | Compute `v` velocity + per-frame trail copies (`trail_length`, result: points trail vs velocity attr) |
@@ -53,7 +53,7 @@ compatibility: SOP context
 
 - `filecache` (2.0) — disk cache; **Sequence ▸ Simulation ON for sims**
   (frame-dependent), OFF for independent frames (parallel save). See
-  skill:dop-simulation for full semantics.
+  run_skill("dop-simulation") for full semantics.
 - `cache` SOP — MEMORY cache (faster playback, no disk). `cache_if` —
   conditional re-cook (upstream changed? node edited?) — use around slow
   CPU chains during iteration.
@@ -64,20 +64,20 @@ compatibility: SOP context
 - `blendshapes` — 3D metamorphosis between same-topology shapes: targets as
   inputs/multi-parm, per-target weights (attribute-driven via
   `blendshape_weight`-family), `blend_order` matters (compositional).
-- KineFX blend-shapes family (skeleton-weight-driven) — skill:kinefx.
+- KineFX blend-shapes family (skeleton-weight-driven) — run_skill("kinefx").
 - `attribreorient` / `capturecrumbs`-style data under some deforms.
 
 ## Time dependency flags (agent-relevant)
 
 - Nodes reading `$F`/`@Frame`/`Time` (ripple, waves, animated lattices,
   retime) become TIME DEPENDENT — they re-cook every frame. See node flag
-  `isTimeDependent()` (skill:houdini-python-common). Cache downstream to
+  `isTimeDependent()` (run_skill("houdini-python-common")). Cache downstream to
   avoid re-cooking storms.
 
 ## Cross-references
 
-- Modeling ops (extrude/bevel/boolean) → skill:sop-modeling
-- Cache-to-disk semantics → skill:dop-simulation
-- Noise parameter families → skill:terrain-heightfield (HF noise) shares
+- Modeling ops (extrude/bevel/boolean) → run_skill("sop-modeling")
+- Cache-to-disk semantics → run_skill("dop-simulation")
+- Noise parameter families → run_skill("terrain-heightfield") (HF noise) shares
   the same noise library concepts
 - Exact param pages: sidefx.com/docs/houdini/nodes/sop/<name>.html

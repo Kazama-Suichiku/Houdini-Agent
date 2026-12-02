@@ -17,7 +17,7 @@ _IMAGE_TO_3D = {
         "description": (
             "用 Meshy 由一张图片生成带 PBR 贴图的 3D 模型（消耗 credits）。"
             "image 接受公网 URL、base64 data URI 或本地路径。返回本地 glb、贴图目录与 task_id。"
-            "工作流与质量参数（Ultra/Smart Topology/A-pose 等）见 skill:meshy-3d-workflow。"
+            "工作流与质量参数（Ultra/Smart Topology/A-pose 等）见 run_skill('meshy-3d-workflow')。"
         ),
         "parameters": {
             "type": "object",
@@ -56,7 +56,7 @@ _MULTI_IMAGE_TO_3D = {
         "name": "meshy_multi_image_to_3d",
         "description": (
             "用 Meshy 由同一物体的 1–4 张不同视角照片生成 3D 模型（消耗 credits）。"
-            "几何比单图更准。返回本地 glb 与 task_id。详见 skill:meshy-3d-workflow。"
+            "几何比单图更准。返回本地 glb 与 task_id。详见 run_skill('meshy-3d-workflow')。"
         ),
         "parameters": {
             "type": "object",
@@ -135,7 +135,7 @@ _TEXT_TO_IMAGE = {
             "由文字并行生成概念图/参考图——产出图片，不是 3D 模型。"
             "自动使用用户设置的默认生图模型。结果图回传给你自行评估挑选。"
             "多方向用 prompts 数组（每个一张）；同描述多变体用 prompt+count。"
-            "全流程见 skill:meshy-3d-workflow。"
+            "全流程见 run_skill('meshy-3d-workflow')。"
         ),
         "parameters": {
             "type": "object",
@@ -163,7 +163,7 @@ _IMAGE_TO_IMAGE = {
             "自动使用用户设置的默认生图模型。结果图回传给你自行判断是否重试。"
             "image/images 接受 URL、data URI 或本地路径。"
             "【防幻觉】用户在对话里附带图片时，不要编造 image 路径——只传 prompt，"
-            "系统会自动用用户最近附带的图作参考。全流程见 skill:meshy-3d-workflow。"
+            "系统会自动用用户最近附带的图作参考。全流程见 run_skill('meshy-3d-workflow')。"
         ),
         "parameters": {
             "type": "object",

@@ -45,10 +45,10 @@ via bound variables is the exception in specific nodes).
 | Forces | `popforce` (generic), `popwind` (noise + drag), `popattract`/`popreplicate`-style, `popaxisforce`-family, curl-noise forces, gravity presets, `popvop`-driven custom forces |
 | Behavior | `popsplit`-style (groups), `popcollision` (collide against geometry; `behavior` kill/slide/bounce; `stickycollision` variants), `poplocallimit`-speed clamps |
 | Life | `popkill` (by age/id/expr; `respawn` toggles), `popspeedlimit`, `popreap`-family |
-| Steering | `popsteerforce`-family (crowd-adjacent steering, see skill:crowds) |
+| Steering | `popsteerforce`-family (crowd-adjacent steering, see run_skill("crowds")) |
 | Misc | `popadvectbyvolumes`-style (advect through pyro fields), `popproperty` (declare custom attrs), `popwrangle` (VEX) |
 
-## Solver-side (see skill:dop-simulation for caching)
+## Solver-side (see run_skill("dop-simulation") for caching)
 
 - POP sims are DOP frame-dependent; substeps for fast collisions;
   collision geometry prep (collision geo SOPs / VDB colliders) improves
@@ -66,16 +66,16 @@ via bound variables is the exception in specific nodes).
 
 ## Agent-relevant cautions (project)
 
-- POP sims reset semantics = all DOP sims (see skill:dop-simulation): change
+- POP sims reset semantics = all DOP sims (see run_skill("dop-simulation")): change
   params → caches stale → Reset Simulation.
 - Large POP caches → File Cache with Sequence▸Simulation ON (frames are
   dependent).
 - Analysis skills on POP caches: points-only geometry — fine, but check
-  cookCount before heavy geometry() reads (skill:houdini-python-common).
+  cookCount before heavy geometry() reads (run_skill("houdini-python-common")).
 
 ## Cross-references
 
-- Sim caching/reset rules → skill:dop-simulation
-- POP wrangle VEX bindings → skill:vex-language
+- Sim caching/reset rules → run_skill("dop-simulation")
+- POP wrangle VEX bindings → run_skill("vex-language")
 - Docs: sidefx.com/docs/houdini/dopparticles/ (incl. popattributes page
   with the FULL attribute list)

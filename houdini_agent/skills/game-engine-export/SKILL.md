@@ -22,7 +22,7 @@ compatibility: SOP/ROP export nodes; glTF SOP since H18
   baseColor/metallicRoughness), skinning, morph targets, animations,
   KHR_draco compression options, extras/attributes passthrough.
 - Alpha modes follow glTF (`blend` / `mask` + cutoff / `opaque`) — matches
-  principledshader Alpha Mode (see skill:shading-materials).
+  principledshader Alpha Mode (see run_skill("shading-materials")).
 
 ## FBX — `rop_fbx` (File ▸ Export ▸ Filmbox FBX) / FBX SOP variants
 
@@ -50,13 +50,13 @@ compatibility: SOP/ROP export nodes; glTF SOP since H18
 - USD is meters-per-unit ~1.0 and Y-UP by stage `upAxis` (default Y) —
   matches Houdini (set `upAxis` Z only when target demands it).
 - Karma renders HF directly but convert first for baked-layer control
-  (see skill:terrain-heightfield).
+  (see run_skill("terrain-heightfield")).
 
 ## Houdini-native caches
 
 - `.bgeo` / `.bgeo.sc` (compressed, recommended — any geometry incl.
   volumes/agents/packed), `.vdb` (VDB-only), `.pic` volumes. Written by
-  File Cache SOP / Geometry ROP (see skill:dop-simulation for cache
+  File Cache SOP / Geometry ROP (see run_skill("dop-simulation") for cache
   semantics).
 - Packed primitives survive round-trips; agents store definitions alongside
   (Agent Definition Cache).
@@ -68,7 +68,7 @@ compatibility: SOP/ROP export nodes; glTF SOP since H18
 - `heightfield_tile` — splits HF into rows×columns tiles for streaming;
   `heightfield_convert` then per-tile meshes if mesh tiles are needed.
 - Unreal/Unity landscape import typically wants 16-bit grayscale RAW with
-  power-of-two resolutions (see skill:terrain-heightfield).
+  power-of-two resolutions (see run_skill("terrain-heightfield")).
 
 ## Node choice by target
 

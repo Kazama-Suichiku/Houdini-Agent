@@ -13,17 +13,22 @@ import copy
 import re
 
 
-def _make_system_prompt(with_thinking=True):
+def _make_system_prompt(with_thinking=False):
     """Build the canonical Houdini TA system prompt."""
     try:
         from houdini_agent.core.system_prompt import build_system_prompt
-        return build_system_prompt(with_thinking=with_thinking, skip_doc_index=False)
+        return build_system_prompt(with_thinking=with_thinking)
     except Exception as e:
         print("[agent_session] system prompt fallback:", e)
         return ("You are an expert Houdini technical artist embedded as an agent. "
                 "Use the provided tools to inspect and modify the Houdini scene. "
                 "Prefer reading the network before changing it, keep changes undoable, "
                 "and verify results before summarizing.")
+
+
+ASK_MODE_NOTE = ("Current mode: Ask (read-only). Inspect and answer; scene-editing tools are not "
+                 "available. If the answer needs changes, describe them and tell the user to "
+                 "switch to Agent mode.")
 
 
 class BaseAgentSession:
@@ -40,16 +45,6 @@ class BaseAgentSession:
             self.tools = self.tools + list(meshy.MESHY_TOOLS)
         except Exception as e:
             print(f"[{self.__class__.__name__}] meshy tools unavailable:", e)
-        # SKILL.md skills（Agent Skills 开放标准）：skill:<name> 渐进披露工具
-        # 注册在 ToolRegistry（app 进程），schema 发给模型、执行走 app 侧拦截
-        try:
-            from houdini_agent.skills import _load_all, _registry, _skillmd_to_schema
-            _load_all()
-            for name, entry in _registry.items():
-                if isinstance(entry, dict) and "frontmatter" in entry:
-                    self.tools.append(_skillmd_to_schema(name, entry["frontmatter"]))
-        except Exception as e:
-            print(f"[{self.__class__.__name__}] skill tools unavailable:", e)
 
         # App 侧扩展工具（core/app_tools）；DEFERRED 工具不进初始列表，由 tool_search 按需加载
         try:
@@ -97,6 +92,10 @@ class BaseAgentSession:
         self.client.request_stop()
 
     # ---- messages ----
+    def think_tags_for(self, think_on, provider, model):
+        """<think> 标签只给没有原生推理、且用户打开了 Think 的模型。"""
+        return bool(think_on) and not self.client.uses_native_thinking(provider, model)
+
     def build_messages(self, with_thinking, extra_system=""):
         sys = self._sys_think if with_thinking else self._sys_no_think
         if extra_system:
@@ -125,9 +124,11 @@ class BaseAgentSession:
         else:
             content = user_text
         self.history.append({"role": "user", "content": content})
-        # think_tags=False：模型有原生推理摘要（如 ChatGPT 订阅），不再要求正文里写 <think>
-        messages = self.build_messages(enable_thinking and think_tags,
-                                       self.context_block(memory))
+        think_tags = self.think_tags_for(enable_thinking and think_tags, provider, model)
+        extra_system = self.context_block(memory)
+        if mode == "Ask":
+            extra_system = (ASK_MODE_NOTE + "\n\n" + extra_system) if extra_system else ASK_MODE_NOTE
+        messages = self.build_messages(think_tags, extra_system)
 
         # 对齐 Claude Agent SDK：动态 RAG / 记忆只追加到本轮末尾的 user 消息，
         # 绝不插在历史前缀 messages[1:1]，保证整段历史 Prompt Cache 100% 稳定命中！

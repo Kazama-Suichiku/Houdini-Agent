@@ -734,7 +734,7 @@ HOUDINI_TOOLS = [
                 "加载一个 Skill 的完整指令/参考文档（Agent Skills 标准的渐进披露："
                 "系统提示只有 name+description，用本工具把正文拿进上下文再照做）。"
                 "params 里的 resource 可选：指向 skill 的 references/ 文件读取更细的参考。"
-                "注意：与系统提示里 skill:<name> 工具等价，二选一即可。"
+                ""
             ),
             "parameters": {
                 "type": "object",

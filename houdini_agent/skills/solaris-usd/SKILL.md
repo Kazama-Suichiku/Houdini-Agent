@@ -101,7 +101,7 @@ Used by material bindings, xform/edit targets, collections, prune:
   (support/portallights.html); light instancing for thousands of lights;
   geometry lights from arbitrary prims.
 - MaterialX is the Karma-native shading path (VOP equivalents of MaterialX
-  nodes build USD-shader networks — see skill:shading-materials for
+  nodes build USD-shader networks — see run_skill("shading-materials") for
   principledshader mapping; Karma-specific surface models live under the
   MaterialX standard shaders).
 - Procedurals at render time: ocean, RBD, crowds procedurals expand on the
@@ -116,8 +116,8 @@ Used by material bindings, xform/edit targets, collections, prune:
   (verify method availability per version — HOM USD API is `hou.usdModule`-based
   in newer builds).
 - Karma renders are long-running; prefer background render + per-frame
-  verification (see skill:dop-simulation for background discipline, and
-  skill:agent-runtime for output-size etiquette).
+  verification (see run_skill("dop-simulation") for background discipline, and
+  run_skill("agent-runtime") for output-size etiquette).
 
 ## Cross-references
 

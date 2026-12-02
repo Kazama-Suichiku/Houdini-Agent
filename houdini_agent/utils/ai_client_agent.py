@@ -1286,11 +1286,7 @@ class AIClientAgentMixin:
             # _extract_new_messages 剥除，不会进入历史/训练数据。
             # 仅在非原生推理模型且明确使用 <think> 标签模式时才注入 _GUIDANCE_THINK，
             # 避免与 Claude / Codex / DeepSeek-V4 / Gemini-4 等原生推理渠道冲突。
-            _use_native_thinking = (
-                self.is_reasoning_model(model)
-                or (hasattr(self, '_is_anthropic_protocol') and self._is_anthropic_protocol(provider, model))
-                or (hasattr(self, '_sub_kind') and self._sub_kind(provider) is not None)
-            )
+            _use_native_thinking = self.uses_native_thinking(provider, model)
             if working_messages and working_messages[-1].get('role') == 'tool':
                 if _round_failed:
                     working_messages[-1]['content'] += self._GUIDANCE_FAIL

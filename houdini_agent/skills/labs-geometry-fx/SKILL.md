@@ -77,6 +77,6 @@ metadata:
 
 ## 协作
 
-- UV/烘焙：skill:labs-uv-texturing。地形类：skill:labs-terrain-biome。
-- 摄影测量：skill:labs-photogrammetry。渲染材质：skill:labs-render-materials。
-- TOPs 文件缓存：skill:labs-tops-pipeline。
+- UV/烘焙：run_skill("labs-uv-texturing")。地形类：run_skill("labs-terrain-biome")。
+- 摄影测量：run_skill("labs-photogrammetry")。渲染材质：run_skill("labs-render-materials")。
+- TOPs 文件缓存：run_skill("labs-tops-pipeline")。

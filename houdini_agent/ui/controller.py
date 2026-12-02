@@ -150,7 +150,7 @@ class Controller(
         # 每个模型带 name/context/vision）。激活键形如 "custom:<id>"。
         self._custom_providers = []
         self._mode = "Agent"
-        self._show_thinking = True
+        self._show_thinking = False
         self._confirm_mode = False
         self._memory_enabled = True
         self._ask_delete_session = True   # 删除会话前弹确认（可在设置里关）
@@ -481,7 +481,7 @@ class Controller(
             elif names:
                 self._model_name = names[0]
             # persisted toggles / settings (same class of bug as custom)
-            self._show_thinking = self._qbool(s.value("use_think", True), True)
+            self._show_thinking = self._qbool(s.value("use_think", False), False)
             self._confirm_mode = self._qbool(s.value("confirm_mode", False), False)
             self._memory_enabled = self._qbool(s.value("memory_enabled", True), True)
             self._ask_delete_session = self._qbool(s.value("ask_delete_session", True), True)
@@ -2977,8 +2977,8 @@ class Controller(
                  "on_turn_end": self._on_turn_end},
                 context_limit=(context_limit if context_limit else CONTEXT_LIMITS.get(model, 128000)),
                 enable_thinking=True,
-                # 订阅渠道（ChatGPT / Claude）走原生推理，不再要求模型在正文里写 <think>
-                think_tags=(self._sub_kind(provider) is None),
+                # 只有没有原生推理的模型才会真的用 <think> 标签（session 内判断）
+                think_tags=self._show_thinking,
                 supports_vision=supports_vision,
                 tools=tools, max_iter=max_iter,
                 images=images, rag=True, memory=self._memory_enabled,
@@ -3058,7 +3058,7 @@ class Controller(
         # SKILL.md（Agent Skills 开放标准）skill 的执行：读 Markdown 文件，
         # 不需要 Houdini——app 侧直接处理（Houdini 侧 skills 包可能是旧打包，
         # 没有这些 skill；run_skill 走 bridge 会报"不存在"）。
-        if tool_name.startswith("skill:") or tool_name == "run_skill":
+        if tool_name == "run_skill":
             res = self._dispatch_skill_tool(tool_name, kwargs)
             if res is not None:
                 return res
@@ -3546,7 +3546,8 @@ class Controller(
     def _heuristic_ctx(self):
         """按字符估算整份请求（系统提示 + 工具 + 历史 + 检索上下文 + 待发图片）的 token 数。"""
         try:
-            msgs = self._session.build_messages(self._show_thinking and not self._sub_kind(),
+            msgs = self._session.build_messages(
+                self._session.think_tags_for(self._show_thinking, self._provider, self._model_name),
                                                 self._session.context_block(self._memory_enabled))
         except Exception:
             msgs = copy.deepcopy(getattr(self._session, "history", []) or [])
@@ -3635,11 +3636,8 @@ class Controller(
         tools_chars = sum(est_chars(t) for t in tools)
         # Skills 在本应用里以工具 schema（run_skill/list_skills + 技能文档）存在，
         # 单独按文本估算恒为 0 —— 把 skill 类工具从工具构成里单列成 Skills 一行。
-        skill_prefixes = ("run_skill", "list_skills", "skill:")
-
         def is_skill_tool(t):
-            name = str((t.get("function") or t).get("name", ""))
-            return any(name == p or name.startswith(p) for p in skill_prefixes)
+            return str((t.get("function") or t).get("name", "")) in ("run_skill", "list_skills")
 
         skill_tools = [t for t in tools if is_skill_tool(t)]
         other_tools = [t for t in tools if not is_skill_tool(t)]

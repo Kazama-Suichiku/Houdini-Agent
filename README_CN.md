@@ -21,7 +21,7 @@
 ```
 
 - **流式输出** — 思考与回答实时显示；一次回复的所有思考步骤合并在一张可折叠卡片里。
-- **推理** — 没有原生推理的模型会被要求输出 `<think>` 块（在 设置 › 常规 › 显示思考过程 中显示或隐藏）；订阅模型提供推理强度选择。
+- **推理** — 输入框的 Think 开关（默认关闭）用于显示模型的推理过程。自带推理的模型（订阅渠道、Anthropic 协议、DeepSeek / GLM 推理模型）直接用原生推理；只有不支持原生推理的模型，在 Think 打开时才会被要求输出 `<think>` 块。订阅模型提供推理强度选择。
 - **插话与排队** — Agent 运行时按 `Enter` 会在下一次迭代边界插入消息；`Ctrl+Enter` 则排队为独立的一轮。
 - **把一轮做完** — 回复被输出 token 上限截断时不会结束本轮，而是注入一条说明截断位置的续写消息；截在工具调用参数中间的那次调用直接丢弃、绝不执行（最多恢复 3 次）。模型结束本轮时，若计划步骤或 Todo 仍未完成，或回复只是宣布下一步却既没行动也没提问，会被提醒继续或向用户提问（每轮最多提醒 2 次）。`hooks.json` 的 `Stop` 钩子也可以让本轮继续。
 - **随时停止**，以及在回复中实时显示的 **Todo 清单**（`add_todo` / `update_todo`）。
@@ -69,7 +69,7 @@
 
 ## 工具
 
-93 个内置工具，另有每个 Skill 对应一个 `skill:<name>` 工具、插件注册的工具和外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
+93 个内置工具，另有插件注册的工具和外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
 
 ### 节点操作
 
@@ -161,7 +161,7 @@
 
 | 工具 | 说明 |
 |------|------|
-| `skill:<name>` / `run_skill` | 加载某个 Skill 的指令或其中一个参考文件 |
+| `run_skill` | 加载某个 Skill 的指令或其中一个参考文件 |
 | `list_skills` | 列出 Skill 及其描述和资源 |
 | `create_skill` / `update_skill` | 把可复用工作流保存为用户 Skill / 更新用户 Skill |
 | `run_subagent` | 把一项自包含任务交给子代理，只拿回它的报告（可在后台运行） |
@@ -247,7 +247,7 @@
 
 ## Skill
 
-Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一个文件夹，包含 `SKILL.md`（YAML frontmatter `name` / `description` + Markdown 指令）以及可选的 `references/`、`scripts/`、`assets/`。采用渐进加载：每个 Skill 作为一个 `skill:<name>` 工具提供，工具描述即 Skill 的描述；调用后返回指令正文和资源文件清单，`resource=` 读取单个文件。系统提示词会把常见任务路由到对应 Skill。
+Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一个文件夹，包含 `SKILL.md`（YAML frontmatter `name` / `description` + Markdown 指令）以及可选的 `references/`、`scripts/`、`assets/`。采用渐进加载：系统提示词按任务把常见工作路由到对应 Skill，其余 Skill 列出名字和一句描述；`run_skill` 返回 Skill 的指令正文和资源文件清单，`resource=` 读取单个文件。
 
 内置 Skill（`houdini_agent/skills/`）：
 
@@ -514,7 +514,7 @@ Agent：[run_rop: node_path=/out/karma1, frame_range=[1, 24, 1]]
 **先加载 Skill：**
 ```
 用户：做一个带河流的侵蚀地形。
-Agent：[skill:terrain-heightfield] [create_nodes_batch: heightfield → heightfield_noise → heightfield_erode …]
+Agent：[run_skill: terrain-heightfield] [create_nodes_batch: heightfield → heightfield_noise → heightfield_erode …]
 ```
 
 **生成 3D 资产：**

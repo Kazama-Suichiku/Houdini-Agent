@@ -1346,7 +1346,7 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
         # 内部分派表中不存在：尝试 ToolRegistry
         if handler_name is None:
-            # ★ 尝试 ToolRegistry（Skill 工具以 skill: 前缀注册）
+            # 内部分派表没有：交给 ToolRegistry（插件注册的工具）
             try:
                 from ..tool_registry import get_tool_registry
                 _reg = get_tool_registry()

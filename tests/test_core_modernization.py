@@ -127,6 +127,7 @@ def test_turn_dedup_cache_invalidates_params_on_set_and_never_caches_perf_stop()
             self._batch_tool_executor = None
 
         def is_reasoning_model(self, model): return False
+        def uses_native_thinking(self, provider, model): return False
 
         def _exec(self, tool_name, **kw):
             self.exec_log.append(tool_name)
@@ -212,6 +213,7 @@ def test_guidance_think_not_injected_when_think_tags_false():
             self.turn = 0
 
         def is_reasoning_model(self, model): return False
+        def uses_native_thinking(self, provider, model): return False
 
         def chat_stream(self, **kwargs):
             self.turn += 1
@@ -238,30 +240,24 @@ def test_guidance_think_not_injected_when_think_tags_false():
 # ── 4. Slimmed system prompt ─────
 
 def test_canonical_system_prompt_is_slim_and_complete():
+    from houdini_agent.core.system_prompt import ROUTES
     p_think = build_system_prompt(with_thinking=True, language='zh')
-    p_no = build_system_prompt(with_thinking=False, language='en')
-    # v2.2+: prompt 是纯路由层——领域细节全在 Instructional Skills 里。
-    # 上限 1800；再加新领域时封装新 skill，不要往这里堆细节。
+    p_no = build_system_prompt(language='en')
+    # 路由层：领域细节在 skill 里，不往系统提示词堆
     assert AIClientContextMixin._estimate_text_tokens(p_think) < 1800
+    # <think> 格式默认关闭，只有显式要求时才出现
     assert '<think>' in p_think and '<think>' not in p_no
-    for must_have in ('/obj/', 'verify_and_summarize', 'layout_nodes',
-                      'create_network_box', 'labs::',
-                      'skill:terrain-heightfield', 'skill:hda-authoring',
-                      'skill:vex-language', 'skill:shading-materials',
-                      'skill:dop-simulation', 'skill:game-engine-export',
-                      'skill:houdini-python-common', 'skill:agent-runtime',
-                      'skill:solaris-usd', 'skill:kinefx', 'skill:crowds',
-                      'skill:tops-pdg', 'skill:copernicus',
-                      'Task → skill routing'):
-        assert must_have in p_think, must_have
-    # 领域细节正文不得回流系统提示（渐进披露）——参数/节点语义属于 skill；
-    # skills 索引里允许出现 skill 名与关键词（路由需要）。
+    for must_have in ('/obj/', 'verify_and_summarize', 'layout_nodes', 'create_network_box',
+                      'run_skill', 'Finish the whole task in one turn'):
+        assert must_have in p_no, must_have
+    for _, names in ROUTES:
+        for n in names:
+            assert '`%s`' % n in p_no, n
+    # 不再有逐个 skill 的工具名
+    assert 'skill:' not in p_no
     for moved_out in ('heightfield_convert', 'baseBumpAndNormal_enable',
                       '0=Detail', 'shop_materialpath'):
-        assert moved_out not in p_think, moved_out
-
-
-# ── 5. Modularized Controller smoke test ────────────────────────────────────
+        assert moved_out not in p_no, moved_out
 
 def test_modularized_controller_exposes_all_mixin_slots_and_local_dispatch():
     pytest.importorskip('PySide6')

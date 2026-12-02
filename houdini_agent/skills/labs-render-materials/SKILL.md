@@ -50,5 +50,5 @@ keypoint visualize——合成数据集生成任务时检索 `ml_cv` 前缀。
 
 ## 协作
 
-- Karma/USD 核心：skill:solaris-usd。烘焙贴图：skill:labs-uv-texturing。
-- 游戏引擎导出（FBX/GLB/VAT）：skill:game-engine-export、skill:labs-geometry-fx。
+- Karma/USD 核心：run_skill("solaris-usd")。烘焙贴图：run_skill("labs-uv-texturing")。
+- 游戏引擎导出（FBX/GLB/VAT）：run_skill("game-engine-export")、run_skill("labs-geometry-fx")。

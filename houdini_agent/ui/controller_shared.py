@@ -101,10 +101,8 @@ except Exception as _apt_err:
 
 
 def _is_readonly_tool(name):
-    """Ask 模式 / Plan 规划阶段可用的只读工具。skill:<name> 与 run_skill 只读
-    Markdown 文档，始终可用（之前漏了，Ask 模式加载不了 skill）。"""
-    return (name in PLAN_READONLY or name == "run_skill" or name == "list_skills"
-            or str(name).startswith("skill:"))
+    """Ask 模式 / Plan 规划阶段可用的只读工具（run_skill / list_skills 只读 Markdown，始终可用）。"""
+    return name in PLAN_READONLY or name in ("run_skill", "list_skills")
 
 
 try:

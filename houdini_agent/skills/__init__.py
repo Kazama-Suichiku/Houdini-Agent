@@ -6,7 +6,7 @@ Skill 注册表 & 加载器（Agent Skills 开放标准：文件夹 + SKILL.md +
   - 内置：houdini_agent/skills/<name>/SKILL.md
   - 用户：%LOCALAPPDATA%/HoudiniAgent/skills/<name>/SKILL.md（create_skill 写到这里）
   - 配置：config/houdini_ai.ini → [skills] user_skill_dir
-渐进披露：系统提示只放 name + description；run_skill / skill:<name> 才读正文与 references。
+渐进披露：系统提示只放 name + description；run_skill 才读正文与 references。
 """
 
 import os
@@ -254,32 +254,6 @@ def _load_skillmd_from_dir(skill_dir: Path, prefix: str = "", source: str = "bui
         _registry[reg_name] = rec
 
 
-def _skillmd_to_schema(name, fm):
-    """SKILL.md skill 注册为单参数加载工具（渐进披露）：
-    agent 先从系统提示的 name+description 索引里知道它存在，
-    调用本工具才把指令正文/参考文件清单拿进上下文。"""
-    return {
-        "type": "function",
-        "function": {
-            "name": f"skill:{name}",
-            "description": str(fm.get("description") or name)[:1024],
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "resource": {
-                        "type": "string",
-                        "description": (
-                            "留空 = 返回 SKILL.md 指令正文；或给相对路径读取"
-                            " references/ 或 scripts/ 下的具体文件内容"
-                        ),
-                    },
-                },
-                "required": [],
-            },
-        },
-    }
-
-
 def _run_skillmd(name, rec, resource=""):
     """执行 SKILL.md skill：返回指令正文或指定资源文件内容（渐进披露）。"""
     import os
@@ -392,40 +366,7 @@ def _load_all():
     if _registry:
         print(f"[Skills] 已加载 {len(_registry)} 个 skill: {', '.join(_registry.keys())}")
 
-    # ★ 自动注册到 ToolRegistry
-    _register_skills_to_registry()
 
-
-
-def _make_skillmd_handler(n, rec):
-    """SKILL.md 渐进披露 handler：正文/资源文件按需进上下文。"""
-    def handler(args: dict) -> dict:
-        return _run_skillmd(n, rec, (args or {}).get("resource", ""))
-    return handler
-
-
-def _register_skills_to_registry():
-    """将所有 SKILL.md skill 注册为渐进披露工具（skill:<name>）"""
-    try:
-        from ..utils.tool_registry import get_tool_registry
-        reg = get_tool_registry()
-        for name, entry in _registry.items():
-            if isinstance(entry, dict) and "frontmatter" in entry:
-                # ---- Agent Skills 开放标准：渐进披露加载工具 ----
-                rec = entry
-                reg.register(
-                    name=f"skill:{name}",
-                    schema=_skillmd_to_schema(name, rec["frontmatter"]),
-                    handler=_make_skillmd_handler(name, rec),
-                    source="skill",
-                    tags={"skill", "instructions"},
-                    modes={"agent", "ask", "plan_executing"},
-                )
-                continue
-        if _registry:
-            print(f"[Skills] 已注册 {len(_registry)} 个 Skill 到 ToolRegistry")
-    except Exception as e:
-        print(f"[Skills] ToolRegistry 注册失败 (非致命): {e}")
 
 
 def list_skills() -> List[Dict[str, Any]]:

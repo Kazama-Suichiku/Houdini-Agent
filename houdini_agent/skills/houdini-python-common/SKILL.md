@@ -124,7 +124,7 @@ marshaled queue). Background threads must not touch hou directly.
 
 ## Cross-references
 
-- Python skill `skill:hda-authoring` — HDA-specific HOM (definitions,
+- Python skill `run_skill("hda-authoring")` — HDA-specific HOM (definitions,
   parmTemplateGroup, hda module).
 - Exec environment: `execute_python` runs with a single namespace (defs see
   module-level vars); guard `hou.node` for None before use.

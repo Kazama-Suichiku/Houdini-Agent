@@ -24,11 +24,12 @@ def test_no_references_to_missing_skills():
     from houdini_agent.skills import _load_all, _registry
     _load_all()
     import re
-    texts = [(ROOT / "houdini_agent" / "core" / "system_prompt.py").read_text(encoding="utf-8")]
-    texts += [p.read_text(encoding="utf-8") for p in (ROOT / "houdini_agent" / "skills").glob("*/SKILL.md")]
-    refs = set()
+    from houdini_agent.core.system_prompt import ROUTES
+    refs = {n for _, names in ROUTES for n in names}
+    texts = [p.read_text(encoding="utf-8") for p in (ROOT / "houdini_agent").rglob("*")
+             if p.suffix in (".md", ".py") and p.is_file() and "node_modules" not in p.parts]
     for t in texts:
-        refs |= set(re.findall(r"skill:([a-z0-9][a-z0-9_-]*[a-z0-9])", t))
+        refs |= set(re.findall(r"run_skill\([\"']([a-z0-9][a-z0-9_-]*[a-z0-9])[\"']\)", t))
     missing = sorted(r for r in refs if r not in _registry)
     assert not missing, missing
 

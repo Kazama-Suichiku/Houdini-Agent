@@ -54,12 +54,12 @@ An agent is ONE packed primitive carrying:
 - Steering: avoidance forces, path/terrain following; applies
   `agentterrainadaptation` output for foot placement.
 - Import back to SOPs via `agent`-import style SOPs (DOP Import) for render;
-  crowds render procedurals exist for Karma (see skill:solaris-usd
+  crowds render procedurals exist for Karma (see run_skill("solaris-usd")
   procedurals — farm-side expansion without baking).
 
 ## Rigs and animation sources
 
-- Skeletons from KineFX (skill:kinefx) or FBX import; clips from real mocap
+- Skeletons from KineFX (run_skill("kinefx")) or FBX import; clips from real mocap
   or motionclip extracts.
 - APEX characters pack into agents via `apex--packcharacter` — the modern
   authoring path (H20+).
@@ -71,7 +71,7 @@ An agent is ONE packed primitive carrying:
 - Agent definitions are SHARED — editing one agent's layer/clip mutates all
   instances referencing that definition; duplicate the definition first
   (`agentdefinitioncache` to a new folder) for per-agent variation.
-- Crowd sims are frame-dependent like all DOPs (see skill:dop-simulation
+- Crowd sims are frame-dependent like all DOPs (see run_skill("dop-simulation")
   caching/reset semantics); `crowdsolver` cache-to-disk via File Cache on
   imported agents afterwards.
 - Analysis skills on packed agents: geometry() shows only the packed prim —

@@ -34,9 +34,9 @@ volume grids on the GPU — near-realtime iteration, resolution-independent.
   driven), morphology (dilate/erode), gradient/edges, glitches/stylize
   families.
 - **VDB/volume ops**: `vdb import/convert/compress`-style nodes (also
-  Labs ZibraVDB interop — see skill:labs-nodes TOPs section), volume
+  Labs ZibraVDB interop — see run_skill("labs-nodes") TOPs section), volume
   math, fog/volume visualization.
-- **HF terrain integration** (pairs with skill:terrain-heightfield):
+- **HF terrain integration** (pairs with run_skill("terrain-heightfield")):
   import/export height/mask layers as images; process terrain masks with
   image tools (blurs, thresholds, gradients) then push back into HF — the
   official "Copernicus heightfields and terrains" workflow
@@ -59,12 +59,12 @@ volume grids on the GPU — near-realtime iteration, resolution-independent.
 ## Agent-relevant cautions (project)
 
 - Copernicus requires GPU; headless/remote sessions may fail or fall back —
-  check for COP cook errors after creation (see skill:houdini-python-common
+  check for COP cook errors after creation (see run_skill("houdini-python-common")
   cook semantics).
 - Node names/params evolved quickly between 20.5/21/22 — call
   `search_node_types` (Cop category) before createNode; docs at
   nodes/cop/index.html.
-- For terrain textures, remember color-space rules (skill:shading-materials)
+- For terrain textures, remember color-space rules (run_skill("shading-materials"))
   — height/masks are DATA (Raw), color exports sRGB.
 
 ## Cross-references

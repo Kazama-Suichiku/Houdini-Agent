@@ -37,18 +37,18 @@ compatibility: Labs ships with Houdini installs / Houdini Launcher / GitHub (sid
   `nodes/sop/labs--<name>-<major.minor>.html`。
 - 裸名 `labs::<name>` 可能按定义规则解析成功，但多版本共存时**必须用全版本名**。
 - `search_node_types("labs::")` 列出会话内实际安装的——**先查再建，不凭记忆猜**。
-- 同类型多定义冲突：`definition.setIsPreferred(True)` 强制（见 skill:hda-authoring）。
+- 同类型多定义冲突：`definition.setIsPreferred(True)` 强制（见 run_skill("hda-authoring")）。
 
 ## 功能 skill 地图（按任务意图选）
 
 | 任务领域 | Skill |
 |---|---|
-| UV 展开 / 贴图烘焙 / 法线图 | `skill:labs-uv-texturing` |
-| 硬表面切割 / 网格修复 / 程序化做旧 / 变形 FX / 引擎点缓存 | `skill:labs-geometry-fx` |
-| Biome 植被 / 道路 / 真实地形 / OSM / 寻路 | `skill:labs-terrain-biome` |
-| 照片重建 3D / 去光照 | `skill:labs-photogrammetry` |
-| 材质 / Karma 渲染 / flowmap / 合成数据 | `skill:labs-render-materials` |
-| TOPs 文件缓存 / 工程归档 / ZibraVDB | `skill:labs-tops-pipeline` |
+| UV 展开 / 贴图烘焙 / 法线图 | `run_skill("labs-uv-texturing")` |
+| 硬表面切割 / 网格修复 / 程序化做旧 / 变形 FX / 引擎点缓存 | `run_skill("labs-geometry-fx")` |
+| Biome 植被 / 道路 / 真实地形 / OSM / 寻路 | `run_skill("labs-terrain-biome")` |
+| 照片重建 3D / 去光照 | `run_skill("labs-photogrammetry")` |
+| 材质 / Karma 渲染 / flowmap / 合成数据 | `run_skill("labs-render-materials")` |
+| TOPs 文件缓存 / 工程归档 / ZibraVDB | `run_skill("labs-tops-pipeline")` |
 
 ## 安装 / 更新
 

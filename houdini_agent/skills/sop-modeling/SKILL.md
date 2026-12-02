@@ -99,7 +99,7 @@ Rebuilds topology to target sizes: `target_size` (edge length),
 `methone`-style algorithms (regular/adaptive): `adaptation` (0 uniform …
 1 feature-preserving density), `smooth_divisions`-style iterations.
 Output: `interpolated_mesh` toggle keeps shape vs repositioned.
-For quad-dominant retopo prefer Labs tools (see skill:labs-nodes).
+For quad-dominant retopo prefer Labs tools (see run_skill("labs-nodes")).
 
 ## PolyReduce (`polyreduce`)
 
@@ -154,7 +154,7 @@ option; works on curves (u) and surfaces (uv).
 - `groupexpand`, `grouptransfer`-family, `grouppaint`, `groupdelete`,
   `grouprename` — compose freely; group names are the primary "selection"
   mechanism for ALL downstream node `group` params.
-- `@group_<name>` VEX binding (see skill:vex-language).
+- `@group_<name>` VEX binding (see run_skill("vex-language")).
 
 ## Transform / edit / placement
 
@@ -167,7 +167,7 @@ option; works on curves (u) and surfaces (uv).
 - `mirror` — axis/plane mirror + `direction` vector mirror;
   `reflectionxform`-style precise mirroring; results re-welded via Fuse.
 - `matchsize`-style placement (center/bbox), `xform`-from-attributes via
-  attribtransformcompute (KineFX — see skill:kinefx).
+  attribtransformcompute (KineFX — see run_skill("kinefx")).
 
 ## Primitives (generators)
 
@@ -189,14 +189,14 @@ option; works on curves (u) and surfaces (uv).
   `clean` (fix soup) → `normal`.
 - Soup fix: `clean (fix_polysoup)` → `fuse` → `remesh` only if needed.
 - For Labs-accelerated variants (fast_remesh, connectivity_and_segmentation,
-  boxcutter, polycut…), see skill:labs-nodes.
+  boxcutter, polycut…), see run_skill("labs-nodes").
 
 ## Cross-references
 
 - Node pages: sidefx.com/docs/houdini/nodes/sop/<name>.html
-- Attribute-level work → skill:sop-attributes
-- Copy/instance patterns → skill:sop-scatter-copy
-- VEX on attributes → skill:vex-language
-- Labs accelerated variants → skill:labs-nodes
+- Attribute-level work → run_skill("sop-attributes")
+- Copy/instance patterns → run_skill("sop-scatter-copy")
+- VEX on attributes → run_skill("vex-language")
+- Labs accelerated variants → run_skill("labs-nodes")
 - Exact param pages via `get_houdini_node_doc(node_type)` when a param is
   missing from this reference.

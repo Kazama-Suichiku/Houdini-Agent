@@ -20,7 +20,7 @@ compatibility: SOP context
 | Packed/Volume primitives | prim | Specialized (sphere/torus volume prims) |
 
 VDB = the efficient representation for SDFs, smoke, advection, big worlds;
-native dense volumes are the terrain-HF convention (skill:terrain-heightfield)
+native dense volumes are the terrain-HF convention (run_skill("terrain-heightfield"))
 and are what most volume SOPs manipulate.
 
 ## vdbfrompolygons (`vdbfrompolygons`)
@@ -37,7 +37,7 @@ Converts polygon soup/meshes to VDB fields:
   **signed distance fields** (distance to surface, negative inside) —
   ready for boolean/offset/smooth operations.
 - Input SHOULD be a closed, reasonably clean mesh (polywinding correct).
-  Soup → `clean`/`fuse` first (see skill:sop-modeling).
+  Soup → `clean`/`fuse` first (see run_skill("sop-modeling")).
 
 ## SDF vs fog semantics
 
@@ -72,7 +72,7 @@ Converts polygon soup/meshes to VDB fields:
 
 - `volumewrangle` binds layers by NAME: `@height`, `@mask`, `@fog`,
   `@surface` (SDF)… plus `@center`, `@dPdx/dy/dz`, `@ix/@iy/@iz`,
-  `@resx/@resy/@resz` per-voxel context (see skill:vex-language).
+  `@resx/@resy/@resz` per-voxel context (see run_skill("vex-language")).
 - Bindings tab selects which layers the snippet reads/writes; unbound
   layers pass through untouched.
 - `volumevop` — same via VOP network.
@@ -94,14 +94,14 @@ Converts polygon soup/meshes to VDB fields:
   tunnel SDF from a curve-driven tube) → `convertvdb`→`convertvolume` →
   polys.
 - Fog clouds: sphere cloud family → `cloudbillowynoise` → export.
-- Boolean on solids: EITHER `boolean` SOP (mesh, see skill:sop-modeling) OR
+- Boolean on solids: EITHER `boolean` SOP (mesh, see run_skill("sop-modeling")) OR
   vdbcombine (robust on messy inputs, cost = voxel resolution).
 - Heightfield interop: HF layers are native volumes — volume wrangles bind
-  `@height` directly (skill:terrain-heightfield).
+  `@height` directly (run_skill("terrain-heightfield")).
 
 ## Cross-references
 
-- VEX volume bindings → skill:vex-language
-- Terrain HF → skill:terrain-heightfield · Pyro/smoke sims →
-  skill:dop-simulation
+- VEX volume bindings → run_skill("vex-language")
+- Terrain HF → run_skill("terrain-heightfield") · Pyro/smoke sims →
+  run_skill("dop-simulation")
 - Node pages: sidefx.com/docs/houdini/nodes/sop/vdb*.html / volume*.html

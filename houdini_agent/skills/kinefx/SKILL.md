@@ -80,10 +80,10 @@ APEX graph rigs. Two generations coexist:
 ## Crowds bridge (see also agent primitives)
 
 - `agent`-family SOPs create agent primitives (shared rig+skin+animations);
-  APEX characters pack INTO agents for crowd simulation (skill:crowds).
+  APEX characters pack INTO agents for crowd simulation (run_skill("crowds")).
 - `apex--packcharacter` outputs agent-compatible folders.
 
-## FBX round-trip (pairs with skill:game-engine-export)
+## FBX round-trip (pairs with run_skill("game-engine-export"))
 
 - Import: `fbx_archive_import` (Labs) or FBX import SOPs → skeleton + skin +
   anim; `convertline`-level fixes for units (cm→m).
@@ -95,7 +95,7 @@ APEX graph rigs. Two generations coexist:
 - Rig edits are scene mutations on many nodes — group them, then
   `layout_nodes` + `create_network_box` per phase (rig/anim/export).
 - Skeletons cook cheaply; capture/deform on hi-res skins can be heavy —
-  check `cookCount()` before analysis skills (see skill:houdini-python-common).
+  check `cookCount()` before analysis skills (see run_skill("houdini-python-common")).
 - APEX graph internals are data (not child nodes) — `get_network_structure`
   shows the `apexgraph` node, not graph internals; inspect via APEX SOPs or
   `apex--script`.
@@ -105,5 +105,5 @@ APEX graph rigs. Two generations coexist:
 - KineFX book: sidefx.com/docs/houdini/character/ (kinefx intro, rigging,
   motion clips) + nodes/sop/kinefx--* pages
 - APEX: nodes/apex/index.html + kinefx/apex docs
-- Crowds: crowds/index.html (agents, sim) — python skill `skill:crowds` may
+- Crowds: crowds/index.html (agents, sim) — python skill `run_skill("crowds")` may
   be added later; agent SOP list via search_node_types "agent"

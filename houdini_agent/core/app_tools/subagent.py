@@ -104,7 +104,7 @@ def _readonly_checker():
         ro = set(_BASE_READONLY)
 
     def _fn(name):
-        return name in ro or name in ("run_skill", "list_skills") or str(name).startswith("skill:")
+        return name in ro or name in ("run_skill", "list_skills")
     return _fn
 
 
@@ -123,7 +123,7 @@ def filter_tools(all_tools: List[dict], subagent_type: str, supports_vision: boo
         if n == "capture_viewport" and not supports_vision:
             continue
         if subagent_type == "explore":
-            if not (n in EXPLORE_EXTRA or n.startswith("skill:") or is_ro(n)):
+            if not (n in EXPLORE_EXTRA or is_ro(n)):
                 continue
         seen.add(n)
         out.append(t)

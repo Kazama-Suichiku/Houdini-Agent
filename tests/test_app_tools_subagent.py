@@ -17,7 +17,7 @@ def _schema(name):
 
 ALL_TOOLS = [_schema(n) for n in (
     "get_node_parameters", "create_node", "execute_python", "run_subagent", "read_file",
-    "glob_files", "skill:foo", "mcp__srv__do", "write_file", "web_search", "capture_viewport")]
+    "glob_files", "run_skill", "mcp__srv__do", "write_file", "web_search", "capture_viewport")]
 
 
 class ParentClient:
@@ -89,7 +89,7 @@ def _names(tools):
 
 def test_filter_explore_is_readonly_and_no_nesting():
     ex = _names(sa.filter_tools(ALL_TOOLS, "explore", supports_vision=True))
-    assert {"get_node_parameters", "read_file", "glob_files", "skill:foo", "web_search"} <= ex
+    assert {"get_node_parameters", "read_file", "glob_files", "run_skill", "web_search"} <= ex
     assert not ex & {"create_node", "execute_python", "run_subagent", "mcp__srv__do", "write_file"}
     gen = _names(sa.filter_tools(ALL_TOOLS, "general"))
     assert "run_subagent" not in gen

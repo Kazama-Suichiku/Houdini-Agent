@@ -52,6 +52,9 @@ class _FakeAgent(AIClientAgentMixin):
     def is_reasoning_model(self, model):
         return False
 
+    def uses_native_thinking(self, provider, model):
+        return False
+
     def _compress_tool_result(self, name, result):
         return str(result.get("result", result))
 

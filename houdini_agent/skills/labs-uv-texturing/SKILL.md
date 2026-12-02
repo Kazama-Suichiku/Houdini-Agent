@@ -41,9 +41,9 @@ metadata:
 
 `labs::normal_map`（灰度→法线）、`normal_combine`、`normal_invert`、
 `normal_rotate`、`normal_levels`、`normal_normalize`——在 /img 上下文用
-（COP2 命名历史：新版叫 Copernicus，见 skill:copernicus）。
+（COP2 命名历史：新版叫 Copernicus，见 run_skill("copernicus")）。
 
 ## 协作
 
-- 光照去除（摄影测量贴图）：`labs::delight` 在 skill:labs-photogrammetry。
-- 材质着色器（quickmaterial/labs_shader）：skill:labs-render-materials。
+- 光照去除（摄影测量贴图）：`labs::delight` 在 run_skill("labs-photogrammetry")。
+- 材质着色器（quickmaterial/labs_shader）：run_skill("labs-render-materials")。

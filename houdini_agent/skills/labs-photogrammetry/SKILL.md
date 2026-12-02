@@ -41,5 +41,5 @@ metadata:
 
 - 照片要求：同一物体多角度、重叠度高、光照均匀（最好阴天/散射光）、
   避免反光/透明/运动模糊。
-- 重建后的 UV/贴图处理 → skill:labs-uv-texturing；去光照后重打 PBR → 
-  `meshy_retexture` 或 quickmaterial（skill:labs-render-materials）。
+- 重建后的 UV/贴图处理 → run_skill("labs-uv-texturing")；去光照后重打 PBR → 
+  `meshy_retexture` 或 quickmaterial（run_skill("labs-render-materials")）。

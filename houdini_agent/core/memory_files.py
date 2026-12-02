@@ -223,7 +223,7 @@ def _upsert_index(d: Path, fname: str, line: Optional[str]) -> Optional[str]:
         lines.append(line)
     text = "\n".join(l for l in lines).strip() + "\n"
     if line is not None and (len(lines) > INDEX_MAX_LINES or len(text.encode("utf-8")) > INDEX_MAX_BYTES):
-        return ("MEMORY.md 已达上限（%d 行 / 25KB）。先合并或删除过时的记忆（可加载 skill:memory-consolidate），"
+        return ("MEMORY.md 已达上限（%d 行 / 25KB）。先合并或删除过时的记忆（可加载 run_skill('memory-consolidate')），"
                 "再保存新记忆。" % INDEX_MAX_LINES)
     d.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")

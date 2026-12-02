@@ -15,7 +15,7 @@ Attribute classes: **detail** (whole geo), **prim**, **point**,
 **vertex** — class determines lifetime and transfer behavior. Common
 conventions: `P` position (point), `Cd` color, `N` normal, `uv` UVs
 (vertex), `name`/`piece` (prim/point — assembly/instancing keys), `id`
-(particles), `pscale`/`orient` (instancing — see skill:sop-scatter-copy).
+(particles), `pscale`/`orient` (instancing — see run_skill("sop-scatter-copy")).
 
 ## attribcreate
 
@@ -59,7 +59,7 @@ smooths values (use Min/Max for sharp features).
 ## The VEX family (attribute writing)
 
 - `attribwrangle` — VEX snippet per point/prim/vertex/detail (binding
-  syntax → skill:vex-language). `run_over` selects the class.
+  syntax → run_skill("vex-language")). `run_over` selects the class.
 - `attribvop` — same, VOP network instead of snippet.
 - `attribexpression` — legacy simple VEX expressions per attribute.
 
@@ -91,7 +91,7 @@ smooths values (use Min/Max for sharp features).
 
 - `groupbyattribute` / `groupexpression` / `groupbyrange` — build groups
   from attr values (the read side of attribute work).
-- `@group_<name>` VEX binding reads/writes membership (skill:vex-language).
+- `@group_<name>` VEX binding reads/writes membership (run_skill("vex-language")).
 - Groups and prims/points: a "group" is NOT an attribute — it's a named
   selection stored separately; promote-from-group counts need
   groupexpand-style workflows.
@@ -99,7 +99,7 @@ smooths values (use Min/Max for sharp features).
 ## Convention checks (project)
 
 - `pscale` is SCALAR; use `pscale`+`orient` quaternion, or `scale` vector
-  (copysto points reads both — see skill:sop-scatter-copy).
+  (copysto points reads both — see run_skill("sop-scatter-copy")).
 - `id` must be unique per point for stable sim/retiming; generate via
   id-related SOPs or `i@id = @ptnum` only for STATIC geometry.
 - String attrs on prims (`name`, `piece`) drive assemble/blast/explode
@@ -107,6 +107,6 @@ smooths values (use Min/Max for sharp features).
 
 ## Cross-references
 
-- VEX bindings/functions → skill:vex-language
-- Instancing attribute conventions → skill:sop-scatter-copy
+- VEX bindings/functions → run_skill("vex-language")
+- Instancing attribute conventions → run_skill("sop-scatter-copy")
 - Exact param pages: sidefx.com/docs/houdini/nodes/sop/attrib*.html

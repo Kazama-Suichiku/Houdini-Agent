@@ -200,7 +200,7 @@ class ControllerFileToolsMixin:
     # ---------------- 分派接入 ----------------
 
     def _dispatch_skill_tool(self, tool_name, kwargs):
-        """skill:<name> / run_skill 的 app 侧执行——SKILL.md skill 全部在这里
+        """run_skill 的 app 侧执行——SKILL.md skill 全部在这里
         处理（读 Markdown，不需要 Houdini；Houdini 侧 skills 包可能是旧打包）。
         返回 None 表示不是 SKILL.md skill（如旧式 .py 分析名），调用方继续走
         原有路径。"""
@@ -210,22 +210,12 @@ class ControllerFileToolsMixin:
         except Exception as e:
             return {"success": False, "error": "skills 模块加载失败: %s" % e}
 
-        if tool_name.startswith("skill:"):
-            name = tool_name[len("skill:"):]
-            entry = _registry.get(name)
-            if entry is None:
-                return None   # 不是已知 SKILL.md skill——交给调用方其它路径
-            return _run_skillmd(name, entry, str((kwargs or {}).get("resource") or ""))
-
         if tool_name == "run_skill":
             skill_name = str((kwargs or {}).get("skill_name") or "").strip()
             entry = _registry.get(skill_name)
             if entry is not None:
                 return _run_skillmd(skill_name, entry,
                                     str((kwargs or {}).get("resource") or ""))
-            # 名字带 skill: 前缀的写法容错
-            if skill_name.startswith("skill:"):
-                return self._dispatch_skill_tool(skill_name, kwargs)
             return None   # 不是 SKILL.md skill（调用方决定报错或走旧路径）
         return None
 

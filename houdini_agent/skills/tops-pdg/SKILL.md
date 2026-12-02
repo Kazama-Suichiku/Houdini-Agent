@@ -74,4 +74,4 @@ graph, schedules cooks (local machine or farm), tracks outputs on disk.
 - TOPs book: sidefx.com/docs/houdini/tops/ (executing tasks with PDG)
 - Node pages: nodes/top/ (generators, partitioners, schedulers)
 - PDG service manager / farm setup: tops/service manager pages
-- Labs TOP helpers: skill:labs-nodes (TOPs section)
+- Labs TOP helpers: run_skill("labs-nodes") (TOPs section)

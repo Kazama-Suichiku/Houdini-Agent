@@ -21,7 +21,7 @@ User request → model → tool calls → results → more tool calls → … �
 ```
 
 - **Streaming** — thinking and answer text stream in real time; all thinking steps of one reply are grouped in a single collapsible card.
-- **Reasoning** — models without native reasoning are asked for a `<think>` block (shown or hidden via Settings › General › Show thinking); subscription models expose a reasoning-effort selector.
+- **Reasoning** — the Think toggle (off by default) shows the model's reasoning. Models with native reasoning (subscriptions, Anthropic protocol, DeepSeek / GLM reasoners) use it directly; only models without it are asked to write a `<think>` block, and only while Think is on. Subscription models expose a reasoning-effort selector.
 - **Steer & queue** — while the agent runs, `Enter` injects a message at the next iteration boundary; `Ctrl+Enter` queues it as a separate turn.
 - **Finishing the turn** — when a reply is cut off by the output token limit, the turn continues with a message telling the model where the cut fell; a tool call cut mid-arguments is dropped, never run (up to 3 recoveries). When the model ends a turn while plan steps or todos are still open, or with a reply that only announces its next step without acting or asking, it is reminded to continue or to ask the user (at most 2 reminders per turn). `Stop` hooks in `hooks.json` can also keep the turn going.
 - **Stop anytime**, plus **Todo lists** (`add_todo` / `update_todo`) rendered live in the reply.
@@ -69,7 +69,7 @@ User request → model → tool calls → results → more tool calls → … �
 
 ## Tools
 
-93 built-in tools, plus one `skill:<name>` tool per skill, tools registered by plugins, and tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
+93 built-in tools, plus tools registered by plugins and tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
 
 ### Node Operations
 
@@ -161,7 +161,7 @@ Writes are refused for system folders, the Houdini install, the app install and 
 
 | Tool | Description |
 |------|-------------|
-| `skill:<name>` / `run_skill` | Load a skill's instructions, or one of its reference files |
+| `run_skill` | Load a skill's instructions, or one of its reference files |
 | `list_skills` | List skills with descriptions and resources |
 | `create_skill` / `update_skill` | Save a reusable workflow as a user skill / update a user skill |
 | `run_subagent` | Delegate a self-contained task to a subagent and get back only its report (optionally in the background) |
@@ -247,7 +247,7 @@ Each generation shows a progress card; a running generation can be **moved to th
 
 ## Skills
 
-Skills follow the [Agent Skills](https://agentskills.io/specification) standard: a folder with a `SKILL.md` (YAML frontmatter `name` / `description`, Markdown instructions) and optional `references/`, `scripts/`, `assets/`. They are loaded progressively: each skill is offered as a `skill:<name>` tool whose description is the skill's description; calling it returns the instructions and the list of resource files, and `resource=` reads one file. The system prompt routes common tasks to the right skill.
+Skills follow the [Agent Skills](https://agentskills.io/specification) standard: a folder with a `SKILL.md` (YAML frontmatter `name` / `description`, Markdown instructions) and optional `references/`, `scripts/`, `assets/`. They are loaded progressively: the system prompt routes common tasks to a skill by name and lists the other skills with a one-line description; `run_skill` returns a skill's instructions and its list of resource files, and `resource=` reads one file.
 
 Built-in skills (`houdini_agent/skills/`):
 
@@ -515,7 +515,7 @@ Agent: [run_rop: node_path=/out/karma1, frame_range=[1, 24, 1]]
 **Load a skill first:**
 ```
 User: Make an eroded terrain with a river.
-Agent: [skill:terrain-heightfield] [create_nodes_batch: heightfield → heightfield_noise → heightfield_erode …]
+Agent: [run_skill: terrain-heightfield] [create_nodes_batch: heightfield → heightfield_noise → heightfield_erode …]
 ```
 
 **Generate a 3D asset:**

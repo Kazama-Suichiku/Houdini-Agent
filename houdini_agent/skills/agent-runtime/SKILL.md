@@ -28,7 +28,7 @@ Not SideFX docs — this documents how THIS app executes `execute_python` /
 - Return style: print() for inspection; the last expression's value is NOT
   auto-returned — build an explicit dict/print for structured output.
 - Guard `hou.node(path)` for None before ANY use (see
-  skill:houdini-python-common).
+  run_skill("houdini-python-common")).
 
 ## Security blacklist (python)
 

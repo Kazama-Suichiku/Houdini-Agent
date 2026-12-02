@@ -1,6 +1,6 @@
 ---
 name: "labs-terrain-biome"
-description: "SideFX Labs 地形与 Biome 生态工具集：Biome 工具链（biome_define/plant_scatter 环境驱动植被散布）、road_generator（曲线/OSM 生成道路）、map_tiles（真实高程+卫星图转地形）、osm_import、pathfinding_global（代价场寻路）、settlement_connections、dirtskirt（引擎接地裙边）。做道路、植被生态分布、真实世界地形、POI 连线时先加载本 skill——与 heightfield 核心（skill:terrain-heightfield）配合使用。"
+description: "SideFX Labs 地形与 Biome 生态工具集：Biome 工具链（biome_define/plant_scatter 环境驱动植被散布）、road_generator（曲线/OSM 生成道路）、map_tiles（真实高程+卫星图转地形）、osm_import、pathfinding_global（代价场寻路）、settlement_connections、dirtskirt（引擎接地裙边）。做道路、植被生态分布、真实世界地形、POI 连线时先加载本 skill——与 heightfield 核心（run_skill('terrain-heightfield')）配合使用。"
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -45,5 +45,5 @@ metadata:
 ## 与 heightfield 核心的协作
 
 HF 基础操作（heightfield_convert/erode/maskbyocclusion 等）见
-skill:terrain-heightfield；本 skill 是 Labs 的生态增强层。
-引擎导出（含 dirtskirt 的 HF → game）见 skill:game-engine-export。
+run_skill("terrain-heightfield")；本 skill 是 Labs 的生态增强层。
+引擎导出（含 dirtskirt 的 HF → game）见 run_skill("game-engine-export")。

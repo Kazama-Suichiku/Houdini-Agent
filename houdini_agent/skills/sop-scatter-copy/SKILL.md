@@ -42,7 +42,7 @@ Common failures:
 - Copies all pointing +Z → no orient/N attrs — add `v@N` from surface
   (`normal` SOP) or compute quaternions.
 - Random orientations: `orient` via quaternions
-  (`quaternion(radians, axis)` in VEX — see skill:vex-language).
+  (`quaternion(radians, axis)` in VEX — see run_skill("vex-language")).
 
 Key node params: `use_rotation_attribs`-style toggles (legacy N+up vs
 modern orient handling), `piece_attrib`-based **variant selection** (point
@@ -72,7 +72,7 @@ sample textures back).
 - `packededit`-style edits, `unpackwithrefs`-style
 - Packed prims keep `name`/`instancefile` intrinsics; `instancefile`
   points to external geometry files (delayed-load instancing — see
-  skill:game-engine-export for engine parity).
+  run_skill("game-engine-export") for engine parity).
 
 ## For-each loops (Block Begin / End)
 
@@ -106,8 +106,8 @@ sample textures back).
   + packed preferred today).
 - `objectmergesop`-style `objectmerge` — pull other objects' SOP geometry
   into this network (stamped per object).
-- `matchsize`/`xform`-placement for static layout (see skill:sop-modeling).
-- `labs::copy_points`-family and scatter helpers — skill:labs-nodes.
+- `matchsize`/`xform`-placement for static layout (see run_skill("sop-modeling")).
+- `labs::copy_points`-family and scatter helpers — run_skill("labs-nodes").
 
 ## Common chains (project-verified)
 
@@ -118,11 +118,11 @@ sample textures back).
 - Variant instancing: multiple source prims + `variant` int attr on points →
   copytopoints selects source per point.
 - Dense instancing for render: pack sources → `instancefile`-style disk
-  instancing (see skill:game-engine-export).
+  instancing (see run_skill("game-engine-export")).
 
 ## Cross-references
 
-- Attribute creation/manipulation → skill:sop-attributes
-- VEX bindings (pscale/orient math) → skill:vex-language
-- Labs scatter/instance accelerators → skill:labs-nodes
+- Attribute creation/manipulation → run_skill("sop-attributes")
+- VEX bindings (pscale/orient math) → run_skill("vex-language")
+- Labs scatter/instance accelerators → run_skill("labs-nodes")
 - Exact param pages: sidefx.com/docs/houdini/nodes/sop/copytopoints.html etc.

@@ -343,6 +343,13 @@ class AIClientProvidersMixin:
             or m == 'glm-4.7'
         )
 
+    def uses_native_thinking(self, provider: str, model: str) -> bool:
+        """模型自带推理通道（API 推理字段 / Anthropic thinking / 订阅渠道），不需要 <think> 标签。"""
+        sub = getattr(self, "_sub_kind", None)
+        return bool(self.is_reasoning_model(model)
+                    or self._is_anthropic_protocol(provider, model)
+                    or (sub is not None and sub(provider) is not None))
+
     @staticmethod
     def is_glm47(model: str) -> bool:
         """判断是否为 GLM-4.7 模型"""
