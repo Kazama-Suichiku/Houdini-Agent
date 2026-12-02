@@ -559,7 +559,25 @@ def execute_python(args, stop):
     return _ok(res)
 
 
+def api_search(args, stop):
+    from houdini_agent.unreal import api_index
+    return _ok(api_index.search(unreal, args.get("query", ""), args.get("category", ""), args.get("kind", ""),
+                                args.get("limit") or 25))
+
+
+def api_describe(args, stop):
+    from houdini_agent.unreal import api_index
+    res = api_index.describe(unreal, args.get("name", ""), args.get("member_filter", ""), args.get("limit") or 80)
+    return _err(res["error"]) if "error" in res else _ok(res)
+
+
+def api_categories(args, stop):
+    from houdini_agent.unreal import api_index
+    return _ok({"engine": unreal.SystemLibrary.get_engine_version(), "categories": api_index.categories(unreal)})
+
+
 TOOLS = {
+    "api_search": api_search, "api_describe": api_describe, "api_categories": api_categories,
     "get_editor_state": get_editor_state, "list_actors": list_actors, "get_actor": get_actor,
     "spawn_actor": spawn_actor, "modify_actors": modify_actors, "delete_actors": delete_actors,
     "select_actors": select_actors, "list_assets": list_assets, "get_asset": get_asset,

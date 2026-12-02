@@ -78,13 +78,26 @@ TOOLS = [
         {"command": {"type": "string"}}, ["command"]),
     _fn("ue_capture_viewport", "截取 UE 关卡视口并作为图片返回，用来检查结果。编辑器窗口最小化时可能截不到。",
         {"width": {"type": "integer"}, "height": {"type": "integer"}}),
+    _fn("ue_api_categories", "当前 UE 编辑器的 Python API 分领域概览：每个领域（PCG、几何建模、地形水体、材质、Sequencer…）"
+        "有多少类型、主要入口（子系统 / 函数库）。不知道从哪找时先看它。随工程启用的插件变化。"),
+    _fn("ue_api_search", "在当前 UE 编辑器的 unreal Python 模块里搜类、结构体、枚举、函数（按名字、成员名、文档匹配）。"
+        "写 ue_execute_python 之前用它确认接口在这个引擎版本里真实存在，不要凭记忆猜名字。",
+        {"query": {"type": "string", "description": "关键词，空格分隔多个词须同时命中，如 'heightmap import'、'instanced add'"},
+         "category": {"type": "string", "description": "限定领域 key（见 ue_api_categories），如 pcg、geometry、landscape、material、editor"},
+         "kind": {"type": "string", "enum": ["class", "struct", "enum", "function"]},
+         "limit": {"type": "integer", "description": "默认 25，最多 100"}}, ["query"]),
+    _fn("ue_api_describe", "查看一个类型的完整说明：文档、基类、方法签名、属性；或 'Class.method' 看单个成员的完整文档。",
+        {"name": {"type": "string", "description": "如 StaticMeshEditorSubsystem 或 LandscapeProxy.landscape_import_heightmap_from_render_target"},
+         "member_filter": {"type": "string", "description": "只看名字含此文本的成员（类很大时用）"},
+         "limit": {"type": "integer", "description": "方法 / 属性各最多返回多少个，默认 80"}}, ["name"]),
     _fn("ue_execute_python", "在 UE 编辑器里执行 Python（已 import unreal），print 输出与 _result 变量的值会返回。"
-        "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。其它 ue_* 工具做不到时再用它。",
+        "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。其它 ue_* 工具做不到时再用它；"
+        "用到的类和方法先用 ue_api_search / ue_api_describe 在当前引擎里确认。",
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
 ]
 
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
-READONLY = {"ue_status", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
+READONLY = {"ue_status", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
             "ue_list_assets", "ue_get_asset", "ue_capture_viewport"}
 CONFIRM = _UE_NAMES - READONLY
 DEFERRED = set(_UE_NAMES)
