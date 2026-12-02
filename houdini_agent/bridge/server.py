@@ -88,6 +88,44 @@ def _main_thread(fn):
 # execute_tool 互斥门（busy 拒绝语义，见 _execute_tool）
 _TOOL_INFLIGHT = __import__("threading").Semaphore(1)
 _INFLIGHT_INFO = {}          # {"name": 工具名, "since": time.time()}：正在主线程执行的工具
+# 停止标记：App 按「停止」或 execute_python 到时间时置位；execute_python 每行 Python 前检查它
+_STOP = threading.Event()
+
+
+def _cancel_pdg_cooks():
+    """取消所有正在 cook 的 TOP/PDG 图。pdg 的 GraphContext 可在任意线程调用（不经 HOM / 主线程）。"""
+    try:
+        import pdg
+    except Exception:
+        return []
+    out = []
+    for name in pdg.GraphContext.names():
+        try:
+            ctx = pdg.GraphContext.byName(name)
+            if ctx is not None and ctx.cooking:
+                out.append((name, ctx))
+        except Exception as exc:
+            _log("PDG context %s: %s" % (name, exc))
+
+    def cancel():
+        # cancelCook 会等正在跑的 work item 收尾才返回，放到单独线程里，stop 请求立刻回答
+        for name, ctx in out:
+            try:
+                ctx.cancelCook()
+            except Exception as exc:
+                _log("cancel PDG cook %s failed: %s" % (name, exc))
+    if out:
+        threading.Thread(target=cancel, name="HAgentCancelPDG", daemon=True).start()
+    return [name for name, _ctx in out]
+
+
+def _stop_running(reason="用户已停止"):
+    """socket 线程直接处理：置停止标记 + 取消 TOP cook。返回当时在执行的工具与取消了哪些 TOP 图。"""
+    _STOP.set()
+    cur = dict(_INFLIGHT_INFO)
+    cancelled = _cancel_pdg_cooks()
+    _log("stop (%s): running=%s cancelled_pdg=%s" % (reason, cur.get("name"), cancelled))
+    return {"running_tool": cur.get("name") or "", "cancelled_pdg": cancelled}
 
 # 主线程心跳：Houdini 事件循环每转一圈记一次时间。ping 在 socket 线程直接回答，
 # 用它判断主线程是否被 cook / 弹窗 / 存盘占住——「主线程忙」和「连接断了」必须分开。
@@ -160,6 +198,7 @@ def _mcp():
             ))
             raise
         _MCP = HoudiniMCP()
+        _MCP.set_stop_event(_STOP)
     return _MCP
 
 
@@ -445,6 +484,17 @@ def _execute_tool(payload):
                 "Houdini 正忙%s：上一个工具调用还没在主线程完成，可能在 cook 或有弹窗挡住。"
                 "等它完成后再继续；若长时间不动，请检查 Houdini 是否有弹窗。" % doing, "busy": True}
     _INFLIGHT_INFO.update({"name": name, "since": time.time()})
+    _STOP.clear()
+    # execute_python 到时间：Python 代码由逐行检查中断；它发起的 TOP cook 由这里取消
+    watchdog = None
+    if name == "execute_python":
+        try:
+            limit = min(max(float(args.get("timeout") or 120), 5.0), 600.0)   # 与 execute_python 的取值一致
+        except (TypeError, ValueError):
+            limit = 120.0
+        watchdog = threading.Timer(limit + 1.0, _stop_running, kwargs={"reason": "execute_python 超时"})
+        watchdog.daemon = True
+        watchdog.start()
 
     def run():
         import hou
@@ -484,6 +534,8 @@ def _execute_tool(payload):
                     result["error"] = "%s\n\n%s" % (result.get("error") or "执行失败", note)
             return result
         finally:
+            if watchdog is not None:
+                watchdog.cancel()
             _INFLIGHT_INFO.clear()
             _TOOL_INFLIGHT.release()   # 无论成败/排队后执行，都放行下一个调用
 
@@ -617,6 +669,8 @@ class _Handler(socketserver.StreamRequestHandler):
                 # 存活探测在 socket 线程直接回答（缓存的元信息 + 主线程延迟），不排主线程队列：
                 # 主线程在 cook / 存盘 / 弹窗时 ping 照样秒回，客户端据此区分「忙」和「断」。
                 result = _ping_info()
+            elif action == "stop":
+                result = _stop_running()      # 同样在 socket 线程处理，主线程忙也立刻生效
             elif action == "scene_context":
                 result = _main_thread(_scene_context)
             elif action == "execute_tool":

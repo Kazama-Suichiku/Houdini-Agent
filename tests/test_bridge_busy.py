@@ -52,6 +52,50 @@ def test_ping_reports_bridge_rev():
     assert server._ping_info()["bridge_rev"] == BRIDGE_REV
 
 
+def test_stop_sets_flag_cancels_pdg_and_reports_running_tool(monkeypatch):
+    import sys
+    import types
+    cancelled = []
+
+    class Ctx:
+        def __init__(self, name, cooking):
+            self.name, self.cooking = name, cooking
+
+        def cancelCook(self):
+            cancelled.append(self.name)
+
+    ctxs = {"topnet1": Ctx("topnet1", True), "idle": Ctx("idle", False)}
+    fake = types.SimpleNamespace(GraphContext=types.SimpleNamespace(
+        names=lambda: list(ctxs), byName=lambda n: ctxs[n]))
+    monkeypatch.setitem(sys.modules, "pdg", fake)
+    monkeypatch.setattr(server, "_INFLIGHT_INFO", {"name": "execute_python", "since": time.time()})
+    server._STOP.clear()
+    r = server._stop_running()
+    for _ in range(100):
+        if cancelled:
+            break
+        time.sleep(0.01)
+    assert server._STOP.is_set() and cancelled == ["topnet1"]
+    assert r == {"running_tool": "execute_python", "cancelled_pdg": ["topnet1"]}
+    server._STOP.clear()
+
+
+def test_execute_python_watchdog_fires_stop(monkeypatch):
+    fired = []
+    monkeypatch.setattr(server, "_TOOL_INFLIGHT", server.threading.Semaphore(1))
+    monkeypatch.setattr(server, "_stop_running", lambda reason="": fired.append(reason))
+    monkeypatch.setattr(server, "_main_thread", lambda fn: (time.sleep(0.1), {"success": True})[1])
+    timers = []
+    real = server.threading.Timer
+
+    def timer(t, fn, kwargs=None):
+        timers.append(t)
+        return real(0.01, fn, kwargs=kwargs)
+    monkeypatch.setattr(server.threading, "Timer", timer)
+    server._execute_tool({"name": "execute_python", "args": {"code": "x", "timeout": 50}})
+    assert timers == [51.0] and fired == ["execute_python 超时"]
+
+
 pytest.importorskip("PySide6")
 
 
@@ -129,3 +173,17 @@ def test_old_bridge_rev_warns_once(monkeypatch):
     c._check_bridge_rev({"pid": 9})
     c._check_bridge_rev({"pid": 9})
     assert len(seen) == 1 and "重启" in seen[0]
+
+
+def test_session_stop_reaches_houdini(monkeypatch):
+    from houdini_agent.ui.bridge_session import BridgeAgentSession
+    sent = []
+    s = BridgeAgentSession.__new__(BridgeAgentSession)
+    s.client = type("C", (), {"request_stop": lambda self: sent.append("app")})()
+    s.bridge = type("B", (), {"stop": lambda self: sent.append("houdini")})()
+    s.stop()
+    for _ in range(50):
+        if "houdini" in sent:
+            break
+        time.sleep(0.01)
+    assert sent == ["app", "houdini"]

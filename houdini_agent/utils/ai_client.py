@@ -507,7 +507,7 @@ HOUDINI_TOOLS = [
                     },
                     "timeout": {
                         "type": "integer",
-                        "description": "超时秒数（可选，默认 120，最大 600）。代码在 Houdini 主线程执行，期间 Houdini 界面不响应；长时间的 cook / 渲染 / 缓存请用 run_rop 或 execute_shell 调 hython 后台跑"
+                        "description": "超时秒数（可选，默认 120，最大 600）。到时间（或用户按停止）时：Python 代码在下一行处中断，TOP/PDG cook 被取消；但 SOP 等节点正在进行的 C++ cook 无法从外部打断，要等这次 cook 算完才停。代码在 Houdini 主线程执行，期间 Houdini 界面不响应；可能很久的 cook / 渲染 / 缓存请用 run_rop 或 execute_shell 调 hython 后台跑"
                     }
                 },
                 "required": ["code"]

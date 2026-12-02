@@ -99,15 +99,15 @@ class ExecOpsMixin:
             if now - _last_check[0] < _check_interval:
                 return _trace_timeout
             _last_check[0] = now
+            # 先看超时：到时间时 Bridge 也会置停止标记（并取消 TOP cook），报超时才准确
+            if now > _deadline:
+                raise ExecOpsMixin._ExecInterrupt(
+                    f"代码执行超时（{timeout}s），已中断（进行中的 TOP/PDG cook 已取消）。"
+                    f"如需更长时间，请增加 timeout 参数。"
+                )
             # 检查停止标志
             if _stop_event and _stop_event.is_set():
                 raise ExecOpsMixin._ExecInterrupt("用户已停止执行")
-            # 检查超时
-            if now > _deadline:
-                raise ExecOpsMixin._ExecInterrupt(
-                    f"代码执行超时（{timeout}s），已中断。"
-                    f"如需更长时间，请增加 timeout 参数。"
-                )
             return _trace_timeout
 
         # 捕获输出

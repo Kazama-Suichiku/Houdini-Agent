@@ -74,8 +74,9 @@ DEFAULT_PORT = int(os.environ.get("HAGENT_BRIDGE_PORT") or _FALLBACK_PORT)
 
 # Bridge 修订号：Bridge 协议 / 服务端行为改了就 +1。server 在 ping 里报告它启动时加载的值，
 # App 对比自己的值——不一致说明这个 Houdini 进程还在跑旧 Bridge（模块不会热更新），要重启 Houdini。
-# 1 = 旧版（ping 要排主线程、不报修订号）；2 = ping 在 socket 线程回答 + main_lag。
-BRIDGE_REV = 2
+# 1 = 旧版（ping 要排主线程、不报修订号）；2 = ping 在 socket 线程回答 + main_lag；
+# 3 = stop：停止正在执行的 Python、取消 TOP/PDG cook。
+BRIDGE_REV = 3
 
 
 def registration_for_port(port):
@@ -191,6 +192,11 @@ class BridgeClient:
                     "pid": reg.get("pid"), "houdini": reg.get("houdini", ""), "main_lag": None}
         except Exception:
             return None
+
+    def stop(self):
+        """让 Houdini 停下当前工作：execute_python 在下一行 Python 处中断，TOP/PDG cook 取消。
+        socket 线程直接处理，主线程忙也立刻生效。SOP 等节点在 C++ 里的 cook 无法从外部打断。"""
+        return self.request("stop", timeout=3.0)
 
     def execute_tool(self, name, args=None):
         args = args or {}

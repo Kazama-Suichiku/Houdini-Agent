@@ -47,3 +47,15 @@ class BridgeAgentSession(BaseAgentSession):
             self.tools = self.tools + list(CONNECTION_TOOLS)
         except Exception as e:
             print("[bridge_session] connection tools unavailable:", e)
+
+    def stop(self):
+        """停止：除了不再等模型，还让 Houdini 停下正在执行的 Python 与 TOP cook（后台发，不卡界面）。"""
+        super().stop()
+        import threading
+
+        def _send():
+            try:
+                self.bridge.stop()
+            except Exception:
+                pass        # 未连接 / 旧 Bridge 不认识 stop：只停 App 侧
+        threading.Thread(target=_send, name="HAgentStopHoudini", daemon=True).start()
