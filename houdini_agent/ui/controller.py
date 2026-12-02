@@ -3386,7 +3386,12 @@ class Controller(
 
     @staticmethod
     def _fmt_k(n):
-        return ("%.1fk" % (n / 1000.0)) if n >= 1000 else str(int(n))
+        """1234 → 1.2k，1000000 → 1M，785207800 → 785.2M（与页面 ContextUsage.fmtK 一致）。"""
+        if n >= 1e6:
+            return ("%.2f" % (n / 1e6) if n < 1e7 else "%.1f" % (n / 1e6)).rstrip("0").rstrip(".") + "M"
+        if n >= 1000:
+            return ("%.1f" % (n / 1000.0)).rstrip("0").rstrip(".") + "k"
+        return str(int(n))
 
     def _refresh_tokens(self):
         limit = self._context_limit()

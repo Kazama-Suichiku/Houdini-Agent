@@ -16,6 +16,7 @@
 }
 .kit-row:last-child { border-bottom: none; }
 .kit-row.is-stack { flex-direction: column; align-items: stretch; gap: 12px; }
+.kit-row.is-stack .kit-row-text { flex: none; }   /* 竖排时 220px 的 flex-basis 会变成高度，撑出大片空白 */
 .kit-row-text { flex: 1 1 220px; min-width: min(220px, 100%); }   /* 放不下时控件换到下一行，不把说明挤成一词一行 */
 .kit-row-label { font-size: var(--fs-md); color: var(--text); font-weight: 500; line-height: 1.35; }
 .kit-row-desc { margin-top: 3px; font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.5; }
