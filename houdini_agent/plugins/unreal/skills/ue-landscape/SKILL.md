@@ -519,8 +519,11 @@ def ls_set_water_spline(body, points_world):
 
 
 def ls_set_river_profile(river, widths, depths):
-    """Per spline point (input key i) width/depth in cm."""
+    """Per spline point (input key i) width/depth in cm. UE 5.5 has no Python setter for these (5.6+)."""
     wc = river.get_water_body_component()
+    if not hasattr(wc, 'set_river_width_at_spline_input_key'):
+        raise RuntimeError('UE 5.5: river width / depth per point can only be set in the Details panel '
+                           '(Water Spline Metadata); 5.6+ has set_river_width/depth_at_spline_input_key')
     for i, (w, d) in enumerate(zip(widths, depths)):
         wc.set_river_width_at_spline_input_key(float(i), w)
         wc.set_river_depth_at_spline_input_key(float(i), d)
@@ -529,14 +532,16 @@ def ls_set_river_profile(river, widths, depths):
 <!-- ue-check:
 r = ls_spawn_water('river', unreal.Vector(0, 0, 0), 'SKT_River')
 sp = ls_set_water_spline(r, [(0, 0, 300), (3000, 500, 250), (6000, -500, 200), (9000, 0, 150)])
-ls_set_river_profile(r, [800, 1000, 1200, 1400], [300, 300, 400, 400])
 wc = r.get_water_body_component()
+per_point = hasattr(wc, 'set_river_width_at_spline_input_key')      # 5.6+
+if per_point:
+    ls_set_river_profile(r, [800, 1000, 1200, 1400], [300, 300, 400, 400])
 print('river pts', sp.get_number_of_spline_points(), sp.get_location_at_spline_point(3, unreal.SplineCoordinateSpace.WORLD),
-      'widths', [wc.get_river_width_at_spline_input_key(float(i)) for i in range(4)])
+      'widths', [wc.get_river_width_at_spline_input_key(float(i)) for i in range(4)] if per_point else 'n/a (5.5)')
 lake = ls_spawn_water('lake', unreal.Vector(20000, 0, 100), 'SKT_Lake')
 ls_set_water_spline(lake, [(19000, -1000, 100), (21000, -1000, 100), (21500, 1000, 100), (19000, 1200, 100)])
 print('lake', lake.get_water_body_type(), lake.get_water_spline().get_number_of_spline_points(), lake.get_water_spline().is_closed_loop())
-assert sp.get_number_of_spline_points() == 4 and abs(wc.get_river_width_at_spline_input_key(3.0) - 1400) < 1e-3
+assert sp.get_number_of_spline_points() == 4 and (not per_point or abs(wc.get_river_width_at_spline_input_key(3.0) - 1400) < 1e-3)
 assert lake.get_water_spline().is_closed_loop() and len(ls_actors(unreal.WaterZone)) >= 1
 -->
 

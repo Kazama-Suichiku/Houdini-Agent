@@ -6,6 +6,6 @@ public class HoudiniAgentUE : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Landscape" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "Foliage", "RHI", "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "Foliage", "RHI", "RenderCore", "BlueprintGraph" });
 	}
 }

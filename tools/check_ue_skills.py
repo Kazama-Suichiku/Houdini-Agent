@@ -42,7 +42,7 @@ _FENCE = re.compile(r"```(\w[\w-]*)?\n(.*?)```(\s*<!--\s*ue-check:(.*?)-->)?(\s*
 _REF = re.compile(r"\bunreal\.([A-Za-z_]\w*)(?:\.([a-z_]\w*))?")
 PLUGINS = ["PythonScriptPlugin", "PCG", "PCGGeometryScriptInterop", "PCGExternalDataInterop", "GeometryScripting",
            "Water", "Landmass", "ModelingToolsEditorMode", "EditorScriptingUtilities",
-           "SequencerScripting", "MovieRenderPipeline"]
+           "SequencerScripting", "MovieRenderPipeline", "ClonerEffector"]
 
 
 def skill_files(names=None) -> List[Path]:

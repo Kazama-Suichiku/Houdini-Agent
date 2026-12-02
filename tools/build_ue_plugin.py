@@ -5,6 +5,7 @@ launch 启动 UE 时用 -PLUGIN= 指向对应版本，不改引擎和工程。�
 
   python tools/build_ue_plugin.py            # 本机装的全部 UE 5.x（Epic 启动器版）
   python tools/build_ue_plugin.py 5.7 5.6    # 只编这几个版本
+  python tools/build_ue_plugin.py --check    # 只检查能否编译，不替换 ue_plugin_bin（有编辑器正占用着 DLL 时用）
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ SRC = ROOT / "houdini_agent" / "plugins" / "unreal" / "ue_plugin" / "HoudiniAgen
 BIN = ROOT / "houdini_agent" / "plugins" / "unreal" / "ue_plugin_bin"
 
 
-def build(engine: dict) -> bool:
+def build(engine: dict, install: bool = True) -> bool:
     from houdini_agent.plugins.unreal.setup import plugin_key
     ver = plugin_key(engine["version"])
     build_bat = Path(engine["path"]) / "Engine" / "Build" / "BatchFiles" / "Build.bat"
@@ -46,6 +47,9 @@ def build(engine: dict) -> bool:
             errs = [ln for ln in text.splitlines() if ": error" in ln or "): Error" in ln][:15]
             print("UE %s: 编译失败（退出码 %s）\n  %s" % (engine["version"], rc, "\n  ".join(errs) or text[-2000:]))
             return False
+        if not install:
+            print("UE %s: 编译通过（--check，没有替换 ue_plugin_bin）" % engine["version"])
+            return True
         dest = BIN / ver / "HoudiniAgentUE"
         if dest.exists():
             shutil.rmtree(dest)
@@ -60,12 +64,14 @@ def build(engine: dict) -> bool:
 
 def main():
     from houdini_agent.plugins.unreal.setup import find_engines
-    want = set(sys.argv[1:])
+    args = sys.argv[1:]
+    install = "--check" not in args
+    want = {a for a in args if not a.startswith("--")}
     engines = [e for e in find_engines() if e["source"] == "launcher" and e["version"].startswith("5.")
                and (not want or e["version"] in want)]
     if not engines:
         sys.exit("没有找到要编译的 UE 5.x（Epic 启动器版）")
-    ok = [build(e) for e in engines]
+    ok = [build(e, install) for e in engines]
     sys.exit(0 if all(ok) else 1)
 
 

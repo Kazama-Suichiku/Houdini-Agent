@@ -37,10 +37,11 @@ CATEGORIES = [
     ("vp", "虚拟制片与远程控制", r"^(RemoteControl|Concert|OpenColorIO|VariantManager|ColorGrading|LightMixer|ObjectMixer)"),
     ("render", "渲染", r"^(Renderer|RenderCore|SlateRHIRenderer|VirtualTexturing|SparseVolumeTexture|NNE|MaterialBaking|ImageCore|ImageWriteQueue)"),
     ("material", "材质与贴图", r"^(MaterialEditor)"),
+    ("blueprint", "蓝图（类、组件、变量、图表节点）", r"^(BlueprintGraph|Kismet|BlueprintEditorLibrary|SubobjectData|SubobjectEditor)"),
     ("editor", "编辑器框架、资产管理与脚本", r"^(UnrealEd|EditorSubsystem|EditorFramework|LevelEditor|Blutility|ToolMenus|EditorScripting|TypedElement|"
                                     r"ContentBrowser|AssetTools|AssetRegistry|AssetTags|AssetDefinition|UserAssetTags|DataValidation|"
-                                    r"SourceControl|EditorConfig|PythonScriptPlugin|Kismet|BlueprintGraph|BlueprintEditorLibrary|"
-                                    r"SubobjectData|SubobjectEditor|PropertyPath|NamingTokens|ViewportInteraction|ComponentVisualizers|"
+                                    r"SourceControl|EditorConfig|PythonScriptPlugin|"
+                                    r"PropertyPath|NamingTokens|ViewportInteraction|ComponentVisualizers|"
                                     r"DeveloperSettings|EngineSettings|ConsoleVariables|GlobalConfigurationData|JsonUtilities|JsonObjectGraph)"),
     ("platform", "平台与 XR", r"^(Android|Apple|GooglePAD|HeadMountedDisplay|VREditor|MRMesh|LocationServices|MobilePatching|XR|OpenXR)"),
     ("online", "网络与在线服务", r"^(Online|NetCore|CoreOnline)"),
@@ -52,7 +53,8 @@ LABELS = {k: label for k, label, _ in CATEGORIES}
 SKILLS = {"editor": "ue-editor-core", "actor": "ue-editor-core", "python": "ue-editor-core",
           "import": "ue-import", "mesh": "ue-mesh", "geometry": "ue-geometry-script", "material": "ue-materials",
           "landscape": "ue-landscape", "pcg": "ue-pcg", "world": "ue-world",
-          "light": "ue-lighting-render", "render": "ue-lighting-render", "sequencer": "ue-sequencer"}
+          "light": "ue-lighting-render", "render": "ue-lighting-render", "sequencer": "ue-sequencer",
+          "blueprint": "ue-blueprint", "anim": "ue-animation", "niagara": "ue-niagara", "audio": "ue-niagara"}
 LABELS.update({"actor": "Actor 与组件（关卡里的对象）", "mesh": "静态 / 骨骼网格资产", "light": "灯光、相机与后期",
                "engine": "引擎通用（其它）", "python": "Python 入口函数与工具类型", "delegate": "事件 / 委托签名类型",
                "other": "其它"})
@@ -92,7 +94,7 @@ def categorize(name, module, bases):
     if module == "Engine":
         return _engine_category(name, bases)
     if module == "HoudiniAgentUE":                 # Houdini Agent 辅助插件：地形库归地形，其余归编辑器
-        return "landscape" if "Landscape" in name else "editor"
+        return "landscape" if "Landscape" in name else "blueprint" if "Blueprint" in name else "editor"
     for key, rx in _COMPILED:
         if rx.search(module):
             return key

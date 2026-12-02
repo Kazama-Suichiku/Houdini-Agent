@@ -276,7 +276,7 @@ object / soft_object / class / soft_class`, object types may name a class (`'sof
 default is UE text form (`'0.5'`, `'(X=1,Y=2,Z=3)'`, `'/Game/M/SM_Rock.SM_Rock'`, `''` = type default). Returns
 False on failure (`unreal.HoudiniAgentLandscapeLibrary.get_last_error()` says why, e.g. the name exists).
 Without the helper: author them in the graph editor or duplicate a graph/template that has them
-(`/PCG/GraphTemplates/TPL_*`). Then get/set by name. Unknown names do NOT raise —getters return 0/None, so check
+(`/PCG/GraphTemplates/TPL_*`, 5.6+). Then get/set by name. Unknown names do NOT raise —getters return 0/None, so check
 `pcg_param_names` first.
 On a component, `comp.graph_instance` (`PCGGraphInstance`) holds overrides; setting on it leaves the asset alone.
 
@@ -341,7 +341,12 @@ def pcg_set_param(graph_or_instance, name, value):
         H.set_object_parameter(graph_or_instance, name, value)
 ```
 <!-- ue-check:
-g = pcg_graph_from_template('/PCG/GraphTemplates/TPL_AttributeOps_MovePointsAlongAxis', '/Game/SkillTest/ue-pcg/PCG_Params')
+TPL = '/PCG/GraphTemplates/TPL_AttributeOps_MovePointsAlongAxis'
+if unreal.EditorAssetLibrary.does_asset_exist(TPL):
+    g = pcg_graph_from_template(TPL, '/Game/SkillTest/ue-pcg/PCG_Params')
+else:                                   # 5.5 ships no graph templates
+    g = pcg_new_graph('/Game/SkillTest/ue-pcg', 'PCG_Params')
+    pcg_add_param(g, 'Distance', 'double', 200)
 H = unreal.PCGGraphParametersHelpers
 print('params', pcg_param_names(g), 'default', H.get_double_parameter(g, 'Distance'))
 pcg_set_param(g, 'Distance', 350.0)
@@ -367,14 +372,19 @@ if getattr(unreal, 'HoudiniAgentEditorLibrary', None):
 
 ### 6. Read the generated output
 ```python
+PCG_POINT_DATA = getattr(unreal, 'PCGBasePointData', None) or unreal.PCGPointData     # 5.5 has only PCGPointData
+
+
 def pcg_output_points(comp, pin='Out'):
     """[(Transform, density)] of all point data on an output pin of the last generation."""
     datas, _ = unreal.PCGDataFunctionLibrary.get_typed_inputs_by_pin_label(
-        comp.get_generated_graph_output(), pin, unreal.PCGBasePointData)
+        comp.get_generated_graph_output(), pin, PCG_POINT_DATA)
     out = []
     for d in datas:
-        for i in range(d.get_num_points()):
-            out.append((d.get_transform(i), d.get_density(i)))
+        if hasattr(d, 'get_transform'):                       # 5.6+: PCGBasePointData getters
+            out += [(d.get_transform(i), d.get_density(i)) for i in range(d.get_num_points())]
+        else:                                                 # 5.5: PCGPoint structs
+            out += [(p.transform, p.density) for p in d.get_points()]
     return out
 
 

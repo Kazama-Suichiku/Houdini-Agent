@@ -72,9 +72,18 @@ def bind_actor(seq, obj):
     return seq.add_possessable(obj)
 
 
+def same_binding(a, b):
+    """Binding proxies / GUIDs don't compare with ==; compare the GUID text."""
+    return a.get_id().export_text() == b.get_id().export_text()
+
+
 def add_spawnable(seq, cls_or_actor):
     """Spawnable binding from a class (unreal.PointLight) or an actor used as template. Opens the sequence."""
     open_sequence(seq)
+    if not hasattr(LSE, 'add_spawnable_from_class'):      # 5.5: only the sequence's own calls exist
+        if isinstance(cls_or_actor, unreal.Actor):
+            return seq.add_spawnable_from_instance(cls_or_actor)
+        return seq.add_spawnable_from_class(cls_or_actor)
     if isinstance(cls_or_actor, unreal.Actor):
         return LSE.add_spawnable_from_instance(seq, cls_or_actor)
     return LSE.add_spawnable_from_class(seq, cls_or_actor)
@@ -153,7 +162,7 @@ vsec = key_property(seq, bind_actor(seq, lamp), "bHidden", {0: False, 30: True},
 sp = add_spawnable(seq, unreal.PointLight)
 print("x@12", x12, "yaw@12", yaw12, "I@12", value_at(seq, isec.get_all_channels()[0], 12), "hidden@35", value_at(seq, vsec.get_all_channels()[0], 35))
 print("spawnable", sp.is_valid(), len(seq.get_spawnables()), "possessables", len(seq.get_possessables()), "light parent", lb.get_parent().get_display_name())
-assert abs(x12 - 200) < 1e-3 and abs(yaw12 - 45) < 1e-3 and sp.is_valid() and bind_actor(seq, cube) == b
+assert abs(x12 - 200) < 1e-3 and abs(yaw12 - 45) < 1e-3 and sp.is_valid() and same_binding(bind_actor(seq, cube), b)
 EAS.save_loaded_asset(seq)
 -->
 
@@ -212,7 +221,7 @@ else:
     yaw0, yaw47 = value_at(seq, channel(sec, "Rotation.Z"), 0), value_at(seq, channel(sec, "Rotation.Z"), 47)
     print("cut ->", bound.get_display_name(), "keys", channel(sec, "Location.X").get_num_keys(), "yaw", round(yaw0, 2), round(yaw47, 2),
           "props", [str(t.get_property_name()) for t in ccb.get_tracks()], "focus", cam.get_cine_camera_component().focus_settings.manual_focus_distance)
-    assert bound == cb and abs(yaw0) < 1e-3 and abs(yaw47 - 90) < 1e-3
+    assert same_binding(bound, cb) and abs(yaw0) < 1e-3 and abs(yaw47 - 90) < 1e-3
     EAS.save_loaded_asset(seq)
 -->
 
@@ -435,6 +444,7 @@ else:
 -->
 
 ## Pitfalls / Limits
+- Binding proxies and `Guid` structs don't compare with `==` (False even for the same binding); use `same_binding` (GUID text).
 - Deprecated in 5.7: `MovieSceneSequence.add_spawnable_from_class/_instance` (use `LevelSequenceEditorSubsystem.add_spawnable_from_*`, sequence open), `add_marked_frame` / `get_marked_frames` (use `add_marked_frame_to_sequence` / `get_marked_frames_from_sequence`), `SequencerTools.render_movie` (legacy capture — use Movie Render Queue), `LevelSequenceEditorBlueprintLibrary.get_current_time` / `set_current_time` (use `get_global_position` / `set_global_position`).
 - A possessable binds to an actor of the level that was open when it was made; in another level it resolves to nothing (`bound_objects` is empty).
 - `get_keys()` also returns keys outside the section / playback range; `evaluate_keys` respects the section.

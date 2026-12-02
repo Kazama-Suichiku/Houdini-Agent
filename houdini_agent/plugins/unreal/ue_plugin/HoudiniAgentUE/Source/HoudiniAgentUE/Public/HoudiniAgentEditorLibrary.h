@@ -69,6 +69,13 @@ public:
 	static FHoudiniAgentFrameStats GetFrameStats();
 
 	/**
+	 * Turn the level viewports' Realtime option on / off (the viewport menu toggle; LevelEditorSubsystem's
+	 * editor_set_viewport_realtime only removes a temporary override). Returns how many viewports were set.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static int32 SetViewportRealtime(bool bRealtime);
+
+	/**
 	 * Add a user parameter to a PCG graph (Graph Settings > User Parameters). Type: bool, int32, int64, float, double,
 	 * string, name, text, vector, vector2d, rotator, transform, color, object, soft_object, class, soft_class; object
 	 * types may name a class: "soft_object:/Script/Engine.StaticMesh". DefaultValue (optional) is UE text form

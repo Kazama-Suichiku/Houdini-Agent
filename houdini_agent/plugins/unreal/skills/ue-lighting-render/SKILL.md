@@ -257,8 +257,10 @@ average FPS, draw calls and primitives drawn of the frames the editor has alread
 counts too, so compare before / after a change in the same editor (e.g. a Nanite switch, a light count, a
 `r.ScreenPercentage` change): change it in one call, read the stats in a later call.
 - Thread times, GPU time and draw counts are updated when the level viewport draws. A non-realtime viewport only
-  redraws when something changes, so switch it to realtime first (`frame_stats(realtime=True)`; a view setting, the
-  user can switch it back in the viewport menu). An editor without a visible viewport (`-RenderOffscreen` /
+  redraws when something changes, so switch it to realtime first (`frame_stats(realtime=True)` →
+  `HoudiniAgentEditorLibrary.set_viewport_realtime(True)`, the viewport menu toggle; the user can switch it back).
+  `LevelEditorSubsystem.editor_set_viewport_realtime(True)` does NOT do this — it only removes a temporary override
+  (and trips an engine ensure when there is none). An editor without a visible viewport (`-RenderOffscreen` /
   `-nullrhi`) keeps the values of its last drawn frame; GPU time is 0 headless.
 
 ```python
@@ -269,7 +271,7 @@ def frame_stats(realtime=False):
     if E is None:
         raise RuntimeError('Houdini Agent helper plugin not loaded: reopen UE with ue_setup(action="launch")')
     if realtime:
-        unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_set_viewport_realtime(True)
+        E.set_viewport_realtime(True)
     s = E.get_frame_stats()
     return {'frame_ms': round(s.frame_ms, 2), 'fps': round(s.average_fps, 1), 'game_ms': round(s.game_thread_ms, 2),
             'render_ms': round(s.render_thread_ms, 2), 'rhi_ms': round(s.rhi_thread_ms, 2), 'gpu_ms': round(s.gpu_ms, 2),

@@ -86,7 +86,8 @@ def mesh_import_options(combine=False, nanite=True, materials=True, textures=Tru
     mp.set_editor_property("combine_static_meshes", combine)
     mp.set_editor_property("build_nanite", nanite)
     mp.set_editor_property("collision", collision)      # import UCX_ or generate fallback (import_collision is deprecated)
-    mp.set_editor_property("import_geometry_caches", False)   # class default True, project default False
+    if "import_geometry_caches" in dir(mp):                    # 5.6+; class default True, project default False
+        mp.set_editor_property("import_geometry_caches", False)
     if lightmap_uvs is not None:
         mp.set_editor_property("generate_lightmap_u_vs", lightmap_uvs)
     if lod_group:
@@ -100,7 +101,8 @@ def mesh_import_options(combine=False, nanite=True, materials=True, textures=Tru
         pipe.set_editor_property("import_offset_rotation", rotation)
     if translation is not None:
         pipe.set_editor_property("import_offset_translation", translation)
-    pipe.set_editor_property("asset_type_sub_folders", sub_folders)
+    if "asset_type_sub_folders" in dir(pipe):                # 5.6+ (5.5 imports into one folder)
+        pipe.set_editor_property("asset_type_sub_folders", sub_folders)
     ov = unreal.InterchangePipelineStackOverride()
     ov.add_pipeline(pipe)
     return ov
@@ -293,11 +295,24 @@ One `import_asset_tasks` call per destination folder; meshes and textures are se
 ### 7. Reimport
 ```python
 def reimport(asset):
-    """Reimport from the stored source file (same options as last time). Returns reimported objects."""
-    p = unreal.ImportAssetParameters()
-    p.set_editor_property("is_automated", True)
+    """Reimport from the stored source file. Returns reimported objects."""
     mgr = unreal.InterchangeManager.get_interchange_manager_scripted()
-    return mgr.reimport_asset(asset, p) or []
+    if hasattr(mgr, "reimport_asset"):            # 5.6+: same options as last time
+        p = unreal.ImportAssetParameters()
+        p.set_editor_property("is_automated", True)
+        return mgr.reimport_asset(asset, p) or []
+    src = source_files(asset)                     # 5.5: import the source file again over the asset
+    if not src:
+        raise RuntimeError("%s has no stored source file" % asset.get_path_name())
+    t = unreal.AssetImportTask()
+    t.set_editor_property("filename", src[0])
+    t.set_editor_property("destination_path", asset.get_path_name().rsplit("/", 1)[0])
+    t.set_editor_property("destination_name", asset.get_name())
+    t.set_editor_property("replace_existing", True)
+    t.set_editor_property("automated", True)
+    t.set_editor_property("save", False)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
+    return [unreal.load_asset(p) for p in t.get_editor_property("imported_object_paths")]
 
 
 def source_files(asset):

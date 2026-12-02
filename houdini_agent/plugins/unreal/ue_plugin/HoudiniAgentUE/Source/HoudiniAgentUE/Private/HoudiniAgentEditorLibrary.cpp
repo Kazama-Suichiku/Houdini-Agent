@@ -3,6 +3,7 @@
 #include "DynamicRHI.h"
 #include "Editor.h"
 #include "EditorLevelUtils.h"
+#include "LevelEditorViewport.h"
 #include "Engine/Blueprint.h"
 #include "Engine/LevelStreamingAlwaysLoaded.h"
 #include "FileHelpers.h"
@@ -214,6 +215,29 @@ AActor* UHoudiniAgentEditorLibrary::CreateLevelInstance(const TArray<AActor*>& A
 	}
 	Created->SetActorLabel(bPacked ? BPName : AssetName);
 	return Created;
+}
+
+int32 UHoudiniAgentEditorLibrary::SetViewportRealtime(bool bRealtime)
+{
+	HoudiniAgent::GLastError.Reset();
+	int32 Count = 0;
+	if (GEditor)
+	{
+		for (FLevelEditorViewportClient* Client : GEditor->GetLevelViewportClients())
+		{
+			if (Client)
+			{
+				Client->SetRealtime(bRealtime);
+				Client->Invalidate();
+				++Count;
+			}
+		}
+	}
+	if (Count == 0)
+	{
+		HoudiniAgent::GLastError = TEXT("no level viewport");
+	}
+	return Count;
 }
 
 FHoudiniAgentFrameStats UHoudiniAgentEditorLibrary::GetFrameStats()

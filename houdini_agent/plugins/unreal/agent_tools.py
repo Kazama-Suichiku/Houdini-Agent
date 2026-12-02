@@ -25,7 +25,8 @@ _ROT = {"type": "array", "items": {"type": "number"}, "description": "[pitch, ya
 # Houdini Agent 辅助插件（C++，launch 时自动带上）补的、UE Python 做不到的操作，及各自的 skill
 _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制层、导入高度 / 权重文件、地形样条（道路、小径）"
                     "（ue-landscape）；unreal.HoudiniAgentEditorLibrary 把 actor 做成 Level Instance / Packed Level Actor"
-                    "（ue-world）、读帧时间 / GPU / draw call 统计（ue-lighting-render）、给 PCG 图加用户参数（ue-pcg）。")
+                    "（ue-world）、读帧时间 / GPU / draw call 统计（ue-lighting-render）、给 PCG 图加用户参数（ue-pcg）；"
+                    "unreal.HoudiniAgentBlueprintLibrary 往蓝图图表里加事件 / 函数调用 / 变量节点、连线、设引脚默认值（ue-blueprint）。")
 
 TOOLS = [
     _fn("ue_status", "UE 接入状态：本机装了哪些 UE、哪些编辑器正在运行、哪些已连上 Houdini Agent Bridge、"
@@ -136,7 +137,8 @@ TOOLS = [
         "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。其它 ue_* 工具做不到时再用它；"
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
         "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
-        "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片），"
+        "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片 / "
+        "ue-blueprint 蓝图 / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频），"
         "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。"
         "UE Python 本身做不到的操作用 Houdini Agent 辅助插件（ue_status 显示它是否已加载）：" + _HELPER_FEATURES,
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
