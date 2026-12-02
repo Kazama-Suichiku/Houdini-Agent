@@ -133,7 +133,7 @@ def filter_tools(all_tools: List[dict], subagent_type: str, supports_vision: boo
 # ─────────────────────────── 客户端 ───────────────────────────
 
 _COPY_ATTRS = ("_CUSTOM_API_URL", "_CUSTOM_SUPPORTS_FC", "_CUSTOM_ANTHROPIC_PROTOCOL",
-               "_REASONING_EFFORT", "_REASONING_SUMMARY", "_max_retries", "_retry_delay",
+               "_REASONING_EFFORT", "_max_retries", "_retry_delay",
                "_chunk_timeout")
 
 
@@ -228,7 +228,7 @@ def _run_one(ctx, prompt: str, subagent_type: str, label: str = "") -> Dict[str,
         res = client.agent_loop_auto(
             messages=messages, model=model, provider=provider,
             max_iterations=MAX_ITER[subagent_type],
-            enable_thinking=True, think_tags=False,
+            enable_thinking=True,
             supports_vision=supports_vision, tools_override=tools,
             context_limit=ctx_limit,
         ) or {}

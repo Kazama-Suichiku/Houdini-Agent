@@ -50,7 +50,6 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   setFontFamilyKey: (v) => setProp({ fontFamilyKey: v }),
   setDensityKey: (v) => setProp({ densityKey: v }),
   setFontScale: (v) => setProp({ fontScale: Math.round(Math.max(0.7, Math.min(1.6, Number(v))) * 100) / 100 }),
-  setThink: (v) => setProp({ showThinking: !!v }),
   setConfirmMode: (v) => setProp({ confirmMode: !!v }),
   setCookRealtime: (v) => setProp({ cookRealtime: !!v }),
   setMemoryEnabled: (v) => setProp({ memoryEnabled: !!v }),

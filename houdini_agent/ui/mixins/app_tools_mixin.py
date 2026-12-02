@@ -74,7 +74,7 @@ class ControllerAppToolsMixin:
             info = {"model": getattr(self, "_model_name", ""),
                     "provider": getattr(self, "_provider", ""),
                     "context_limit": 128000, "supports_vision": False,
-                    "think_tags": True, "mode": getattr(self, "_mode", "Agent")}
+                    "mode": getattr(self, "_mode", "Agent")}
         return info
 
     def app_stop_requested(self):

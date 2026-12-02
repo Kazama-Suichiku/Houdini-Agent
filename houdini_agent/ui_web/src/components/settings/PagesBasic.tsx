@@ -15,7 +15,6 @@ const set = (slot: string, ...a: unknown[]) => rpc(slot, ...a).catch(() => {});
 
 export function GeneralPage() {
   const lang = useLang();
-  const showThinking = useCtl<boolean>("showThinking");
   const cook = useCtl<boolean>("cookRealtime");
   const confirm = useCtl<boolean>("confirmMode");
   const memory = useCtl<boolean>("memoryEnabled");
@@ -32,10 +31,6 @@ export function GeneralPage() {
         <Row label={t(lang, "每步操作需批准", "Ask before each action")}
           desc={t(lang, "执行会修改场景或产生费用的工具前，逐个弹出确认卡。", "Show a confirmation card before tools that modify the scene or cost credits.")}>
           <Switch checked={!!confirm} onChange={(v) => set("setConfirmMode", v)} label="confirm" />
-        </Row>
-        <Row label={t(lang, "显示思考过程", "Show thinking")}
-          desc={t(lang, "在回答里显示模型的思考过程。", "Show the model's reasoning inside replies.")}>
-          <Switch checked={!!showThinking} onChange={(v) => set("setThink", v)} label="thinking" />
         </Row>
         <Row label={t(lang, "实时 Cook", "Realtime cook")}
           desc={t(lang, "修改场景的工具执行后立即重算。关闭可在批量操作时提速。", "Recook right after scene-changing tools. Turn off to speed up batch edits.")}>

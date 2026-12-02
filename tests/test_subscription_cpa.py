@@ -171,7 +171,7 @@ class _CapturePost:
         raise RuntimeError("stop after capture")
 
 
-def _capture_payload(provider, model, enable_thinking, monkeypatch, mgr, effort=None, summary=True):
+def _capture_payload(provider, model, enable_thinking, monkeypatch, mgr, effort=None):
     from houdini_agent.utils.ai_client import AIClient
     import houdini_agent.subscription as sub
     monkeypatch.setattr(sub, "manager", mgr)
@@ -180,7 +180,7 @@ def _capture_payload(provider, model, enable_thinking, monkeypatch, mgr, effort=
     c = AIClient()
     c._api_keys["deepseek"] = "sk-test"
     if effort is not None:
-        c.set_reasoning(effort, summary=summary)
+        c.set_reasoning(effort)
     cap = _CapturePost()
     c._http_session = cap
     c._max_retries = 1
@@ -195,13 +195,9 @@ def test_codex_requests_detailed_reasoning_summary_by_default(monkeypatch, mgr):
     assert p.get("reasoning") == {"summary": "detailed"}
 
 
-def test_codex_uses_user_effort_and_skips_summary_when_think_off(monkeypatch, mgr):
-    p = _capture_payload("codex", "gpt-6.1-sol", True, monkeypatch, mgr, effort="xhigh", summary=False)
-    assert p.get("reasoning_effort") == "xhigh"
-    assert p.get("reasoning") == {"summary": "none"}
-    p = _capture_payload("codex", "gpt-6.1-sol", False, monkeypatch, mgr, effort="high")
-    assert p.get("reasoning_effort") == "high" and p.get("reasoning") == {"summary": "none"}
-
+def test_codex_uses_user_effort(monkeypatch, mgr):
+    p = _capture_payload("codex", "gpt-6.1-sol", True, monkeypatch, mgr, effort="xhigh")
+    assert p.get("reasoning_effort") == "xhigh" and p.get("reasoning") == {"summary": "detailed"}
 
 def test_other_providers_unaffected(monkeypatch, mgr):
     p = _capture_payload("deepseek", "deepseek-v4-flash", True, monkeypatch, mgr, effort="xhigh")
@@ -218,19 +214,13 @@ def test_effort_levels_per_model():
     assert all(m in cpa.CODEX_EFFORTS for m in cpa.CODEX_MODELS)
 
 
-def test_sessions_can_skip_think_tag_prompt_and_controller_does_for_codex():
+def test_no_think_toggle_left():
     # 纯文本检查：controller / 会话依赖 PySide6，CI 没装，不能 import
     import os
-    import re
-    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "houdini_agent", "ui")
-    agent_src = open(os.path.join(root, "agent_session.py"), encoding="utf-8").read()
-    assert re.search(r"def run\([^)]*think_tags=True", agent_src, re.S)
-    # <think> 标签只给没有原生推理的模型（订阅渠道算原生推理）
-    assert "think_tags = self.think_tags_for(enable_thinking and think_tags, provider, model)" in agent_src
-    bridge_src = open(os.path.join(root, "bridge_session.py"), encoding="utf-8").read()
-    assert "class BridgeAgentSession(BaseAgentSession):" in bridge_src
-    ctl = open(os.path.join(root, "controller.py"), encoding="utf-8").read()
-    assert 'think_tags=self._show_thinking' in ctl
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "houdini_agent")
+    for rel in ("ui/agent_session.py", "ui/controller.py", "utils/ai_client_agent.py", "core/system_prompt.py"):
+        src = open(os.path.join(root, rel), encoding="utf-8").read()
+        assert "think_tags" not in src and "_show_thinking" not in src and "_GUIDANCE_THINK" not in src, rel
 
 
 # ---------------------------------------------------------------- Claude subscription

@@ -49,32 +49,19 @@ class AIClientAgentMixin:
     _STEER_PREFIX = ("[The user sent this message while you were working. Take it into account "
                      "as you continue this turn; work already done stands.]\n")
 
-    _GUIDANCE_THINK = (
-        '\n\n[重要：你的下一条回复必须以 <think> 标签开头。'
-        '在标签内分析以上执行结果和当前进度，'
-        '检查 Todo 列表中哪些步骤已完成（用 update_todo 标记为 done），'
-        '确认下一步计划后再继续执行。不要跳过 <think> 标签。]'
-    )
-
     def _extract_new_messages(self, working_messages, initial_msg_count):
         """提取本轮新增的消息链用于持久化，剥除 loop 内注入的多轮引导样板。
 
-        working_messages 里的 tool 消息可能被追加了 _GUIDANCE_FAIL / _GUIDANCE_THINK
+        working_messages 里的 tool 消息可能被追加了 _GUIDANCE_FAIL
         （供模型阅读），但这些不属于工具真实输出，持久化前必须剥除，否则污染历史与
         导出的训练数据。只对受影响的 tool 消息复制并清洗，其余消息保持原引用。
         """
         out = []
         for msg in working_messages[initial_msg_count:]:
             if msg.get('role') == 'tool' and isinstance(msg.get('content'), str) \
-                    and (self._GUIDANCE_THINK in msg['content']
-                         or self._GUIDANCE_FAIL in msg['content']):
+                    and self._GUIDANCE_FAIL in msg['content']:
                 cleaned = dict(msg)
-                cleaned['content'] = (
-                    msg['content']
-                    .replace(self._GUIDANCE_THINK, '')
-                    .replace(self._GUIDANCE_FAIL, '')
-                    .rstrip()
-                )
+                cleaned['content'] = msg['content'].replace(self._GUIDANCE_FAIL, '').rstrip()
                 out.append(cleaned)
             elif '_anthropic_thinking_blocks' in msg:
                 cleaned = dict(msg)
@@ -91,7 +78,7 @@ class AIClientAgentMixin:
 
         - 剥除所有头部临时 system 消息（基础 system prompt 与每轮临时注入）
         - 剥除 user 消息末尾附带的临时 <retrieved_context>...</retrieved_context>
-        - 剥除 tool 消息里的 _GUIDANCE_THINK / _GUIDANCE_FAIL 样板
+        - 剥除 tool 消息里的 _GUIDANCE_FAIL 样板
         - 剥除 reasoning_content，避免污染持久化历史
         """
         idx = 0
@@ -122,14 +109,8 @@ class AIClientAgentMixin:
                     if changed:
                         clean['content'] = new_parts
             elif role == 'tool' and isinstance(clean.get('content'), str) \
-                    and (self._GUIDANCE_THINK in clean['content']
-                         or self._GUIDANCE_FAIL in clean['content']):
-                clean['content'] = (
-                    clean['content']
-                    .replace(self._GUIDANCE_THINK, '')
-                    .replace(self._GUIDANCE_FAIL, '')
-                    .rstrip()
-                )
+                    and self._GUIDANCE_FAIL in clean['content']:
+                clean['content'] = clean['content'].replace(self._GUIDANCE_FAIL, '').rstrip()
             out.append(clean)
         return out
 
@@ -488,8 +469,7 @@ class AIClientAgentMixin:
                           on_notice: Optional[Callable[[str], None]] = None,
                           context_limit: int = 128000,
                           initial_actual_tokens: int = 0,
-                          state_context: str = '',
-                          think_tags: bool = True) -> Dict[str, Any]:
+                          state_context: str = '') -> Dict[str, Any]:
         """流式 Agent Loop
 
         Args:
@@ -1386,16 +1366,8 @@ class AIClientAgentMixin:
                     _round_failed = True
                     break
 
-            # 注意：这些引导样板只供模型在 loop 内阅读，持久化时会被
-            # _extract_new_messages 剥除，不会进入历史/训练数据。
-            # 仅在非原生推理模型且明确使用 <think> 标签模式时才注入 _GUIDANCE_THINK，
-            # 避免与 Claude / Codex / DeepSeek-V4 / Gemini-4 等原生推理渠道冲突。
-            _use_native_thinking = self.uses_native_thinking(provider, model)
-            if working_messages and working_messages[-1].get('role') == 'tool':
-                if _round_failed:
-                    working_messages[-1]['content'] += self._GUIDANCE_FAIL
-                if enable_thinking and think_tags and not _use_native_thinking:
-                    working_messages[-1]['content'] += self._GUIDANCE_THINK
+            if _round_failed and working_messages and working_messages[-1].get('role') == 'tool':
+                working_messages[-1]['content'] += self._GUIDANCE_FAIL
 
             # 保存当前轮次的内容
             full_content += round_content
@@ -1667,8 +1639,7 @@ class AIClientAgentMixin:
                               on_notice: Optional[Callable[[str], None]] = None,
                               context_limit: int = 128000,
                               initial_actual_tokens: int = 0,
-                              state_context: str = '',
-                              think_tags: bool = True) -> Dict[str, Any]:
+                              state_context: str = '') -> Dict[str, Any]:
         """JSON 模式 Agent Loop（用于不支持 Function Calling 的模型）"""
 
         if not self._tool_executor:
@@ -2146,7 +2117,6 @@ class AIClientAgentMixin:
                     break
 
             # 构造提示（带多轮思考引导）
-            think_hint = '先在<think>标签内分析执行结果和当前进度，再决定下一步。' if enable_thinking else ''
 
             todo_hint = '已完成的步骤请立即用 update_todo 标记为 done。'
             if has_failed_tools:
@@ -2155,13 +2125,13 @@ class AIClientAgentMixin:
                 prompt = ('|'.join(tool_results)
                           + f'|⚠️ 以下工具调用返回了错误（这是工具调用层面的参数/执行错误，不是Houdini节点错误，'
                           + f'无需调用check_errors，请直接根据错误原因修正参数后重试）: {fail_summary}'
-                          + f'|{think_hint}{todo_hint}请根据上述错误原因修正后继续完成任务。不要因为失败就提前结束。')
+                          + f'|{todo_hint}请根据上述错误原因修正后继续完成任务。不要因为失败就提前结束。')
             elif has_pending_todos and iteration < max_iterations - 2:
-                prompt = '|'.join(tool_results) + f'|检测到还有未完成的任务，{think_hint}{todo_hint}请继续执行。'
+                prompt = '|'.join(tool_results) + f'|检测到还有未完成的任务，{todo_hint}请继续执行。'
             elif iteration >= max_iterations - 1:
                 prompt = '|'.join(tool_results) + f'|{todo_hint}请生成最终总结，说明已完成的操作'
             else:
-                prompt = '|'.join(tool_results) + f'|{think_hint}{todo_hint}继续或总结'
+                prompt = '|'.join(tool_results) + f'|{todo_hint}继续或总结'
 
             # 使用 system 角色传递工具结果，避免与用户消息混淆
             # 注意：部分模型不支持多个 system 消息，此处使用明确的 [TOOL_RESULT] 标记

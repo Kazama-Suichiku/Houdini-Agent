@@ -13,11 +13,11 @@ import copy
 import re
 
 
-def _make_system_prompt(with_thinking=False):
+def _make_system_prompt():
     """Build the canonical Houdini TA system prompt."""
     try:
         from houdini_agent.core.system_prompt import build_system_prompt
-        return build_system_prompt(with_thinking=with_thinking)
+        return build_system_prompt()
     except Exception as e:
         print("[agent_session] system prompt fallback:", e)
         return ("You are an expert Houdini technical artist embedded as an agent. "
@@ -62,8 +62,7 @@ class BaseAgentSession:
             print(f"[{self.__class__.__name__}] external MCP unavailable:", e)
 
         self.history = []  # OpenAI-style message list (system prompt added per run)
-        self._sys_think = _make_system_prompt(True) + system_note
-        self._sys_no_think = _make_system_prompt(False) + system_note
+        self.system_prompt = _make_system_prompt() + system_note
 
     def _inject_external_tools(self, schemas):
         """MCP 后台连接完成回调：已做过延迟拆分则并入 deferred_tools 并刷新
@@ -92,12 +91,8 @@ class BaseAgentSession:
         self.client.request_stop()
 
     # ---- messages ----
-    def think_tags_for(self, think_on, provider, model):
-        """<think> 标签只给没有原生推理、且用户打开了 Think 的模型。"""
-        return bool(think_on) and not self.client.uses_native_thinking(provider, model)
-
-    def build_messages(self, with_thinking, extra_system=""):
-        sys = self._sys_think if with_thinking else self._sys_no_think
+    def build_messages(self, extra_system=""):
+        sys = self.system_prompt
         if extra_system:
             sys = sys + "\n\n" + extra_system
         return [{"role": "system", "content": sys}] + copy.deepcopy(self.history)
@@ -105,7 +100,6 @@ class BaseAgentSession:
     # ---- run one user turn ----
     def run(self, user_text, model, provider, mode, callbacks, context_limit=128000,
             enable_thinking=True, supports_vision=False, tools=None, max_iter=None,
-            think_tags=True,
             images=None, rag=True, memory=False,
             initial_actual_tokens=0, state_context=""):
         self.client.reset_stop()
@@ -124,11 +118,10 @@ class BaseAgentSession:
         else:
             content = user_text
         self.history.append({"role": "user", "content": content})
-        think_tags = self.think_tags_for(enable_thinking and think_tags, provider, model)
         extra_system = self.context_block(memory)
         if mode == "Ask":
             extra_system = (ASK_MODE_NOTE + "\n\n" + extra_system) if extra_system else ASK_MODE_NOTE
-        messages = self.build_messages(think_tags, extra_system)
+        messages = self.build_messages(extra_system)
 
         # 对齐 Claude Agent SDK：动态 RAG / 记忆只追加到本轮末尾的 user 消息，
         # 绝不插在历史前缀 messages[1:1]，保证整段历史 Prompt Cache 100% 稳定命中！
@@ -162,7 +155,6 @@ class BaseAgentSession:
             max_iterations=max_iter,
             max_tokens=None,
             enable_thinking=enable_thinking,
-            think_tags=bool(think_tags),
             supports_vision=bool(supports_vision),
             tools_override=tools_override,
             context_limit=context_limit,

@@ -3,7 +3,7 @@
 // `/` 斜杠命令与 `@` 节点路径补全；prefillComposer 信号填充输入框。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowUp, BookTemplate, Brain, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
+  ArrowUp, BookTemplate, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
   Slash, Square, AtSign, X, Trash2,
 } from "lucide-react";
 import { useCtl } from "../../store";
@@ -49,7 +49,6 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   const running = !!useCtl<boolean>("running");
   const stopping = !!useCtl<boolean>("stopping");
   const imageCount = Number(useCtl<number>("imageCount")) || 0;
-  const think = useCtl<boolean>("showThinking") !== false;
   const confirmMode = !!useCtl<boolean>("confirmMode");
   const { mode, setMode, draft, setDraft } = useComposer();
   const [text, setTextState] = useState(draft);
@@ -342,11 +341,6 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
             <div className="cp-bar-l">
               <PlusMenu lang={lang} items={plusItems} badge={imageCount} />
               <ModeMenu lang={lang} mode={mode} onPick={(m) => act("setMode", m).then((ok) => ok !== false && setMode(m))} />
-              <Tooltip label={think ? t(lang, "显示思考过程：开", "Show thinking: on") : t(lang, "显示思考过程：关", "Show thinking: off")}>
-                <button className={cx("cp-pill", "cp-toggle", think && "is-on")} onClick={() => act("setThink", !think)}>
-                  <Brain /><span>Think</span>
-                </button>
-              </Tooltip>
               <Tooltip label={confirmMode
                 ? t(lang, "修改 Houdini 场景前会先询问确认（点击切换）", "Asks before changing the Houdini scene (click to toggle)")
                 : t(lang, "自动执行场景工具（点击开启执行前确认）", "Runs scene tools automatically (click to ask first)")}>

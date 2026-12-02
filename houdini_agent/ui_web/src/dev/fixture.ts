@@ -2,7 +2,7 @@
 import type { Snapshot } from "../types";
 
 const ctl: Record<string, any> = {
-  provider: "duojie", providerLabel: "Duojie", model: "claude-opus-5-5", showThinking: true,
+  provider: "duojie", providerLabel: "Duojie", model: "claude-opus-5-5",
   reasoningEffort: "medium", reasoningEffortLabel: "推理 · 中", running: false, confirmMode: false,
   askDeleteSession: true, cookRealtime: true, canGoBack: false, canGoForward: false, autoSilentUpdate: true,
   appVersion: "2.1.8", memoryEnabled: true, imageCount: 0, fontScale: 1, appTheme: "graphite",

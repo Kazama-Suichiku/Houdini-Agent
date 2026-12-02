@@ -85,7 +85,7 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
         onClick={(e) => { setAnchor(e.currentTarget); setOpen((o) => !o); setQ(""); }}
         aria-label={t(lang, "选择模型", "Choose model")}>
         <span className="cp-model-name">{model || t(lang, "模型", "Model")}</span>
-        {effShort && <span className="cp-model-eff">{effShort}</span>}
+        {effShort && <span className="cp-model-eff">· {effShort}</span>}
         <ChevronDown className="cp-chev" />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} placement={placement} className="mp">
@@ -123,8 +123,8 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
           })}
         </div>
         {efforts.length > 0 && (
-          <div className="mp-effort">
-            <span className="mp-effort-label">{t(lang, "推理强度", "Reasoning")}</span>
+          <div className="mp-effort" title={t(lang, "强度越高，思考越充分，但更慢、更耗额度。", "Higher effort thinks more thoroughly but takes longer and uses more of your limits.")}>
+            <span className="mp-effort-label">{t(lang, "思考强度", "Effort")}</span>
             <div className="mp-seg">
               {efforts.map((e) => (
                 <button key={e.val} className={cx("mp-seg-btn", (e.checked || e.val === effort) && "is-on")}

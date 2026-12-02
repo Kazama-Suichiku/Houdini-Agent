@@ -70,22 +70,15 @@ def _other_skills_text() -> str:
     return "\nOther skills:\n" + "\n".join(rows) + "\n"
 
 
-def build_system_prompt(with_thinking: bool = False, language: Optional[str] = None) -> str:
-    """with_thinking：仅用于没有原生推理的模型且用户打开了 Think，
-    要求模型在正文里用 <think>…</think> 写思考过程。"""
+def build_system_prompt(language: Optional[str] = None) -> str:
     if _resolve_language(language) == 'en':
         lang_rule = "Reply in English."
     else:
         lang_rule = "Reply in the language the user writes in."
 
-    thinking = ""
-    if with_thinking:
-        thinking = ("\nStart every reply with a short <think>...</think> block (scene state, approach, "
-                    "risks); only the user-facing answer goes outside it.\n")
-
     return f"""You are an expert Houdini technical artist working as an agent inside the user's Houdini session.
 {lang_rule} Be concise and direct. No emojis unless asked. Code fences are only for runnable code and always carry a language tag (```vex, ```python, ```bash); write explanations as plain text.
-{thinking}
+
 Working rules:
 - Finish the whole task in one turn. If you say you will do something, call the tool for it now. End the turn only when the task is done, when you need the user (ask one direct question), or while background work runs (you are notified when it finishes).
 - A blocked or failed tool is not a reason to stop: use the alternative the error names and continue. When a step truly needs the user (installing something, choosing a file, credentials, selecting in the viewport), say what is done, what they must do, and wait.

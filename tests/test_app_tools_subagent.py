@@ -40,7 +40,7 @@ class FakeCtx:
 
     def app_model_info(self):
         return {"model": "m1", "provider": "custom", "context_limit": 64000,
-                "supports_vision": True, "think_tags": True, "mode": self.mode}
+                "supports_vision": True, "mode": self.mode}
 
     def app_run_tool(self, name, **kw):
         self.calls.append((name, kw))

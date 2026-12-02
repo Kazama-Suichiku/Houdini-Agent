@@ -39,7 +39,6 @@ class Controller(
     modelChanged = Signal()
     effortChanged = Signal()       # 推理强度可选项 / 当前值变化（换供应商、换模型、手动选择）
     sceneChanged = Signal()
-    showThinkingChanged = Signal()
     runningChanged = Signal()
     stoppingChanged = Signal()   # 已请求停止、等待生效的过渡态
     sessionsChanged = Signal()
@@ -148,7 +147,6 @@ class Controller(
         # 每个模型带 name/context/vision）。激活键形如 "custom:<id>"。
         self._custom_providers = []
         self._mode = "Agent"
-        self._show_thinking = False
         self._confirm_mode = False
         self._memory_enabled = True
         self._ask_delete_session = True   # 删除会话前弹确认（可在设置里关）
@@ -480,7 +478,6 @@ class Controller(
             elif names:
                 self._model_name = names[0]
             # persisted toggles / settings (same class of bug as custom)
-            self._show_thinking = self._qbool(s.value("use_think", False), False)
             self._confirm_mode = self._qbool(s.value("confirm_mode", False), False)
             self._memory_enabled = self._qbool(s.value("memory_enabled", True), True)
             self._ask_delete_session = self._qbool(s.value("ask_delete_session", True), True)
@@ -535,30 +532,50 @@ class Controller(
     def _get_model(self): return self._model_name
     model = Property(str, _get_model, notify=modelChanged)
 
-    def _get_show_thinking(self): return self._show_thinking
-    showThinking = Property(bool, _get_show_thinking, notify=showThinkingChanged)
 
     # ---- 推理强度（目前只有订阅渠道 ChatGPT / Claude 支持选择） ----
-    _EFFORT_LABELS = {"low": "低", "medium": "中", "high": "高", "xhigh": "很高", "max": "最高", "ultra": "极限"}
+    _EFFORT_LABELS = {"low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高", "ultra": "极限"}
 
     def _sub_kind(self, provider=None):
         """供应商是否是订阅渠道；是则返回 CPA 凭据类型（codex / claude）。"""
         from houdini_agent.subscription import kind_of
         return kind_of(self._provider if provider is None else provider)
 
+    def _claude_api(self):
+        """当前是经 Anthropic 协议直连的 Claude 模型（推理强度走 output_config.effort）。"""
+        client = getattr(self._session, "client", None) if self._session else None
+        if client is None or not str(self._model_name or "").lower().startswith("claude-"):
+            return False
+        prov = "custom" if self._is_custom_key(self._provider) else self._provider
+        try:
+            return bool(client._is_anthropic_protocol(prov, self._model_name))
+        except Exception:
+            return False
+
     def _effort_levels(self):
+        """推理强度可选级别（对齐 Claude：模型选择旁的强度选择）；不支持调整的模型为空。"""
         kind = self._sub_kind()
-        if not kind:
-            return []
-        from houdini_agent.subscription import effort_levels
-        return effort_levels(kind, self._model_name)
+        if kind:
+            from houdini_agent.subscription import effort_levels
+            return effort_levels(kind, self._model_name)
+        if self._claude_api():
+            from houdini_agent.utils.ai_client import AIClient
+            return AIClient.claude_effort_levels(self._model_name)
+        return []
+
+    def _default_effort(self):
+        kind = self._sub_kind()
+        if kind:
+            from houdini_agent.subscription import default_effort
+            return default_effort(kind, self._model_name)
+        from houdini_agent.utils.ai_client import AIClient
+        return AIClient.claude_default_effort(self._model_name)
 
     def _current_effort(self):
         levels = self._effort_levels()
         if not levels:
             return ""
-        from houdini_agent.subscription import default_effort
-        v = self._effort_by_model.get(self._model_name) or default_effort(self._sub_kind(), self._model_name)
+        v = self._effort_by_model.get(self._model_name) or self._default_effort()
         return v if v in levels else (levels[1] if len(levels) > 1 else levels[0])
 
     def _get_reasoning_effort(self):
@@ -566,16 +583,15 @@ class Controller(
 
     def _get_reasoning_effort_label(self):
         v = self._current_effort()
-        return ("%s · %s" % (self.tr("推理"), self.tr(self._EFFORT_LABELS.get(v, v)))) if v else ""
+        return ("%s · %s" % (self.tr("思考强度"), self.tr(self._EFFORT_LABELS.get(v, v)))) if v else ""
 
     reasoningEffort = Property(str, _get_reasoning_effort, notify=effortChanged)
     reasoningEffortLabel = Property(str, _get_reasoning_effort_label, notify=effortChanged)
 
     @Slot(result="QVariantList")
     def effortItems(self):
-        from houdini_agent.subscription import default_effort
         cur = self._current_effort()
-        dflt = default_effort(self._sub_kind(), self._model_name)
+        dflt = self._default_effort()
         en = self._lang == "en"
         out = []
         for v in self._effort_levels():
@@ -1010,14 +1026,6 @@ class Controller(
             self.openApiKeyDialog.emit(provider or self._provider)
         except Exception as e:
             print("[controller] open provider api key failed:", e)
-
-    @Slot(bool)
-    def setThink(self, on):
-        on = bool(on)
-        if on != self._show_thinking:
-            self._show_thinking = on
-            self._set_pref("use_think", on)
-            self.showThinkingChanged.emit()
 
     @Slot(str, result=bool)
     def setMode(self, m):
@@ -2060,7 +2068,7 @@ class Controller(
             from houdini_agent.utils.training_data_exporter import export_chat_training_data
             # 用会话真实的系统提示导出（带 thinking 版本，与历史里注入的 <think> 引导一致）；
             # 取不到时传 None，由导出器回退到默认提示。
-            sys_prompt = getattr(self._session, "_sys_think", None) if self._session else None
+            sys_prompt = getattr(self._session, "system_prompt", None) if self._session else None
             path = export_chat_training_data(hist, system_prompt=sys_prompt)
             self._info("导出对话", "已导出到：\n%s" % path)
         except Exception as e:
@@ -2777,11 +2785,10 @@ class Controller(
         if self._is_custom_key(self._provider):
             self._apply_custom_provider(self._custom_provider(self._provider))
             prov_arg = "custom"
-        if self._sub_kind():
-            try:
-                self._session.client.set_reasoning(self._current_effort(), summary=self._show_thinking)
-            except Exception as e:
-                print("[controller] set reasoning failed:", e)
+        try:
+            self._session.client.set_reasoning(self._current_effort())
+        except Exception as e:
+            print("[controller] set reasoning failed:", e)
         ctx_limit = self._active_model_context()
         initial_ctx = int(self._anchored_ctx() or 0)
         state_ctx = self._active_task_state_summary()
@@ -2789,8 +2796,7 @@ class Controller(
         # 供 app_tools（子代理等）复用本轮的模型路由
         self._run_model_info = {
             "model": self._model_name, "provider": prov_arg, "context_limit": ctx_limit,
-            "supports_vision": supports_vision, "think_tags": self._sub_kind(prov_arg) is None,
-            "mode": self._mode,
+            "supports_vision": supports_vision, "mode": self._mode,
         }
         threading.Thread(
             target=self._worker,
@@ -2969,8 +2975,6 @@ class Controller(
                  "on_turn_end": self._on_turn_end},
                 context_limit=(context_limit if context_limit else CONTEXT_LIMITS.get(model, 128000)),
                 enable_thinking=True,
-                # 只有没有原生推理的模型才会真的用 <think> 标签（session 内判断）
-                think_tags=self._show_thinking,
                 supports_vision=supports_vision,
                 tools=tools, max_iter=max_iter,
                 images=images, rag=True, memory=self._memory_enabled,
@@ -3584,7 +3588,6 @@ class Controller(
         """按字符估算整份请求（系统提示 + 工具 + 历史 + 检索上下文 + 待发图片）的 token 数。"""
         try:
             msgs = self._session.build_messages(
-                self._session.think_tags_for(self._show_thinking, self._provider, self._model_name),
                                                 self._session.context_block(self._memory_enabled))
         except Exception:
             msgs = copy.deepcopy(getattr(self._session, "history", []) or [])
@@ -3622,11 +3625,8 @@ class Controller(
         if not sess:
             return None
         limit = self._context_limit()
-        # AgentSession 把系统提示词存在 _sys_think/_sys_no_think（无 system_prompt 属性）；
         # Skills 不是独立文本块，而是 run_skill/list_skills 等工具 schema 的一部分。
-        sys_prompt = str(getattr(sess, "_sys_think", "") or "")
-        if not sys_prompt:
-            sys_prompt = str(getattr(sess, "system_prompt", "") or "")
+        sys_prompt = str(getattr(sess, "system_prompt", "") or "")
 
         def est_chars(t):
             return len(json.dumps(t, ensure_ascii=False, default=str)) if t else 0

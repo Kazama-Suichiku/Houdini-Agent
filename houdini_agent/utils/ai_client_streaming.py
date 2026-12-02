@@ -281,8 +281,17 @@ class AIClientStreamingMixin:
         if system_text:
             payload['system'] = system_text
 
-        # 思考模式：Anthropic 要求启用 thinking 时不得传非 1.0 的 temperature，且 budget_tokens 必须严格小于 max_tokens
-        if enable_thinking and eff_max_tokens >= 2048:
+        # 当前 Claude 模型：自适应思考 + 推理强度（output_config.effort），并请求可读的思考摘要。
+        # 这些模型拒绝 budget_tokens 与 temperature（400）。
+        claude_levels = self.claude_effort_levels(model)
+        if claude_levels:
+            payload['thinking'] = {'type': 'adaptive', 'display': 'summarized'}
+            eff = self._REASONING_EFFORT if self._REASONING_EFFORT in claude_levels \
+                else self.claude_default_effort(model)
+            payload['output_config'] = {'effort': eff}
+        # 其它走 Anthropic 协议的模型（如 GLM）：旧式思考预算；启用 thinking 时不得传非 1.0 的 temperature，
+        # 且 budget_tokens 必须严格小于 max_tokens
+        elif enable_thinking and eff_max_tokens >= 2048:
             payload['thinking'] = {
                 'type': 'enabled',
                 'budget_tokens': min(eff_max_tokens - 1024, 10000),
@@ -737,11 +746,10 @@ class AIClientStreamingMixin:
         # 订阅渠道（ChatGPT / Claude via 本机 CPA）：推理强度由用户在顶栏选择（set_reasoning）。
         # Codex：CPA 只有在请求带推理强度时才请求摘要；auto 级别下 gpt-6.1-sol 等几乎不返回，
         # detailed 才会稳定流式返回（→ reasoning_content）。Claude：推理强度只控制深度，
-        # 是否返回思考内容要靠显式的 reasoning.summary。关闭 Think 时显式不要摘要。
+        # 是否返回思考内容要靠显式的 reasoning.summary（思考始终显示在过程组里）。
         if self._sub_kind(provider):
             payload['reasoning_effort'] = self._REASONING_EFFORT or 'medium'
-            want_summary = enable_thinking and self._REASONING_SUMMARY
-            payload['reasoning'] = {'summary': 'detailed' if want_summary else 'none'}
+            payload['reasoning'] = {'summary': 'detailed' if enable_thinking else 'none'}
 
         # DeepSeek V4 thinking 参数（v4-flash / v4-pro 显式启用思考）
         if provider == 'deepseek' and enable_thinking and 'deepseek-v4' in model.lower():

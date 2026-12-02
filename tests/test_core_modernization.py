@@ -38,7 +38,9 @@ def test_anthropic_convert_roundtrips_thinking_blocks():
     assert blocks[2]['type'] == 'tool_use'
 
 
-def test_anthropic_stream_omits_temperature_when_thinking_enabled():
+def test_anthropic_stream_thinking_and_effort():
+    """当前 Claude 模型：自适应思考 + output_config.effort（不传 budget_tokens / temperature，否则 400）；
+    其它走 Anthropic 协议的模型（GLM）保持思考预算。"""
     captured = {}
 
     class _FakeResp:
@@ -63,16 +65,25 @@ def test_anthropic_stream_omits_temperature_when_thinking_enabled():
         def _get_api_url(self, provider, model):
             return 'https://api.anthropic.com/v1/messages'
 
-    c = _Client()
-    list(c._chat_stream_anthropic(
-        messages=[{'role': 'user', 'content': 'hi'}],
-        model='claude-fable-5-2', provider='anthropic',
-        temperature=0.17, max_tokens=4096, enable_thinking=True, api_key='k',
-    ))
-    p = captured['payload']
-    assert 'thinking' in p
-    assert p['thinking']['budget_tokens'] < p['max_tokens']
-    assert 'temperature' not in p
+    def run(model, effort=''):
+        c = _Client()
+        c.set_reasoning(effort)
+        list(c._chat_stream_anthropic(
+            messages=[{'role': 'user', 'content': 'hi'}],
+            model=model, provider='anthropic',
+            temperature=0.17, max_tokens=4096, enable_thinking=True, api_key='k',
+        ))
+        return captured['payload']
+
+    p = run('claude-opus-5-5')
+    assert p['thinking'] == {'type': 'adaptive', 'display': 'summarized'}
+    assert p['output_config'] == {'effort': 'medium'}            # Opus 5.5 的默认强度
+    assert 'temperature' not in p and 'budget_tokens' not in p['thinking']
+    assert run('claude-fable-5-2', 'xhigh')['output_config'] == {'effort': 'xhigh'}
+    assert run('claude-sonnet-4-6', 'xhigh')['output_config'] == {'effort': 'high'}   # 4.6 没有 xhigh → 默认
+    p = run('glm-5')
+    assert p['thinking']['type'] == 'enabled' and p['thinking']['budget_tokens'] < p['max_tokens']
+    assert 'output_config' not in p and 'temperature' not in p
 
 
 def test_openai_o_series_omits_temperature():
@@ -127,7 +138,6 @@ def test_turn_dedup_cache_invalidates_params_on_set_and_never_caches_perf_stop()
             self._batch_tool_executor = None
 
         def is_reasoning_model(self, model): return False
-        def uses_native_thinking(self, provider, model): return False
 
         def _exec(self, tool_name, **kw):
             self.exec_log.append(tool_name)
@@ -197,56 +207,16 @@ def test_turn_dedup_cache_invalidates_params_on_set_and_never_caches_perf_stop()
     assert param_msgs == ['tx=5.0']
 
 
-# ── 3. _GUIDANCE_THINK skipped for think_tags=False & native reasoning ──────
-
-def test_guidance_think_not_injected_when_think_tags_false():
-    seen_tool_contents = []
-
-    class _Agent(AIClientContextMixin, AIClientAgentMixin):
-        _QUERY_TOOLS = frozenset()
-        _OP_TOOLS = frozenset()
-
-        def __init__(self):
-            self._stop_event = threading.Event()
-            self._RE_CLEAN_PATTERNS = []
-            self._tool_executor = lambda n, **kw: {'success': True, 'result': 'ok_val'}
-            self.turn = 0
-
-        def is_reasoning_model(self, model): return False
-        def uses_native_thinking(self, provider, model): return False
-
-        def chat_stream(self, **kwargs):
-            self.turn += 1
-            for m in kwargs['messages']:
-                if m.get('role') == 'tool':
-                    seen_tool_contents.append(m['content'])
-            if self.turn == 1:
-                yield {'type': 'tool_call', 'tool_call': {
-                    'id': 't1', 'type': 'function', 'function': {'name': 'list_children', 'arguments': '{}'},
-                }}
-            else:
-                yield {'type': 'content', 'content': 'finished'}
-            yield {'type': 'done', 'usage': {}}
-
-    a = _Agent()
-    a.agent_loop_stream(
-        messages=[{'role': 'system', 'content': 's'}, {'role': 'user', 'content': 'u'}],
-        model='gpt-6.2-sol', provider='codex',
-        enable_thinking=True, think_tags=False, tools_override=[],
-    )
-    assert seen_tool_contents == ['ok_val']
-
-
 # ── 4. Slimmed system prompt ─────
 
 def test_canonical_system_prompt_is_slim_and_complete():
     from houdini_agent.core.system_prompt import ROUTES
-    p_think = build_system_prompt(with_thinking=True, language='zh')
+    p_zh = build_system_prompt(language='zh')
     p_no = build_system_prompt(language='en')
     # 路由层：领域细节在 skill 里，不往系统提示词堆
-    assert AIClientContextMixin._estimate_text_tokens(p_think) < 1800
-    # <think> 格式默认关闭，只有显式要求时才出现
-    assert '<think>' in p_think and '<think>' not in p_no
+    assert AIClientContextMixin._estimate_text_tokens(p_zh) < 1800
+    # 不再要求模型写 <think>：现在的模型都有原生思考
+    assert '<think>' not in p_zh and '<think>' not in p_no
     for must_have in ('/obj/', 'verify_and_summarize', 'layout_nodes', 'collapse_into_subnet',
                       'run_skill', 'Finish the whole task in one turn'):
         assert must_have in p_no, must_have

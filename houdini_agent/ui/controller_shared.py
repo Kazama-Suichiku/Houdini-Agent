@@ -269,7 +269,7 @@ UI_EN = {
     "模型列表已更新": "Model list updated",
     "模型列表刷新失败，已沿用本地列表": "Failed to refresh models; using the local list",
     "刷新中…": "Refreshing…", "模型更新于": "Models updated at", "尚未自动刷新": "Not refreshed yet",
-    "推理": "Effort", "低": "Low", "中": "Medium", "高": "High", "很高": "Very high",
+    "思考强度": "Effort", "低": "Low", "中": "Medium", "高": "High", "超高": "Extra high",
     "最高": "Max", "极限": "Ultra", "默认": "default", "未登录": "signed out",
     "登录 ChatGPT 订阅…": "Sign in to ChatGPT plan…", "账号：": "Account: ",
     "请先登录 ChatGPT 订阅": "Sign in to your ChatGPT plan first",

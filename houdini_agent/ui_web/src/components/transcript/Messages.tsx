@@ -217,7 +217,7 @@ export function UnknownRow({ row }: { row: Row }) {
   return text ? <div className="msg-unknown">{text}</div> : null;
 }
 
-/** showThinking 变化时（Process 内部用 useCtl）无需重渲染整行；这里导出供 Transcript 使用 */
+/** 供 Transcript 使用 */
 export function useRunning() {
   return !!useCtl<boolean>("running");
 }

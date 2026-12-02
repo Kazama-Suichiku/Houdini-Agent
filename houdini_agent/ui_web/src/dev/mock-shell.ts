@@ -136,7 +136,6 @@ const handlers: Record<string, (args: any[]) => any> = {
     setTimeout(() => setCtl({ modelsRefreshing: false, modelsUpdatedAt: new Date().toTimeString().slice(0, 5) }), 1200);
   },
   setMode: () => true,
-  setThink: ([on]) => setCtl({ showThinking: !!on }),
   setConfirmMode: ([on]) => setCtl({ confirmMode: !!on }),
   setAskDeleteSession: ([on]) => setCtl({ askDeleteSession: !!on }),
   setAppTheme: ([v]) => setCtl({ appTheme: v }),

@@ -3,6 +3,7 @@ import os
 import sys
 import ssl
 import json
+import re
 from typing import List, Dict, Optional, Any
 
 from shared.common_utils import load_config, save_config
@@ -40,7 +41,6 @@ class AIClientProvidersMixin:
 
     # ChatGPT 订阅（codex）推理设置：由 UI 在每轮开始前写入（set_reasoning）
     _REASONING_EFFORT: str = ''
-    _REASONING_SUMMARY: bool = True
 
     # Custom provider 运行时配置
     _CUSTOM_API_URL: str = ''
@@ -236,11 +236,38 @@ class AIClientProvidersMixin:
         }
         return names.get(provider, provider)
 
-    def set_reasoning(self, effort: str = '', summary: bool = True):
-        """ChatGPT 订阅的推理强度（low / medium / high / xhigh / max / ultra，空 = medium）
-        与是否请求推理摘要（关闭 Think 时不请求，省掉生成摘要的开销）。"""
+    def set_reasoning(self, effort: str = ''):
+        """本轮的推理强度：订阅渠道（ChatGPT / Claude / 反重力）与经 Anthropic 协议调用的 Claude 模型。
+        空 = 用该模型的默认强度。"""
         self._REASONING_EFFORT = (effort or '').strip().lower()
-        self._REASONING_SUMMARY = bool(summary)
+
+    _CLAUDE_ID = re.compile(r"claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d+))?(?![\d])", re.I)
+
+    @classmethod
+    def claude_effort_levels(cls, model: str) -> list:
+        """Claude API 的 output_config.effort 可选级别（按模型）；不支持 effort 的旧模型返回空。"""
+        m = cls._CLAUDE_ID.search(str(model or ""))
+        if not m:
+            return []
+        tier, major, minor = m.group(1).lower(), int(m.group(2)), int(m.group(3) or 0)
+        allv = ["low", "medium", "high", "xhigh", "max"]
+        if major >= 5:
+            return allv if (tier != "haiku" or (major, minor) >= (5, 5)) else []
+        if tier == "opus" and minor >= 7:
+            return allv
+        if tier in ("opus", "sonnet") and minor == 6:
+            return ["low", "medium", "high", "max"]
+        if tier == "opus" and minor == 5:
+            return ["low", "medium", "high"]
+        return []
+
+    @classmethod
+    def claude_default_effort(cls, model: str) -> str:
+        """Claude API 不传 effort 时的级别：Opus 5.5 / Haiku 5.5 是 medium，其余 high。"""
+        m = cls._CLAUDE_ID.search(str(model or ""))
+        if m and m.group(1).lower() in ("opus", "haiku") and (int(m.group(2)), int(m.group(3) or 0)) == (5, 5):
+            return "medium"
+        return "high"
 
     def set_custom_provider(self, api_url: str, api_key: str = '', supports_fc: bool = True,
                             anthropic_protocol: bool = False):
@@ -342,13 +369,6 @@ class AIClientProvidersMixin:
             or 'reasoner' in m or 'r1' in m
             or m == 'glm-4.7'
         )
-
-    def uses_native_thinking(self, provider: str, model: str) -> bool:
-        """模型自带推理通道（API 推理字段 / Anthropic thinking / 订阅渠道），不需要 <think> 标签。"""
-        sub = getattr(self, "_sub_kind", None)
-        return bool(self.is_reasoning_model(model)
-                    or self._is_anthropic_protocol(provider, model)
-                    or (sub is not None and sub(provider) is not None))
 
     @staticmethod
     def is_glm47(model: str) -> bool:

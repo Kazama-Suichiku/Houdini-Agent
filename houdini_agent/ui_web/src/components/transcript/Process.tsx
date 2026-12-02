@@ -5,7 +5,6 @@ import {
   Link2, ListChecks, Network, Search, Settings2, Sparkles, SquareTerminal, Trash2, Wrench, X,
 } from "lucide-react";
 import type { Block } from "../../types";
-import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Spinner, cx } from "../ui";
 import { Markdown } from "../markdown/Markdown";
@@ -156,9 +155,8 @@ const ShellRow = memo(function ShellRow({ step }: { step: ShellStep }) {
 /** 一段连续的思考 / 工具块 */
 export const ProcessSection = memo(function ProcessSection({ blocks, live }: { blocks: Block[]; live: boolean }) {
   const L = useLang();
-  const showThinking = useCtl<boolean>("showThinking") !== false;
   const all = useMemo(() => collect(blocks), [blocks]);
-  const steps = useMemo(() => (showThinking ? all : all.filter((s) => s.kind !== "think")), [all, showThinking]);
+  const steps = all;
   const [override, setOverride] = useState<boolean | null>(null);
 
   const tools = all.filter((s): s is ToolStep => s.kind === "tool");
@@ -184,7 +182,7 @@ export const ProcessSection = memo(function ProcessSection({ blocks, live }: { b
     else title = t(L, "正在执行脚本…", "Running script…");
   } else {
     const parts: string[] = [];
-    if (nThink && showThinking) parts.push(thinkSecs > 0 ? t(L, "思考 ", "Thought for ") + fmtSecs(thinkSecs, L) : t(L, "思考过程", "Thinking"));
+    if (nThink) parts.push(thinkSecs > 0 ? t(L, "思考 ", "Thought for ") + fmtSecs(thinkSecs, L) : t(L, "思考过程", "Thinking"));
     if (tools.length) parts.push(t(L, `运行 ${tools.length} 个工具`, `ran ${tools.length} tool${tools.length > 1 ? "s" : ""}`));
     if (!parts.length) parts.push(t(L, "运行脚本", "Ran scripts"));
     title = parts.join(" · ");
