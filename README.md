@@ -4,7 +4,7 @@
 
 An AI agent for SideFX Houdini. Houdini Agent is a standalone desktop app (Qt shell + a web front end in QtWebEngine, laid out like the Claude desktop app) that connects to one or more running Houdini sessions over a local TCP **bridge** and works on the scene through an autonomous tool-calling loop: it reads and builds node networks, writes VEX wrangles, runs Python and shell commands, renders ROPs in the background, reads and edits files, searches the web and the bundled Houdini docs, plans complex tasks, delegates research to subagents, generates and imports 3D assets with **Meshy AI**, and remembers user preferences across sessions.
 
-It is extensible without touching the code: Agent Skills (`SKILL.md` folders), instruction files (`HOUDINI_AGENT.md`), file-based memory, `hooks.json` command hooks, Python plugins and external MCP servers.
+It is extensible without touching the code: Agent Skills (`SKILL.md` folders), instruction files (`HOUDINI_AGENT.md`), file-based memory, `hooks.json` command hooks and external MCP servers.
 
 ## Core Features
 
@@ -64,13 +64,13 @@ User request → model → tool calls → results → more tool calls → … �
 - **Projects** — bind a project to a .hip folder with its own instructions; settings and templates can be exported/imported as a secret-free JSON bundle.
 - **Watch tasks** — recurring prompt runs, Houdini connection checks or Meshy background-task checks, with desktop notifications.
 - **Context popover** — used / limit tokens with a per-category breakdown and a "compact now" button.
-- **Settings** — General (language, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Plugins, Memory, About (version, update check, automatic background updates).
+- **Settings** — General (language, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Skills, Memory, About (version, update check, automatic background updates).
 - **Meshy library** — a side panel listing your Meshy generation history with thumbnails, one-click import into Houdini, and account / credit balance.
 - **Bilingual** — Chinese / English UI (Settings › General). With the English UI the agent replies in English; otherwise it replies in the user's language.
 
 ## Tools
 
-92 built-in tools, plus tools registered by plugins and tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
+92 built-in tools, plus tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
 
 ### Node Operations
 
@@ -260,7 +260,7 @@ Built-in skills (`houdini_agent/skills/`):
 | App | `meshy-3d-workflow`, `agent-runtime` (the app's own tool-execution rules), `memory-consolidate` (memory cleanup) |
 
 - **User skills** live in `%LOCALAPPDATA%\HoudiniAgent\skills\<name>\SKILL.md` (override with `HOUDINI_AGENT_USER_SKILLS`). The agent can write them with `create_skill` / `update_skill`; a built-in skill with the same name takes precedence.
-- An extra skill folder can be set in Settings › Plugins (stored as `[skills] user_skill_dir` in `houdini_ai.ini`); its skills get a `user_` prefix.
+- An extra skill folder can be set in Settings › Skills (stored as `[skills] user_skill_dir` in `houdini_ai.ini`); its skills get a `user_` prefix.
 - A skill can declare a Houdini version in `metadata.version_houdini` (`"21"`, `"21.5"` or `"20+"`) and is registered only for matching Houdini versions.
 
 ## Memory, Instructions & Extensions
@@ -297,16 +297,6 @@ Each command receives one JSON line on stdin (`hook_event_name` plus the event's
 - **Stop** runs when the model is about to end its turn and receives `last_assistant_message`, `stop_hook_active` and `hip`. Blocking keeps the turn going with the reason as the next message (at most 3 consecutive blocks; `stop_hook_active` is true once a Stop hook has already blocked in this turn).
 - **SessionStart** runs in the background when a new chat is created (`session_id`).
 
-### Plugins
-
-Python plugins in `plugins/` are loaded in the app process (files starting with `_` are skipped). A plugin defines `PLUGIN_INFO` and `register(ctx)`:
-
-- `ctx.on(event, callback, priority)` — events `on_before_request` (can modify the messages), `on_after_response`, `on_before_tool`, `on_after_tool`, `on_content_chunk`, `on_session_start`, `on_session_end`
-- `ctx.register_tool(name, description, schema, handler)` — a tool offered in Agent mode from the next new chat; always confirm-gated in confirm mode
-- `ctx.get_setting` / `ctx.set_setting`, `ctx.log`, and the `@hook` / `@tool` decorators
-
-Plugins are enabled, disabled, reloaded and configured in Settings › Plugins; state is kept in `config/plugins.json`. See [`plugins/PLUGIN_DEV_GUIDE.md`](plugins/PLUGIN_DEV_GUIDE.md) and `plugins/_example_plugin.py`.
-
 ### External MCP Servers
 
 `%LOCALAPPDATA%\HoudiniAgent\mcp_servers.json` uses the Claude Desktop / Claude Code `mcpServers` format:
@@ -334,8 +324,7 @@ Houdini-Agent/
 ├── installer/HoudiniAgent.iss   # Inno Setup script (per-user install, no admin)
 ├── pytest.ini, tests/           # Offline test suite (no Houdini, no network); CI in .github/workflows/tests.yml
 ├── assets/                      # App icon
-├── config/                      # houdini_ai.ini (keys & settings, gitignored), plugins.json
-├── plugins/                     # Python plugins + PLUGIN_DEV_GUIDE.md + _example_plugin.py
+├── config/                      # houdini_ai.ini (keys & settings, gitignored)
 ├── Doc/                         # Offline docs: nodes / vex / hom zips and knowledge bases (Labs, heightfields, Copernicus, MPM, ML, VEX)
 ├── lib/                         # Bundled dependencies (requests, urllib3, certifi, trafilatura, lxml, …)
 ├── shared/common_utils.py       # Config / cache paths and ini helpers
@@ -359,7 +348,7 @@ Houdini-Agent/
     │   ├── task_ledger.py       # Per-.hip record of node changes, used after compaction and in new sessions
     │   ├── tool_observability.py # Local tool-call log (cache/telemetry/tool_calls.jsonl)
     │   └── app_tools/           # App-side tools: file_ops, bg_jobs, subagent, mcp_external, memory_tools,
-    │                            #   houdini_extra, checkpoints, skill_tools, schedule_tools, plugin_tools, tool_search
+    │                            #   houdini_extra, checkpoints, skill_tools, schedule_tools, tool_search
     ├── meshy/                   # Meshy client, schemas, background orchestration, Houdini import/export,
     │                            #   animation library, telemetry
     ├── skills/                  # Built-in SKILL.md skills + loader
@@ -381,8 +370,6 @@ Houdini-Agent/
         ├── plan_manager.py      # Plan tool schemas
         ├── doc_rag.py           # Local doc index
         ├── web_searcher.py      # Web search and page fetching
-        ├── hooks.py             # Plugin system
-        ├── tool_registry.py     # Registry of core / skill / plugin tools (Settings › Plugins tool list)
         ├── token_optimizer.py   # Token counting
         ├── training_data_exporter.py, updater.py, lang.py
         └── mcp/                 # Houdini-side tool implementations (client.py + tools/), node_inputs.json
@@ -441,7 +428,7 @@ User message
   → system prompt + instructions + MEMORY.md indexes + history
   → + per-turn context (doc snippets, recalled memories) appended to the latest user message
   → model (streaming: thinking, text, tool calls)
-  → tool executor: hooks.json PreToolUse → plugin on_before_tool → confirm gate → checkpoint
+  → tool executor: hooks.json PreToolUse → confirm gate → checkpoint
       → app-side tool | connection tool | Meshy | bridge / Houdini main thread
   → results back to the model → …
   → output cut by the token limit? → continue message (cut tool call dropped)

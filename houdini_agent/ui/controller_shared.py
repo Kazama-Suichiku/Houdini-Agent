@@ -118,7 +118,7 @@ CONFIRM_TOOLS = {"create_node", "create_nodes_batch", "create_wrangle_node", "de
                  "close_houdini_instance"}
 CONFIRM_TOOLS = CONFIRM_TOOLS | _app_tools.confirm_names()
 
-# Meshy 集成（自包含包，import 即自注册到 ToolRegistry）。
+# Meshy 集成（自包含包）。
 # 网络工具在 app 侧后台线程执行；生成类工具消耗 credits，纳入确认门。
 try:
     from houdini_agent import meshy as _meshy

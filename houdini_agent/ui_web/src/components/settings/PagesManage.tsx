@@ -1,11 +1,11 @@
-// 设置：记忆 / 插件与工具
-import { useEffect, useMemo, useState } from "react";
-import { Brain, FilePen, FolderOpen, RotateCcw, Search, Settings2, Trash2, ExternalLink } from "lucide-react";
+// 设置：记忆 / Skills
+import { useState } from "react";
+import { Brain, FilePen, FolderOpen, Search, Trash2, ExternalLink } from "lucide-react";
 import { Button, IconButton, Switch } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
-import { Badge, Empty, Field, Modal, Row, Section, Tabs, TextInput } from "../dialogs/kit";
-import { rpc, rpcSafe, useRpc } from "../dialogs/rpc";
+import { Empty, Row, Tabs, TextInput } from "../dialogs/kit";
+import { rpc, useRpc } from "../dialogs/rpc";
 
 /* ---------------- 记忆 ---------------- */
 
@@ -76,173 +76,53 @@ export function MemoryPage() {
   );
 }
 
-/* ---------------- 插件与工具 ---------------- */
+/* ---------------- Skills ---------------- */
 
-interface Plugin { name: string; version: string; author: string; description: string; enabled: boolean; settings: boolean }
-interface Tool { name: string; source: string; plugin_name?: string; tags?: string[]; modes?: string[]; enabled: boolean; description: string }
 interface Skill { name: string; description: string; resources?: string[] }
-interface PSetting { key: string; label: string; type: string; value: any; default?: any; options?: any[] }
 
-export function PluginsPage() {
+export function SkillsPage() {
   const lang = useLang();
-  const [tab, setTab] = useState<"plugins" | "tools" | "skills">("plugins");
   const [q, setQ] = useState("");
-  const { data: plugins, reload: rp } = useRpc<Plugin[]>("pluginItems", [], [], { signals: ["managementChanged"] });
-  const { data: tools, reload: rt } = useRpc<Tool[]>("toolItems", [], [], { signals: ["managementChanged"] });
   const { data: skills, reload: rs } = useRpc<Skill[]>("skillItems", [], [], { signals: ["managementChanged"] });
   const { data: skillDir, reload: rd } = useRpc<string>("userSkillDir", [], "", { signals: ["managementChanged"] });
   const [dirDraft, setDirDraft] = useState<string | null>(null);
-  const [settingsOf, setSettingsOf] = useState<string | null>(null);
   const ql = q.trim().toLowerCase();
-  const match = (s: string) => !ql || s.toLowerCase().includes(ql);
-  const toolGroups = useMemo(() => {
-    const g: Record<string, Tool[]> = {};
-    tools.filter((x) => match(x.name + " " + x.description)).forEach((x) => (g[x.source || "tool"] ||= []).push(x));
-    return g;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tools, ql]);
+  const shown = skills.filter((s) => !ql || (s.name + " " + s.description).toLowerCase().includes(ql));
 
   return (
     <>
-      <div className="st-mgr-bar">
-        <Tabs value={tab} onChange={setTab} items={[
-          { key: "plugins", label: t(lang, "插件", "Plugins"), count: plugins.length },
-          { key: "tools", label: t(lang, "工具", "Tools"), count: tools.length },
-          { key: "skills", label: "Skills", count: skills.length },
-        ]} />
+      <Row stack label={t(lang, "用户 Skill 目录", "User skill folder")}
+        desc={t(lang, "除内置 Skill 外，再从这个目录加载你自己的 SKILL.md。", "Load your own SKILL.md files from this folder in addition to the built-in skills.")}>
+        <TextInput mono value={dirDraft ?? skillDir} placeholder={t(lang, "未设置，仅使用内置 Skill", "Not set — built-in skills only")}
+          onChange={(e) => setDirDraft(e.target.value)} />
+        <Button size="sm" variant="secondary" onClick={async () => {
+          const p = await rpc<string>("pickFolder", t(lang, "选择用户 Skill 目录", "Choose the user skill folder"));
+          if (p) setDirDraft(p);
+        }}>{t(lang, "浏览…", "Browse…")}</Button>
+        <Button size="sm" variant="secondary" disabled={dirDraft === null || dirDraft === skillDir}
+          onClick={() => rpc("setUserSkillDir", (dirDraft || "").trim()).then(() => {
+            setDirDraft(null);
+            rd();
+            rs();
+          })}>{t(lang, "应用", "Apply")}</Button>
+      </Row>
+      <div className="st-mgr-bar st-gap">
+        <span className="kit-muted">{skills.length} Skills</span>
         <div className="st-mgr-actions">
           <div className="st-search"><Search size={13} /><input value={q} placeholder={t(lang, "筛选", "Filter")} onChange={(e) => setQ(e.target.value)} /></div>
-          {tab === "plugins" && (
-            <>
-              <IconButton size="sm" icon={<RotateCcw />} label={t(lang, "重载全部插件", "Reload all plugins")} onClick={() => rpc("reloadAllPlugins").then(() => {
-                rp();
-                rt();
-              })} />
-              <IconButton size="sm" icon={<FolderOpen />} label={t(lang, "打开插件目录", "Open plugins folder")} onClick={() => rpc("openPluginsFolder")} />
-            </>
-          )}
         </div>
       </div>
-
-      {tab === "plugins" && (
-        plugins.filter((p) => match(p.name + " " + p.description)).length === 0 ? (
-          <Empty title={t(lang, "没有插件", "No plugins")} desc={t(lang, "把插件放进插件目录后点「重载」。", "Drop plugins into the plugins folder, then reload.")} />
-        ) : (
-          <div className="kit-list">
-            {plugins.filter((p) => match(p.name + " " + p.description)).map((p) => (
-              <div key={p.name} className="kit-item">
-                <div className="kit-item-main">
-                  <div className="kit-item-title"><span>{p.name}</span>{p.version && <Badge>{p.version}</Badge>}</div>
-                  {p.description && <div className="kit-item-desc">{p.description}</div>}
-                  {p.author && <div className="kit-item-meta">{p.author}</div>}
-                </div>
-                <div className="kit-item-actions">
-                  {p.settings && <IconButton size="sm" icon={<Settings2 />} label={t(lang, "插件设置", "Plugin settings")} onClick={() => setSettingsOf(p.name)} />}
-                  <IconButton size="sm" icon={<RotateCcw />} label={t(lang, "重载", "Reload")} onClick={() => rpc("reloadPlugin", p.name).then(rp)} />
-                  <Switch checked={p.enabled !== false} label={p.name} onChange={(v) => rpc("setPluginEnabled", p.name, v).then(() => {
-                    rp();
-                    rt();
-                  })} />
-                </div>
-              </div>
-            ))}
+      <div className="kit-list">
+        {shown.map((s) => (
+          <div key={s.name} className="kit-item">
+            <div className="kit-item-main">
+              <div className="kit-item-title"><span className="kit-mono">{s.name}</span></div>
+              {s.description && <div className="kit-item-desc">{s.description}</div>}
+              {!!s.resources?.length && <div className="kit-item-meta">{s.resources.length} {t(lang, "个资源文件", "resources")}</div>}
+            </div>
           </div>
-        )
-      )}
-
-      {tab === "tools" && (
-        <>
-          <p className="st-hint st-gap">{t(lang, "关闭的工具不会提供给模型。设置保存在本机配置中。", "Disabled tools are not offered to the model. Saved in the local config.")}</p>
-          {Object.entries(toolGroups).map(([src, list]) => (
-            <Section key={src} title={<span className="st-group-title">{src}<span className="kit-muted"> · {list.length}</span></span>}>
-              <div className="kit-list">
-                {list.map((x) => (
-                  <div key={x.name} className="kit-item is-dense">
-                    <div className="kit-item-main">
-                      <div className="kit-item-title"><span className="kit-mono">{x.name}</span>
-                        {x.plugin_name && <Badge>{x.plugin_name}</Badge>}</div>
-                      {x.description && <div className="kit-item-desc">{x.description}</div>}
-                    </div>
-                    <Switch checked={x.enabled !== false} label={x.name} onChange={(v) => rpc("setToolEnabled", x.name, v).then(rt)} />
-                  </div>
-                ))}
-              </div>
-            </Section>
-          ))}
-        </>
-      )}
-
-      {tab === "skills" && (
-        <>
-          <Row stack label={t(lang, "用户 Skill 目录", "User skill folder")}
-            desc={t(lang, "除内置 Skill 外，再从这个目录加载你自己的 SKILL.md。", "Load your own SKILL.md files from this folder in addition to the built-in skills.")}>
-            <TextInput mono value={dirDraft ?? skillDir} placeholder={t(lang, "未设置，仅使用内置 Skill", "Not set — built-in skills only")}
-              onChange={(e) => setDirDraft(e.target.value)} />
-            <Button size="sm" variant="secondary" onClick={async () => {
-              const p = await rpc<string>("pickFolder", t(lang, "选择用户 Skill 目录", "Choose the user skill folder"));
-              if (p) setDirDraft(p);
-            }}>{t(lang, "浏览…", "Browse…")}</Button>
-            <Button size="sm" variant="secondary" disabled={dirDraft === null || dirDraft === skillDir}
-              onClick={() => rpc("setUserSkillDir", (dirDraft || "").trim()).then(() => {
-                setDirDraft(null);
-                rd();
-                rs();
-              })}>{t(lang, "应用", "Apply")}</Button>
-          </Row>
-          <div className="kit-list st-gap">
-            {skills.filter((s) => match(s.name + " " + s.description)).map((s) => (
-              <div key={s.name} className="kit-item">
-                <div className="kit-item-main">
-                  <div className="kit-item-title"><span className="kit-mono">{s.name}</span></div>
-                  {s.description && <div className="kit-item-desc">{s.description}</div>}
-                  {!!s.resources?.length && <div className="kit-item-meta">{s.resources.length} {t(lang, "个资源文件", "resources")}</div>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      <PluginSettingsDialog name={settingsOf} onClose={() => setSettingsOf(null)} />
-    </>
-  );
-}
-
-function PluginSettingsDialog({ name, onClose }: { name: string | null; onClose: () => void }) {
-  const lang = useLang();
-  const [rows, setRows] = useState<PSetting[] | null>(null);
-  useEffect(() => {
-    setRows(null);
-    if (name) rpcSafe<PSetting[]>([], "pluginSettings", name).then(setRows);
-  }, [name]);
-  if (!name) return null;
-  const set = (i: number, v: any) => setRows((rs) => (rs ? rs.map((r, j) => (j === i ? { ...r, value: v } : r)) : rs));
-  return (
-    <Modal open onClose={onClose} width={480} title={`${t(lang, "插件设置", "Plugin settings")} · ${name}`}
-      footer={(
-        <>
-          <Button variant="ghost" onClick={onClose}>{t(lang, "取消", "Cancel")}</Button>
-          <Button variant="primary" disabled={!rows?.length} onClick={() => {
-            rpc("savePluginSettings", name, JSON.stringify(rows || [])).catch(() => {});
-            onClose();
-          }}>{t(lang, "保存", "Save")}</Button>
-        </>
-      )}>
-      {rows && rows.length === 0 && <div className="kit-muted">{t(lang, "这个插件没有可配置项。", "This plugin has no settings.")}</div>}
-      <div className="dlg-form">
-        {(rows || []).map((r, i) => r.type === "bool" ? (
-          <Row key={r.key} label={r.label || r.key}><Switch checked={!!r.value} onChange={(v) => set(i, v)} label={r.key} /></Row>
-        ) : r.options && r.options.length ? (
-          <Field key={r.key} label={r.label || r.key}>
-            <select className="kit-input" value={String(r.value ?? "")} onChange={(e) => set(i, e.target.value)}>
-              {r.options.map((o: any) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
-            </select>
-          </Field>
-        ) : (
-          <Field key={r.key} label={r.label || r.key}>
-            <TextInput value={r.value === undefined || r.value === null ? "" : String(r.value)} onChange={(e) => set(i, e.target.value)} />
-          </Field>
         ))}
       </div>
-    </Modal>
+    </>
   );
 }

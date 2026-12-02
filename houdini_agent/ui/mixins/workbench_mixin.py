@@ -890,7 +890,7 @@ class ControllerWorkbenchMixin:
             {"kind": "action", "val": "toggle_theme",   "title": t("切换深色 / 浅色主题"),   "sub": t("noir ↔ day 即时切换"),    "tag": "Theme"},
             {"kind": "action", "val": "toggle_pin",     "title": t("切换窗口置顶"),         "sub": t("悬浮在 Houdini 视口上方"), "tag": "Window"},
             {"kind": "action", "val": "toggle_mini",    "title": t("切换迷你侧边停靠模式"),  "sub": t("440px 紧贴视口右侧"),      "tag": "Window"},
-            {"kind": "action", "val": "plugins",        "title": t("插件与工具 (Plugins)"), "sub": t("管理 MCP / 插件开关"),    "tag": "Custom"},
+            {"kind": "action", "val": "skills",         "title": t("Skills"),               "sub": t("查看内置与自定义 Skill"),  "tag": "Custom"},
             {"kind": "action", "val": "memory_mgr",     "title": t("长期记忆库 (Memory)"),  "sub": t("查看或清理记忆条目"),      "tag": "Custom"},
             {"kind": "action", "val": "settings",       "title": t("打开全局设置…"),        "sub": t("供应商、模型、外观、配置包"), "tag": "Config"},
             {"kind": "action", "val": "open_hip_dir",   "title": t("打开当前 .hip 工程目录"), "sub": t("在资源管理器中定位"),     "tag": "Houdini"},
@@ -969,7 +969,7 @@ class ControllerWorkbenchMixin:
                 self.openHipFolder()
             elif val == "toggle_theme":
                 self.setAppTheme("noir" if self._app_theme == "day" else "day")
-            elif val in ("optimize", "tokens", "export", "plugins", "memory_mgr", "settings"):
+            elif val in ("optimize", "tokens", "export", "skills", "memory_mgr", "settings"):
                 self.menuAction(val)
             else:
                 # UI-handled actions (toggle_find, open_artifacts, open_watch, toggle_pin, toggle_mini)

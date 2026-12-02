@@ -58,7 +58,7 @@ function useLocalItems(lang: "zh" | "en"): PItem[] {
       settings("subscription", "订阅", "Subscriptions"),
       settings("images", "图片生成", "Image generation"),
       settings("memory", "记忆", "Memory"),
-      settings("plugins", "插件与工具", "Plugins & tools"),
+      settings("skills", "Skills", "Skills"),
       settings("updates", "更新", "Updates"),
       { kind: "local", val: "projects", title: L("项目工作区…", "Project workspaces…"), tag: "Dialog", run: () => openDialog("project"), local: true },
       { kind: "local", val: "templates", title: L("模板库…", "Template library…"), tag: "Dialog", run: () => openDialog("templates"), local: true },
@@ -181,7 +181,7 @@ export function CommandPalette() {
     else if (it.kind === "action" && it.val === "tokens") openDialog("token");
     else if (it.kind === "action" && it.val === "open_library") openPanel("library");
     else if (it.kind === "action" && it.val === "open_templates") openDialog("templates");
-    else if (it.kind === "action" && it.val === "plugins") openDialog("plugins");
+    else if (it.kind === "action" && it.val === "skills") openDialog("skills");
     else if (it.kind === "action" && it.val === "memory_mgr") openDialog("memory");
     else act("runPaletteItem", it.kind, it.val);
   };

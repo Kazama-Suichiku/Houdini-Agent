@@ -12,7 +12,7 @@ import type { PanelName } from "./SidePanel";
 export interface InspState {
   houdiniConnected?: boolean; instanceLabel?: string; instanceCount?: number; hipName?: string; hipPath?: string; hipDir?: string;
   scenePath?: string; sceneSelection?: string; ctxPct?: number; ctxText?: string; tokenText?: string; meshyConnected?: boolean;
-  meshyBalance?: number; pluginsCount?: number; skillsCount?: number; connectorCount?: number; running?: boolean;
+  meshyBalance?: number; skillsCount?: number; connectorCount?: number; running?: boolean;
   statusPhase?: string; pendingOps?: number; bgRunning?: { op: string; label: string; stage: string; progress: number }[];
   bgDone?: number; bgFail?: number;
 }
@@ -95,10 +95,10 @@ export function InspectorTab({ onGoto }: { onGoto: (p: PanelName) => void }) {
       </section>
 
       <section className="insp-sec">
-        <button className="insp-h is-btn" onClick={() => openDialog("settings", { page: "plugins" })}>
-          {t(lang, "连接器", "Connectors")}<ChevronRight size={13} />
+        <div className="insp-h">
+          {t(lang, "连接器", "Connectors")}
           <span className="insp-h-right">{t(lang, `已连接 ${st.connectorCount || 0} 个`, `${st.connectorCount || 0} connected`)}</span>
-        </button>
+        </div>
         <button className="insp-row is-btn" onClick={() => (st.houdiniConnected ? rpc("refreshContext") : rpc("openHoudini"))}>
           <Plug className="insp-ic" />
           <span className="insp-main">Houdini Bridge</span>
@@ -111,10 +111,10 @@ export function InspectorTab({ onGoto }: { onGoto: (p: PanelName) => void }) {
             {st.meshyConnected ? ((st.meshyBalance ?? -1) >= 0 ? `${st.meshyBalance} cr` : t(lang, "已连接", "Connected")) : t(lang, "未登录", "Signed out")}
           </Badge>
         </button>
-        <button className="insp-row is-btn" onClick={() => openDialog("settings", { page: "plugins" })}>
+        <button className="insp-row is-btn" onClick={() => openDialog("settings", { page: "skills" })}>
           <Puzzle className="insp-ic" />
-          <span className="insp-main">{t(lang, "Skills · 插件", "Skills · Plugins")}</span>
-          <span className="kit-mono kit-muted">{st.skillsCount || 0}/{st.pluginsCount || 0}</span>
+          <span className="insp-main">Skills</span>
+          <span className="kit-mono kit-muted">{st.skillsCount || 0}</span>
         </button>
       </section>
 

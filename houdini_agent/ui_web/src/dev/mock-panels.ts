@@ -134,21 +134,6 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
         { id: "g/meshy.md", title: "meshy_style", body: "Meshy 生成默认写实 PBR、低于 30k 面。", meta: "user · 2026-11-12 21:40" },
       ],
   acceptDialogConfirm: () => {},
-  pluginItems: () => [
-    { name: "scene_snapshot", version: "1.2.0", author: "studio", description: "每次修改前自动保存场景快照，可一键回滚。", enabled: true, settings: true },
-    { name: "slack_notify", version: "0.3.1", author: "community", description: "长任务完成后发通知到 Slack 频道。", enabled: false, settings: true },
-  ],
-  pluginSettings: () => [
-    { key: "keep", label: "保留快照数", type: "int", value: 10 },
-    { key: "on_save", label: "保存时也快照", type: "bool", value: true },
-  ],
-  toolItems: () => [
-    { name: "create_nodes_batch", source: "core", enabled: true, description: "批量创建节点并连线。" },
-    { name: "set_node_parameter", source: "core", enabled: true, description: "设置节点参数（支持表达式）。" },
-    { name: "execute_python", source: "core", enabled: true, description: "在 Houdini 里执行 Python 代码。" },
-    { name: "meshy_text_to_3d", source: "meshy", enabled: true, description: "文本生成 3D 模型。" },
-    { name: "snapshot_scene", source: "plugin", plugin_name: "scene_snapshot", enabled: false, description: "保存场景快照。" },
-  ],
   skillItems: () => [
     { name: "terrain-heightfield", description: "HeightField 地形全流程：噪声、侵蚀、遮罩与散布。", resources: ["references/erode.md"] },
     { name: "karma-setup", description: "Karma XPU 渲染设置与灯光模板。", resources: [] },
@@ -219,7 +204,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
       houdiniConnected: true, instanceLabel: c.activeInstanceLabel || "H21.0 · forest.hip", instanceCount: 2, hipName: "forest.hip",
       hipPath: "D:/projects/forest/forest.hip", hipDir: "D:/projects/forest", scenePath: c.scenePath, sceneSelection: c.sceneSelection,
       ctxPct: 0.091, ctxText: c.ctxText, tokenText: c.tokenText, meshyConnected: true, meshyBalance: 1240,
-      pluginsCount: 1, skillsCount: 2, connectorCount: 3, running: c.running, statusPhase: c.statusPhase, pendingOps: 3,
+      skillsCount: 2, connectorCount: 3, running: c.running, statusPhase: c.statusPhase, pendingOps: 3,
       bgRunning: [{ op: "op1", label: "Meshy · 文生3D 松树", stage: "生成贴图", progress: 62 }], bgDone: 4, bgFail: 1,
     };
   },

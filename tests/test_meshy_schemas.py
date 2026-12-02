@@ -84,3 +84,13 @@ def test_rig_animate_are_network_tools():
         assert t in s.NETWORK_TOOLS
     # 套动作产物导入会建节点 → 计入会修改场景的工具
     assert "import_rigged_character" in s.MUTATING_TOOLS
+
+
+def test_houdini_handler_dispatch():
+    """Houdini 侧 Meshy 工具由 HoudiniMCP 经 houdini_handler() 分派（不再经工具注册表）。"""
+    from houdini_agent import meshy
+    from houdini_agent.meshy import houdini_io
+    for name in meshy.HOUDINI_TOOLS:
+        assert meshy.houdini_handler(name) is getattr(houdini_io, name)
+    assert meshy.houdini_handler("meshy_text_to_3d") is None
+    assert meshy.houdini_handler("create_node") is None

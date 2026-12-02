@@ -89,7 +89,7 @@ class Controller(
     planExecutionStarted = Signal()
     planConfirmFailed = Signal(str)
     managementChanged = Signal()
-    openPluginsDialog = Signal()
+    openSkillsDialog = Signal()
     openMemoryDialog = Signal()
     openSettingsDialog = Signal()         # request the unified settings window
     modelsChanged = Signal()              # 模型目录已更新（MODEL_MAP 被后台刷新改写）
@@ -1056,11 +1056,6 @@ class Controller(
     def _add_session(self, title=None, parent_id=""):
         sid = uuid.uuid4().hex[:8]
         try:
-            from houdini_agent.utils.hooks import get_hook_manager as _ghm
-            _ghm().fire("on_session_start", session_id=sid)
-        except Exception:
-            pass
-        try:
             from ..core import config_hooks as _ch
             _ch.fire_async("SessionStart", {"session_id": sid})
         except Exception:
@@ -1544,18 +1539,19 @@ class Controller(
         meshy_connected = bool(meshy_acct.get("connected"))
         meshy_balance = int(meshy_acct.get("balance", -1)) if meshy_acct.get("balance") is not None else -1
 
-        plugins_cnt = skills_cnt = 0
-        try:
-            plugins_cnt = sum(1 for p in (self.pluginItems() or []) if p.get("enabled", True))
-        except Exception:
-            pass
+        skills_cnt = 0
         try:
             skills_cnt = len(self.skillItems() or [])
         except Exception:
             pass
 
         h_conn = self._get_houdini_connected_prop()
-        connector_count = (1 if h_conn else 0) + (1 if meshy_connected else 0) + plugins_cnt
+        try:
+            from ..core.app_tools import mcp_external as _mcp
+            mcp_cnt = sum(1 for _s in list(_mcp._servers.values()) if _s.connected())
+        except Exception:
+            mcp_cnt = 0
+        connector_count = (1 if h_conn else 0) + (1 if meshy_connected else 0) + mcp_cnt
 
         bg_running = []
         bg_done = 0
@@ -1592,7 +1588,6 @@ class Controller(
             "tokenText": self._token_text,
             "meshyConnected": meshy_connected,
             "meshyBalance": meshy_balance,
-            "pluginsCount": plugins_cnt,
             "skillsCount": skills_cnt,
             "connectorCount": connector_count,
             "running": self._running,
@@ -1686,11 +1681,6 @@ class Controller(
             return
         if idx < 0 or idx >= len(self._sessions) or len(self._sessions) <= 1:
             return
-        try:
-            from houdini_agent.utils.hooks import get_hook_manager as _ghm
-            _ghm().fire("on_session_end", session_id=self._sessions[idx].get("id", ""))
-        except Exception:
-            pass
         self._close_session_now(idx)
 
     def _rel_time(self, ts):
@@ -1791,8 +1781,8 @@ class Controller(
             self._info("缓存位置", str(self._cache_dir or "(unavailable)"))
         elif action == "update":
             self.checkForUpdates()
-        elif action == "plugins":
-            self.openPluginsDialog.emit()
+        elif action == "skills":
+            self.openSkillsDialog.emit()
         elif action == "memory_mgr":
             self.openMemoryDialog.emit()
         elif action == "custom_cfg":
@@ -3058,11 +3048,6 @@ class Controller(
                         kwargs = updated
             except Exception as e:
                 print("[hooks] PreToolUse 失败:", e)
-            try:
-                from houdini_agent.utils.hooks import get_hook_manager as _ghm
-                _ghm().fire("on_before_tool", tool_name=tool_name, args=kwargs)
-            except Exception:
-                pass
         try:
             res = self._tool_executor_inner(tool_name, **kwargs)
         except Exception as e:
@@ -3086,12 +3071,6 @@ class Controller(
                         _hip if isinstance(res, dict) and not res.get("success") else _hip)
         except Exception:
             pass
-        if not internal:
-            try:
-                from houdini_agent.utils.hooks import get_hook_manager as _ghm
-                _ghm().fire("on_after_tool", tool_name=tool_name, args=kwargs, result=res)
-            except Exception:
-                pass
         if not internal and isinstance(res, dict):
             try:
                 from ..core import config_hooks as _ch

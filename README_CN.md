@@ -4,7 +4,7 @@
 
 面向 SideFX Houdini 的 AI Agent。Houdini Agent 是一个独立桌面程序（Qt 外壳 + QtWebEngine 中的 Web 前端，布局参照 Claude 桌面端），通过本机 TCP **Bridge** 连接一个或多个正在运行的 Houdini，并以自主工具调用循环操作场景：读取和搭建节点网络、编写 VEX Wrangle、执行 Python 与 Shell 命令、后台渲染 ROP、读写文件、联网搜索与查询内置 Houdini 文档、规划复杂任务、把调研工作委派给子代理、用 **Meshy AI** 生成并导入 3D 资产，并跨会话记住用户偏好。
 
-无需改代码即可扩展：Agent Skills（`SKILL.md` 文件夹）、说明文件（`HOUDINI_AGENT.md`）、文件式记忆、`hooks.json` 命令钩子、Python 插件和外部 MCP 服务器。
+无需改代码即可扩展：Agent Skills（`SKILL.md` 文件夹）、说明文件（`HOUDINI_AGENT.md`）、文件式记忆、`hooks.json` 命令钩子和外部 MCP 服务器。
 
 ## 核心特性
 
@@ -64,13 +64,13 @@
 - **项目** — 把项目绑定到 .hip 所在目录并配置专属说明；设置和模板可导出 / 导入为不含密钥的 JSON 包。
 - **值班任务** — 定期运行提示词、检查 Houdini 连接或 Meshy 后台任务，并发出桌面通知。
 - **上下文弹窗** — 显示已用 / 上限 token、按类别的占用明细，以及「压缩会话」按钮。
-- **设置** — 常规（语言、长期记忆、默认生图模型）、外观与字号（四种主题含浅色「日光」、强调色、字体风格、密度、字号）、会话（删除确认、确认模式）、模型与 Provider、插件、记忆、关于（版本、检查更新、后台自动静默更新）。
+- **设置** — 常规（语言、长期记忆、默认生图模型）、外观与字号（四种主题含浅色「日光」、强调色、字体风格、密度、字号）、会话（删除确认、确认模式）、模型与 Provider、Skills、记忆、关于（版本、检查更新、后台自动静默更新）。
 - **Meshy 资产库** — 侧边面板列出你的 Meshy 生成历史（带缩略图），一键导入 Houdini，并显示账户与剩余 credits。
 - **双语** — 中文 / English 界面（设置 › 常规）。英文界面下 Agent 用英文回复，否则跟随用户使用的语言。
 
 ## 工具
 
-92 个内置工具，另有插件注册的工具和外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
+92 个内置工具，另有外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
 
 ### 节点操作
 
@@ -260,7 +260,7 @@ Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一�
 | 程序自身 | `meshy-3d-workflow`、`agent-runtime`（本程序的工具执行规则）、`memory-consolidate`（记忆整理） |
 
 - **用户 Skill** 放在 `%LOCALAPPDATA%\HoudiniAgent\skills\<name>\SKILL.md`（可用 `HOUDINI_AGENT_USER_SKILLS` 覆盖）。Agent 可以用 `create_skill` / `update_skill` 写入；与内置 Skill 同名时以内置为准。
-- 可在 设置 › 插件 中指定额外的 Skill 目录（保存为 `houdini_ai.ini` 的 `[skills] user_skill_dir`），其中的 Skill 名带 `user_` 前缀。
+- 可在 设置 › Skills 中指定额外的 Skill 目录（保存为 `houdini_ai.ini` 的 `[skills] user_skill_dir`），其中的 Skill 名带 `user_` 前缀。
 - Skill 可在 `metadata.version_houdini` 中声明 Houdini 版本（`"21"`、`"21.5"` 或 `"20+"`），只在匹配的 Houdini 版本下注册。
 
 ## 记忆、说明文件与扩展
@@ -297,16 +297,6 @@ Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一�
 - **Stop** 在模型准备结束本轮时运行，收到 `last_assistant_message`、`stop_hook_active` 和 `hip`。阻断会让本轮继续，原因作为下一条消息交给模型（最多连续阻断 3 次；本轮已被 Stop 钩子阻断过时 `stop_hook_active` 为 true）。
 - **SessionStart** 在新建对话时于后台运行（`session_id`）。
 
-### 插件系统
-
-`plugins/` 下的 Python 插件在程序进程中加载（以 `_` 开头的文件跳过）。插件定义 `PLUGIN_INFO` 和 `register(ctx)`：
-
-- `ctx.on(event, callback, priority)` — 事件：`on_before_request`（可修改 messages）、`on_after_response`、`on_before_tool`、`on_after_tool`、`on_content_chunk`、`on_session_start`、`on_session_end`
-- `ctx.register_tool(name, description, schema, handler)` — 从下一个新对话起在 Agent 模式中提供该工具；确认模式下始终需要批准
-- `ctx.get_setting` / `ctx.set_setting`、`ctx.log`，以及 `@hook` / `@tool` 装饰器
-
-在 设置 › 插件 中启用、禁用、重载和配置插件；状态保存在 `config/plugins.json`。详见 [`plugins/PLUGIN_DEV_GUIDE.md`](plugins/PLUGIN_DEV_GUIDE.md) 和 `plugins/_example_plugin.py`。
-
 ### 外部 MCP 服务器
 
 `%LOCALAPPDATA%\HoudiniAgent\mcp_servers.json` 使用 Claude Desktop / Claude Code 的 `mcpServers` 格式：
@@ -334,8 +324,7 @@ Houdini-Agent/
 ├── installer/HoudiniAgent.iss   # Inno Setup 脚本（按用户安装，无需管理员）
 ├── pytest.ini, tests/           # 离线测试套件（不需要 Houdini、不联网）；CI 见 .github/workflows/tests.yml
 ├── assets/                      # 程序图标
-├── config/                      # houdini_ai.ini（Key 与设置，不入库）、plugins.json
-├── plugins/                     # Python 插件 + PLUGIN_DEV_GUIDE.md + _example_plugin.py
+├── config/                      # houdini_ai.ini（Key 与设置，不入库）
 ├── Doc/                         # 离线文档：nodes / vex / hom 压缩包和知识库（Labs、高度场、Copernicus、MPM、ML、VEX）
 ├── lib/                         # 内置依赖（requests、urllib3、certifi、trafilatura、lxml 等）
 ├── shared/common_utils.py       # 配置 / 缓存路径与 ini 读写
@@ -359,7 +348,7 @@ Houdini-Agent/
     │   ├── task_ledger.py       # 按 .hip 记录节点变更，用于压缩后和新会话
     │   ├── tool_observability.py # 本地工具调用日志（cache/telemetry/tool_calls.jsonl）
     │   └── app_tools/           # 程序侧工具：file_ops、bg_jobs、subagent、mcp_external、memory_tools、
-    │                            #   houdini_extra、checkpoints、skill_tools、schedule_tools、plugin_tools、tool_search
+    │                            #   houdini_extra、checkpoints、skill_tools、schedule_tools、tool_search
     ├── meshy/                   # Meshy 客户端、工具定义、后台编排、Houdini 导入导出、动作库、用量埋点
     ├── skills/                  # 内置 SKILL.md Skill + 加载器
     ├── subscription/cpa.py      # 订阅类提供商所用的本机 CLIProxyAPI 管理
@@ -380,8 +369,6 @@ Houdini-Agent/
         ├── plan_manager.py      # Plan 工具定义
         ├── doc_rag.py           # 本地文档索引
         ├── web_searcher.py      # 联网搜索与网页抓取
-        ├── hooks.py             # 插件系统
-        ├── tool_registry.py     # 核心 / Skill / 插件工具注册表（设置 › 插件 的工具列表）
         ├── token_optimizer.py   # Token 计数
         ├── training_data_exporter.py, updater.py, lang.py
         └── mcp/                 # Houdini 侧工具实现（client.py + tools/）、node_inputs.json
@@ -440,7 +427,7 @@ Houdini-Agent/
   → 系统提示词 + 说明文件 + MEMORY.md 索引 + 历史
   → + 本轮上下文（文档片段、召回的记忆），只追加到最新的用户消息
   → 模型（流式：思考、文本、工具调用）
-  → 工具执行：hooks.json PreToolUse → 插件 on_before_tool → 确认门 → 检查点
+  → 工具执行：hooks.json PreToolUse → 确认门 → 检查点
       → 程序侧工具 | 连接工具 | Meshy | Bridge / Houdini 主线程
   → 结果回传模型 → …
   → 输出被 token 上限截断？→ 续写消息（截断的工具调用丢弃）

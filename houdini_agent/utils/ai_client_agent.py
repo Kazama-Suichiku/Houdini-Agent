@@ -646,15 +646,6 @@ class AIClientAgentMixin:
             if on_iteration_start:
                 on_iteration_start(iteration)
 
-            # ★ Hook: on_before_request — 允许插件修改 messages
-            try:
-                from .hooks import get_hook_manager as _ghm
-                working_messages = _ghm().fire_filter(
-                    'on_before_request', working_messages,
-                    model=model, provider=provider, iteration=iteration)
-            except Exception:
-                pass
-
             # 流式请求
             for chunk in self._chat_stream_stoppable(
                 messages=working_messages,
@@ -705,13 +696,6 @@ class AIClientAgentMixin:
                     round_content += cleaned_chunk
                     if on_content and cleaned_chunk:
                         on_content(cleaned_chunk)
-                    # ★ Hook: on_content_chunk — 插件实时过滤/转换内容
-                    if cleaned_chunk:
-                        try:
-                            from .hooks import get_hook_manager as _ghm
-                            _ghm().fire('on_content_chunk', content=cleaned_chunk, iteration=iteration)
-                        except Exception:
-                            pass
 
                 elif chunk_type == 'thinking':
                     thinking_text = chunk.get('content', '')
@@ -929,14 +913,6 @@ class AIClientAgentMixin:
                     'iterations': iteration,
                     'usage': total_usage
                 }
-
-                # ★ Hook: on_after_response — 通知插件 Agent Loop 结束
-                try:
-                    from .hooks import get_hook_manager as _ghm
-                    _ghm().fire('on_after_response',
-                               result=_result, model=model, provider=provider)
-                except Exception:
-                    pass
 
                 return _result
 
@@ -2215,14 +2191,6 @@ class AIClientAgentMixin:
             'iterations': iteration,
             'usage': total_usage
         }
-
-        # ★ Hook: on_after_response — 通知插件 Agent Loop 结束
-        try:
-            from .hooks import get_hook_manager as _ghm
-            _ghm().fire('on_after_response',
-                       result=_result, model=model, provider=provider)
-        except Exception:
-            pass
 
         return _result
 

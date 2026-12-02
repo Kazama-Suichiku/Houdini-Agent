@@ -5,8 +5,7 @@ Meshy 资产的 Houdini 落地（必须在 Houdini 主线程执行；依赖 hou�
   - import_3d_asset：File SOP 导入几何 + 搭建 Principled Shader + 指派材质
   - export_node_to_glb：把某个节点的几何用 rop_gltf 导出成 glb（喂给 retexture）
 
-这两个 handler 由 ToolRegistry 注册，HoudiniMCP.execute_tool 对不在派发表内的
-工具会回退到这里。结果统一为 {"success", "result", "error"}。
+HoudiniMCP.execute_tool 对不在派发表内的工具经 meshy.houdini_handler() 分派到这里。结果统一为 {"success", "result", "error"}。
 """
 
 import os

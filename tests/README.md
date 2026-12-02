@@ -30,7 +30,6 @@ CI 在 push / PR 时自动跑（`.github/workflows/tests.yml`，Python 3.11–3.
 | `test_meshy_schemas.py` | 工具 schema 合法性、工具集合自洽 |
 | `test_meshy_telemetry.py` | 事件构建、spool 往返、去重、opt-out、上传 |
 | `test_telemetry_server.py` | 后端去重入库、统计聚合、HTTP 端到端 |
-| `test_tool_registry.py` | 注册、模式访问控制、启用/禁用 |
 | `test_bridge_protocol.py` | `_diff_children`、BridgeClient JSON-lines 协议 |
 
 ## 尚未覆盖（需 Houdini 环境，后续补）

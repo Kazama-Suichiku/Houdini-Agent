@@ -943,14 +943,6 @@ HOUDINI_TOOLS = [
     }
 ]
 
-# ★ 将核心工具注册到 ToolRegistry（模块加载时自动执行）
-try:
-    from .tool_registry import get_tool_registry as _get_reg
-    _reg = _get_reg()
-    if not _reg.initialized:
-        _reg.register_core_tools(HOUDINI_TOOLS)
-except Exception as _e:
-    print(f"[AIClient] ToolRegistry 注册失败 (非致命): {_e}")
 
 
 # ============================================================

@@ -1,4 +1,4 @@
-// 设置窗口：左侧分类导航 + 右侧内容。对应 QML SettingsWindow + ManagementPanel（插件/记忆内嵌）。
+// 设置窗口：左侧分类导航 + 右侧内容。对应 QML SettingsWindow + ManagementPanel（Skills/记忆内嵌）。
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Brain, CreditCard, Cpu, Image, Info, MessagesSquare, Palette, Puzzle, RefreshCw, Settings, X,
@@ -8,11 +8,11 @@ import { t, useLang } from "../../hooks";
 import { Modal } from "../dialogs/kit";
 import { AboutPage, AppearancePage, GeneralPage, SessionsPage, UpdatesPage } from "./PagesBasic";
 import { ImagesPage, ModelsPage, SubscriptionPage } from "./PagesModels";
-import { MemoryPage, PluginsPage } from "./PagesManage";
+import { MemoryPage, SkillsPage } from "./PagesManage";
 import "./settings.css";
 
 export type SettingsPage =
-  | "general" | "appearance" | "models" | "subscription" | "images" | "memory" | "plugins"
+  | "general" | "appearance" | "models" | "subscription" | "images" | "memory" | "skills"
   | "sessions" | "updates" | "about";
 
 /** 外部可能传入的别名（QML 旧分区名 / 其他工程师的叫法） */
@@ -20,7 +20,7 @@ export function normalizePage(p?: string): SettingsPage {
   const m: Record<string, SettingsPage> = {
     model: "models", providers: "models", provider: "models", appearance: "appearance", theme: "appearance",
     font: "appearance", sub: "subscription", subscriptions: "subscription", image: "images", memory_mgr: "memory",
-    update: "updates", version: "about", session: "sessions", tools: "plugins", skills: "plugins",
+    update: "updates", version: "about", session: "sessions", plugins: "skills",
   };
   const k = String(p || "general");
   return (m[k] || k) as SettingsPage;
@@ -43,13 +43,13 @@ export function SettingsDialog({ open, page, onClose }: { open: boolean; page: S
     { id: "sessions", name: t(lang, "会话", "Sessions"), icon: <MessagesSquare /> },
     { grp: t(lang, "扩展", "Extensions") },
     { id: "memory", name: t(lang, "记忆", "Memory"), icon: <Brain /> },
-    { id: "plugins", name: t(lang, "插件与工具", "Plugins & tools"), icon: <Puzzle /> },
+    { id: "skills", name: "Skills", icon: <Puzzle /> },
     { grp: t(lang, "应用", "App") },
     { id: "updates", name: t(lang, "更新", "Updates"), icon: <RefreshCw /> },
     { id: "about", name: t(lang, "关于", "About"), icon: <Info /> },
   ];
   const title = (nav.find((n) => "id" in n && n.id === sec) as { name: string } | undefined)?.name || "";
-  const wide = sec === "plugins" || sec === "memory" || sec === "models";
+  const wide = sec === "skills" || sec === "memory" || sec === "models";
 
   return (
     <Modal open onClose={onClose} width={960} className="st-dialog">
@@ -76,7 +76,7 @@ export function SettingsDialog({ open, page, onClose }: { open: boolean; page: S
             {sec === "images" && <ImagesPage />}
             {sec === "sessions" && <SessionsPage />}
             {sec === "memory" && <MemoryPage />}
-            {sec === "plugins" && <PluginsPage />}
+            {sec === "skills" && <SkillsPage />}
             {sec === "updates" && <UpdatesPage />}
             {sec === "about" && <AboutPage />}
           </div>

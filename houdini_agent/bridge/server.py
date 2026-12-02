@@ -109,12 +109,6 @@ def _mcp():
             ))
             raise
         _MCP = HoudiniMCP()
-        # 让 Meshy 的 Houdini 侧 handler（import_3d_asset/export_node_to_glb）
-        # 在本进程的 ToolRegistry 注册，使 execute_tool 能回退分派到它们。
-        try:
-            import houdini_agent.meshy  # noqa: F401  (import 即自注册)
-        except Exception as exc:
-            _log("meshy register failed: %s" % exc)
     return _MCP
 
 

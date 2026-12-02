@@ -1304,22 +1304,19 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
         handler_name = self._TOOL_DISPATCH.get(tool_name)
 
-        # 内部分派表中不存在：尝试 ToolRegistry
+        # 内部分派表没有：Meshy 的 Houdini 侧工具（导入 / 导出资产）
         if handler_name is None:
-            # 内部分派表没有：交给 ToolRegistry（插件注册的工具）
             try:
-                from ..tool_registry import get_tool_registry
-                _reg = get_tool_registry()
-                if _reg.has_tool(tool_name):
-                    _handler = _reg.get_handler(tool_name)
-                    if _handler:
-                        result = _handler(arguments)
-                        if not isinstance(result, dict):
-                            result = {"success": True, "result": str(result)}
-                        return result
-            except Exception:
-                pass
-            return self._tool_unknown(tool_name)
+                from houdini_agent.meshy import houdini_handler
+                _handler = houdini_handler(tool_name)
+            except Exception as e:
+                return {"success": False, "error": "Meshy 模块加载失败: %s" % e}
+            if _handler is None:
+                return self._tool_unknown(tool_name)
+            result = _handler(arguments)
+            if not isinstance(result, dict):
+                result = {"success": True, "result": str(result)}
+            return result
 
         handler = getattr(self, handler_name, None)
         if handler is None:

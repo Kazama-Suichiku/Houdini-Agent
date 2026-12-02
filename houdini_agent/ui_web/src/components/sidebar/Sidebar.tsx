@@ -315,7 +315,7 @@ function AccountRow({ lang }: { lang: Lang }) {
     ...(sub ? [{ key: "subacc", label: t(lang, "订阅账号", "Subscription account"), icon: <UserRound />, onSelect: () => openDialog("subscription") }] : []),
     { key: "font", label: t(lang, "字体与字号", "Font & size"), icon: <Type />, onSelect: () => openDialog("font") },
     { key: "sep2", label: "", separator: true },
-    { key: "plugins", label: t(lang, "插件与工具", "Plugins & tools"), icon: <Puzzle />, onSelect: () => openDialog("plugins") },
+    { key: "skills", label: "Skills", icon: <Puzzle />, onSelect: () => openDialog("skills") },
     { key: "memory", label: t(lang, "长期记忆", "Memory"), icon: <Brain />, onSelect: () => openDialog("memory") },
   ];
   const bottom: MenuItem[] = [

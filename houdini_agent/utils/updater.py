@@ -707,7 +707,6 @@ _PATCH_SKIP_PREFIXES = (
     "_internal/houdini_agent/",
     "_internal/bridge_payload/",
     "_internal/shared/",
-    "_internal/plugins/",
     "_internal/config/",
     "_update_bak/",
     "_update_new/",
@@ -736,7 +735,7 @@ def compute_runtime_hash(app_dir) -> str:
             low = fn.lower()
             if low.startswith("unins") and low.endswith((".exe", ".dat", ".msg")):
                 continue
-            if rel.startswith(("config/", "cache/", "trainData/", "plugins/")):
+            if rel.startswith(("config/", "cache/", "trainData/")):
                 continue
             try:
                 sz = full.stat().st_size
@@ -1198,7 +1197,7 @@ function Log($m) {
 }
 
 function ShouldPreserve($name) {
-    $keep = @("config", "cache", "trainData", "plugins", "_update_bak", "_update_new")
+    $keep = @("config", "cache", "trainData", "_update_bak", "_update_new")
     if ($keep -contains $name) { return $true }
     if ($name -match '^unins\d+\.(exe|dat|msg)$') { return $true }
     return $false
@@ -1570,7 +1569,7 @@ def check_startup_health(max_failures: int = 2) -> dict:
                         shutil.copy2(str(src), str(dst))
                 ok = True
             else:
-                preserve = {"config", "cache", "trainData", "plugins", "_update_bak", "_update_new"}
+                preserve = {"config", "cache", "trainData", "_update_bak", "_update_new"}
                 for item in app_dir.iterdir():
                     if item.name in preserve or item.name.lower().startswith("unins"):
                         continue

@@ -423,12 +423,6 @@ def run_skill(skill_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
 def reload_skills():
     """重新加载所有 skill（开发调试用）"""
     global _registry, _loaded
-    # 先从 ToolRegistry 注销旧的 skill 工具
-    try:
-        from ..utils.tool_registry import get_tool_registry
-        get_tool_registry().unregister_by_source("skill")
-    except Exception:
-        pass
     _registry.clear()
     _loaded = False
     _load_all()
