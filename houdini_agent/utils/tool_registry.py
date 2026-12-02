@@ -329,7 +329,7 @@ class ToolRegistry:
             'search_memory',
         },
         'layout': {
-            'layout_nodes', 'create_network_box',
+            'layout_nodes', 'collapse_into_subnet',
         },
         'task': {
             'add_todo', 'update_todo',

@@ -3004,6 +3004,20 @@ class Controller(
             print(tb)
             self._log_external("Worker exception: %s\n%s" % (e, tb))
             self._sigDone.emit(str(e), False)
+        finally:
+            self._finish_turn_checkpoint()
+
+    def _finish_turn_checkpoint(self):
+        """本轮有未快照的场景改动时，后台存最终进度快照（不覆盖用户 .hip）。"""
+        turn_id = getattr(self, "_turn_id", "") or "na"
+
+        def run():
+            try:
+                from ..core.app_tools import checkpoints as _cp
+                _cp.finish_turn(self, turn_id)
+            except Exception as e:
+                print("[checkpoints] finish_turn:", e)
+        threading.Thread(target=run, daemon=True, name="hagent-turn-checkpoint").start()
 
     def _accumulate_usage(self, result):
         if not isinstance(result, dict):
@@ -3317,7 +3331,7 @@ class Controller(
     _MUTATING = {"create_node", "create_nodes_batch", "create_wrangle_node", "delete_node",
                  "set_node_parameter", "connect_nodes", "copy_node", "batch_set_parameters",
                  "set_display_flag", "execute_python", "run_skill",
-                 "layout_nodes", "create_network_box", "add_nodes_to_box", "undo_redo"}
+                 "layout_nodes", "collapse_into_subnet", "undo_redo"}
     _MUTATING = _MUTATING | MESHY_MUTATING   # + import_3d_asset（导入会建节点）
     # tools that can trigger a scene cook (measure + report timing)
     _COOK_TRIGGERING = {"create_node", "create_nodes_batch", "create_wrangle_node",

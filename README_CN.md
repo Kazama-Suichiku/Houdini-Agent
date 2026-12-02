@@ -69,7 +69,7 @@
 
 ## 工具
 
-93 个内置工具，另有插件注册的工具和外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
+92 个内置工具，另有插件注册的工具和外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
 
 ### 节点操作
 
@@ -116,8 +116,7 @@
 |------|------|
 | `layout_nodes` | 自动布局（`auto` / `grid` / `columns`） |
 | `get_node_positions` ◇ | 节点位置 |
-| `create_network_box` ◇ | 创建 NetworkBox，带颜色预设，可直接包含节点 |
-| `add_nodes_to_box` ◇ | 把节点加入 NetworkBox |
+| `collapse_into_subnet` | 把同一网络里的一组节点收进命名的 subnet（连线和显示标志自动保留） |
 | `list_network_boxes` ◇ | 列出 NetworkBox 及其内容 |
 | `perf_start_profile` ◇ | 启动 `hou.perfMon` 性能分析，可强制 cook 某个节点 |
 | `perf_stop_and_report` ◇ | 停止分析并按节点报告 cook 时间 / 内存 |

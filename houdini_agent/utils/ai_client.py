@@ -771,7 +771,7 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "layout_nodes",
-            "description": "自动布局节点位置。在 verify_and_summarize 通过后、创建 NetworkBox 之前调用，确保节点排列整齐。支持多种布局策略：auto（智能选择）、grid（网格排列）、columns（按拓扑深度分列）。",
+            "description": "自动布局节点位置。在 verify_and_summarize 通过后调用，确保节点排列整齐。支持多种布局策略：auto（智能选择）、grid（网格排列）、columns（按拓扑深度分列）。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -821,70 +821,34 @@ HOUDINI_TOOLS = [
         }
     },
     # ============================================================
-    # NetworkBox 工具 — 节点分组与可视化组织
+    # 整理：subnet 收纳；NetworkBox 只读（用户已有场景里的分组）
     # ============================================================
     {
         "type": "function",
         "function": {
-            "name": "create_network_box",
-            "description": "创建 NetworkBox（节点分组框），用于将功能相关的节点组织在一起。支持设置名称、注释、颜色预设，并可在创建时直接包含指定节点。建议在每完成一个逻辑阶段后使用此工具将该阶段的节点打包。",
+            "name": "collapse_into_subnet",
+            "description": (
+                "把同一网络里的一组节点收进一个 subnet 来整理网络，连线自动接到 subnet 的输入输出上，"
+                "显示标志随之移到 subnet。被收进去的节点路径会变成 <subnet>/<节点名>，后续用返回的新路径。"
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "parent_path": {
-                        "type": "string",
-                        "description": "父网络路径（如 /obj/geo1）。留空则使用当前活跃网络。"
+                    "node_paths": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "要收进去的节点完整路径，必须都在同一个网络下。"
                     },
                     "name": {
                         "type": "string",
-                        "description": "NetworkBox 名称（如 input_stage, deform_stage）。留空则自动生成。"
+                        "description": "subnet 名称，描述这一段做什么（如 terrain_base、scatter_trees）。"
                     },
                     "comment": {
                         "type": "string",
-                        "description": "注释文字，显示在 NetworkBox 标题栏上，描述这组节点的功能（如 '数据输入与基础几何', '噪波变形处理'）。"
-                    },
-                    "color_preset": {
-                        "type": "string",
-                        "enum": ["input", "processing", "deform", "output", "simulation", "utility"],
-                        "description": "颜色预设: input(蓝/输入), processing(绿/处理), deform(橙/变形), output(红/输出), simulation(紫/模拟), utility(灰/辅助)。"
-                    },
-                    "node_paths": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "要加入 box 的节点完整路径列表。创建后会自动调整 box 大小以包围这些节点。"
+                        "description": "可选，显示在 subnet 上的注释。"
                     }
                 },
-                "required": []
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "add_nodes_to_box",
-            "description": "将节点添加到已有的 NetworkBox 中。用于在创建新节点后将其归入对应的分组。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "parent_path": {
-                        "type": "string",
-                        "description": "父网络路径（如 /obj/geo1）。留空则使用当前活跃网络。"
-                    },
-                    "box_name": {
-                        "type": "string",
-                        "description": "目标 NetworkBox 的名称。"
-                    },
-                    "node_paths": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "要添加的节点完整路径列表。"
-                    },
-                    "auto_fit": {
-                        "type": "boolean",
-                        "description": "是否自动调整 box 大小以包围所有节点。默认 true。"
-                    }
-                },
-                "required": ["box_name", "node_paths"]
+                "required": ["node_paths", "name"]
             }
         }
     },

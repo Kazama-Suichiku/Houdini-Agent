@@ -552,37 +552,15 @@ def _setup_fastmcp_tools():
 		return ok("Children nodes retrieved successfully.", child_info)
 
 	# ========================================
-	# NetworkBox 工具（委托给 hou_core 共享层）
+	# 整理 / NetworkBox 读取（委托给 hou_core 共享层）
 	# ========================================
 
 	@mcp.tool  # type: ignore[attr-defined]
 	@tool_wrapper
-	def create_network_box(
-		parent_path: str,
-		name: str = "",
-		comment: str = "",
-		color_preset: str = "",
-		node_paths: list | None = None,
-	) -> dict:
-		"""创建 NetworkBox 并可选地将节点加入其中"""
-		success, msg, box = hou_core.create_network_box(
-			parent_path, name, comment, color_preset, node_paths or []
-		)
-		if success:
-			return ok(msg, {"box_name": box.name() if box else name})
-		return err(msg)
-
-	@mcp.tool  # type: ignore[attr-defined]
-	@tool_wrapper
-	def add_nodes_to_box(
-		parent_path: str,
-		box_name: str,
-		node_paths: list,
-		auto_fit: bool = True,
-	) -> dict:
-		"""将节点添加到已有的 NetworkBox"""
-		success, msg = hou_core.add_nodes_to_box(parent_path, box_name, node_paths, auto_fit)
-		return ok(msg) if success else err(msg)
+	def collapse_into_subnet(node_paths: list, name: str = "", comment: str = "") -> dict:
+		"""把同一网络里的一组节点收进 subnet"""
+		success, msg, info = hou_core.collapse_into_subnet(node_paths, name, comment)
+		return ok(msg, info) if success else err(msg)
 
 	@mcp.tool  # type: ignore[attr-defined]
 	@tool_wrapper

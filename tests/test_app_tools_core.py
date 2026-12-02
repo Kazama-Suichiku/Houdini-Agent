@@ -217,15 +217,15 @@ def _schema(name, desc="desc"):
 
 
 def test_tool_search_split_and_load():
-    tools = [_schema("create_node"), _schema("create_network_box", "创建节点分组框"),
+    tools = [_schema("create_node"), _schema("close_houdini_instance", "关闭一个 Houdini 实例"),
              _schema("meshy_rig", "自动绑定人形角色"), _schema("perf_start_profile", "启动性能剖析")]
     sess = FakeSession(list(tools))
     tool_search.apply(sess)
     names = [t["function"]["name"] for t in sess.tools]
     assert "create_node" in names and "tool_search" in names
-    assert "meshy_rig" not in names and "create_network_box" not in names
+    assert "meshy_rig" not in names and "close_houdini_instance" not in names
     desc = sess.tools[-1]["function"]["description"]
-    assert "meshy_rig" in desc and "create_network_box" in desc
+    assert "meshy_rig" in desc and "close_houdini_instance" in desc
     tool_search.apply(sess)   # 幂等
     assert [t["function"]["name"] for t in sess.tools].count("tool_search") == 1
 
@@ -234,15 +234,15 @@ def test_tool_search_split_and_load():
     assert r["success"] and [t["function"]["name"] for t in r["_add_tools"]] == ["meshy_rig"]
     assert "nope" in r["result"]
     assert "meshy_rig" in [t["function"]["name"] for t in sess.tools]
-    r = tool_search.handle(ctx, "tool_search", {"query": "分组 box"})
-    assert r["success"] and r["_add_tools"][0]["function"]["name"] == "create_network_box"
+    r = tool_search.handle(ctx, "tool_search", {"query": "关闭 实例"})
+    assert r["success"] and r["_add_tools"][0]["function"]["name"] == "close_houdini_instance"
 
 
 def test_tool_search_readonly_in_ask_mode():
-    sess = FakeSession([_schema("create_network_box"), _schema("list_network_boxes")])
+    sess = FakeSession([_schema("close_houdini_instance"), _schema("list_network_boxes")])
     tool_search.apply(sess)
     ctx = FakeCtx(session=sess, mode="Ask")
-    r = tool_search.handle(ctx, "tool_search", {"query": "select:create_network_box"})
+    r = tool_search.handle(ctx, "tool_search", {"query": "select:close_houdini_instance"})
     assert not r["success"] and "Ask" in r["error"]
 
 

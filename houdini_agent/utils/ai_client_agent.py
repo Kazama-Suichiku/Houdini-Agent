@@ -1122,7 +1122,7 @@ class AIClientAgentMixin:
                 'create_node', 'create_nodes_batch', 'delete_node', 'connect_nodes',
                 'create_wrangle_node', 'copy_node', 'set_display_flag', 'undo_redo',
                 'set_node_parameter', 'batch_set_parameters', 'execute_python',
-                'run_skill', 'layout_nodes', 'create_network_box', 'add_nodes_to_box',
+                'run_skill', 'layout_nodes', 'collapse_into_subnet',
                 'save_hip', 'switch_houdini_instance', 'run_in_houdini_instance',
                 'transfer_nodes_between_instances',
             })

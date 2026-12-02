@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 """场景检查点（对齐 Claude Code 的 rewind）。
 
-- maybe_auto_checkpoint(ctx, tool_name, turn_id)：controller 在每个【会改场景】的工具执行前调用；
-  每轮（turn_id）只在第一个改场景工具前存一次整场景快照。快速失败、绝不抛异常。
+- maybe_auto_checkpoint(ctx, tool_name, turn_id)：controller 在每个【会改场景】的工具执行前调用。
+  本轮第一个改场景工具前存「改动前」快照；之后有改动且距上次快照满 PROGRESS_INTERVAL 秒，
+  再存一份「进度」快照（每轮只留最新一份进度快照），长任务中途崩溃最多丢这段时间的活。
+- finish_turn(ctx, turn_id)：一轮结束时若还有未快照的改动，存最终进度快照。
+  都不覆盖用户的 .hip；快速失败、绝不抛异常。
 - list_checkpoints / restore_checkpoint：查看与回滚。
 
 快照技术（不改用户当前文件名）：临时把 $HOUDINI_BACKUP_DIR 指到目标目录后调用
@@ -28,6 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 KEEP_PER_SCENE = 20
+PROGRESS_INTERVAL = 600   # 秒：长任务中途的进度快照间隔
 
 # 权威来源：bridge/server.py _MUTATING（save_hip 不改场景内容，不需要检查点）
 # + 本包新增的改场景工具。restore_checkpoint 自己会先存 pre-restore，故不在此列。
@@ -36,7 +40,7 @@ MUTATING_TOOLS = frozenset({
     "set_node_parameter", "batch_set_parameters", "connect_nodes", "copy_node",
     "set_display_flag", "execute_python",
     "import_3d_asset",            # Meshy 导入会建节点
-    "layout_nodes", "create_network_box", "add_nodes_to_box", "undo_redo",
+    "layout_nodes", "collapse_into_subnet", "undo_redo",
     "delete_selected",
     # houdini_extra
     "save_as_hda", "set_node_flags", "rename_node", "set_parm_expression", "set_keyframes",
@@ -193,7 +197,8 @@ def prune(d: Path, keep: int = KEEP_PER_SCENE) -> List[dict]:
 
 
 _lock = threading.Lock()
-_turns: "OrderedDict[str, bool]" = OrderedDict()
+# turn_id → {"last": 上次快照时间, "dirty": 之后是否有改动, "progress": 本轮进度快照 (目录, id)}
+_turns: "OrderedDict[str, dict]" = OrderedDict()
 
 
 def _current_hip(ctx) -> str:
@@ -257,28 +262,84 @@ def save_checkpoint(ctx, tool_name: str = "", turn_id: Any = "", note: str = "")
     return {"success": True, "entry": entry}
 
 
+def _drop_entry(d: Path, cid: str) -> None:
+    with _lock:
+        entries = _load_index(d)
+        for e in entries:
+            if e.get("id") == cid:
+                try:
+                    (d / e.get("file_name", "")).unlink()
+                except Exception:
+                    pass
+        _save_index(d, [e for e in entries if e.get("id") != cid])
+
+
+def _save_progress(ctx, turn_id: Any, st: dict, tool_name: str) -> Optional[dict]:
+    """存本轮进度快照，并删掉本轮上一份进度快照。"""
+    res = save_checkpoint(ctx, tool_name=tool_name, turn_id=turn_id, note="进度")
+    if not res.get("success"):
+        print("[checkpoints] 进度快照失败:", str(res.get("error", ""))[:300])
+        return None
+    entry = res["entry"]
+    prev = st.get("progress")
+    if prev:
+        _drop_entry(prev[0], prev[1])
+    st["progress"] = (Path(entry["file"]).parent, entry["id"])
+    st["last"], st["dirty"] = time.time(), False
+    return entry
+
+
 def maybe_auto_checkpoint(ctx, tool_name: str, turn_id: Any) -> Optional[dict]:
-    """每轮第一个改场景工具执行前存检查点。绝不抛异常；不需要/失败返回 None。"""
+    """改场景的工具执行前调用：本轮首次存改动前快照，之后按间隔存进度快照。
+    绝不抛异常；不需要/失败返回 None。"""
     try:
         if tool_name not in MUTATING_TOOLS:
             return None
         key = str(turn_id)
         with _lock:
-            if key in _turns:
-                return None
-            _turns[key] = True
-            while len(_turns) > 500:
-                _turns.popitem(last=False)
+            st = _turns.get(key)
+            first = st is None
+            if first:
+                st = _turns[key] = {"last": time.time(), "dirty": False, "progress": None}
+                while len(_turns) > 500:
+                    _turns.popitem(last=False)
         if not _connected(ctx):
             return None
-        res = save_checkpoint(ctx, tool_name=tool_name, turn_id=turn_id)
-        if not res.get("success"):
-            print("[checkpoints] 自动检查点失败:", str(res.get("error", ""))[:300])
-            return None
-        return res.get("entry")
+        if first:
+            res = save_checkpoint(ctx, tool_name=tool_name, turn_id=turn_id, note="改动前")
+            st["last"] = time.time()
+            st["dirty"] = True          # 即将执行的这个工具就是改动
+            if not res.get("success"):
+                print("[checkpoints] 自动检查点失败:", str(res.get("error", ""))[:300])
+                return None
+            return res.get("entry")
+        # 快照取的是「本工具执行前」的状态，包含此前的所有改动
+        due = st["dirty"] and time.time() - st["last"] >= PROGRESS_INTERVAL
+        st["dirty"] = True
+        if due:
+            entry = _save_progress(ctx, turn_id, st, tool_name)
+            st["dirty"] = True          # 本工具在快照之后执行
+            return entry
+        return None
     except Exception as e:
         try:
             print("[checkpoints] 自动检查点异常:", e)
+        except Exception:
+            pass
+        return None
+
+
+def finish_turn(ctx, turn_id: Any) -> Optional[dict]:
+    """一轮结束：还有未快照的改动就存最终进度快照。绝不抛异常。"""
+    try:
+        with _lock:
+            st = _turns.get(str(turn_id))
+        if not st or not st.get("dirty") or not _connected(ctx):
+            return None
+        return _save_progress(ctx, turn_id, st, "")
+    except Exception as e:
+        try:
+            print("[checkpoints] 结束快照异常:", e)
         except Exception:
             pass
         return None

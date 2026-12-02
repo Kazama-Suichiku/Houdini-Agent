@@ -17,7 +17,7 @@ from typing import Dict, List, Tuple
 
 # 核心工具里的低频者（名字必须与 schema 完全一致）
 STATIC_DEFERRED = {
-    "create_network_box", "add_nodes_to_box", "list_network_boxes", "get_node_positions",
+    "list_network_boxes", "get_node_positions",
     "perf_start_profile", "perf_stop_and_report",
     "run_in_houdini_instance", "transfer_nodes_between_instances", "close_houdini_instance",
     "find_nodes_by_param",

@@ -321,7 +321,7 @@ _MUTATING = {
     "import_3d_asset",  # Meshy 导入会建节点
     # 布局/分组类同样会改场景状态：漏掉它们意味着无 undo 分组、无 Keep/Undo 卡，
     # 用户没法一键撤销 agent 的重排/分框/撤销操作。
-    "layout_nodes", "create_network_box", "add_nodes_to_box", "undo_redo",
+    "layout_nodes", "collapse_into_subnet", "undo_redo",
     "delete_selected", "save_hip",
 }
 

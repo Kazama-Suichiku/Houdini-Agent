@@ -820,57 +820,19 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
     # NetworkBox 操作
     # ========================================
 
-    def _tool_create_network_box(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        """创建 NetworkBox 并可选地将节点加入其中"""
+    def _tool_collapse_into_subnet(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        """把同一网络里的一组节点收进 subnet"""
         from . import hou_core
-
-        parent_path = args.get("parent_path", "")
-        if not parent_path:
-            # 默认使用当前网络
-            net = self._current_network()
-            if net is None:
-                return {"success": False, "error": "未找到当前网络，请指定 parent_path"}
-            parent_path = net.path()
-
-        name = args.get("name", "")
-        comment = args.get("comment", "")
-        color_preset = args.get("color_preset", "")
-        node_paths = args.get("node_paths", [])
-        if isinstance(node_paths, str):
-            node_paths = [p.strip() for p in node_paths.split(",") if p.strip()]
-
-        ok, msg, box = hou_core.create_network_box(
-            parent_path, name, comment, color_preset, node_paths
-        )
-        if ok:
-            result_data = {"box_name": box.name() if box else name, "message": msg}
-            return {"success": True, "result": msg}
-        return {"success": False, "error": msg}
-
-    def _tool_add_nodes_to_box(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        """将节点添加到已有的 NetworkBox"""
-        from . import hou_core
-
-        parent_path = args.get("parent_path", "")
-        if not parent_path:
-            net = self._current_network()
-            if net is None:
-                return {"success": False, "error": "未找到当前网络，请指定 parent_path"}
-            parent_path = net.path()
-
-        box_name = args.get("box_name", "")
-        if not box_name:
-            return {"success": False, "error": "缺少 box_name 参数"}
 
         node_paths = args.get("node_paths", [])
         if isinstance(node_paths, str):
             node_paths = [p.strip() for p in node_paths.split(",") if p.strip()]
-        if not node_paths:
-            return {"success": False, "error": "缺少 node_paths 参数"}
-
-        auto_fit = args.get("auto_fit", True)
-        ok, msg = hou_core.add_nodes_to_box(parent_path, box_name, node_paths, auto_fit)
-        return {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
+        ok, msg, info = hou_core.collapse_into_subnet(
+            node_paths, str(args.get("name") or ""), str(args.get("comment") or ""))
+        if not ok:
+            return {"success": False, "error": msg}
+        lines = [msg, "子节点: " + ", ".join(info.get("children", []))]
+        return {"success": True, "result": "\n".join(lines), "data": info}
 
     def _tool_list_network_boxes(self, args: Dict[str, Any]) -> Dict[str, Any]:
         """列出网络中所有 NetworkBox 及其内容"""
@@ -1238,9 +1200,8 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         # 节点布局
         "layout_nodes": 'layout_nodes(network_path="/obj/geo1", method="auto")',
         "get_node_positions": 'get_node_positions(network_path="/obj/geo1")',
-        # NetworkBox
-        "create_network_box": 'create_network_box(parent_path="/obj/geo1", name="input_stage", comment="数据输入", color_preset="input", node_paths=["/obj/geo1/box1"])',
-        "add_nodes_to_box": 'add_nodes_to_box(parent_path="/obj/geo1", box_name="input_stage", node_paths=["/obj/geo1/box1"])',
+        # 整理
+        "collapse_into_subnet": 'collapse_into_subnet(node_paths=["/obj/geo1/xform1", "/obj/geo1/mountain1"], name="deform")',
         "list_network_boxes": 'list_network_boxes(parent_path="/obj/geo1")',
         # PerfMon 性能分析
         "perf_start_profile": 'perf_start_profile(title="Cook Analysis", force_cook_node="/obj/geo1/output0")',
@@ -1280,9 +1241,8 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         # 节点布局
         "layout_nodes": "_tool_layout_nodes",
         "get_node_positions": "_tool_get_node_positions",
-        # NetworkBox
-        "create_network_box": "_tool_create_network_box",
-        "add_nodes_to_box": "_tool_add_nodes_to_box",
+        # 整理
+        "collapse_into_subnet": "_tool_collapse_into_subnet",
         "list_network_boxes": "_tool_list_network_boxes",
         # PerfMon 性能分析
         "perf_start_profile": "_tool_perf_start_profile",

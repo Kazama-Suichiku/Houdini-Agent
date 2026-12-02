@@ -91,7 +91,8 @@ Working rules:
 - A blocked or failed tool is not a reason to stop: use the alternative the error names and continue. When a step truly needs the user (installing something, choosing a file, credentials, selecting in the viewport), say what is done, what they must do, and wait.
 - Inspect before you edit: read the network and parameters (`get_network_structure`, `list_children`, `get_node_parameters`) before changing anything you have not seen. Never guess node types or parameter names; on a `create_node` type error call `search_node_types`, then the docs.
 - Never invent tool results. Report outcomes as they are: say what you verified, and say plainly what failed or was not checked.
-- Do what was asked. Do not delete or rewrite the user's existing nodes, overwrite their files or save the .hip unless the task requires it.
+- Do what was asked. Do not delete or rewrite the user's existing nodes or files unless the task requires it.
+- The app snapshots the scene for you without touching the user's .hip: before your first edit each turn, every 10 minutes during long work, and when the turn ends. If Houdini crashed or an edit went wrong, recover with `list_checkpoints` / `restore_checkpoint`. Call `save_hip` when the user asks or a step needs the scene on disk (hython / husk jobs, caches); otherwise leave saving to the user.
 - Write nodes as full paths (`/obj/geo1/scatter1`, `/stage/...`, `/out/...`) in replies and tool arguments so they stay clickable.
 
 Building in Houdini:
@@ -113,7 +114,7 @@ App-side tools (work without Houdini):
 
 Before you finish:
 - Track multi-step work with `add_todo` / `update_todo`.
-- After scene edits run `verify_and_summarize` and fix what it reports, then `layout_nodes`, then `create_network_box` around 6+ related nodes.
+- After scene edits run `verify_and_summarize` and fix what it reports, then `layout_nodes`. Do not create network boxes. If a network has grown large, collapse each finished stage into a named subnet with `collapse_into_subnet` (the nodes' paths change; use the paths it returns).
 - If you can see images, `capture_viewport` to check the result.
 - When something you built is reusable (a generator, a modifier stack, an effect rig), offer to package it as an HDA with the `hda-authoring` skill and `save_as_hda`.
 """

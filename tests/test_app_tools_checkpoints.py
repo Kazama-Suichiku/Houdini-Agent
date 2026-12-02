@@ -93,6 +93,31 @@ def test_first_mutating_tool_per_turn(tmp_path):
     assert not list((tmp_path / "checkpoints" / "_incoming").glob("*.hip"))
 
 
+def test_progress_snapshots_during_long_turn(tmp_path, monkeypatch):
+    ctx = FakeCtx(tmp_path)
+    monkeypatch.setattr(cp, "PROGRESS_INTERVAL", 0)
+    pre = cp.maybe_auto_checkpoint(ctx, "create_node", "long")
+    assert pre["note"] == "改动前"
+    p1 = cp.maybe_auto_checkpoint(ctx, "set_node_parameter", "long")
+    assert p1 and p1["note"] == "进度"
+    p2 = cp.maybe_auto_checkpoint(ctx, "connect_nodes", "long")
+    assert p2 and not Path(p1["file"]).exists()          # 每轮只留最新一份进度快照
+    final = cp.finish_turn(ctx, "long")                   # 最后一个工具之后的改动
+    assert final and not Path(p2["file"]).exists()
+    assert cp.finish_turn(ctx, "long") is None             # 没有新改动不再存
+    d = Path(pre["file"]).parent
+    assert sorted(e["note"] for e in cp._load_index(d)) == ["改动前", "进度"]
+
+
+def test_progress_snapshot_waits_for_interval_and_readonly_turns(tmp_path):
+    ctx = FakeCtx(tmp_path)
+    assert cp.finish_turn(ctx, "readonly") is None         # 本轮没改场景
+    cp.maybe_auto_checkpoint(ctx, "create_node", "t")
+    assert cp.maybe_auto_checkpoint(ctx, "set_node_parameter", "t") is None   # 未到间隔
+    assert len([c for c in ctx.calls if c[0] == "snapshot"]) == 1
+    assert cp.finish_turn(ctx, "t")["note"] == "进度"
+
+
 def test_new_tools_are_mutating():
     for n in ("save_as_hda", "set_node_flags", "rename_node", "set_parm_expression",
               "set_keyframes", "import_3d_asset", "execute_python", "undo_redo"):

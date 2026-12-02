@@ -69,7 +69,7 @@ User request → model → tool calls → results → more tool calls → … �
 
 ## Tools
 
-93 built-in tools, plus tools registered by plugins and tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
+92 built-in tools, plus tools registered by plugins and tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
 
 ### Node Operations
 
@@ -116,8 +116,7 @@ User request → model → tool calls → results → more tool calls → … �
 |------|-------------|
 | `layout_nodes` | Auto-layout (`auto` / `grid` / `columns`) |
 | `get_node_positions` ◇ | Node positions |
-| `create_network_box` ◇ | Create a NetworkBox with a color preset and optional member nodes |
-| `add_nodes_to_box` ◇ | Add nodes to a NetworkBox |
+| `collapse_into_subnet` | Collapse nodes from one network into a named subnet (wiring and display flag carry over) |
 | `list_network_boxes` ◇ | List NetworkBoxes and their contents |
 | `perf_start_profile` ◇ | Start a `hou.perfMon` profile, optionally force-cooking a node |
 | `perf_stop_and_report` ◇ | Stop profiling and report cook time / memory per node |

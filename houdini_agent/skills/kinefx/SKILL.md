@@ -93,7 +93,7 @@ APEX graph rigs. Two generations coexist:
 ## Agent-relevant cautions (project)
 
 - Rig edits are scene mutations on many nodes — group them, then
-  `layout_nodes` + `create_network_box` per phase (rig/anim/export).
+  `layout_nodes`, and `collapse_into_subnet` per phase (rig/anim/export) when the network gets large.
 - Skeletons cook cheaply; capture/deform on hi-res skins can be heavy —
   check `cookCount()` before analysis skills (see run_skill("houdini-python-common")).
 - APEX graph internals are data (not child nodes) — `get_network_structure`

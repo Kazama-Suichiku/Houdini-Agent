@@ -247,7 +247,7 @@ def test_canonical_system_prompt_is_slim_and_complete():
     assert AIClientContextMixin._estimate_text_tokens(p_think) < 1800
     # <think> 格式默认关闭，只有显式要求时才出现
     assert '<think>' in p_think and '<think>' not in p_no
-    for must_have in ('/obj/', 'verify_and_summarize', 'layout_nodes', 'create_network_box',
+    for must_have in ('/obj/', 'verify_and_summarize', 'layout_nodes', 'collapse_into_subnet',
                       'run_skill', 'Finish the whole task in one turn'):
         assert must_have in p_no, must_have
     for _, names in ROUTES:
