@@ -31,6 +31,7 @@ class _DummyContextClient(AIClientContextMixin):
 
     def chat_stream(self, **kwargs):
         self.summary_calls.append((kwargs.get('provider'), kwargs.get('model')))
+        self.summary_kwargs = kwargs
         if self._summary_reply:
             yield {'type': 'content', 'content': self._summary_reply}
             yield {'type': 'done', 'usage': {}}
@@ -175,108 +176,123 @@ def test_smart_compress_preserves_prefix_when_below_target():
             {'id': 'c1', 'type': 'function', 'function': {'name': 'list_children', 'arguments': '{"path": "/obj"}'}},
         ]},
         {'role': 'tool', 'tool_call_id': 'c1', 'content': 'old_result'},
-        {'role': 'assistant', 'content': '', 'tool_calls': [
-            {'id': 'c2', 'type': 'function', 'function': {'name': 'list_children', 'arguments': '{"path": "/obj"}'}},
-        ]},
-        {'role': 'tool', 'tool_call_id': 'c2', 'content': 'new_result'},
     ]
     before = copy.deepcopy(msgs)
-    out = c._smart_compress_in_loop(msgs, [], context_limit=100000)
-    assert out is msgs
-    assert msgs == before  # zero mutation when below compaction threshold (100% Prompt Cache)
+    out = c._smart_compress_in_loop(msgs, context_limit=100000)
+    assert out is msgs and msgs == before   # 没到阈值：原样返回，前缀不动
 
 
-def test_smart_compress_shrinks_single_long_round_without_breaking_pairs():
-    c = _DummyContextClient()  # offline -> exercises clean atomic-step fallback
-    msgs = [
-        {'role': 'system', 'content': 'base sys'},
-        {'role': 'system', 'content': 'rag context'},
-        {'role': 'user', 'content': 'build complex procedural city'},
-    ]
-    for i in range(25):
-        tc_id = f'call_{i}'
-        msgs.append({
-            'role': 'assistant', 'content': f'step {i}',
-            'tool_calls': [{'id': tc_id, 'type': 'function',
-                            'function': {'name': 'execute_python', 'arguments': '{"code": "x=1"}'}}],
-        })
-        msgs.append({
-            'role': 'tool', 'tool_call_id': tc_id,
-            'content': f'output {i} ' + ('line detail text ' * 80),
-        })
+def _long_round(n_steps, size=3000, first='build complex procedural city'):
+    msgs = [{'role': 'user', 'content': first}]
+    for i in range(n_steps):
+        msgs.append({'role': 'assistant', 'content': f'step {i}', 'tool_calls': [
+            {'id': f'call_{i}', 'type': 'function', 'function': {'name': 'execute_python', 'arguments': '{"code": "x=1"}'}}]})
+        msgs.append({'role': 'tool', 'tool_call_id': f'call_{i}', 'content': f'output {i} ' + 'd' * size})
+    return msgs
 
-    out = c._smart_compress_in_loop(msgs, [], context_limit=4000, model='gpt-6.2-sol', provider='codex')
-    assert c._estimate_messages_tokens(out) < c._estimate_messages_tokens(msgs)
-    # Leading system messages preserved; NO mid/trailing system messages!
-    assert out[0]['role'] == 'system' and out[1]['role'] == 'system'
-    for m in out[2:]:
-        assert m['role'] != 'system'
-    # Every tool message has a preceding matching assistant tool_call, and vice versa
-    tc_ids_seen = set()
-    tool_ids_seen = set()
-    for m in out:
+
+def _assert_valid_pairs(out):
+    for i, m in enumerate(out):
         if m['role'] == 'assistant' and m.get('tool_calls'):
-            for tc in m['tool_calls']:
-                tc_ids_seen.add(tc['id'])
-        elif m['role'] == 'tool':
-            assert m['tool_call_id'] in tc_ids_seen
-            tool_ids_seen.add(m['tool_call_id'])
-    assert tc_ids_seen == tool_ids_seen
+            ids = [tc['id'] for tc in m['tool_calls']]
+            got = [x.get('tool_call_id') for x in out[i + 1:i + 1 + len(ids)]]
+            assert got == ids                       # 结果紧跟在调用之后
+        if m['role'] == 'tool':
+            prev = next(x for x in reversed(out[:i]) if x['role'] != 'tool')
+            assert prev['role'] == 'assistant' and m['tool_call_id'] in [tc['id'] for tc in prev['tool_calls']]
 
 
-def test_smart_compress_passes_active_model_and_provider_to_llm_summary():
-    c = _DummyContextClient(summary_reply='# Task Overview\nBuild terrain\n# Current State\nCreated /obj/geo1')
+def test_summary_sees_whole_conversation_and_current_round_is_compacted():
+    c = _DummyContextClient(summary_reply='# 当前工作\n在 /obj/city 第 59 步')
+    msgs = [{'role': 'system', 'content': 'base sys'}] + _long_round(34)
+    tools = [{'type': 'function', 'function': {'name': 'execute_python', 'description': 'd', 'parameters': {}}}]
+    out = c._smart_compress_in_loop(msgs, context_limit=40000, tools=tools, model='claude-fable-5-2', provider='anthropic')
+    sent = c.summary_kwargs['messages']
+    # 摘要请求 = 原对话原样（同一前缀，命中缓存）+ 末尾一条总结指令；最近的第 59 步也在里面
+    assert sent[:len(msgs)] == msgs and '上下文压缩' in sent[-1]['content']
+    assert c.summary_kwargs['tools'] == tools and c.summary_kwargs['tool_choice'] == 'none'
+    assert c._estimate_messages_tokens(out, tools) < c._compaction_threshold(40000)
+    assert out[0]['content'] == 'base sys' and all(m['role'] != 'system' for m in out[1:])
+    assert '[Compacted Context Summary]' in out[1]['content'] and '/obj/city' in out[1]['content']
+    assert out[-1]['content'].startswith('output 33')        # 最近几步原样保留
+    _assert_valid_pairs(out)
+
+
+def test_offline_fallback_keeps_recent_steps_with_valid_pairs():
+    c = _DummyContextClient()      # 摘要不可用
+    msgs = [{'role': 'system', 'content': 'base sys'}, {'role': 'system', 'content': 'rag'}] + _long_round(25, 1200)
+    out = c._smart_compress_in_loop(msgs, context_limit=4000, model='gpt-6.2-sol', provider='codex')
+    assert c._estimate_messages_tokens(out) < c._estimate_messages_tokens(msgs)
+    assert [m['role'] for m in out[:2]] == ['system', 'system'] and all(m['role'] != 'system' for m in out[2:])
+    assert '摘要生成失败' in out[2]['content']
+    _assert_valid_pairs(out)
+
+
+def test_smart_compress_uses_active_model_and_provider():
+    c = _DummyContextClient(summary_reply='# 任务\nCreated /obj/geo1')
     msgs = [{'role': 'system', 'content': 'sys'}]
     for i in range(6):
         msgs.append({'role': 'user', 'content': f'request {i} ' + ('中文需求说明' * 120)})
         msgs.append({'role': 'assistant', 'content': f'answer {i} ' + ('中文详细回复' * 120)})
-
-    out = c._smart_compress_in_loop(msgs, [], context_limit=2000, model='gpt-6.2-sol', provider='codex')
+    out = c._smart_compress_in_loop(msgs, context_limit=2000, model='gpt-6.2-sol', provider='codex')
     assert ('codex', 'gpt-6.2-sol') in c.summary_calls
-    assert any('[Compacted Context Summary]' in str(m.get('content', '')) for m in out)
     assert any('/obj/geo1' in str(m.get('content', '')) for m in out)
-    # Summary is NOT role='system'
-    for m in out[1:]:
-        assert m['role'] != 'system'
+    assert all(m['role'] != 'system' for m in out[1:])
 
 
 def test_smart_compress_triggers_from_actual_api_token_count():
-    c = _DummyContextClient(summary_reply='# Task Overview\nCompact checkpoint')
-    msgs = [
-        {'role': 'system', 'content': 'sys'},
-        {'role': 'user', 'content': 'turn 1'},
-        {'role': 'assistant', 'content': 'reply 1'},
-        {'role': 'user', 'content': 'turn 2'},
-        {'role': 'assistant', 'content': 'reply 2'},
-        {'role': 'user', 'content': 'turn 3'},
-        {'role': 'assistant', 'content': 'reply 3'},
-    ]
-    # Local estimate is tiny, but real API usage reports 110,000 >= threshold(128000)
-    out = c._smart_compress_in_loop(
-        msgs, [], context_limit=128000, model='claude-fable-5-2', provider='anthropic',
-        current_tokens=110000,
-    )
-    assert ('anthropic', 'claude-fable-5-2') in c.summary_calls
-    assert any('[Compacted Context Summary]' in str(m.get('content', '')) for m in out)
+    c = _DummyContextClient(summary_reply='checkpoint')
+    msgs = [{'role': 'system', 'content': 'sys'}] + _long_round(8, 400)
+    out = c._smart_compress_in_loop(msgs, context_limit=128000, current_tokens=120000,
+                                    model='claude-fable-5-2', provider='anthropic')
+    assert out is msgs      # 实际用量过阈值，但全部内容都在保留预算内：没有可压缩的部分
+    out = c._smart_compress_in_loop(msgs, context_limit=6000, current_tokens=6000,
+                                    model='claude-fable-5-2', provider='anthropic')
+    assert ('anthropic', 'claude-fable-5-2') in c.summary_calls and 'checkpoint' in out[1]['content']
 
 
-def test_progressive_trim_has_no_trailing_system_and_keeps_valid_pairs():
+def test_overflow_recovery_clears_old_tool_output_so_summary_request_fits():
+    c = _DummyContextClient(summary_reply='checkpoint')
+    msgs = [{'role': 'system', 'content': 'sys'}] + _long_round(40, 4000)
+    limit = 20000
+    out = c._recover_from_overflow(msgs, 1, limit, model='m', provider='p')
+    sent = c.summary_kwargs['messages']
+    assert c._estimate_messages_tokens(sent) <= limit - c.COMPACT_SUMMARY_TOKENS
+    assert any(m.get('content') == c._CLEARED_TOOL_OUTPUT for m in sent)       # 最旧的工具输出被清掉
+    assert sent[-2]['content'].startswith('output 39')                          # 最近的保留
+    assert out[0]['role'] == 'system' and all(m['role'] != 'system' for m in out[1:])
+    _assert_valid_pairs(out)
+
+
+def test_sanitize_enforces_results_immediately_after_calls():
     c = _DummyContextClient()
-    msgs = [{'role': 'system', 'content': 'sys'}]
-    for i in range(6):
-        msgs.append({'role': 'user', 'content': f'u{i}'})
-        msgs.append({
-            'role': 'assistant', 'content': '',
-            'tool_calls': [{'id': f'tc_{i}', 'type': 'function',
-                            'function': {'name': 'execute_python', 'arguments': '{}'}}],
-        })
-        msgs.append({'role': 'tool', 'tool_call_id': f'tc_{i}', 'content': 'x' * 500})
-        msgs.append({'role': 'assistant', 'content': f'done {i}'})
 
-    out = c._progressive_trim(msgs, [], trim_level=3, supports_vision=False)
-    assert out[0]['role'] == 'system'
-    assert all(m['role'] != 'system' for m in out[1:])
-    assert out[-1]['role'] != 'system'
+    def tc(i):
+        return {'id': i, 'type': 'function', 'function': {'name': 'x', 'arguments': '{}'}}
+    msgs = [
+        {'role': 'user', 'content': 'u'},
+        {'role': 'assistant', 'content': '', 'tool_calls': [tc('a'), tc('b')]},
+        {'role': 'assistant', 'content': '插进来的一段'},          # 结果没有紧跟调用
+        {'role': 'tool', 'tool_call_id': 'a', 'content': 'ra'},
+        {'role': 'tool', 'tool_call_id': 'b', 'content': 'rb'},
+        {'role': 'assistant', 'content': '', 'tool_calls': [tc('c')]},
+        {'role': 'tool', 'tool_call_id': 'c', 'content': 'rc'},
+        {'role': 'tool', 'tool_call_id': 'c', 'content': 'rc dup'},
+        {'role': 'user', 'content': 'next'},
+    ]
+    out = c._sanitize_working_messages(msgs)
+    assert [m['role'] for m in out] == ['user', 'assistant', 'assistant', 'assistant', 'tool', 'user']
+    assert 'tool_calls' not in out[1] and out[4]['content'] == 'rc'
+    _assert_valid_pairs(out)
+
+
+def test_error_classification():
+    from houdini_agent.utils.ai_client_agent import AIClientAgentMixin as A
+    assert A._classify_stream_error('HTTP 429: rate limit', 1)['server_transient']
+    assert A._classify_stream_error('HTTP 529 overloaded', 1)['server_transient']
+    e = A._classify_stream_error('HTTP 400: tool_use ids were found without tool_result blocks', 1)
+    assert e['format_error'] and e['recoverable']
+    assert not A._classify_stream_error('HTTP 401: invalid key', 3)['recoverable']
 
 
 # ── 5. Manual compress_history & TokenOptimizer safety ──────────────────────
@@ -525,7 +541,7 @@ def test_compaction_preserves_state_accounts_usage_notifies_and_guards_loop():
         def chat_stream(self, **kwargs):
             self.calls += 1
             # First call is compaction LLM summary (prompt contains 'Conversation to compact:')
-            if 'Conversation to compact:' in str(kwargs['messages'][0].get('content', '')):
+            if '上下文压缩' in str(kwargs['messages'][-1].get('content', '')):
                 yield {'type': 'content', 'content': '# Task Overview\nTerrain done'}
                 yield {'type': 'done', 'usage': {
                     'prompt_tokens': 500, 'completion_tokens': 80,
@@ -545,10 +561,10 @@ def test_compaction_preserves_state_accounts_usage_notifies_and_guards_loop():
     events = []
     messages = [
         {'role': 'system', 'content': 'sys'},
-        {'role': 'user', 'content': 'u1'},
-        {'role': 'assistant', 'content': 'a1'},
-        {'role': 'user', 'content': 'u2'},
-        {'role': 'assistant', 'content': 'a2'},
+        {'role': 'user', 'content': 'u1 ' + 'x' * 60000},
+        {'role': 'assistant', 'content': 'a1 ' + 'x' * 60000},
+        {'role': 'user', 'content': 'u2 ' + 'x' * 60000},
+        {'role': 'assistant', 'content': 'a2 ' + 'x' * 60000},
         {'role': 'user', 'content': 'u3'},
         {'role': 'assistant', 'content': 'a3'},
         {'role': 'user', 'content': 'u4'},
@@ -576,3 +592,58 @@ def test_compaction_preserves_state_accounts_usage_notifies_and_guards_loop():
     assert '# Active Plan / Todo State' in joined
     assert 'Erosion' in joined
 
+
+
+def _loop_agent(replies):
+    class _A(AIClientContextMixin, AIClientAgentMixin):
+        _QUERY_TOOLS = frozenset()
+        _OP_TOOLS = frozenset()
+
+        def __init__(self):
+            self._stop_event = threading.Event()
+            self._RE_CLEAN_PATTERNS = []
+            self._tool_executor = lambda name, **kw: {'success': True}
+            self.sent = []
+
+        def is_reasoning_model(self, model):
+            return False
+
+        def chat_stream(self, **kwargs):
+            self.sent.append(copy.deepcopy(kwargs['messages']))
+            r = replies.pop(0)
+            if r.startswith('HTTP'):
+                yield {'type': 'error', 'error': r}
+                return
+            yield {'type': 'content', 'content': r}
+            yield {'type': 'done', 'usage': {}}
+    return _A()
+
+
+def test_transient_server_error_waits_and_keeps_context(monkeypatch):
+    import time as _t
+    monkeypatch.setattr(_t, 'sleep', lambda s: None)
+    agent = _loop_agent(['HTTP 503 Service Unavailable', 'HTTP 503 Service Unavailable', 'ok'])
+    msgs = [{'role': 'system', 'content': 'sys'}] + _long_round(10, 500) + [{'role': 'user', 'content': 'go'}]
+    res = agent.agent_loop_stream(messages=msgs, model='m', provider='p', context_limit=200000,
+                                  tools_override=[], enable_thinking=False)
+    assert res['ok'] and len(agent.sent) == 3
+    assert agent.sent[0] == agent.sent[1] == agent.sent[2]       # 重试不删上下文
+
+
+def test_broken_tool_pairing_is_cleaned_before_sending_and_400_is_not_resent():
+    agent = _loop_agent(['ok'])
+    tc = {'id': 'a', 'type': 'function', 'function': {'name': 'x', 'arguments': '{}'}}
+    msgs = [{'role': 'system', 'content': 'sys'}, {'role': 'user', 'content': 'u'},
+            {'role': 'assistant', 'content': '', 'tool_calls': [tc]},
+            {'role': 'assistant', 'content': 'between'},          # 结果没有紧跟调用（会触发真实的 400）
+            {'role': 'tool', 'tool_call_id': 'a', 'content': 'r'},
+            {'role': 'user', 'content': 'go'}]
+    res = agent.agent_loop_stream(messages=msgs, model='m', provider='p', context_limit=200000,
+                                  tools_override=[], enable_thinking=False)
+    assert res['ok'] and len(agent.sent) == 1
+    assert not any(m.get('role') == 'tool' or m.get('tool_calls') for m in agent.sent[0])
+    # 已经是干净请求还报 400：不再原样重发三次
+    agent = _loop_agent(['HTTP 400: bad request', 'ok'])
+    res = agent.agent_loop_stream(messages=[{'role': 'system', 'content': 's'}, {'role': 'user', 'content': 'u'}],
+                                  model='m', provider='p', context_limit=200000, tools_override=[], enable_thinking=False)
+    assert not res['ok'] and len(agent.sent) == 1

@@ -1762,19 +1762,28 @@ class Controller(
         ctx_limit = self._active_model_context()
         state_ctx = self._active_task_state_summary()
 
+        # 摘要请求用这段对话正在用的系统提示与工具：前缀一致，命中提示缓存
+        sess = self._session
+        sys_ctx = getattr(sess, "_sys_ctx", None)
+        sys_prompt = sess.build_messages(sys_ctx if sys_ctx is not None
+                                         else sess.context_block(self._memory_enabled))[0]["content"]
+        tools = list(getattr(sess, "tools", None) or []) or None
+
         self._optimizing = True
         self.toast.emit("正在智能压缩上下文...")
 
         def work():
             try:
-                new_hist, stats = self._session.client.compress_history(
+                new_hist, stats = sess.client.compress_history(
                     hist_snapshot,
                     context_limit=ctx_limit,
                     model=model,
                     provider=prov_arg,
                     supports_vision=supports_vision,
+                    tools=tools,
                     use_llm=True,
                     state_context=state_ctx,
+                    system_prompt=sys_prompt,
                 )
                 payload = {"ok": True, "session_id": sess_id, "history": new_hist, "stats": stats}
             except Exception as e:

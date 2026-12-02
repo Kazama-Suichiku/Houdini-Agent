@@ -276,7 +276,7 @@ Node types, parameter names, HOM calls and VEX functions written in skills are c
 | `core/memory_files.py` | Auto memory: one fact per `.md` file (frontmatter `name` / `description` / `metadata.type` = user, feedback, project, reference) plus a `MEMORY.md` index. Global dir `<base>/memory/`, project dir `<base>/projects/<key>/memory/`. |
 | `core/app_tools/memory_tools.py` | `save_memory` / `forget_memory` / `search_memory`; the model may also edit memory files directly with the file tools (no confirm prompt inside memory dirs). |
 
-`<base>` is `%LOCALAPPDATA%/HoudiniAgent`. Each turn the instructions and the first 200 lines / 25KB of each `MEMORY.md` go into the system context (re-read from disk, so they survive compaction); the bodies of the few memories most relevant to the user's message are attached as background for that turn. Subagents get the instructions but not the auto memory. Memory is on by default (Settings › Memory).
+`<base>` is `%LOCALAPPDATA%/HoudiniAgent`. The instructions and the first 200 lines / 25KB of each `MEMORY.md` go into the system context when a conversation starts and stay fixed for that conversation, so the prompt cache keeps hitting; if they change mid-conversation, the new version is attached to the next user message as a `<system-reminder>`. The bodies of the few memories most relevant to a user message are attached to that message (each memory at most once per conversation). Subagents get the instructions but not the auto memory. Memory is on by default (Settings › Memory).
 
 ### hooks.json (command hooks)
 
@@ -444,7 +444,7 @@ User message
 ### Context Management
 
 - The conversation prefix is not rewritten between requests, so provider prompt caches keep hitting; per-turn context is appended to the latest user message only.
-- Near about 85% of the context window (or on "compact now"), older history is replaced by an LLM-written handoff summary that keeps the most recent rounds; if summarizing fails or the API still reports overflow, the oldest complete rounds are dropped. Tool call / result pairs are always kept together.
+- Near about 85% of the context window (or on "compact now"), the conversation is compacted: the current model gets the whole conversation as-is (same prefix, so it hits the prompt cache) plus a summarize instruction, and everything except the most recent steps (about 15% of the window) is replaced by that summary — the current turn included, so long single-turn tasks keep going. If the API reports overflow, the same compaction runs, clearing the oldest tool outputs first so the summary request fits. If summarizing fails, the older part is dropped with a note. Temporary server errors (429 / 5xx) only wait and retry; they never trim context. Tool calls are always sent with their results immediately after them.
 - The task ledger (`cache/ledger/<hip>.json`) records nodes created and deleted per .hip and is added to the summary and to new sessions, so a long task keeps its bearings.
 - Long tool output is paged; very large results are capped.
 

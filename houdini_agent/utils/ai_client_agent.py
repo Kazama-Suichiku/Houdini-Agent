@@ -213,7 +213,8 @@ class AIClientAgentMixin:
             'context window', 'input too long',
         )) or ('HTTP 413' in err)
         is_server_transient = any(k in err for k in (
-            'HTTP 502', 'HTTP 503', 'HTTP 529', 'no available',
+            'HTTP 429', 'HTTP 500', 'HTTP 502', 'HTTP 503', 'HTTP 504', 'HTTP 529', 'no available',
+            'rate limit', 'overloaded',
             'InvalidChunkLength', 'ChunkedEncodingError',
             'Connection broken', 'IncompleteRead',
             'ConnectionReset', 'RemoteDisconnected',
@@ -226,7 +227,9 @@ class AIClientAgentMixin:
                 'does not support', 'unsupported',
             ))
         )
-        is_format_error = ('HTTP 4' in err and not is_context_exceeded and iteration > 1)
+        # 请求格式问题（如工具调用与结果没配对）：清洗后可恢复；鉴权 / 权限类 4xx 不可恢复
+        is_format_error = (any(k in err for k in ('HTTP 400', 'HTTP 422'))
+                           and not is_context_exceeded and not is_image_schema_error)
         is_compress_fail = '压缩失败' in err
         return {
             'context_exceeded': is_context_exceeded,
@@ -498,8 +501,8 @@ class AIClientAgentMixin:
         }
         _history_compressed = False
         _last_actual_tokens = max(0, int(initial_actual_tokens or 0))
-        _compactions_this_turn = 0
-        _compaction_disabled = False
+        _compaction_disabled = False    # 压缩后仍在阈值以上（最近内容本身就超预算）：本轮不再反复压缩
+        _overflow_retries = 0
 
         # 防止死循环：检测重复工具调用
         max_tool_calls = 999  # 不限制总调用次数（仅保留连续重复检测）
@@ -578,15 +581,16 @@ class AIClientAgentMixin:
             ) if context_limit else 0
             est_tokens = self._estimate_messages_tokens(working_messages, effective_tools)
             cur_tokens = max(_last_actual_tokens, est_tokens)
-            if _compact_thresh and cur_tokens >= _compact_thresh and not _compaction_disabled and _compactions_this_turn < 2:
+            if _compact_thresh and cur_tokens >= _compact_thresh and not _compaction_disabled:
                 print(f"[AI Client] ⚠️ 上下文 ~{cur_tokens} tokens（阈值 {_compact_thresh}），触发自动压缩")
+                self._notice(on_notice, "上下文接近上限，正在压缩较早的对话…")
                 _cmp_meta: Dict[str, Any] = {}
                 compressed_wm = self._smart_compress_in_loop(
-                    working_messages, tool_calls_history,
-                    context_limit, supports_vision, effective_tools,
+                    working_messages, context_limit, supports_vision, effective_tools,
                     model=model, provider=provider,
                     current_tokens=cur_tokens,
                     state_context=state_context,
+                    enable_thinking=enable_thinking,
                     meta_out=_cmp_meta,
                 )
                 self._record_compaction_usage(total_usage, call_records, _cmp_meta, iteration)
@@ -595,10 +599,9 @@ class AIClientAgentMixin:
                     _history_compressed = True
                     _last_actual_tokens = 0
                     _needs_sanitize = True
-                    _compactions_this_turn += 1
                     _b_tok = int(_cmp_meta.get('before_tokens') or cur_tokens)
                     _a_tok = int(_cmp_meta.get('after_tokens') or self._estimate_messages_tokens(working_messages, effective_tools))
-                    if _b_tok > 0 and _a_tok >= int(_b_tok * 0.85):
+                    if _a_tok >= _compact_thresh:
                         _compaction_disabled = True
                     if on_compaction:
                         try:
@@ -719,16 +722,16 @@ class AIClientAgentMixin:
                             cleanup_count = self._strip_image_content(working_messages, keep_recent_user=0)
 
                         elif is_context_exceeded:
-                            # ---- 真正的上下文超限：渐进式裁剪 ----
-                            print(f"[AI Client] 上下文超限，进行渐进式裁剪 (第{server_error_retries}次)")
-                            self._notice(on_notice, "上下文超限，裁剪后重试（%d/%d）…" % (server_error_retries, max_server_retries))
+                            # ---- 上下文超限：用同一套压缩（摘要请求会先清掉旧工具输出以便放得下）----
+                            _overflow_retries += 1
+                            print(f"[AI Client] 上下文超限，压缩后重试 (第{_overflow_retries}次)")
+                            self._notice(on_notice, "上下文超限，压缩较早的对话后重试（%d/%d）…" % (server_error_retries, max_server_retries))
                             old_len = len(working_messages)
-                            working_messages = self._progressive_trim(
-                                working_messages, tool_calls_history,
-                                trim_level=server_error_retries,  # 逐次加大裁剪力度
-                                supports_vision=supports_vision,
-                                context_limit=context_limit,
+                            working_messages = self._recover_from_overflow(
+                                working_messages, _overflow_retries, context_limit,
+                                supports_vision=supports_vision, tools=effective_tools,
                                 model=model, provider=provider,
+                                state_context=state_context, enable_thinking=enable_thinking,
                             )
                             _history_compressed = True
                             _last_actual_tokens = 0
@@ -736,48 +739,22 @@ class AIClientAgentMixin:
                             cleanup_count = old_len - len(working_messages)
 
                         elif is_server_transient or is_compress_fail:
-                            # ---- 临时服务器错误：先等待重试，不急着裁剪 ----
+                            # ---- 临时服务端错误：只等待重试，不动上下文 ----
                             wait_seconds = 5 * server_error_retries
                             self._notice(on_notice, "服务端暂时不可用，%d 秒后重试（%d/%d）…" % (wait_seconds, server_error_retries, max_server_retries))
                             time.sleep(wait_seconds)
 
-                            # 只在第2次及以后重试时才裁剪（第1次纯等待重试，给服务器恢复机会）
-                            if server_error_retries >= 2:
-                                print(f"[AI Client] 服务端连续出错，尝试轻度裁剪上下文")
-                                old_len = len(working_messages)
-                                working_messages = self._progressive_trim(
-                                    working_messages, tool_calls_history,
-                                    trim_level=server_error_retries - 1,  # 比上下文超限更温和
-                                    supports_vision=supports_vision,
-                                    context_limit=context_limit,
-                                    model=model, provider=provider,
-                                )
-                                _history_compressed = True
-                                _last_actual_tokens = 0
-                                _needs_sanitize = True
-                                cleanup_count = old_len - len(working_messages)
-
                         else:
-                            # ---- 4xx 格式问题 → 移除末尾可能有问题的消息 ----
-                            # 先剥离尾部注入的多模态 user 消息（capture_viewport 回注的图片块）
-                            # 这类消息不在 tool/assistant 清理范围内，但格式错误会导致连续 400
-                            while (working_messages and cleanup_count < 5 and
-                                   working_messages[-1].get('role') == 'user' and
-                                   working_messages[-1] is not messages[0] and
-                                   isinstance(working_messages[-1].get('content'), list) and
-                                   any(p.get('type') in ('image_url', 'image')
-                                       for p in working_messages[-1]['content']
-                                       if isinstance(p, dict))):
-                                working_messages.pop()
-                                cleanup_count += 1
-                            while (working_messages and cleanup_count < 20 and
-                                   working_messages[-1].get('role') in ('tool', 'system')
-                                   and working_messages[-1] is not messages[0]):
-                                working_messages.pop()
-                                cleanup_count += 1
-                            if working_messages and working_messages[-1].get('role') == 'assistant':
-                                working_messages.pop()
-                                cleanup_count += 1
+                            # ---- 4xx 请求格式问题：按 API 规则清洗（工具结果必须紧跟调用）后重试；
+                            # 清洗不出任何变化就不再原样重发同一个请求 ----
+                            fixed = self._sanitize_working_messages(working_messages)
+                            if fixed == working_messages:
+                                should_abort = True
+                                abort_error = error_msg
+                                break
+                            cleanup_count = len(working_messages) - len(fixed)
+                            working_messages = fixed
+                            _history_compressed = True
 
                         print(f"[AI Client] 重试 {server_error_retries}/{max_server_retries}, 移除了 {cleanup_count} 条消息")
                         should_retry = True
@@ -1634,8 +1611,8 @@ class AIClientAgentMixin:
         }
         _history_compressed = False
         _last_actual_tokens = max(0, int(initial_actual_tokens or 0))
-        _compactions_this_turn = 0
-        _compaction_disabled = False
+        _compaction_disabled = False    # 压缩后仍在阈值以上（最近内容本身就超预算）：本轮不再反复压缩
+        _overflow_retries = 0
 
         # 防止死循环：检测重复工具调用
         max_tool_calls = 999  # 不限制总调用次数（仅保留连续重复检测）
@@ -1675,15 +1652,16 @@ class AIClientAgentMixin:
             ) if context_limit else 0
             est_tokens = self._estimate_messages_tokens(working_messages, effective_tools)
             cur_tokens = max(_last_actual_tokens, est_tokens)
-            if _compact_thresh and cur_tokens >= _compact_thresh and not _compaction_disabled and _compactions_this_turn < 2:
+            if _compact_thresh and cur_tokens >= _compact_thresh and not _compaction_disabled:
                 print(f"[AI Client] ⚠️ JSON模式上下文 ~{cur_tokens} tokens（阈值 {_compact_thresh}），触发自动压缩")
+                self._notice(on_notice, "上下文接近上限，正在压缩较早的对话…")
                 _cmp_meta_j: Dict[str, Any] = {}
                 compressed_wm = self._smart_compress_in_loop(
-                    working_messages, tool_calls_history,
-                    context_limit, supports_vision,
+                    working_messages, context_limit, supports_vision,
                     model=model, provider=provider,
                     current_tokens=cur_tokens,
                     state_context=state_context,
+                    enable_thinking=enable_thinking,
                     meta_out=_cmp_meta_j,
                 )
                 self._record_compaction_usage(total_usage, call_records, _cmp_meta_j, iteration)
@@ -1691,10 +1669,9 @@ class AIClientAgentMixin:
                     working_messages = compressed_wm
                     _history_compressed = True
                     _last_actual_tokens = 0
-                    _compactions_this_turn += 1
                     _b_tok = int(_cmp_meta_j.get('before_tokens') or cur_tokens)
                     _a_tok = int(_cmp_meta_j.get('after_tokens') or self._estimate_messages_tokens(working_messages, effective_tools))
-                    if _b_tok > 0 and _a_tok >= int(_b_tok * 0.85):
+                    if _a_tok >= _compact_thresh:
                         _compaction_disabled = True
                     if on_compaction:
                         try:
@@ -1761,32 +1738,20 @@ class AIClientAgentMixin:
                             supports_vision = False
                             self._strip_image_content(working_messages, keep_recent_user=0)
                         elif is_context_exceeded:
-                            # 上下文超限：立即裁剪
-                            self._notice(on_notice, "上下文超限，裁剪后重试（%d/%d）…" % (server_error_retries, max_server_retries))
-                            working_messages = self._progressive_trim(
-                                working_messages, tool_calls_history,
-                                trim_level=server_error_retries,
-                                supports_vision=supports_vision,
-                                context_limit=context_limit,
-                                model=model, provider=provider,
+                            _overflow_retries += 1
+                            self._notice(on_notice, "上下文超限，压缩较早的对话后重试（%d/%d）…" % (server_error_retries, max_server_retries))
+                            working_messages = self._recover_from_overflow(
+                                working_messages, _overflow_retries, context_limit,
+                                supports_vision=supports_vision, model=model, provider=provider,
+                                state_context=state_context, enable_thinking=enable_thinking,
                             )
                             _history_compressed = True
                             _last_actual_tokens = 0
                         else:
-                            # 临时服务器错误：等待，第2次开始才裁剪
+                            # 临时服务端错误：只等待重试，不动上下文
                             wait_seconds = 5 * server_error_retries
                             self._notice(on_notice, "服务端暂时不可用，%d 秒后重试（%d/%d）…" % (wait_seconds, server_error_retries, max_server_retries))
                             time.sleep(wait_seconds)
-                            if server_error_retries >= 2:
-                                working_messages = self._progressive_trim(
-                                    working_messages, tool_calls_history,
-                                    trim_level=server_error_retries - 1,
-                                    supports_vision=supports_vision,
-                                    context_limit=context_limit,
-                                    model=model, provider=provider,
-                                )
-                                _history_compressed = True
-                                _last_actual_tokens = 0
                         break  # 退出 for，回到 while 重试
                     return {
                         'ok': False, 'error': err_msg,

@@ -11,6 +11,7 @@
 
 import copy
 import json
+import re
 from typing import Any, Dict, Optional, Tuple
 
 
@@ -22,14 +23,6 @@ class AIClientContextMixin:
         'get_houdini_node_doc', 'get_network_structure', 'get_node_parameters',
         'list_children', 'execute_python', 'execute_shell',
     })
-
-    _SUMMARY_PREFIXES = (
-        '[对话历史摘要]',
-        '[Compacted Context Summary]',
-        '[Context]',
-        '[上下文管理]',
-        '[历史对话摘要]',
-    )
 
     # ------------------------------------------------------------------
     # 工具输出入口防爆上限（现代大上下文窗口不再微裁剪，只防极端大输出）
@@ -116,52 +109,48 @@ class AIClientContextMixin:
         return out
 
     def _sanitize_working_messages(self, messages: list) -> list:
-        """发送前双向清洗消息列表，修复 tool_calls / tool 配对问题。
+        """发送前按 API 的硬规则清洗工具调用配对（Anthropic：tool_use 之后必须紧跟它的全部 tool_result）。
 
         1. 补齐缺失的 tool_call id
-        2. 移除孤儿 role:tool 消息（前面没有对应的 assistant tool_call）
-        3. 清理悬挂的 assistant.tool_calls（后面没有对应的 role:tool 响应，避免 API 400）
-        4. tool 结果紧跟在它的 assistant 之后：夹在中间的其它消息（图片、提示）挪到这批结果之后
+        2. assistant(tool_calls) 之后、下一条 assistant 之前：tool 结果排在最前，夹在中间的其它消息挪到后面
+        3. 只认紧跟在调用之后的结果：没有紧跟结果的 tool_call 去掉；不属于紧邻那次调用的 tool 消息、
+           重复的结果、孤儿 tool 消息一律去掉
         """
         messages = self._group_tool_results(messages)
-        responded_tc_ids = set()
-        for msg in messages:
-            if msg.get('role') == 'assistant' and msg.get('tool_calls'):
-                self._ensure_tool_call_ids(msg['tool_calls'])
-            elif msg.get('role') == 'tool':
-                tc_id = msg.get('tool_call_id', '')
-                if tc_id:
-                    responded_tc_ids.add(tc_id)
-
-        seen_tc_ids = set()
         sanitized = []
-        for msg in messages:
+        i, n = 0, len(messages)
+        while i < n:
+            msg = messages[i]
             role = msg.get('role')
-            if role == 'assistant' and msg.get('tool_calls'):
-                kept_tcs = []
-                for tc in msg['tool_calls']:
-                    tc_id = tc.get('id', '')
-                    if tc_id and tc_id in responded_tc_ids:
-                        kept_tcs.append(tc)
-                        seen_tc_ids.add(tc_id)
-                if len(kept_tcs) == len(msg['tool_calls']):
-                    sanitized.append(msg)
-                else:
-                    cleaned = dict(msg)
-                    if kept_tcs:
-                        cleaned['tool_calls'] = kept_tcs
-                    else:
-                        cleaned.pop('tool_calls', None)
-                        if not cleaned.get('content'):
-                            cleaned['content'] = '[已省略未完成的工具调用]'
-                    sanitized.append(cleaned)
-                continue
-
             if role == 'tool':
-                tc_id = msg.get('tool_call_id', '')
-                if not tc_id or tc_id not in seen_tc_ids:
-                    continue
-            sanitized.append(msg)
+                i += 1          # 前面不是它的那次调用：孤儿
+                continue
+            if not (role == 'assistant' and msg.get('tool_calls')):
+                sanitized.append(msg)
+                i += 1
+                continue
+            self._ensure_tool_call_ids(msg['tool_calls'])
+            j = i + 1
+            results = {}
+            while j < n and messages[j].get('role') == 'tool':
+                tid = messages[j].get('tool_call_id', '')
+                if tid and tid not in results:
+                    results[tid] = messages[j]
+                j += 1
+            kept_tcs = [tc for tc in msg['tool_calls'] if tc.get('id') in results]
+            if len(kept_tcs) == len(msg['tool_calls']):
+                sanitized.append(msg)
+            else:
+                cleaned = dict(msg)
+                if kept_tcs:
+                    cleaned['tool_calls'] = kept_tcs
+                else:
+                    cleaned.pop('tool_calls', None)
+                    if not cleaned.get('content'):
+                        cleaned['content'] = '[已省略未完成的工具调用]'
+                sanitized.append(cleaned)
+            sanitized.extend(results[tc['id']] for tc in kept_tcs)
+            i = j
         return sanitized
 
     # ------------------------------------------------------------------
@@ -289,7 +278,7 @@ class AIClientContextMixin:
 
     @staticmethod
     def _compaction_threshold(context_limit: int) -> int:
-        """计算自动触发压缩的 token 阈值（对齐 Claude Code / Agent SDK 预留输出缓冲）。"""
+        """自动压缩的触发点：上下文上限减去输出预留（最多 85%，大窗口留 16k 给输出）。"""
         limit = max(1, int(context_limit or 128000))
         ratio_cap = int(limit * 0.85)
         if limit >= 32000:
@@ -297,8 +286,34 @@ class AIClientContextMixin:
         return ratio_cap
 
     # ------------------------------------------------------------------
-    # 消息分组与安全摘要构造
+    # 上下文压缩（对齐 Claude Code 的 compact）
+    #   - 摘要看到的是完整对话：把原请求原样发过去、末尾加一条总结指令（前缀命中提示缓存）
+    #   - 压缩后 = 摘要 + 最近若干原子步原文（预算 COMPACT_TAIL_RATIO），当前这一轮同样被压缩
+    #   - 自动压缩、超限恢复、手动 /compact 走同一个 _compact_messages
     # ------------------------------------------------------------------
+
+    COMPACT_TAIL_RATIO = 0.15       # 压缩后原样保留的最近内容，占上下文上限的比例
+    COMPACT_SUMMARY_TOKENS = 8000   # 摘要输出上限
+    _CLEARED_TOOL_OUTPUT = "[旧的工具输出已清除，以便生成压缩摘要]"
+    _SUMMARY_HEADER = (
+        "[Compacted Context Summary]\n"
+        "本段对话较长，此前的内容已压缩为下面的摘要；摘要之后是最近的原始消息。"
+        "接着当前任务继续，不要提及压缩。\n\n"
+    )
+
+    COMPACT_INSTRUCTION = """[系统指令：上下文压缩] 上面的对话太长，接下来要压缩。不要调用任何工具，只输出一份详细摘要，它会替换掉之前的全部历史（最近几步会在摘要之后原样保留）。摘要要让你在不看原历史的情况下无缝接着干活。用对话所用的语言，按下面的小节写：
+
+1. 主要请求与意图：用户明确提出的全部要求，写详细。
+2. 用户消息：逐条列出用户发过的所有消息原文（不含工具结果、系统提示、记忆片段）。
+3. 关键技术点：用到的 Houdini 概念、节点类型、上下文（SOP/DOP/LOP…）、约束与已验证的事实。
+4. 场景与文件：创建 / 修改过的节点完整路径、改过的参数名与取值、写过的 VEX / Python 要点、读写过的文件路径，以及各自为什么这么做。
+5. 错误与修复：遇到的错误、怎么修的；用户纠正过你的地方。
+6. 已完成的工作与发现。
+7. 待办：用户要求了但还没做完的事。
+8. 当前工作：压缩前最后在做什么，精确到节点 / 文件 / 参数。
+9. 下一步：紧接当前工作、并且符合用户最近一次要求的下一步；引用用户最近的指令原文，确认没有偏离。
+
+只输出摘要正文，不要寒暄，不要提到“压缩”或本指令。"""
 
     @staticmethod
     def _split_leading_system(messages: list) -> Tuple[list, list]:
@@ -310,32 +325,17 @@ class AIClientContextMixin:
         return list(messages[:idx]), list(messages[idx:])
 
     @staticmethod
-    def _group_into_rounds(body: list) -> list:
-        """按 user 消息为边界划分对话轮次。"""
-        rounds = []
-        cur = []
-        for m in body:
-            if m.get('role') == 'user' and cur:
-                rounds.append(cur)
-                cur = []
-            cur.append(m)
-        if cur:
-            rounds.append(cur)
-        return rounds
-
-    @staticmethod
-    def _split_round_into_atomic_steps(rnd: list) -> list:
-        """将单轮拆成不可分割的原子步（assistant.tool_calls + 紧随的 role='tool' 绑定为一步）。"""
+    def _split_into_atomic_steps(body: list) -> list:
+        """正文拆成不可分割的原子步：assistant.tool_calls 与紧随其后的 tool 结果绑成一步，其余每条一步。"""
         steps = []
-        i = 0
-        n = len(rnd)
+        i, n = 0, len(body)
         while i < n:
-            m = rnd[i]
+            m = body[i]
             if m.get('role') == 'assistant' and m.get('tool_calls'):
                 group = [m]
                 i += 1
-                while i < n and rnd[i].get('role') == 'tool':
-                    group.append(rnd[i])
+                while i < n and body[i].get('role') == 'tool':
+                    group.append(body[i])
                     i += 1
                 steps.append(group)
             else:
@@ -343,19 +343,29 @@ class AIClientContextMixin:
                 i += 1
         return steps
 
+    def _take_recent_steps(self, body: list, budget_tokens: int, tools: Optional[list] = None) -> Tuple[list, list]:
+        """从末尾往前取原子步，总量不超过 budget（至少取 1 步）。返回 (较早部分, 最近部分)。"""
+        steps = self._split_into_atomic_steps(body)
+        kept, used = [], 0
+        for st in reversed(steps):
+            t = self._estimate_messages_tokens(st)
+            if kept and used + t > budget_tokens:
+                break
+            kept.insert(0, st)
+            used += t
+        older = steps[:len(steps) - len(kept)]
+        return [m for st in older for m in st], [m for st in kept for m in st]
+
     @staticmethod
     def _make_summary_messages(summary_text: str, next_role: Optional[str]) -> list:
-        """构造全协议兼容的压缩交接消息（绝不插入 mid-conversation role='system'）。"""
+        """摘要作为一条 user 消息（不插 mid-conversation system）；后面紧跟 user 时补一条 assistant 承接。"""
         msgs = [{'role': 'user', 'content': summary_text}]
-        if next_role == 'user':
-            msgs.append({
-                'role': 'assistant',
-                'content': '已了解上述上下文压缩摘要，将继续当前任务。',
-            })
+        if next_role == 'user' or next_role is None:
+            msgs.append({'role': 'assistant', 'content': '已了解上述摘要，接着当前任务继续。'})
         return msgs
 
     def _pick_summary_model(self, model: str = '', provider: str = '') -> Tuple[str, str]:
-        """选择用于生成压缩摘要的模型：默认使用当前会话已验证可用的 provider/model。"""
+        """压缩摘要用当前会话正在用的模型（前缀与对话请求一致才能命中提示缓存）。"""
         prov = (provider or '').strip().lower()
         mdl = (model or '').strip()
         if prov and mdl:
@@ -364,97 +374,68 @@ class AIClientContextMixin:
             return 'deepseek-v4-flash', 'deepseek'
         return mdl or 'gpt-5.2', prov or 'openai'
 
-    def _split_compact_head_and_tail(self, body: list, keep_recent_rounds: int = 2) -> Tuple[list, list, list]:
-        """将正文切分为 (preserved_head, to_compact, kept_tail)：
-        - 多轮对话（>= keep_recent_rounds + 1 轮）：压缩早期轮次，保留最近 keep_recent_rounds 轮原文
-        - 少轮但单轮长工具链（原子步 > 4）：保留原始 user 提问与最近 2 个原子步，压缩中间步骤
-        - 极少轮但单条巨长：整段压缩为交接摘要（tail 为空）
-        """
-        rounds = self._group_into_rounds(body)
-        if len(rounds) >= keep_recent_rounds + 1:
-            to_compact = [m for r in rounds[:-keep_recent_rounds] for m in r]
-            kept_tail = [m for r in rounds[-keep_recent_rounds:] for m in r]
-            return [], to_compact, kept_tail
+    def _fit_for_summary(self, messages: list, context_limit: int, tools: Optional[list]) -> list:
+        """摘要请求本身放不进上下文时（超限恢复），从最旧的工具输出开始清成占位符，直到放得下。"""
+        budget = int(context_limit) - self.COMPACT_SUMMARY_TOKENS - 2000
+        if self._estimate_messages_tokens(messages, tools) <= budget:
+            return messages
+        msgs = copy.deepcopy(messages)
+        self._strip_image_content(msgs, keep_recent_user=0)
+        for m in msgs:
+            if self._estimate_messages_tokens(msgs, tools) <= budget:
+                break
+            if m.get('role') == 'tool' and m.get('content') != self._CLEARED_TOOL_OUTPUT:
+                m['content'] = self._CLEARED_TOOL_OUTPUT
+        # 仍然放不下（极长的用户 / 助手文本）：从头部丢原子步
+        leading_sys, body = self._split_leading_system(msgs)
+        steps = self._split_into_atomic_steps(body)
+        while len(steps) > 1 and self._estimate_messages_tokens(
+                leading_sys + [m for st in steps for m in st], tools) > budget:
+            steps.pop(0)
+        return leading_sys + [m for st in steps for m in st]
 
-        # 少于 keep_recent_rounds + 1 轮：按原子步切分
-        steps = []
-        for rnd in rounds:
-            steps.extend(self._split_round_into_atomic_steps(rnd))
-
-        if len(steps) > 4:
-            head = steps[:1] if steps[0][0].get('role') == 'user' else []
-            keep_tail_steps = 2
-            middle = steps[len(head):-keep_tail_steps]
-            tail = steps[-keep_tail_steps:]
-            return (
-                [m for st in head for m in st],
-                [m for st in middle for m in st],
-                [m for st in tail for m in st],
-            )
-
-        # 只有 1~4 步但依然需要压缩（例如用户发了超长文本或大图）
-        return [], list(body), []
-
-    def _fallback_trim_to_target(self, leading_sys: list, body: list,
-                                 target_tokens: int,
-                                 tools: Optional[list] = None,
-                                 keep_recent_images: int = 1) -> list:
-        """离线/摘要失败时的干净兜底：剥离旧图 + 按完整轮次/原子步丢弃最老历史。"""
-        body_copy = copy.deepcopy(body)
-        self._strip_image_content(body_copy, keep_recent_user=keep_recent_images)
-
-        rounds = self._group_into_rounds(body_copy)
-        orig_rounds = len(rounds)
-        has_existing_summary = bool(
-            rounds and rounds[0]
-            and isinstance(rounds[0][0].get('content'), str)
-            and any(rounds[0][0]['content'].lstrip().startswith(p) for p in self._SUMMARY_PREFIXES)
-        )
-        dropped_rounds = 0
-        dropped_steps = 0
-
-        def _cur_tokens(rnds):
-            return self._estimate_messages_tokens(
-                leading_sys + [m for r in rnds for m in r], tools
-            )
-
-        min_keep = 2 if has_existing_summary else 2
-        while len(rounds) > min_keep and _cur_tokens(rounds) > target_tokens:
-            drop_idx = 1 if has_existing_summary else 0
-            rounds.pop(drop_idx)
-            dropped_rounds += 1
-
-        if _cur_tokens(rounds) > target_tokens and rounds:
-            for r_idx in range(len(rounds)):
-                if _cur_tokens(rounds) <= target_tokens:
-                    break
-                if has_existing_summary and r_idx == 0:
-                    continue
-                steps = self._split_round_into_atomic_steps(rounds[r_idx])
-                if len(steps) <= 3:
-                    continue
-                head = steps[:1] if steps[0][0].get('role') == 'user' else []
-                middle = steps[len(head):]
-                min_tail = 2 if r_idx == len(rounds) - 1 else 1
-                while len(middle) > min_tail and _cur_tokens(rounds) > target_tokens:
-                    middle.pop(0)
-                    dropped_steps += 1
-                    rounds[r_idx] = [m for st in (head + middle) for m in st]
-
-        kept_body = [m for r in rounds for m in r]
-        if (dropped_rounds > 0 or dropped_steps > 0) and not has_existing_summary:
-            note = f"[Compacted Context Summary]\n已省略早期 {dropped_rounds} 轮对话"
-            if dropped_steps > 0:
-                note += f"及 {dropped_steps} 个早期工具步骤"
-            note += f"（共 {orig_rounds} 轮），请基于保留的最近上下文继续当前任务。"
-            next_role = kept_body[0].get('role') if kept_body else None
-            kept_body = self._make_summary_messages(note, next_role) + kept_body
-
-        return self._sanitize_working_messages(leading_sys + kept_body)
-
-    # ------------------------------------------------------------------
-    # 核心压缩入口：自动压缩 / 溢出恢复 / 手动压缩（统一走一套逻辑）
-    # ------------------------------------------------------------------
+    def _generate_compact_summary(self, request_messages: list, context_limit: int,
+                                  tools: Optional[list], model: str, provider: str,
+                                  enable_thinking: bool, usage_out: dict) -> Optional[str]:
+        """把对话原样发给当前模型 + 末尾一条总结指令，取回摘要正文。失败返回 None。"""
+        msgs = self._fit_for_summary(self._sanitize_working_messages(request_messages), context_limit, tools)
+        msgs = msgs + [{'role': 'user', 'content': self.COMPACT_INSTRUCTION}]
+        attempts = [(tools, enable_thinking)]
+        if tools:
+            attempts.append((None, enable_thinking))      # 个别代理不接受 tool_choice=none
+        if enable_thinking:
+            attempts.append((None, False))                # 思考把输出预算用光时
+        for a_tools, a_think in attempts:
+            chunks, failed = [], False
+            try:
+                for ch in self.chat_stream(
+                    messages=msgs, model=model, provider=provider, temperature=0.1,
+                    max_tokens=self.COMPACT_SUMMARY_TOKENS + (8000 if a_think else 0),
+                    tools=a_tools, tool_choice='none' if a_tools else None,
+                    enable_thinking=a_think,
+                ):
+                    if not isinstance(ch, dict):
+                        continue
+                    t = ch.get('type')
+                    if t == 'content':
+                        chunks.append(ch.get('content', ''))
+                    elif t == 'done':
+                        u = ch.get('usage')
+                        if isinstance(u, dict) and u:
+                            usage_out.clear()
+                            usage_out.update(u)
+                    elif t == 'error':
+                        failed = True
+                        print(f"[AI Client] 压缩摘要请求失败: {str(ch.get('error'))[:200]}")
+                        break
+            except Exception as e:
+                failed = True
+                print(f"[AI Client] 压缩摘要请求异常: {e}")
+            text = ''.join(chunks)
+            text = re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
+            if text and not failed:
+                return text
+        return None
 
     def _compact_messages(self, working_messages: list,
                           context_limit: int,
@@ -462,115 +443,55 @@ class AIClientContextMixin:
                           tools: Optional[list] = None,
                           model: str = '',
                           provider: str = '',
-                          keep_recent_rounds: int = 2,
                           use_llm: bool = True,
                           state_context: str = '',
+                          enable_thinking: bool = False,
+                          tail_ratio: Optional[float] = None,
                           meta_out: Optional[dict] = None) -> Tuple[list, bool]:
-        """执行一次 Claude Agent SDK 风格的上下文压缩，返回 (新消息列表, 是否使用了 LLM 摘要)。"""
+        """压缩一次：摘要（看完整对话）+ 最近若干原子步原文。返回 (新消息列表, 是否用了模型摘要)。"""
         leading_sys, body = self._split_leading_system(copy.deepcopy(working_messages))
         if not body:
             return working_messages, False
-
         before_tokens = self._estimate_messages_tokens(working_messages, tools)
-        target = int(context_limit * 0.60)
-        head_keep, to_compact, kept_tail = self._split_compact_head_and_tail(
-            body, keep_recent_rounds=keep_recent_rounds
-        )
-
-        # 剥离被压缩段内的旧图片（保留尾部最新图片，若不支持视觉则全剥）
-        self._strip_image_content(to_compact, keep_recent_user=0)
+        ratio = self.COMPACT_TAIL_RATIO if tail_ratio is None else tail_ratio
+        older, recent = self._take_recent_steps(body, int(context_limit * ratio), tools)
+        if not older:
+            return working_messages, False      # 全在最近预算内：没有可压缩的部分
         if not supports_vision:
-            self._strip_image_content(head_keep, keep_recent_user=0)
-            self._strip_image_content(kept_tail, keep_recent_user=0)
+            self._strip_image_content(recent, keep_recent_user=0)
 
-        summary_text = None
         summary_usage: Dict[str, Any] = {}
         s_model, s_prov = self._pick_summary_model(model, provider)
+        summary = None
+        if use_llm:
+            summary = self._generate_compact_summary(
+                leading_sys + body, context_limit, tools, s_model, s_prov, enable_thinking, summary_usage)
 
-        if use_llm and to_compact:
-            try:
-                from houdini_agent.utils.token_optimizer import LLMSummarizer
-                summary_text = LLMSummarizer.summarize_messages(
-                    ai_client=self,
-                    messages=to_compact,
-                    model=s_model,
-                    provider=s_prov,
-                    usage_out=summary_usage,
-                )
-            except Exception as e:
-                print(f"[AI Client] LLM 压缩摘要失败，回退干净裁剪: {e}")
-
-        state_suffix = ""
-        if state_context and state_context.strip():
-            state_suffix = "\n\n# Active Plan / Todo State\n" + state_context.strip()
-
-        if summary_text:
-            header = (
-                "[Compacted Context Summary]\n"
-                "The earlier conversation history was compacted into the following checkpoint. "
-                "Continue seamlessly from this state without mentioning the compaction:\n\n"
-                + summary_text
-                + state_suffix
-            )
-            next_role = kept_tail[0].get('role') if kept_tail else None
-            summary_msgs = self._make_summary_messages(header, next_role)
-            new_body = head_keep + summary_msgs + kept_tail
-            result = self._sanitize_working_messages(leading_sys + new_body)
-            after_tokens = self._estimate_messages_tokens(result, tools)
-            # 确认确实缩减了体积；若仍远超上限再做一次尾部兜底
-            if after_tokens > int(context_limit * 0.80):
-                result = self._fallback_trim_to_target(
-                    leading_sys, new_body, target, tools=tools,
-                    keep_recent_images=1 if supports_vision else 0,
-                )
-                after_tokens = self._estimate_messages_tokens(result, tools)
-            print(f"[AI Client] 🗜️ 上下文压缩完成 (LLM): "
-                  f"{len(working_messages)} → {len(result)} 条消息, "
-                  f"~{after_tokens} tokens")
-            if isinstance(meta_out, dict):
-                meta_out.update({
-                    'before_tokens': before_tokens,
-                    'after_tokens': after_tokens,
-                    'before_count': len(working_messages),
-                    'after_count': len(result),
-                    'used_llm': True,
-                    'usage': summary_usage,
-                    'model': s_model,
-                    'provider': s_prov,
-                })
-            return result, True
-
-        # LLM 不可用/离线：干净丢弃最老轮次或原子步到目标容量
-        result = self._fallback_trim_to_target(
-            leading_sys, body, target, tools=tools,
-            keep_recent_images=1 if supports_vision else 0,
-        )
-        if state_suffix:
-            # 将活跃 Plan / Todo 附在压缩说明里，确保离线兜底也不忘任务进度
-            for m in result:
-                c = m.get('content')
-                if isinstance(c, str) and c.lstrip().startswith('[Compacted Context Summary]'):
-                    m['content'] = c + state_suffix
-                    break
+        state_suffix = ("\n\n# Active Plan / Todo State\n" + state_context.strip()) if (state_context or '').strip() else ""
+        next_role = recent[0].get('role') if recent else None
+        if summary:
+            new_body = self._make_summary_messages(self._SUMMARY_HEADER + summary + state_suffix, next_role) + recent
+        else:
+            # 模型摘要不可用：丢弃较早的部分，只留一条说明（不编造内容）
+            dropped = len(self._split_into_atomic_steps(older))
+            note = (self._SUMMARY_HEADER.split("\n", 1)[0] + "\n"
+                    f"摘要生成失败，较早的 {dropped} 步对话已省略。请根据下面保留的最近消息继续当前任务；"
+                    "需要早先的信息时重新查询场景。" + state_suffix)
+            new_body = self._make_summary_messages(note, next_role) + recent
+        result = self._sanitize_working_messages(leading_sys + new_body)
         after_tokens = self._estimate_messages_tokens(result, tools)
-        print(f"[AI Client] 🗜️ 上下文压缩完成 (Fallback): "
-              f"{len(working_messages)} → {len(result)} 条消息, "
-              f"~{after_tokens} tokens")
+        print(f"[AI Client] 🗜️ 上下文压缩完成 ({'LLM' if summary else 'Fallback'}): "
+              f"{len(working_messages)} → {len(result)} 条消息, ~{before_tokens} → ~{after_tokens} tokens")
         if isinstance(meta_out, dict):
             meta_out.update({
-                'before_tokens': before_tokens,
-                'after_tokens': after_tokens,
-                'before_count': len(working_messages),
-                'after_count': len(result),
-                'used_llm': False,
-                'usage': summary_usage,
-                'model': s_model,
-                'provider': s_prov,
+                'before_tokens': before_tokens, 'after_tokens': after_tokens,
+                'before_count': len(working_messages), 'after_count': len(result),
+                'used_llm': bool(summary), 'usage': summary_usage,
+                'model': s_model, 'provider': s_prov,
             })
-        return result, False
+        return result, bool(summary)
 
     def _smart_compress_in_loop(self, working_messages: list,
-                                tool_calls_history: list,
                                 context_limit: int,
                                 supports_vision: bool = True,
                                 tools: Optional[list] = None,
@@ -578,96 +499,42 @@ class AIClientContextMixin:
                                 provider: str = '',
                                 current_tokens: Optional[int] = None,
                                 state_context: str = '',
+                                enable_thinking: bool = False,
                                 meta_out: Optional[dict] = None) -> list:
-        """Agent 循环内自动压缩（Claude Agent SDK 风格）。
-
-        - 未达阈值：直接原样返回，零修改前缀，100% 保护 Prompt Cache；
-        - 达到阈值：执行一次完整的 LLM 结构化压缩交接（失败时回退干净裁剪）。
-        """
+        """Agent 循环内自动压缩：没到阈值原样返回（不动前缀），到了就压缩一次。"""
         if not working_messages:
             return working_messages
-
         threshold = self._compaction_threshold(context_limit)
         est = self._estimate_messages_tokens(working_messages, tools)
         cur = max(int(current_tokens or 0), est)
         if cur < threshold:
             return working_messages
-
         compacted, _ = self._compact_messages(
-            working_messages=working_messages,
-            context_limit=context_limit,
-            supports_vision=supports_vision,
-            tools=tools,
-            model=model,
-            provider=provider,
-            keep_recent_rounds=2,
-            use_llm=True,
-            state_context=state_context,
-            meta_out=meta_out,
+            working_messages, context_limit, supports_vision=supports_vision, tools=tools,
+            model=model, provider=provider, use_llm=True, state_context=state_context,
+            enable_thinking=enable_thinking, meta_out=meta_out,
         )
         if isinstance(meta_out, dict) and cur > meta_out.get('before_tokens', 0):
             meta_out['before_tokens'] = cur
         return compacted
 
-    def _progressive_trim(self, working_messages: list, tool_calls_history: list,
-                          trim_level: int = 1, supports_vision: bool = True,
-                          context_limit: int = 128000,
-                          model: str = '', provider: str = '') -> list:
-        """API 实际返回上下文超限 / 413 时的溢出恢复。
-
-        - level 1：优先尝试标准 LLM 压缩交接（并剥离旧图）
-        - level 2+：剥离全部图片，只保留最近 1~2 轮 / 最近 4 个原子步，确保重试必过
-        """
-        if not working_messages:
-            return working_messages
-
-        if trim_level <= 1:
-            compacted, _ = self._compact_messages(
-                working_messages=working_messages,
-                context_limit=context_limit,
-                supports_vision=supports_vision,
-                model=model,
-                provider=provider,
-                keep_recent_rounds=2,
-                use_llm=bool(model and provider),
-            )
-            if len(compacted) < len(working_messages) or (
-                self._estimate_messages_tokens(compacted) < self._estimate_messages_tokens(working_messages)
-            ):
-                return compacted
-
-        # 强力兜底：剥离全部图片，仅保留最近少量完整轮次/原子步
-        msgs = copy.deepcopy(working_messages)
-        self._strip_image_content(msgs, keep_recent_user=0)
-        leading_sys, body = self._split_leading_system(msgs)
-        if not body:
-            return msgs
-
-        rounds = self._group_into_rounds(body)
-        keep_n = 2 if trim_level == 2 else 1
-        kept_rounds = rounds[-keep_n:] if len(rounds) > keep_n else rounds
-
-        # 若最后保留轮本身仍包含超多工具步，按原子步保留 user + 最近 4 步
-        if kept_rounds and len(kept_rounds[-1]) > 12:
-            steps = self._split_round_into_atomic_steps(kept_rounds[-1])
-            if len(steps) > 5:
-                head = steps[:1] if steps[0][0].get('role') == 'user' else []
-                tail = steps[-4:]
-                kept_rounds[-1] = [m for st in (head + tail) for m in st]
-
-        kept_body = [m for r in kept_rounds for m in r]
-        if len(kept_rounds) < len(rounds) or len(kept_body) < len(body):
-            note = (
-                f"[Compacted Context Summary]\n"
-                f"由于上下文超限，已自动裁剪早期历史（保留最近 {len(kept_rounds)} 轮）。"
-                f"请继续完成当前任务，不要提及此裁剪。"
-            )
-            next_role = kept_body[0].get('role') if kept_body else None
-            kept_body = self._make_summary_messages(note, next_role) + kept_body
-
-        result = self._sanitize_working_messages(leading_sys + kept_body)
-        print(f"[AI Client] 溢出恢复: level={trim_level}, 消息 {len(working_messages)} → {len(result)}")
-        return result
+    def _recover_from_overflow(self, working_messages: list, attempt: int,
+                               context_limit: int, supports_vision: bool = True,
+                               tools: Optional[list] = None, model: str = '', provider: str = '',
+                               state_context: str = '', enable_thinking: bool = False) -> list:
+        """API 报上下文超限：第 1 次走正常压缩（摘要请求会先清掉旧工具输出以便放得下）；
+        之后只留更少的最近步骤再压缩（实际上限可能比配置的小）。"""
+        ratio = self.COMPACT_TAIL_RATIO / (2 ** max(0, attempt - 1))
+        compacted, _ = self._compact_messages(
+            working_messages, context_limit, supports_vision=supports_vision, tools=tools,
+            model=model, provider=provider, use_llm=True, state_context=state_context,
+            enable_thinking=enable_thinking, tail_ratio=ratio,
+        )
+        if compacted is working_messages:
+            # 没有可压缩的较早部分（单条消息本身就超限）：剥掉图片再试
+            compacted = copy.deepcopy(working_messages)
+            self._strip_image_content(compacted, keep_recent_user=0)
+        return compacted
 
     def compress_history(self, history: list,
                          context_limit: int = 128000,
@@ -676,94 +543,31 @@ class AIClientContextMixin:
                          supports_vision: bool = True,
                          tools: Optional[list] = None,
                          use_llm: bool = True,
-                         state_context: str = '') -> Tuple[list, Dict[str, Any]]:
-        """手动压缩会话历史（对齐 Claude Code / Codex 的 /compact）。"""
+                         state_context: str = '',
+                         system_prompt: str = '') -> Tuple[list, Dict[str, Any]]:
+        """手动压缩会话历史（/compact）：与自动压缩同一套逻辑，只保留最后一步原文。"""
         if not history:
             return [], {'compressed': False, 'reason': '当前会话为空，无需压缩'}
-
         before_tokens = self._estimate_messages_tokens(history, None)
         before_count = len(history)
-
-        leading_sys, body = self._split_leading_system(copy.deepcopy(history))
-        if len(body) <= 2 and before_tokens < max(1500, int(context_limit * 0.10)):
-            return history, {
-                'compressed': False,
-                'reason': '上下文较短，无需压缩',
-                'before_tokens': before_tokens,
-                'after_tokens': before_tokens,
-                'before_count': before_count,
-                'after_count': before_count,
-            }
-
-        # 手动 /compact：优先把早期历史用 LLM 压缩为结构化交接摘要，保留最近 1~2 轮原文
-        keep_n = 2 if len(self._group_into_rounds(body)) >= 4 else 1
-        head_keep, to_compact, kept_tail = self._split_compact_head_and_tail(
-            body, keep_recent_rounds=keep_n
+        msgs = ([{'role': 'system', 'content': system_prompt}] if system_prompt else []) + list(history)
+        meta: Dict[str, Any] = {}
+        compacted, used_llm = self._compact_messages(
+            msgs, context_limit, supports_vision=supports_vision, tools=tools,
+            model=model, provider=provider, use_llm=bool(use_llm and model and provider),
+            state_context=state_context, tail_ratio=0.0, meta_out=meta,
         )
-
-        self._strip_image_content(to_compact, keep_recent_user=0)
-        self._strip_image_content(kept_tail, keep_recent_user=1 if supports_vision else 0)
-
-        used_llm = False
-        summary_text = None
-        summary_usage: Dict[str, Any] = {}
-        if use_llm and to_compact and model and provider:
-            try:
-                from houdini_agent.utils.token_optimizer import LLMSummarizer
-                s_model, s_prov = self._pick_summary_model(model, provider)
-                summary_text = LLMSummarizer.summarize_messages(
-                    ai_client=self,
-                    messages=to_compact,
-                    model=s_model,
-                    provider=s_prov,
-                    usage_out=summary_usage,
-                )
-                if summary_text:
-                    used_llm = True
-            except Exception as e:
-                print(f"[AI Client] 手动压缩 LLM 摘要失败，回退规则摘要: {e}")
-
-        if not summary_text and to_compact:
-            try:
-                from houdini_agent.utils.token_optimizer import TokenOptimizer
-                summary_text = TokenOptimizer()._generate_balanced_summary(to_compact)
-            except Exception:
-                summary_text = f"已压缩 {len(to_compact)} 条早期历史消息。"
-
-        if summary_text:
-            state_suffix = ""
-            if state_context and state_context.strip():
-                state_suffix = "\n\n# Active Plan / Todo State\n" + state_context.strip()
-            header = (
-                "[Compacted Context Summary]\n"
-                "以下是早期对话的结构化压缩摘要，请基于此上下文继续当前任务：\n\n"
-                + summary_text
-                + state_suffix
-            )
-            next_role = kept_tail[0].get('role') if kept_tail else None
-            new_body = head_keep + self._make_summary_messages(header, next_role) + kept_tail
-        else:
-            new_body = body
-
-        result = self._sanitize_working_messages(leading_sys + new_body)
+        result = [m for m in compacted if m.get('role') != 'system'] if system_prompt else compacted
         after_tokens = self._estimate_messages_tokens(result, None)
-
-        if after_tokens >= before_tokens and len(result) >= before_count:
+        if compacted is msgs or after_tokens >= before_tokens:
             return history, {
-                'compressed': False,
-                'reason': '上下文已较精简，无需压缩',
-                'before_tokens': before_tokens,
-                'after_tokens': before_tokens,
-                'before_count': before_count,
-                'after_count': before_count,
+                'compressed': False, 'reason': '上下文已较精简，无需压缩',
+                'before_tokens': before_tokens, 'after_tokens': before_tokens,
+                'before_count': before_count, 'after_count': before_count,
             }
-
         return result, {
             'compressed': True,
-            'before_tokens': before_tokens,
-            'after_tokens': after_tokens,
-            'before_count': before_count,
-            'after_count': len(result),
-            'used_llm': used_llm,
-            'usage': summary_usage,
+            'before_tokens': before_tokens, 'after_tokens': after_tokens,
+            'before_count': before_count, 'after_count': len(result),
+            'used_llm': used_llm, 'usage': meta.get('usage') or {},
         }
