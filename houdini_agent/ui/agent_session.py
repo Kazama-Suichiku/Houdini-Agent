@@ -99,7 +99,7 @@ class BaseAgentSession:
     # ---- run one user turn ----
     def run(self, user_text, model, provider, mode, callbacks, context_limit=128000,
             enable_thinking=True, supports_vision=False, tools=None, max_iter=None,
-            images=None, rag=True, memory=False,
+            images=None, memory=False,
             initial_actual_tokens=0, state_context=""):
         self.client.reset_stop()
         # 低频工具延迟加载（tool_search）：首轮前拆分一次（子类 __init__ 追加的工具也已就位）
@@ -124,7 +124,7 @@ class BaseAgentSession:
 
         # 对齐 Claude Agent SDK：动态 RAG / 记忆只追加到本轮末尾的 user 消息，
         # 绝不插在历史前缀 messages[1:1]，保证整段历史 Prompt Cache 100% 稳定命中！
-        extra = self._context_messages(user_text, rag, memory)
+        extra = self._context_messages(user_text, memory)
         if extra:
             self._append_ephemeral_context(messages, extra)
 
@@ -274,18 +274,10 @@ class BaseAgentSession:
         else:
             target["content"] = (str(c) if c is not None else "") + block
 
-    def _context_messages(self, query, rag, memory):
-        """本轮临时上下文（只追加到末尾 user 消息，不破坏 prompt cache）：
-        文档 RAG + 相关记忆正文召回（Recalled memories）。"""
+    def _context_messages(self, query, memory):
+        """本轮临时上下文（只追加到末尾 user 消息，不破坏 prompt cache）：相关记忆正文召回。
+        不再按关键词自动塞文档片段——需要时模型自己调 search_local_doc（对齐 Claude）。"""
         out = []
-        if rag:
-            try:
-                from houdini_agent.utils.doc_rag import get_doc_index
-                s = get_doc_index().auto_retrieve(query, max_chars=1200)
-                if s:
-                    out.append({"role": "system", "content": s})
-            except Exception:
-                pass
         self.last_recalled = 0
         if memory:
             try:

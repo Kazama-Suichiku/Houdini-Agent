@@ -70,7 +70,7 @@
 
 ## 工具
 
-94 个内置工具，另有外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
+93 个内置工具，另有外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
 
 ### 节点操作
 
@@ -105,7 +105,6 @@
 | `list_children` | 列出子节点及标志（可递归） |
 | `read_selection` | 当前选中节点的详情 |
 | `search_node_types` | 按关键词搜索节点类型 |
-| `semantic_search_nodes` | 用自然语言描述搜索节点类型 |
 | `find_nodes_by_param` ◇ | 按参数值查找节点 |
 | `get_node_inputs` | 输入端口含义（预缓存 210+ 常用节点） |
 | `check_errors` | Cook 错误与警告 |
@@ -156,7 +155,7 @@
 |------|------|
 | `web_search` | 联网搜索。已登录 Claude 订阅时，单独发一个 Haiku 小请求经订阅调用 Anthropic 服务端搜索，返回带出处的摘要与来源（计入订阅额度）；未登录或失败时抓取 Brave，再回退 DuckDuckGo。缓存 5 分钟 |
 | `fetch_webpage` | 抓取网页正文，按行分页 |
-| `search_local_doc` | 搜索内置的节点 / VEX / HOM 索引和知识库 |
+| `search_local_doc` | 按名字或英文描述检索节点 / VEX / HOM 文档和知识库，按相关度排序（APEX 节点只在明确要找时出现） |
 | `get_houdini_node_doc` | 节点帮助（本地帮助服务器 → SideFX 在线文档 → 节点类型信息），分页 |
 
 ### Skill、子代理与记忆
@@ -450,7 +449,7 @@ Houdini-Agent/
 
 ### 本地文档
 
-`utils/doc_rag.py` 对 `Doc/nodes.zip`、`Doc/vex.zip`、`Doc/hom.zip` 和 `Doc/*.txt` 知识库建立索引，支持直接查找。每轮会自动附上与消息相关的简短摘录；`search_local_doc` 和 `get_houdini_node_doc` 用于按需查询。
+`utils/doc_rag.py` 对当前 Houdini 自带的帮助（`$HFS/houdini/help/nodes.zip`、`vex.zip`、`hom.zip`；`Doc/` 里的副本作兜底）和 `Doc/*.txt` 知识库建立索引。不会自动注入上下文，模型需要时调用 `search_local_doc` 和 `get_houdini_node_doc`。
 
 ### 用量埋点（匿名、可关闭）
 

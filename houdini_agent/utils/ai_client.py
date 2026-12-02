@@ -270,24 +270,6 @@ HOUDINI_TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "semantic_search_nodes",
-            "description": "通过自然语言描述搜索合适的节点类型。例如：'我需要在表面上随机分布点'会找到 scatter 节点。当你不确定用什么节点时使用此工具。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "description": {
-                        "type": "string",
-                        "description": "用自然语言描述你想要的功能，如 '在表面分布点'、'复制物体到点上'、'创建噪波变形'"
-                    },
-                    "category": {"type": "string", "enum": ["sop", "obj", "dop", "vop", "all"], "description": "节点类别，默认 'sop'"}
-                },
-                "required": ["description"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
             "name": "list_children",
             "description": "列出网络下的所有子节点，类似文件系统的 ls 命令。显示节点名称、类型和状态。节点较多时支持分页。",
             "parameters": {
@@ -464,7 +446,7 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "search_local_doc",
-            "description": "搜索本地 Houdini 文档索引（节点/VEX函数/HOM类）。常见信息已自动注入上下文，仅在需要更多细节时主动调用。",
+            "description": "检索本地 Houdini 文档（节点、VEX 函数、Python HOM 类/方法/函数，以及内置知识库），按相关度排序。可以给确切名字（attribwrangle、addpoint、hou.undos.group），也可以用英文描述要做的事（scatter points on surface）。写 hou.* 代码前不确定某个 API 是否存在、参数怎么传时先查这里。",
             "parameters": {
                 "type": "object",
                 "properties": {

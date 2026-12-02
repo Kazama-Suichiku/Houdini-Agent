@@ -70,7 +70,7 @@ User request → model → tool calls → results → more tool calls → … �
 
 ## Tools
 
-94 built-in tools, plus tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
+93 built-in tools, plus tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
 
 ### Node Operations
 
@@ -105,7 +105,6 @@ User request → model → tool calls → results → more tool calls → … �
 | `list_children` | List child nodes with flags (optionally recursive) |
 | `read_selection` | Details of the currently selected nodes |
 | `search_node_types` | Keyword search over node types |
-| `semantic_search_nodes` | Natural-language search for node types |
 | `find_nodes_by_param` ◇ | Find nodes by parameter value |
 | `get_node_inputs` | Input-port meaning (210+ common nodes pre-cached) |
 | `check_errors` | Cook errors and warnings |
@@ -156,7 +155,7 @@ Writes are refused for system folders, the Houdini install, the app install and 
 |------|-------------|
 | `web_search` | Web search. When signed in to a Claude plan, a separate small Haiku request runs Anthropic's server-side search through the plan and returns a cited summary plus sources (counts against the plan); otherwise, or if that fails, scrapes Brave, then DuckDuckGo. Cached for 5 minutes |
 | `fetch_webpage` | Fetch a page's main text, paged by line |
-| `search_local_doc` | Search the bundled node / VEX / HOM index and knowledge bases |
+| `search_local_doc` | Search node / VEX / HOM docs and the knowledge bases by name or English description, ranked by relevance (APEX nodes only when asked for) |
 | `get_houdini_node_doc` | Node help (local help server → SideFX online docs → node type info), paged |
 
 ### Skills, Subagents & Memory
@@ -451,7 +450,7 @@ User message
 
 ### Local Documentation
 
-`utils/doc_rag.py` indexes `Doc/nodes.zip`, `Doc/vex.zip`, `Doc/hom.zip` and the `Doc/*.txt` knowledge bases for direct lookup. Each turn a short excerpt relevant to the message is attached automatically; `search_local_doc` and `get_houdini_node_doc` query on demand.
+`utils/doc_rag.py` indexes the running Houdini's own help (`$HFS/houdini/help/nodes.zip`, `vex.zip`, `hom.zip`; the copies in `Doc/` are the fallback) and the `Doc/*.txt` knowledge bases. Nothing is injected automatically; the model calls `search_local_doc` and `get_houdini_node_doc` when it needs them.
 
 ### Usage Telemetry (anonymous, opt-out)
 

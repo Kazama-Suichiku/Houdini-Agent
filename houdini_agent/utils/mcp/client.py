@@ -41,7 +41,7 @@ from .settings import read_settings
 
 # 导入 RAG 检索系统
 try:
-    from ..doc_rag import get_doc_rag
+    from ..doc_rag import get_doc_index
     HAS_DOC_RAG = True
 except ImportError:
     HAS_DOC_RAG = False
@@ -423,13 +423,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         if not keyword:
             return {"success": False, "error": "缺少 keyword 参数"}
         ok, msg = self.search_nodes(keyword, args.get("limit", 10))
-        return {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
-
-    def _tool_semantic_search_nodes(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        description = args.get("description", "")
-        if not description:
-            return {"success": False, "error": "缺少 description 参数"}
-        ok, msg = self.semantic_search_nodes(description, args.get("category", "sop"))
         return {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
 
     def _tool_list_children(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -1005,10 +998,10 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         if not query:
             return {"success": False, "error": "缺少 query 参数"}
         try:
-            index = get_doc_rag()
+            index = get_doc_index()
             results = index.search(query, top_k=min(args.get("top_k", 5), 10))
             if not results:
-                return {"success": True, "result": f"未找到与 '{query}' 相关的文档"}
+                return {"success": True, "result": f"未找到与 '{query}' 相关的文档。节点与 API 文档是英文的，请换成英文关键词或描述再查。"}
             parts = [f"找到 {len(results)} 个相关条目:\n"]
             for idx, r in enumerate(results, 1):
                 parts.append(f"{idx}. [{r['type'].upper()}] {r['name']} (score={r['score']:.1f})")
@@ -1189,7 +1182,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "connect_nodes": 'connect_nodes(from_path="/obj/geo1/box1", to_path="/obj/geo1/merge1", input_index=0)',
         "delete_node": 'delete_node(node_path="/obj/geo1/box1")',
         "search_node_types": 'search_node_types(keyword="scatter", category="sop")',
-        "semantic_search_nodes": 'semantic_search_nodes(query="随机散布点", category="sop")',
         "list_children": 'list_children(network_path="/obj/geo1", page=1)',
         "read_selection": 'read_selection()',
         "set_display_flag": 'set_display_flag(node_path="/obj/geo1/box1")',
@@ -1228,7 +1220,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "connect_nodes": "_tool_connect_nodes",
         "delete_node": "_tool_delete_node",
         "search_node_types": "_tool_search_node_types",
-        "semantic_search_nodes": "_tool_semantic_search_nodes",
         "list_children": "_tool_list_children",
         "get_geometry_info": "_tool_get_geometry_info",
         "read_selection": "_tool_read_selection",

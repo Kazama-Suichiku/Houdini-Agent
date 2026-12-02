@@ -15,7 +15,7 @@ class ControllerBridgeMixin:
     # 必须通过本轮目标实例/场景锁（_turn_bridge_target）校验后才允许执行。
     _BRIDGE_READONLY_TOOLS = frozenset({
         "get_network_structure", "get_node_parameters", "list_children",
-        "read_selection", "search_node_types", "semantic_search_nodes",
+        "read_selection", "search_node_types",
         "find_nodes_by_param", "check_errors", "get_node_inputs",
         "get_node_positions", "list_network_boxes",
         "search_local_doc", "get_houdini_node_doc", "list_skills",

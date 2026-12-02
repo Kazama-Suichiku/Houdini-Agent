@@ -32,6 +32,8 @@ class NodeDoc:
     title: str              # 显示名称
     description: str        # 简要描述 (≤300 chars)
     parameters: list        # [[name, description], ...]  (≤15 条)
+    tags: str = ""          # 文档里的 #tags（检索用）
+    deprecated: bool = False
 
 
 @dataclass
@@ -61,6 +63,8 @@ class KnowledgeChunk:
     keywords: List[str]     # 关键词列表 (小写)
 
 
+_CACHE_VERSION = 3   # 解析或缓存结构变化时加一，旧缓存自动重建
+
 # ============================================================
 # 核心：轻量级文档索引
 # ============================================================
@@ -87,6 +91,7 @@ class HoudiniDocIndex:
         self._node_aliases: Dict[str, str] = {}         # 别名(小写) → node_type
         self._vex_categories: Dict[str, List[str]] = {}  # category → [func_names]
         self._all_node_types: Optional[set] = None       # 懒初始化
+        self._corpus_cache: Optional[list] = None        # 检索语料（懒构建）
 
         # 缓存
         project_root = Path(__file__).parent.parent.parent
@@ -105,11 +110,7 @@ class HoudiniDocIndex:
     def _resolve_help_dir(help_dir: Optional[str]) -> Optional[Path]:
         """自动发现文档目录（含 ZIP 文件）
 
-        查找顺序：
-        1. 显式传入的路径
-        2. 项目内置 Doc/ 目录（随项目分发，确保任何电脑可用）
-        3. 环境变量 HFS / hou 模块
-        4. 常见 Windows 安装路径
+        查找顺序：显式传入的路径 → 当前 Houdini（HFS）自带的帮助 → 程序自带的 Doc/
         """
         REQUIRED_ZIPS = ("nodes.zip", "vex.zip", "hom.zip")
 
@@ -122,20 +123,12 @@ class HoudiniDocIndex:
             if _has_zips(p):
                 return p
 
-        # 1. 项目内置 Doc/ 目录（优先——保证跨机器可用）
-        project_root = Path(__file__).parent.parent.parent
-        bundled = project_root / "Doc"
-        if _has_zips(bundled):
-            return bundled
-
-        # 2. 环境变量 HFS（Houdini 标准）
+        # 1. 当前运行的 Houdini 自带的帮助（检索在 Houdini 进程里执行，版本与场景一致）
         hfs = os.environ.get("HFS")
         if hfs:
             p = Path(hfs) / "houdini" / "help"
             if _has_zips(p):
                 return p
-
-        # 3. hou 模块获取
         try:
             import hou  # type: ignore
             hfs_val = hou.getenv("HFS", "")
@@ -146,15 +139,10 @@ class HoudiniDocIndex:
         except Exception:
             pass
 
-        # 4. 常见 Windows 安装路径
-        for drive in ("C", "D", "E"):
-            base = Path(f"{drive}:/Program Files/Side Effects Software")
-            if base.is_dir():
-                for v in sorted(base.glob("Houdini*"), reverse=True):
-                    p = v / "houdini" / "help"
-                    if _has_zips(p):
-                        return p
-
+        # 2. 程序自带的 Doc/（没有 Houdini 环境时兜底）
+        bundled = Path(__file__).parent.parent.parent / "Doc"
+        if _has_zips(bundled):
+            return bundled
         return None
 
     # ==========================================================
@@ -168,7 +156,7 @@ class HoudiniDocIndex:
             try:
                 with open(cache_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                if data.get("help_dir") == str(self._help_dir) and data.get("version") == 2:
+                if data.get("help_dir") == str(self._help_dir) and data.get("version") == _CACHE_VERSION:
                     self._load_from_cache(data)
                     print(f"[DocIndex] 缓存加载: {len(self.node_index)} 节点, "
                           f"{len(self.vex_index)} VEX, {len(self.hom_index)} HOM")
@@ -382,13 +370,13 @@ class HoudiniDocIndex:
     def _save_to_cache(self, path: Path):
         data = {
             "help_dir": str(self._help_dir),
-            "version": 2,
-            "nodes": {
-                k: {"node_type": v.node_type, "context": v.context,
-                     "title": v.title, "description": v.description,
-                     "parameters": v.parameters}
-                for k, v in self.node_index.items() if "/" not in k
-            },
+            "version": _CACHE_VERSION,
+            "nodes": [
+                {"node_type": v.node_type, "context": v.context, "title": v.title,
+                 "description": v.description, "parameters": v.parameters,
+                 "tags": v.tags, "deprecated": v.deprecated}
+                for v in self._unique_nodes()
+            ],
             "vex": {
                 k: {"name": v.name, "signature": v.signature,
                      "description": v.description, "category": v.category}
@@ -404,11 +392,8 @@ class HoudiniDocIndex:
             json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
     def _load_from_cache(self, data: dict):
-        for k, v in data.get("nodes", {}).items():
-            doc = NodeDoc(**v)
-            self.node_index[k] = doc
-            if v.get("context"):
-                self.node_index[f"{v['context']}/{k}"] = doc
+        for v in data.get("nodes", []):
+            self._register_node(NodeDoc(**v))
 
         for k, v in data.get("vex", {}).items():
             self.vex_index[k] = VexDoc(**v)
@@ -449,37 +434,32 @@ class HoudiniDocIndex:
         """
         doc: Dict[str, Any] = {
             "title": "", "type": "", "context": "", "internal": "",
+            "status": "", "tags": "",
             "description": "", "body": "", "sections": {},
         }
 
         lines = text.split("\n")
         i, n = 0, len(lines)
 
-        # 跳过空行
-        while i < n and not lines[i].strip():
-            i += 1
-
-        # = Title =
-        if i < n:
-            m = re.match(r"^=\s+(.+?)\s+=\s*$", lines[i])
-            if m:
-                doc["title"] = m.group(1).strip()
-                i += 1
-
-        # #key: value 元数据
+        # 头部：= Title = 与 #key: value 元数据，先后顺序不固定
         while i < n:
             line = lines[i].strip()
             if not line:
                 i += 1
                 continue
+            m = re.match(r"^=\s+(.+?)\s+=\s*$", line)
+            if m and not doc["title"]:
+                doc["title"] = m.group(1).strip()
+                i += 1
+                continue
             m = re.match(r"^#(\w+):\s*(.*)", line)
             if m:
                 key, val = m.group(1).lower(), m.group(2).strip()
-                if key in doc:
+                if key in doc and key not in ("description", "body", "sections"):
                     doc[key] = val
                 i += 1
-            else:
-                break
+                continue
+            break
 
         # """description"""
         while i < n and not lines[i].strip():
@@ -562,26 +542,41 @@ class HoudiniDocIndex:
                         nd = NodeDoc(
                             node_type=internal,
                             context=context,
-                            title=doc.get("title", internal),
+                            title=doc.get("title") or internal,
                             description=doc.get("description", "")[:300],
                             parameters=params[:15],
+                            tags=doc.get("tags", ""),
+                            deprecated=(doc.get("status", "").lower() == "deprecated"
+                                        or "_deprecated" in raw[:3000]),
                         )
-                        # 短名(无context前缀)优先 SOP > OBJ > DOP > 其他
-                        _CTX_PRIORITY = {"sop": 0, "obj": 1, "dop": 2, "cop2": 3}
-                        existing = self.node_index.get(internal)
-                        if existing is None or (
-                            _CTX_PRIORITY.get(context, 99) <
-                            _CTX_PRIORITY.get(existing.context, 99)
-                        ):
-                            self.node_index[internal] = nd
-                        if context:
-                            self.node_index[f"{context}/{internal}"] = nd
+                        self._register_node(nd)
                         count += 1
                     except Exception:
                         continue
         except Exception as e:
             print(f"[DocIndex] nodes.zip 失败: {e}")
         print(f"[DocIndex]   -> {count} 节点文档")
+
+    _CTX_PRIORITY = {"sop": 0, "obj": 1, "dop": 2, "lop": 3, "cop": 4, "vop": 5}
+
+    def _register_node(self, nd: NodeDoc):
+        """短名指向最常用的那个（SOP > OBJ > DOP > …，弃用的靠后）；context/短名 唯一。"""
+        def rank(d):
+            return (d.deprecated, self._CTX_PRIORITY.get(d.context, 99))
+        existing = self.node_index.get(nd.node_type)
+        if existing is None or rank(nd) < rank(existing):
+            self.node_index[nd.node_type] = nd
+        if nd.context:
+            self.node_index[f"{nd.context}/{nd.node_type}"] = nd
+        self._corpus_cache = None
+
+    def _unique_nodes(self) -> List[NodeDoc]:
+        seen, out = set(), []
+        for d in self.node_index.values():
+            if id(d) not in seen:
+                seen.add(id(d))
+                out.append(d)
+        return out
 
     # ==========================================================
     # VEX 索引  (vex.zip)
@@ -654,10 +649,11 @@ class HoudiniDocIndex:
                         )
                         count += 1
 
-                        # 提取方法
-                        methods_text = doc.get("sections", {}).get("methods", "")
-                        if methods_text:
-                            count += self._extract_hom_methods(title, methods_text)
+                        # 提取方法（类的 @methods）与函数（模块的 @functions，如 hou.undos.group）
+                        secs = doc.get("sections", {})
+                        for sec in ("methods", "functions"):
+                            if secs.get(sec):
+                                count += self._extract_hom_methods(title, secs[sec])
                     except Exception:
                         continue
         except Exception as e:
@@ -665,12 +661,12 @@ class HoudiniDocIndex:
         print(f"[DocIndex]   → {count} HOM 条目")
 
     def _extract_hom_methods(self, parent: str, text: str) -> int:
-        """从 @methods section 提取方法签名"""
+        """从 @methods / @functions 提取签名：  ::`name(args)`:  或  ::`name(args)` -> `Type`:"""
         count = 0
-        # 匹配  ::`methodName(self, arg1, arg2)`:  或类似格式
-        for m in re.finditer(r"::`(\w+)\(([^)]*)\)`\s*:", text):
+        for m in re.finditer(r"^::`(\w+)\(([^)]*)\)`(?:\s*->\s*(.+?))?\s*:\s*$", text, re.M):
             mname = m.group(1)
             margs = m.group(2)
+            ret = re.sub(r"[`\[\]]|Hom:", "", m.group(3) or "").strip()
             full = f"{parent}.{mname}"
 
             # 取紧随其后的缩进行作为描述
@@ -681,6 +677,8 @@ class HoudiniDocIndex:
                 if not stripped:
                     continue
                 if line.startswith("    ") or line.startswith("\t"):
+                    if stripped.startswith("#"):      # #cppname: / #replaces: 等元数据
+                        continue
                     desc_lines.append(stripped)
                     if len(desc_lines) >= 2:
                         break
@@ -690,7 +688,7 @@ class HoudiniDocIndex:
             self.hom_index[full] = HomDoc(
                 name=full,
                 doc_type="method",
-                signature=f"{mname}({margs})",
+                signature=f"{mname}({margs})" + (f" -> {ret}" if ret else ""),
                 description=" ".join(desc_lines)[:200],
             )
             count += 1
@@ -761,294 +759,100 @@ class HoudiniDocIndex:
         """精确查找 HOM 类/方法"""
         return self.hom_index.get(name)
 
+    _QUERY_STOP = frozenset({"the", "a", "an", "to", "on", "of", "in", "for", "with", "and", "or",
+                             "by", "from", "into", "at", "node", "nodes", "sop", "houdini", "how", "use"})
+
+    def _corpus(self) -> list:
+        """检索语料：(类型, 名字, 文档, 名字小写, 标题小写, 标签小写, 描述小写, context, 弃用)。"""
+        if getattr(self, "_corpus_cache", None) is None:
+            items = []
+            for d in self._unique_nodes():
+                items.append(("node", d.node_type, d, d.node_type.lower(), (d.title or "").lower(),
+                              (d.tags or "").lower(), (d.description or "").lower(), d.context, d.deprecated))
+            for k, d in self.vex_index.items():
+                items.append(("vex", k, d, k.lower(), "", (d.category or "").lower(),
+                              (d.description or "").lower(), "vex", False))
+            for k, d in self.hom_index.items():
+                items.append(("hom", k, d, k.lower(), k.rsplit(".", 1)[-1].lower(), "",
+                              (d.description or "").lower(), "hom", False))
+            self._corpus_cache = items
+        return self._corpus_cache
+
     def search(self, query: str, top_k: int = 5, **_kw) -> List[dict]:
-        """多策略搜索
-        
-        Returns:
-            [{"type": "node"/"vex"/"hom", "name": str,
-              "snippet": str, "score": float}, ...]
+        """按相关度检索节点 / VEX / HOM / 知识库。
+
+        打分：名字或标题完全一致 > 名字前缀 > 名字包含整个查询 > 各个词分别命中（名字 > 标题 > 标签 > 描述），
+        多词查询按命中比例折算。APEX 节点只有查询明确指向 APEX 时才出现；弃用节点与旧 COP 降权。
+        Returns: [{"type": "node"/"vex"/"hom"/"knowledge", "name", "snippet", "score"}, ...]
         """
-        results: List[dict] = []
         ql = query.lower().strip()
-
-        # --- 精确匹配 ---
-        node = self.lookup_node(ql)
-        if node:
-            results.append({"type": "node", "name": node.node_type,
-                            "snippet": self._fmt_node(node), "score": 1.0})
-        vex = self.lookup_vex(ql)
-        if vex:
-            results.append({"type": "vex", "name": vex.name,
-                            "snippet": self._fmt_vex(vex), "score": 1.0})
-        hom = self.lookup_hom(query)
-        if hom:
-            results.append({"type": "hom", "name": hom.name,
-                            "snippet": self._fmt_hom(hom), "score": 1.0})
-
-        # --- 子串匹配 ---
-        if len(results) < top_k:
-            words = {w for w in re.findall(r"[a-zA-Z_][a-zA-Z0-9_]{2,}", ql)}
-            seen = {r["name"] for r in results}
-
-            for w in words:
-                if len(results) >= top_k:
-                    break
-                for ntype in (self._all_node_types or set()):
-                    if w in ntype.lower() and ntype not in seen:
-                        d = self.node_index[ntype]
-                        results.append({"type": "node", "name": ntype,
-                                        "snippet": self._fmt_node(d), "score": 0.5})
-                        seen.add(ntype)
-                        if len(results) >= top_k:
-                            break
-                for fname, d in self.vex_index.items():
-                    if w in fname.lower() and fname not in seen:
-                        results.append({"type": "vex", "name": fname,
-                                        "snippet": self._fmt_vex(d), "score": 0.4})
-                        seen.add(fname)
-                        if len(results) >= top_k:
-                            break
-                for hname, d in self.hom_index.items():
-                    if w in hname.lower() and hname not in seen:
-                        results.append({"type": "hom", "name": hname,
-                                        "snippet": self._fmt_hom(d), "score": 0.4})
-                        seen.add(hname)
-                        if len(results) >= top_k:
-                                    break
-
-        # --- 知识库匹配 ---
-        if len(results) < top_k:
-            kb_results = self.search_knowledge(query, top_k=top_k - len(results))
-            seen = {r["name"] for r in results}
-            for kr in kb_results:
-                if kr["name"] not in seen:
-                    results.append(kr)
-                    seen.add(kr["name"])
-
-        results.sort(key=lambda x: x["score"], reverse=True)
-        return results[:top_k]
-    
-    # ==========================================================
-    # 自动检索（供 _run_agent 注入上下文）
-    # ==========================================================
-
-    # 常见英语单词（不应匹配节点/函数名）
-    _STOP_WORDS = frozenset({
-        "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
-        "have", "has", "had", "do", "does", "did", "will", "would", "could",
-        "should", "may", "might", "can", "shall", "to", "of", "in", "for",
-        "on", "with", "at", "by", "from", "as", "into", "through", "about",
-        "after", "before", "between", "under", "above", "up", "down", "out",
-        "off", "over", "then", "than", "so", "no", "not", "only", "very",
-        "just", "that", "this", "but", "and", "or", "if", "it", "its",
-        "all", "each", "every", "both", "few", "more", "most", "some", "any",
-        "how", "what", "which", "who", "when", "where", "why",
-        "i", "you", "he", "she", "we", "they", "me", "him", "her", "us",
-        "my", "your", "his", "our", "their",
-        "new", "use", "get", "set", "run", "add", "create", "make", "node",
-        "want", "need", "try", "like", "also", "now", "one", "two",
-        "using", "used", "function", "point", "points", "value", "values",
-        "type", "name", "input", "output", "result", "data", "file",
-        "string", "int", "float", "vector", "matrix", "array", "list",
-        "true", "false", "none", "null", "self", "return",
-    })
-
-    def auto_retrieve(self, user_message: str, max_chars: int = 1200) -> str:
-        """从用户消息中自动提取关键词并检索相关文档
-
-        返回一段紧凑的文档片段，用于注入 AI 上下文。
-        设计原则：宁精勿滥，每次最多注入 ~300 token。
-        """
-        if not any((self.node_index, self.vex_index, self.hom_index)):
-            return ""
-
-        snippets: List[str] = []
-        seen: set = set()
-        total = 0
-
-        def _add(s: str, key: str):
-            nonlocal total
-            if key in seen or total + len(s) > max_chars:
-                return
-            seen.add(key)
-            snippets.append(s)
-            total += len(s)
-
-        # 1) hou.XXX 引用
-        for ref in re.findall(r"hou\.([a-zA-Z_][a-zA-Z0-9_.]*)", user_message):
-            full = f"hou.{ref}"
-            doc = self.lookup_hom(full)
-            if doc:
-                _add(self._fmt_hom(doc), full)
-
-        # 2) 提取英文单词（ASCII-only，避免 \w 匹配中文）
-        words = set(re.findall(r"[a-zA-Z_][a-zA-Z0-9_]*", user_message))
-        for w in words:
-            wl = w.lower()
-            if wl in self._STOP_WORDS or len(wl) < 3:
+        if not ql:
+            return []
+        qn = ql.replace(" ", "")
+        toks = [t for t in re.findall(r"[a-z0-9_:<>.]+", ql) if len(t) >= 2 and t not in self._QUERY_STOP]
+        want_apex = "apex" in ql or "::" in ql or "<" in ql
+        scored = []
+        for kind, name, d, nl, tl, tg, dl, ctx, dep in self._corpus():
+            if ctx == "apex" and not want_apex:
                 continue
-            # VEX 函数
-            vdoc = self.vex_index.get(wl) or self.vex_index.get(w)
-            if vdoc:
-                _add(self._fmt_vex(vdoc), vdoc.name)
-            # 节点
-            ndoc = self.node_index.get(wl) or self.node_index.get(w)
-            if ndoc:
-                _add(self._fmt_node(ndoc), ndoc.node_type)
-
-        # 3) 中文关键词 → 匹配节点标题
-        for kw in re.findall(r"[\u4e00-\u9fff]{2,}", user_message)[:3]:
-            for ntype, ndoc in self.node_index.items():
-                if "/" in ntype:
+            s = 0.0
+            if nl == ql or (tl and tl.replace(" ", "") == qn):
+                s = 100.0
+            elif kind == "hom" and nl.endswith("." + ql):
+                s = 80.0
+            elif nl.startswith(ql):
+                s = 50.0
+            elif len(ql) >= 3 and ql in nl:
+                s = 35.0
+            hit = 0
+            for t in toks:
+                if t in nl:
+                    s += 8
+                elif tl and t in tl:
+                    s += 6
+                elif tg and t in tg:
+                    s += 4
+                elif t in dl:
+                    s += 2
+                else:
                     continue
-                if kw in ndoc.title or kw in ndoc.description:
-                    _add(self._fmt_node(ndoc), ndoc.node_type)
-                    break
-
-        # 4) 知识库匹配 — 涉及已收录主题时注入
-        if self.knowledge_chunks:
-            _KB_HINTS = {
-                # VEX / Wrangle
-                "属性", "attribute", "vex", "@P", "@N", "@Cd", "pscale", "orient",
-                "snippet", "代码", "函数", "语法", "wrangle", "噪波", "noise",
-                "copy", "scatter", "颜色", "法线", "位置", "run over",
-                "nearpoint", "pcfind", "addpoint", "setpointattrib",
-                "hou.", "python", "表达式", "hscript", "变量",
-                # Heightfields / Terrain
-                "heightfield", "terrain", "地形", "height", "erosion", "侵蚀",
-                "mask", "蒙版", "layer", "图层",
-                # Copernicus / COP
-                "copernicus", "cop", "图像", "image", "texture", "纹理",
-                "composite", "合成", "filter", "滤镜", "gpu",
-                # MPM
-                "mpm", "物理", "模拟", "simulation", "solver", "求解器",
-                "snow", "雪", "soil", "mud", "泥", "concrete", "混凝土",
-                "rubber", "橡胶", "jello", "sand", "沙",
-                # Machine Learning
-                "machine learning", "ml", "机器学习", "train", "训练",
-                "inference", "推理", "model", "dataset", "数据集", "onnx",
-                # Labs
-                "labs", "sidefx labs", "游戏", "game", "gamedev",
-                "baker", "bake", "烘焙", "lod", "impostor", "flowmap",
-                "osm", "photogrammetry", "摄影测量", "wfc", "wave function",
-                "tree", "pivot painter", "unreal", "fbx",
-                "trim texture", "triplanar", "texel", "mesh slice",
-                "destruction", "niagara", "wang tile",
-            }
-            msg_lower = user_message.lower()
-            if any(h in msg_lower for h in _KB_HINTS):
-                kb_results = self.search_knowledge(user_message, top_k=2)
-                for kr in kb_results:
-                    if kr["score"] > 0.3:
-                        _add(kr["snippet"], kr["name"])
-
-        if not snippets:
-            return ""
-        return "[Houdini 文档参考]\n" + "\n".join(snippets)
-
-    # ==========================================================
-    # Labs 目录生成（供 system prompt 注入）
-    # ==========================================================
-
-    _labs_catalog_cache: Optional[str] = None
-
-    def get_labs_catalog(self) -> str:
-        """生成紧凑的 Labs 节点目录，供注入 system prompt
-
-        从 labs_knowledge_base 的 chunk 标题中提取节点名，
-        按功能分类输出，约 2000~3000 字符。
-        """
-        if self._labs_catalog_cache is not None:
-            return self._labs_catalog_cache
-
-        labs_chunks = [c for c in self.knowledge_chunks
-                       if c.source == 'labs_knowledge_base']
-        if not labs_chunks:
-            self._labs_catalog_cache = ""
-            return ""
-
-        # 提取节点名 + 简短描述
-        nodes = []
-        for chunk in labs_chunks:
-            name = chunk.title.strip()
-            # 去掉 "geometry node", "render node" 等后缀
-            name = re.sub(
-                r'(geometry|render|object|compositing|sop|cop|top|rop|lop|dop|vop)\s*node\s*$',
-                '', name, flags=re.IGNORECASE
-            ).strip()
-            # 去掉版本号 如 6.0, 1.0
-            name = re.sub(r'\d+\.\d+$', '', name).strip()
-            # 简短描述（取 content 前 60 字符）
-            desc = chunk.content[:80].split('\n')[0].strip()
-            if len(desc) > 60:
-                desc = desc[:60] + '...'
-            nodes.append((name, desc))
-
-        if not nodes:
-            self._labs_catalog_cache = ""
-            return ""
-
-        # Categorize by function
-        categories: Dict[str, List[str]] = {
-            'Game Dev/Optimization': [], 'Texture/UV': [], 'Terrain': [],
-            'Photogrammetry': [], 'Procedural Generation': [], 'Modeling/Geometry': [],
-            'FX/Visual': [], 'Import/Export': [], 'Flowmap': [],
-            'Tree Generation': [], 'Utility': [],
-        }
-
-        for name, desc in nodes:
-            nl = name.lower()
-            dl = desc.lower()
-            c = nl + ' ' + dl
-            if 'av ' in nl or 'alicevision' in dl or 'photogramm' in dl:
-                categories['Photogrammetry'].append(name)
-            elif 'flowmap' in nl:
-                categories['Flowmap'].append(name)
-            elif 'tree' in nl and any(w in nl for w in ('branch', 'trunk', 'leaf', 'controller', 'simple leaf')):
-                categories['Tree Generation'].append(name)
-            elif any(w in c for w in ('game', 'lod', 'baker', 'bake', 'pivot painter',
-                                       'impostor', 'niagara', 'unreal', 'fbx archive')):
-                categories['Game Dev/Optimization'].append(name)
-            elif any(w in c for w in ('texture', 'texel', 'trim', 'uv ', 'material',
-                                       'triplanar', 'normal', 'detail mesh')):
-                categories['Texture/UV'].append(name)
-            elif any(w in c for w in ('terrain', 'height', 'slope', 'hf ')):
-                categories['Terrain'].append(name)
-            elif any(w in c for w in ('wfc', 'wave function', 'lightning', 'superformula',
-                                       'wang tile', 'sci-fi', 'scifi')):
-                categories['Procedural Generation'].append(name)
-            elif any(w in c for w in ('mesh', 'edge', 'dissolve', 'thicken', 'border',
-                                       'partition', 'skeleton', 'path deform', 'group',
-                                       'poly', 'deform', 'resample', 'inside face')):
-                categories['Modeling/Geometry'].append(name)
-            elif any(w in c for w in ('destruction', 'color', 'shader', 'pbr', 'toon',
-                                       'physics', 'fracture', 'pyro', 'rbd', 'smoke')):
-                categories['FX/Visual'].append(name)
-            elif any(w in c for w in ('export', 'import', 'osm', 'csv', 'xyz', 'goz',
-                                       'obj import', 'substance', 'marmoset', 'vector field',
-                                       'volume', 'sketchfab', 'pdg')):
-                categories['Import/Export'].append(name)
-            else:
-                categories['Utility'].append(name)
-
-        # Generate compact text
-        lines = [f"SideFX Labs Available Nodes ({len(nodes)}) - MUST use search_local_doc before using any:"]
-        for cat, items in categories.items():
-            if not items:
+                hit += 1
+            if s <= 0:
                 continue
-            # 去重
-            unique = sorted(set(items))
-            lines.append(f"  [{cat}] {', '.join(unique)}")
-
-        catalog = '\n'.join(lines)
-        self._labs_catalog_cache = catalog
-        return catalog
+            if len(toks) > 1:
+                s *= 0.4 + 0.6 * hit / len(toks)
+            if dep:
+                s *= 0.5
+            if ctx in ("cop2", "shop"):          # 旧 COP / 旧 SHOP 上下文
+                s *= 0.6
+            if kind == "node" and ctx == "sop":
+                s *= 1.1
+            scored.append((s, kind, name, d, ctx))
+        scored.sort(key=lambda x: -x[0])
+        fmt = {"node": self._fmt_node, "vex": self._fmt_vex, "hom": self._fmt_hom}
+        # (显示分, 原始分, 结果)。显示分：完全一致≈1；只靠词命中时约 3 个词命中名字就到 1
+        ranked, seen = [], set()
+        for sc, k, n, d, ctx in scored:
+            key = (k, n, ctx)
+            if key in seen:                       # 同一节点的多个版本只留排名最前的一个
+                continue
+            seen.add(key)
+            ranked.append((min(1.0, sc / 25.0), sc,
+                           {"type": k, "name": n, "snippet": fmt[k](d), "score": min(1.0, sc / 25.0)}))
+            if len(ranked) >= top_k:
+                break
+        # 知识库（Doc/*.txt）：中文、用法类问题主要靠它；分数压低，不压过名字 / 描述确实命中的文档
+        for kr in self.search_knowledge(query, top_k=top_k):
+            kr["score"] = round(kr["score"] * 0.35, 3)
+            ranked.append((kr["score"], 0.0, kr))
+        ranked.sort(key=lambda x: (-x[0], -x[1]))
+        return [x[2] for x in ranked[:top_k]]
 
     # --- 格式化 ---
 
     @staticmethod
     def _fmt_node(d: NodeDoc) -> str:
-        s = f"[doc] {d.title} ({d.context}/{d.node_type})"
+        s = f"[doc] {d.title} ({d.context}/{d.node_type})" + ("（已弃用）" if d.deprecated else "")
         if d.description:
             s += f": {d.description[:120]}"
         if d.parameters:
@@ -1069,7 +873,7 @@ class HoudiniDocIndex:
     def _fmt_hom(d: HomDoc) -> str:
         s = f"[HOM] {d.name}"
         if d.signature:
-            s += f" -> {d.signature}"
+            s += f": {d.signature}"
         if d.description:
             s += f": {d.description[:120]}"
         return s
@@ -1090,5 +894,3 @@ def get_doc_index(help_dir: Optional[str] = None) -> HoudiniDocIndex:
     return _index_instance
 
 
-# 兼容旧 API（client.py 中的 from ..doc_rag import get_doc_rag）
-get_doc_rag = get_doc_index

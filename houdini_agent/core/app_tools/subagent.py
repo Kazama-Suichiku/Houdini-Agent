@@ -39,7 +39,7 @@ EXPLORE_EXTRA = {
 # controller_shared 不可用时（测试 / 裁剪环境）的兜底只读集合
 _BASE_READONLY = {
     "get_network_structure", "get_node_parameters", "list_children",
-    "get_node_inputs", "search_node_types", "semantic_search_nodes",
+    "get_node_inputs", "search_node_types",
     "read_selection", "check_errors", "search_local_doc",
     "get_houdini_node_doc", "web_search", "fetch_webpage",
     "search_memory", "list_skills", "capture_viewport",

@@ -64,7 +64,7 @@ _BRIDGE_LOST_MSG = ("Houdini 连接已断开（可能已关闭 Houdini 或 Bridg
 
 # read-only tools available during the Plan planning phase
 PLAN_READONLY = {"get_network_structure", "get_node_parameters", "list_children",
-                 "get_node_inputs", "search_node_types", "semantic_search_nodes",
+                 "get_node_inputs", "search_node_types",
                  "read_selection", "check_errors", "search_local_doc",
                  "get_houdini_node_doc", "web_search", "fetch_webpage",
                  "search_memory", "list_skills", "capture_viewport",

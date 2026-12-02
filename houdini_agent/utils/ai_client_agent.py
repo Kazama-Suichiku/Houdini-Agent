@@ -21,8 +21,7 @@ class AIClientAgentMixin:
     _QUERY_TOOLS = frozenset({
         'get_network_structure', 'get_node_parameters',
         'list_children',
-        'read_selection', 'search_node_types',
-        'semantic_search_nodes', 'find_nodes_by_param', 'check_errors',
+        'read_selection', 'search_node_types', 'find_nodes_by_param', 'check_errors',
         'search_local_doc', 'get_houdini_node_doc', 'get_node_inputs',
         'execute_python', 'execute_shell', 'web_search', 'fetch_webpage',
         'run_skill', 'list_skills',
@@ -983,7 +982,7 @@ class AIClientAgentMixin:
             # 区分「纯静态文档/类型查询」与「场景状态查询」（场景变动时后者必须全量失效）；
             # 有副作用/状态变化的工具（含 perf_stop_and_report）绝不进入去重白名单
             _STATIC_DEDUP_TOOLS = frozenset({
-                'search_node_types', 'semantic_search_nodes',
+                'search_node_types',
                 'search_local_doc', 'get_houdini_node_doc', 'list_skills',
             })
             _SCENE_DEDUP_TOOLS = frozenset({
@@ -1069,7 +1068,7 @@ class AIClientAgentMixin:
             # ★ 只读工具批量执行：减少 N 次信号往返为 1 次
             _BATCH_READONLY = frozenset({
                 'get_network_structure', 'get_node_parameters', 'list_children',
-                'read_selection', 'search_node_types', 'semantic_search_nodes',
+                'read_selection', 'search_node_types',
                 'find_nodes_by_param', 'get_node_inputs', 'check_errors',
                 'search_local_doc', 'get_houdini_node_doc', 'list_skills',
                 'get_node_positions', 'list_network_boxes',
@@ -1967,7 +1966,7 @@ class AIClientAgentMixin:
             # Houdini 工具（只读批量 / 写入串行）
             _BATCH_READONLY_JSON = frozenset({
                 'get_network_structure', 'get_node_parameters', 'list_children',
-                'read_selection', 'search_node_types', 'semantic_search_nodes',
+                'read_selection', 'search_node_types',
                 'find_nodes_by_param', 'get_node_inputs', 'check_errors',
                 'search_local_doc', 'get_houdini_node_doc', 'list_skills',
                 'get_node_positions', 'list_network_boxes',

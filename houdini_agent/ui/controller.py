@@ -2930,7 +2930,7 @@ class Controller(
                 enable_thinking=True,
                 supports_vision=supports_vision,
                 tools=tools, max_iter=max_iter,
-                images=images, rag=True, memory=self._memory_enabled,
+                images=images, memory=self._memory_enabled,
                 initial_actual_tokens=initial_actual_tokens,
                 state_context=state_context,
             )
@@ -3386,7 +3386,7 @@ class Controller(
         try:
             query = self._latest_user_text()
             extra_fn = getattr(self._session, "_context_messages", None)
-            extra = extra_fn(query, True, self._memory_enabled) if extra_fn and query else []
+            extra = extra_fn(query, self._memory_enabled) if extra_fn and query else []
             if extra:
                 insert_at = 1 if msgs and msgs[0].get("role") == "system" else 0
                 msgs[insert_at:insert_at] = extra
@@ -3453,7 +3453,7 @@ class Controller(
         try:
             query = self._latest_user_text()
             extra_fn = getattr(sess, "_context_messages", None)
-            extra = extra_fn(query, True, self._memory_enabled) if extra_fn and query else []
+            extra = extra_fn(query, self._memory_enabled) if extra_fn and query else []
             for m in extra or []:
                 mem_chars += est_chars(m)
             # 说明文件 + 记忆索引（Claude Code /context 的 "Memory files"）
