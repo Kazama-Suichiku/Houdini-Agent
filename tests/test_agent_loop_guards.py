@@ -87,10 +87,8 @@ def test_p5_block_message_appears():
     assert ("停止重复调用" in joined) or ("重复失败保护" in joined), joined[:300]
 
 
-def test_p6_guidance_not_persisted():
-    """多轮 <think> 引导样板只在 loop 内发给模型，绝不写进持久化 new_messages。"""
+def test_p6_persisted_tool_results_match_what_model_saw():
+    """前缀稳定：工具结果模型看到什么就存什么（含失败引导），下一轮重发逐字一致。"""
     agent, result = _run(max_iter=6, enable_thinking=True)
-    for m in result["new_messages"]:
-        if m.get("role") == "tool":
-            assert "必须以 <think>" not in m["content"]
-            assert "无需调用check_errors" not in m["content"]
+    tools = [m for m in result["new_messages"] if m.get("role") == "tool"]
+    assert tools and any(agent._GUIDANCE_FAIL in m["content"] for m in tools)

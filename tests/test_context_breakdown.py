@@ -22,9 +22,6 @@ class FakeSession:
     def build_messages(self, _):
         return [{"role": "user", "content": "hi"}]
 
-    def _context_messages(self, query, memory):
-        return []
-
     def context_block(self, memory):
         return "memory index text"
 

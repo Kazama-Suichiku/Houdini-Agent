@@ -362,9 +362,19 @@ class ControllerWorkbenchMixin:
     # =========================================================================
     # 4. Messages sent while the agent is running (Claude desktop semantics)
     # =========================================================================
-    def _new_msg(self, text):
+    def _new_msg(self, text, attachments=None):
         import uuid
-        return {"id": uuid.uuid4().hex[:10], "text": text}
+        imgs, thumbs = attachments or ([], [])
+        return {"id": uuid.uuid4().hex[:10], "text": text, "images": list(imgs), "thumbs": list(thumbs)}
+
+    @staticmethod
+    def _msg_view(m):
+        """给页面看的部分：不带原图 base64，只带缩略图。"""
+        return {"id": m["id"], "text": m["text"], "thumbs": list(m.get("thumbs") or [])}
+
+    def _send_msg(self, m):
+        """把一条排队 / 未读消息作为新一轮发出（用它自己带的图片，不动输入框）。"""
+        self._send(m["text"], (m.get("images") or [], m.get("thumbs") or []))
 
     def _queue_index(self, mid):
         for i, m in enumerate(self._queued_prompts):
@@ -377,16 +387,16 @@ class ControllerWorkbenchMixin:
         """Ctrl+Enter：排到之后。本轮结束后作为新一轮依次发送。"""
         t = (text or "").strip()
         if t:
-            self._queued_prompts.append(self._new_msg(t))
+            self._queued_prompts.append(self._new_msg(t, self._take_attachments()))
             self.queueChanged.emit()
 
     @Slot(result="QVariantList")
     def queuedPrompts(self):
-        return [dict(m) for m in self._queued_prompts]
+        return [self._msg_view(m) for m in self._queued_prompts]
 
     @Slot(result="QVariantList")
     def pendingSteers(self):
-        return [dict(m) for m in self._steer_queue]
+        return [self._msg_view(m) for m in self._steer_queue]
 
     @Slot(str)
     def removeQueuedPrompt(self, mid):
@@ -419,6 +429,7 @@ class ControllerWorkbenchMixin:
             return
         m = self._queued_prompts.pop(i)
         self.queueChanged.emit()
+        self._restore_attachments(m)
         self.prefillComposer.emit(m["text"])
 
     @Slot(str)
@@ -433,7 +444,7 @@ class ControllerWorkbenchMixin:
             self._steer_queue.append(m)
             self.queueChanged.emit()
         else:
-            self.send(m["text"])
+            self._send_msg(m)
 
     @Slot(str)
     def recallSteer(self, mid):
@@ -442,6 +453,7 @@ class ControllerWorkbenchMixin:
             if m["id"] == mid:
                 del self._steer_queue[i]
                 self.queueChanged.emit()
+                self._restore_attachments(m)
                 self.prefillComposer.emit(m["text"])
                 return
 
@@ -449,35 +461,47 @@ class ControllerWorkbenchMixin:
         """Stop / Esc 先收回所有未读消息（放回输入框），返回是否收回了内容。"""
         if not self._steer_queue:
             return False
-        text = "\n".join(m["text"] for m in self._steer_queue)
-        self._steer_queue = []
+        msgs, self._steer_queue = self._steer_queue, []
         self.queueChanged.emit()
-        self.prefillComposer.emit(text)
+        for m in msgs:
+            self._restore_attachments(m)
+        self.prefillComposer.emit("\n".join(m["text"] for m in msgs))
         return True
 
     def _take_steer_inject(self):
         """agent loop 迭代边界调用（worker 线程）：取走全部未读消息，在对话里此刻的位置
-        落成用户消息块，并合并为一条 user 消息交给模型。"""
+        落成用户消息块，并合并为一条 user 消息交给模型。带图片时返回多模态内容列表。"""
         msgs = list(self._steer_queue)
         self._steer_queue = []
         if not msgs:
             return ""
         # 落块在主线程做；与之后的流式输出同走排队信号，顺序不乱
-        self._sigSteered.emit([m["text"] for m in msgs])
-        if len(msgs) == 1:
-            return msgs[0]["text"]
-        return "\n".join("- %s" % m["text"] for m in msgs)
+        self._sigSteered.emit([{"text": m["text"], "images": [
+            self._externalize_image("data:%s;base64,%s" % (mt, b64)) for (b64, mt) in m.get("images") or []]}
+            for m in msgs])
+        text = msgs[0]["text"] if len(msgs) == 1 else "\n".join("- %s" % m["text"] for m in msgs)
+        imgs = [im for m in msgs for im in (m.get("images") or [])]
+        if not imgs:
+            return text
+        self._last_attached_images = ["data:%s;base64,%s" % (mt, b64) for (b64, mt) in imgs]
+        if not self._current_model_supports_vision():
+            return text
+        return [{"type": "text", "text": text}] + [
+            {"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (mt, b64)}} for (b64, mt) in imgs]
 
-    def _ui_steered(self, texts):
+    def _ui_steered(self, items):
         """模型读到运行中消息（迭代边界，主线程）：此前的思考/工具组与正文固定在原位，
         消息作为用户气泡落在这里，之后的输出接在它下面。"""
         self._close_think()
         self._seal_answer()
         self._exec_block = None
         self._nodeop_group = None
-        for t in texts:
-            self._blocks.append({"kind": "steer", "text": t})
-            self._log_chat("USER", t)
+        for it in items:
+            blk = {"kind": "steer", "text": it["text"]}
+            if it.get("images"):
+                blk["images"] = list(it["images"])
+            self._blocks.append(blk)
+            self._log_chat("USER", it["text"])
         self._flush()
         self.queueChanged.emit()
 
@@ -494,7 +518,7 @@ class ControllerWorkbenchMixin:
         else:
             self._queued_prompts.pop(0)
         self.queueChanged.emit()
-        QTimer.singleShot(80, lambda t=nxt["text"]: self.send(t))
+        QTimer.singleShot(80, lambda m=nxt: self._send_msg(m))
 
     # =========================================================================
     # 5. Projects / .hip Workspace Binding

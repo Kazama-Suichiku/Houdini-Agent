@@ -381,3 +381,36 @@ def test_text_and_tools_stay_in_chronological_order(ctrl):
     assert ctrl._blocks[0]["md"] == first_text == "先看一下网络。"
     assert [r["state"] for r in ctrl._blocks[3]["tools"] if r.get("state") != "think"] == ["ok"]
     ctrl._running = False
+
+
+def test_message_sent_while_running_takes_its_images(ctrl, monkeypatch):
+    """运行中带图发送：图片随消息离开输入框；收回时放回；模型读到时作为多模态内容给它。"""
+    monkeypatch.setattr(ctrl, "_current_model_supports_vision", lambda: True)
+    monkeypatch.setattr(ctrl, "_externalize_image", lambda src: "file:///img.png")
+    ctrl._running = True
+    ctrl._pending_images, ctrl._pending_thumbs = [("QUJD", "image/png")], ["data:image/png;base64,T"]
+    ctrl.send("看这张图")
+    assert ctrl._pending_images == [] and ctrl.pendingImageUris() == []
+    assert ctrl.pendingSteers()[0]["thumbs"] == ["data:image/png;base64,T"]
+    assert "images" not in ctrl.pendingSteers()[0]              # 原图不发给页面
+    ctrl.recallSteer(ctrl.pendingSteers()[0]["id"])
+    assert ctrl._pending_images == [("QUJD", "image/png")]      # 收回：图片回到输入框
+    ctrl.send("看这张图")
+    ctrl._blocks, ctrl._think_block, ctrl._answer_blocks = [], None, []
+    content = ctrl._take_steer_inject()
+    assert content[0] == {"type": "text", "text": "看这张图"}
+    assert content[1]["image_url"]["url"] == "data:image/png;base64,QUJD"
+    assert ctrl._blocks[-1] == {"kind": "steer", "text": "看这张图", "images": ["file:///img.png"]}
+    # 排队（Ctrl+Enter）同样带走图片
+    ctrl._pending_images, ctrl._pending_thumbs = [("REVG", "image/png")], ["t"]
+    ctrl.enqueuePrompt("之后再看")
+    assert ctrl._pending_images == [] and ctrl.queuedPrompts()[0]["thumbs"] == ["t"]
+    ctrl._running = False
+
+
+def test_steer_message_multimodal():
+    from houdini_agent.utils.ai_client import AIClient
+    c = AIClient.__new__(AIClient)
+    m = c._steer_message([{"type": "text", "text": "x"}, {"type": "image_url", "image_url": {"url": "u"}}])
+    assert m["content"][0]["text"].endswith("x") and m["content"][1]["image_url"]["url"] == "u"
+    assert c._steer_message("  ") is None

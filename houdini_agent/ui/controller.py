@@ -99,7 +99,7 @@ class Controller(
     # worker -> main thread (queued)
     _sigThink = Signal(str)
     _sigContent = Signal(str)
-    _sigSteered = Signal(list)   # 模型读到的运行中消息（文本列表）
+    _sigSteered = Signal(list)   # 模型读到的运行中消息 [{"text", "images": [file URL]}]
     _sigToolCall = Signal(str, str)
     _sigToolResult = Signal(str, bool, str)
     _sigDone = Signal(str, bool)
@@ -390,7 +390,8 @@ class Controller(
             pass
         try:
             if self._sessions:
-                self._session.history = copy.deepcopy(self._sessions[self._active].get("history", []))
+                cur = self._sessions[self._active]
+                self._session.load_conversation(copy.deepcopy(cur.get("history", [])), cur.get("ctx_state"))
         except Exception:
             pass
         self.houdiniInstancesChanged.emit()
@@ -1110,6 +1111,8 @@ class Controller(
         s = self._sessions[self._active]
         s["rows"] = self._serialize_rows()
         s["history"] = copy.deepcopy(self._session.history) if self._session else []
+        if self._session:
+            s["ctx_state"] = self._session.context_state()
         s["provider"] = self._provider
         s["model"] = self._model_name
         s["updated"] = time.time()
@@ -1317,7 +1320,7 @@ class Controller(
             if changed_m:
                 self.modelChanged.emit()
         if self._session:
-            self._session.history = copy.deepcopy(s.get("history", []))
+            self._session.load_conversation(copy.deepcopy(s.get("history", [])), s.get("ctx_state"))
         self._bind_usage(s)
         self._reset_run_state()
         self._plan_row = None
@@ -2209,6 +2212,22 @@ class Controller(
         self._pending_images = []
         self._pending_thumbs = []
 
+    def _take_attachments(self):
+        """取走输入框里的图片（发送时）：((b64, mt) 列表, 缩略图列表)。"""
+        att = (list(self._pending_images), list(self._pending_thumbs))
+        if att[0]:
+            self._clear_pending_images()
+            self.imagesChanged.emit()
+        return att
+
+    def _restore_attachments(self, msg):
+        """收回一条消息时，把它带的图片放回输入框。"""
+        imgs = msg.get("images") or []
+        if imgs:
+            self._pending_images += list(imgs)
+            self._pending_thumbs += list(msg.get("thumbs") or [])
+            self.imagesChanged.emit()
+
     @Slot(str)
     def attachImage(self, url):
         """附加一张图片：data:image/...;base64,...（页面读出的文件）或 file:// / 本地路径。"""
@@ -2583,6 +2602,7 @@ class Controller(
                 if old is not None and old[0] is sig[0] and old[1] is sig[1] and old[2:] == sig[2:]:
                     continue
                 data = {"id": s["id"], "title": s["title"], "rows": s["rows"], "history": s["history"],
+                        "ctx_state": s.get("ctx_state") or {},
                         "pinned": bool(s.get("pinned", False)),
                         "parent_id": s.get("parent_id") or "",
                         "updated": s.get("updated") or 0,
@@ -2648,6 +2668,7 @@ class Controller(
                     d = json.loads(p.read_text(encoding="utf-8"))
                     loaded.append({"id": d.get("id", sid), "title": d.get("title", "新对话"),
                                    "rows": d.get("rows", []), "history": d.get("history", []),
+                                   "ctx_state": d.get("ctx_state") or {},
                                    "pinned": bool(d.get("pinned", entry.get("pinned", False))),
                                    "parent_id": d.get("parent_id", entry.get("parent_id", "")) or "",
                                    "updated": d.get("updated", entry.get("updated", 0)),
@@ -2692,13 +2713,17 @@ class Controller(
 
     @Slot(str, result=bool)
     def send(self, text):
+        return self._send(text)
+
+    def _send(self, text, attachments=None):
+        """attachments=None：用输入框里的图片；否则用给定的 (图片, 缩略图)（排队消息自带的）。"""
         text = (text or "").strip()
         if not text:
             return False
         if self._running:
             # 运行中 Enter：模型在下一步读到（不打断当前工具）；显示在对话末尾直到被读取。
-            # Ctrl+Enter 排到之后走 enqueuePrompt。
-            self._steer_queue.append(self._new_msg(text))
+            # Ctrl+Enter 排到之后走 enqueuePrompt。图片随消息一起取走。
+            self._steer_queue.append(self._new_msg(text, attachments or self._take_attachments()))
             self.queueChanged.emit()
             return True
         if self._sub_kind() and self._session and not self._sub_logged_in():
@@ -2711,26 +2736,21 @@ class Controller(
             self._sessions[self._active]["title"] = text[:14]
             self.sessionsChanged.emit()
         supports_vision = self._current_model_supports_vision()
+        attached = (attachments or self._take_attachments())[0]
         # 记下最近一次附带的图片(data URI)，供 meshy_image_to_image 做图生图时引用。
-        # 只在【本轮确实有附图】时更新——这样"先传图、下一轮再说改图"也能拿到图，
-        # 不会因为后续纯文字轮把它清空（之前的 bug 就是这样丢图的）。
-        if self._pending_images:
-            self._last_attached_images = [
-                "data:%s;base64,%s" % (mt, b64) for (b64, mt) in self._pending_images
-            ]
-        images = self._pending_images if supports_vision else []
-        if self._pending_images and not supports_vision:
+        # 只在【本轮确实有附图】时更新——这样"先传图、下一轮再说改图"也能拿到图。
+        if attached:
+            self._last_attached_images = ["data:%s;base64,%s" % (mt, b64) for (b64, mt) in attached]
+        images = attached if supports_vision else []
+        if attached and not supports_vision:
             self.toast.emit("当前模型不支持图片输入，本次只发送文本（但图片仍可用于 Meshy 图生图）")
         payload = {"text": text, "ts": time.time()}
         # 在用户气泡里显示附带的缩略图（无论模型是否支持视觉，用户都该看到自己上传了什么）
-        if self._pending_images:
+        if attached:
             payload["images"] = [self._externalize_image("data:%s;base64,%s" % (mt, b64))
-                                 for (b64, mt) in self._pending_images]
+                                 for (b64, mt) in attached]
         self._model.append({"type": "user", "payload": payload})
         self._log_chat("USER", text)
-        self._clear_pending_images()
-        if images or not supports_vision:
-            self.imagesChanged.emit()
         run_prompt = text
         prj_ins = self._active_project_instructions() if hasattr(self, "_active_project_instructions") else ""
         if prj_ins:
@@ -3378,19 +3398,11 @@ class Controller(
     def _heuristic_ctx(self):
         """按字符估算整份请求（系统提示 + 工具 + 历史 + 检索上下文 + 待发图片）的 token 数。"""
         try:
-            msgs = self._session.build_messages(
-                                                self._session.context_block(self._memory_enabled))
+            sess = self._session
+            ctx = getattr(sess, "_sys_ctx", None)
+            msgs = sess.build_messages(ctx if ctx is not None else sess.context_block(self._memory_enabled))
         except Exception:
             msgs = copy.deepcopy(getattr(self._session, "history", []) or [])
-        try:
-            query = self._latest_user_text()
-            extra_fn = getattr(self._session, "_context_messages", None)
-            extra = extra_fn(query, self._memory_enabled) if extra_fn and query else []
-            if extra:
-                insert_at = 1 if msgs and msgs[0].get("role") == "system" else 0
-                msgs[insert_at:insert_at] = extra
-        except Exception:
-            pass
         if self._pending_images:
             msgs.append({"role": "user", "content": [
                 {"type": "text", "text": ""},
@@ -3446,17 +3458,13 @@ class Controller(
             for m in msgs:
                 msgs_tok += chars_to_tok(est_chars(m))
 
-        # 记忆文件（Claude Code /context 的 "Memory files"）：说明文件 + 记忆索引 + 本轮召回的记忆正文
+        # 记忆文件（Claude Code /context 的 "Memory files"）：系统提示里固定的说明文件 + 记忆索引。
+        # 召回的记忆正文随用户消息存在历史里，计入「消息」。
         mem_chars = 0
         n_mem = 0
         try:
-            query = self._latest_user_text()
-            extra_fn = getattr(sess, "_context_messages", None)
-            extra = extra_fn(query, self._memory_enabled) if extra_fn and query else []
-            for m in extra or []:
-                mem_chars += est_chars(m)
-            n_mem += int(getattr(sess, "last_recalled", 0) or 0)
-            mem_chars += len(sess.context_block(self._memory_enabled) or "")
+            ctx = getattr(sess, "_sys_ctx", None)
+            mem_chars += len((ctx if ctx is not None else sess.context_block(self._memory_enabled)) or "")
             hip = getattr(sess, "active_hip", "")
             from houdini_agent.core import instructions as _ins
             n_mem += len(_ins.loaded_files(hip))

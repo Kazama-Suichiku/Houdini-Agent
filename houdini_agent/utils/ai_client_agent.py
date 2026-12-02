@@ -49,20 +49,14 @@ class AIClientAgentMixin:
                      "as you continue this turn; work already done stands.]\n")
 
     def _extract_new_messages(self, working_messages, initial_msg_count):
-        """提取本轮新增的消息链用于持久化，剥除 loop 内注入的多轮引导样板。
+        """提取本轮新增的消息链用于持久化。
 
-        working_messages 里的 tool 消息可能被追加了 _GUIDANCE_FAIL
-        （供模型阅读），但这些不属于工具真实输出，持久化前必须剥除，否则污染历史与
-        导出的训练数据。只对受影响的 tool 消息复制并清洗，其余消息保持原引用。
+        只去掉 Anthropic thinking 块（下一轮 API 本来就不使用），其余消息原样引用。
         """
         out = []
         for msg in working_messages[initial_msg_count:]:
-            if msg.get('role') == 'tool' and isinstance(msg.get('content'), str) \
-                    and self._GUIDANCE_FAIL in msg['content']:
-                cleaned = dict(msg)
-                cleaned['content'] = msg['content'].replace(self._GUIDANCE_FAIL, '').rstrip()
-                out.append(cleaned)
-            elif '_anthropic_thinking_blocks' in msg:
+            # 工具结果里的失败引导原样保留：模型看到的就是存下的，下一轮重发逐字一致（前缀缓存不断）
+            if '_anthropic_thinking_blocks' in msg:
                 cleaned = dict(msg)
                 cleaned.pop('_anthropic_thinking_blocks', None)
                 out.append(cleaned)
@@ -70,16 +64,9 @@ class AIClientAgentMixin:
                 out.append(msg)
         return out
 
-    _RE_EPHEMERAL_CONTEXT = re.compile(r'\n*\s*<retrieved_context>[\s\S]*?</retrieved_context>\s*')
-
     def _extract_persisted_history(self, working_messages):
-        """当 loop 内发生上下文压缩/裁剪时，提取应回写到 session.history 的完整消息链。
-
-        - 剥除所有头部临时 system 消息（基础 system prompt 与每轮临时注入）
-        - 剥除 user 消息末尾附带的临时 <retrieved_context>...</retrieved_context>
-        - 剥除 tool 消息里的 _GUIDANCE_FAIL 样板
-        - 剥除 reasoning_content，避免污染持久化历史
-        """
+        """loop 内发生上下文压缩时，提取回写到 session.history 的消息链：
+        去掉头部 system 消息与 reasoning 字段，其余原样保留（模型看到什么就存什么）。"""
         idx = 0
         n = len(working_messages)
         while idx < n and working_messages[idx].get('role') == 'system':
@@ -89,29 +76,18 @@ class AIClientAgentMixin:
             clean = dict(msg)
             clean.pop('reasoning_content', None)
             clean.pop('_anthropic_thinking_blocks', None)
-            role = clean.get('role')
-            if role == 'user':
-                c = clean.get('content')
-                if isinstance(c, str) and '<retrieved_context>' in c:
-                    clean['content'] = self._RE_EPHEMERAL_CONTEXT.sub('', c).rstrip()
-                elif isinstance(c, list):
-                    new_parts = []
-                    changed = False
-                    for p in c:
-                        if isinstance(p, dict) and p.get('type') == 'text' and '<retrieved_context>' in str(p.get('text', '')):
-                            stripped = self._RE_EPHEMERAL_CONTEXT.sub('', str(p.get('text', ''))).rstrip()
-                            changed = True
-                            if stripped:
-                                new_parts.append({'type': 'text', 'text': stripped})
-                        else:
-                            new_parts.append(p)
-                    if changed:
-                        clean['content'] = new_parts
-            elif role == 'tool' and isinstance(clean.get('content'), str) \
-                    and self._GUIDANCE_FAIL in clean['content']:
-                clean['content'] = clean['content'].replace(self._GUIDANCE_FAIL, '').rstrip()
             out.append(clean)
         return out
+
+    def _steer_message(self, steer):
+        """运行中用户消息 → user 消息：文本，或 [文本, 图片...] 多模态列表（首段是文本）。"""
+        if isinstance(steer, list) and steer:
+            first = steer[0] if isinstance(steer[0], dict) else {}
+            text = str(first.get('text') or '').strip()
+            return {'role': 'user', 'content': [{'type': 'text', 'text': self._STEER_PREFIX + text}]
+                    + [p for p in steer[1:] if isinstance(p, dict)]}
+        text = str(steer or '').strip()
+        return {'role': 'user', 'content': self._STEER_PREFIX + text} if text else None
 
     # 停止（对齐 Claude Code）：模型下一轮看到的说明。原文照搬 Claude Code 的写法。
     _INTERRUPT_MSG = "[Request interrupted by user]"
@@ -463,7 +439,7 @@ class AIClientAgentMixin:
                           on_tool_args_delta: Optional[Callable[[str, str, str], None]] = None,
                           on_iteration_start: Optional[Callable[[int], None]] = None,
                           on_turn_end: Optional[Callable[[str], Optional[str]]] = None,
-                          on_steer: Optional[Callable[[], Optional[str]]] = None,
+                          on_steer: Optional[Callable[[], Any]] = None,
                           on_compaction: Optional[Callable[[dict], None]] = None,
                           on_notice: Optional[Callable[[str], None]] = None,
                           context_limit: int = 128000,
@@ -567,14 +543,11 @@ class AIClientAgentMixin:
             # 不打断当前轮，已执行的工具不作废。聊天流里的显示由 controller 负责。
             if on_steer is not None:
                 try:
-                    steer_text = on_steer() or ""
+                    steer_msg = self._steer_message(on_steer())
                 except Exception:
-                    steer_text = ""
-                if steer_text.strip():
-                    working_messages.append({
-                        'role': 'user',
-                        'content': self._STEER_PREFIX + steer_text.strip(),
-                    })
+                    steer_msg = None
+                if steer_msg:
+                    working_messages.append(steer_msg)
                     _needs_sanitize = True
 
             # 收集本轮的内容和工具调用
@@ -1697,14 +1670,11 @@ class AIClientAgentMixin:
             # ★ Steer（运行中插队）：与流式循环同语义——注入为 user 消息，不打断当前轮
             if on_steer is not None:
                 try:
-                    steer_text = on_steer() or ""
+                    steer_msg = self._steer_message(on_steer())
                 except Exception:
-                    steer_text = ""
-                if steer_text.strip():
-                    working_messages.append({
-                        'role': 'user',
-                        'content': self._STEER_PREFIX + steer_text.strip(),
-                    })
+                    steer_msg = None
+                if steer_msg:
+                    working_messages.append(steer_msg)
                     _needs_sanitize = True
 
             # ★ Claude Agent SDK 风格自动压缩（JSON 模式同样适用，含防死循环保护）

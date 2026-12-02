@@ -114,9 +114,11 @@ def test_search_and_recall_chinese_and_english():
     mf.save("render-karma", "渲染器用 Karma XPU", "user", "用户默认用 Karma XPU 渲染")
     hits = mf.search("帮我写一段 VEX 噪波")
     assert hits and hits[0][1].name == "vex-style"
-    text, n = mf.recall("用 karma 渲染一下")
-    assert n >= 1 and "render-karma" in text and "<recalled_memories>" in text and "核实" in text
-    assert mf.recall("完全无关的话题 xyz")[1] == 0
+    text, names = mf.recall("用 karma 渲染一下")
+    assert "render-karma" in names and "render-karma" in text and "<recalled_memories>" in text and "核实" in text
+    assert mf.recall("完全无关的话题 xyz") == ("", [])
+    # 本会话已经附过的记忆不再重复附加
+    assert "render-karma" not in mf.recall("用 karma 渲染一下", exclude={"render-karma"})[1]
 
 
 def test_system_block_contains_guide_and_indexes(tmp_path):

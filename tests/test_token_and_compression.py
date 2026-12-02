@@ -417,27 +417,87 @@ def test_controller_token_stats_hit_rate_and_no_reasoning_double_count():
 
 # ── 8. Claude Agent SDK alignment (Items 1-4) ───────────────────────────────
 
-def test_ephemeral_rag_appends_to_last_user_preserving_cache_prefix():
-    from houdini_agent.ui.agent_session import BaseAgentSession as AgentSession
+class _RecordingClient:
+    """记录每轮发出的 messages；每轮模拟一次工具调用 + 一段超长工具结果。"""
 
-    msgs = [
-        {'role': 'system', 'content': 'base sys'},
-        {'role': 'user', 'content': 'turn 1'},
-        {'role': 'assistant', 'content': 'ans 1'},
-        {'role': 'user', 'content': 'turn 2'},
-    ]
-    prefix_before = copy.deepcopy(msgs[:3])
-    AgentSession._append_ephemeral_context(msgs, [{'role': 'system', 'content': 'doc snippet'}])
-    # Prefix [sys, turn 1, ans 1] is 100% byte-identical!
-    assert msgs[:3] == prefix_before
-    assert '<retrieved_context>' in msgs[-1]['content']
-    assert 'doc snippet' in msgs[-1]['content']
+    def __init__(self):
+        self.sent = []
 
-    # Persisted history strips ephemeral <retrieved_context> cleanly
+    def reset_stop(self):
+        pass
+
+    def agent_loop_auto(self, messages, **kw):
+        self.sent.append(copy.deepcopy(messages))
+        n = len(self.sent)
+        return {
+            "new_messages": [
+                {"role": "assistant", "content": "", "tool_calls": [
+                    {"id": "c%d" % n, "type": "function", "function": {"name": "get_x", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "c%d" % n, "content": ("R%d " % n) * 3000},
+            ],
+            "final_content": "answer %d" % n,
+        }
+
+
+def _bare_session(ctx):
+    from houdini_agent.ui.agent_session import BaseAgentSession
+    s = BaseAgentSession.__new__(BaseAgentSession)
+    s.system_prompt = "SYS"
+    s.tools = []
+    s.client = _RecordingClient()
+    s.history = []
+    s.context_block = lambda memory: ctx[0]
+    return s
+
+
+def test_every_turn_resends_previous_request_byte_identical(monkeypatch):
+    """前缀稳定：上一轮发出的全部消息 = 下一轮请求的开头（逐字一致），
+    哪怕中途说明文件 / 记忆变了、切到 Ask 模式、召回了记忆、工具结果很长。"""
+    from houdini_agent.core import memory_files
+    monkeypatch.setattr(memory_files, "recall",
+                        lambda q, hip="", exclude=(), **k: ("" if "karma" in exclude else
+                                                            "<recalled_memories>karma</recalled_memories>",
+                                                            [] if "karma" in exclude else ["karma"]))
+    ctx = ["INDEX v1"]
+    s = _bare_session(ctx)
+    s.run("turn 1", "m", "p", "Agent", {}, memory=True)
+    ctx[0] = "INDEX v2"                       # 中途保存了一条记忆
+    s.run("turn 2", "m", "p", "Ask", {}, memory=True)
+    s.run("turn 3", "m", "p", "Agent", {}, memory=True)
+    sent = s.client.sent
+    for prev, nxt in zip(sent, sent[1:]):
+        assert nxt[:len(prev)] == prev
+    assert sent[0][0]["content"] == sent[2][0]["content"] == "SYS\n\nINDEX v1"
+    u1, u2, u3 = sent[0][-1]["content"], sent[1][-1]["content"], sent[2][-1]["content"]
+    assert "<recalled_memories>" in u1 and "<recalled_memories>" not in u2 + u3   # 只附一次
+    assert "INDEX v2" in u2 and "Ask (read-only)" in u2 and "INDEX v2" not in u3   # 变化只提示一次
+    # 工具结果原样保留（产生时已截断，之后不再改写）
+    tools = [m for m in s.history if m["role"] == "tool"]
+    assert len(tools[0]["content"]) == len("R1 ") * 3000
+
+
+def test_context_state_survives_conversation_switch():
+    ctx = ["INDEX v1"]
+    s = _bare_session(ctx)
+    s.run("hi", "m", "p", "Agent", {})
+    saved_hist, saved_state = copy.deepcopy(s.history), s.context_state()
+    ctx[0] = "INDEX v2"
+    s.load_conversation([], None)               # 切到别的对话
+    s.run("other", "m", "p", "Agent", {})
+    assert s.client.sent[-1][0]["content"] == "SYS\n\nINDEX v2"
+    s.load_conversation(saved_hist, saved_state)  # 切回来：系统提示仍是当初那版
+    s.run("again", "m", "p", "Agent", {})
+    assert s.client.sent[-1][0]["content"] == "SYS\n\nINDEX v1"
+    assert "INDEX v2" in s.client.sent[-1][-1]["content"]
+
+
+def test_persisted_history_keeps_what_model_saw():
     agent = _CompressingLoopAgent()
-    persisted = agent._extract_persisted_history(msgs)
-    assert '<retrieved_context>' not in persisted[-1]['content']
-    assert persisted[-1]['content'] == 'turn 2'
+    msgs = [{'role': 'system', 'content': 'sys'},
+            {'role': 'user', 'content': 'q\n\n<recalled_memories>m</recalled_memories>'},
+            {'role': 'tool', 'tool_call_id': 'a', 'content': 'out' + agent._GUIDANCE_FAIL}]
+    assert agent._extract_persisted_history(msgs) == msgs[1:]
+    assert agent._extract_new_messages(msgs, 1)[1]['content'].endswith(agent._GUIDANCE_FAIL)
 
 
 def test_anthropic_cache_control_marks_system_tools_and_messages():

@@ -2,8 +2,8 @@
 """
 UI-agnostic agent backend for the desktop UI.
 
-Provides `BaseAgentSession` (shared turn execution, history management,
-ephemeral RAG/memory injection, compaction write-back). `BridgeAgentSession`
+Provides `BaseAgentSession` (shared turn execution, history management, a system
+context fixed per conversation, compaction write-back). `BridgeAgentSession`
 subclasses it to route Houdini tools over the TCP bridge without duplicating
 session logic.
 """
@@ -63,6 +63,33 @@ class BaseAgentSession:
         self.history = []  # OpenAI-style message list (system prompt added per run)
         self.system_prompt = _make_system_prompt() + system_note
 
+    # ---- history：换掉整段历史（切换 / 分叉 / 读取对话、压缩）时，重新固定系统上下文 ----
+    @property
+    def history(self):
+        return self._history
+
+    @history.setter
+    def history(self, value):
+        self._history = value
+        self._sys_ctx = None          # 本段对话固定使用的说明文件 + 记忆索引（首轮时取）
+        self._sys_ctx_sent = None     # 最近一次让模型看到的版本（系统提示或 system-reminder）
+        self._surfaced = set()        # 本段对话已附过的记忆名
+
+    def context_state(self):
+        """随对话一起保存的上下文状态（切回这段对话时系统提示保持逐字一致）。"""
+        return {"sys_ctx": self._sys_ctx, "sys_ctx_sent": self._sys_ctx_sent,
+                "surfaced": sorted(self._surfaced)}
+
+    def load_conversation(self, history, state=None):
+        """换成另一段对话：历史 + 它保存的上下文状态（没有则首轮重新固定）。"""
+        self.history = history
+        state = state if isinstance(state, dict) else {}
+        if isinstance(state.get("sys_ctx"), str):
+            self._sys_ctx = state["sys_ctx"]
+            self._sys_ctx_sent = state.get("sys_ctx_sent") if isinstance(state.get("sys_ctx_sent"), str) \
+                else state["sys_ctx"]
+            self._surfaced = set(state.get("surfaced") or [])
+
     def _inject_external_tools(self, schemas):
         """MCP 后台连接完成回调：已做过延迟拆分则并入 deferred_tools 并刷新
         tool_search 的说明；否则先挂进 tools，首轮 apply() 时会被拆为延迟工具。"""
@@ -116,17 +143,14 @@ class BaseAgentSession:
             content = (user_text or "") + "\n\n[系统提示：当前模型不支持图片输入，用户附加的图片已忽略。]"
         else:
             content = user_text
+        # 前缀稳定（对齐 Claude Code）：系统提示词在一段对话里固定不变；说明文件 / 记忆索引的变化、
+        # Ask 模式说明、相关记忆都作为 system-reminder 附在本轮用户消息里，并原样存进历史——
+        # 发给模型的内容与之后每轮重发的内容逐字一致，提示缓存不会在旧消息处断开。
+        sys_ctx, reminder = self._turn_context(user_text, memory, mode)
+        if reminder:
+            content = self._append_text(content, reminder)
         self.history.append({"role": "user", "content": content})
-        extra_system = self.context_block(memory)
-        if mode == "Ask":
-            extra_system = (ASK_MODE_NOTE + "\n\n" + extra_system) if extra_system else ASK_MODE_NOTE
-        messages = self.build_messages(extra_system)
-
-        # 对齐 Claude Agent SDK：动态 RAG / 记忆只追加到本轮末尾的 user 消息，
-        # 绝不插在历史前缀 messages[1:1]，保证整段历史 Prompt Cache 100% 稳定命中！
-        extra = self._context_messages(user_text, memory)
-        if extra:
-            self._append_ephemeral_context(messages, extra)
+        messages = self.build_messages(sys_ctx)
 
         if max_iter is None:
             max_iter = 15 if mode == "Ask" else 999
@@ -196,49 +220,8 @@ class BaseAgentSession:
         clean = re.sub(r"<think>[\s\S]*?</think>", "", final).strip()
         if clean or not self.history or self.history[-1].get("role") != "assistant":
             self.history.append({"role": "assistant", "content": clean or "(no content)"})
-        # 内存/磁盘治理：把"较老的"工具结果截断（保留头尾+标记）。完整结果只在
-        # 它发生的当轮被模型消费；之后每一轮 API 请求都全量重发整个 history，
-        # 一个 500KB 的 get_network_structure 结果会一直跟着每轮请求（token 与
-        # 内存双爆炸）。最近 12 条消息保持原样（当前任务可能还要引用），更老的
-        # 超长 tool 结果截断。
-        self.trim_old_tool_results(keep_recent=12)
-
-    # 工具结果消息的最大保留长度（超过则截为 头部+尾部+标记）
-    TOOL_RESULT_KEEP = 2600
-
-    @classmethod
-    def _trim_tool_text(cls, text, keep=TOOL_RESULT_KEEP):
-        if not isinstance(text, str) or len(text) <= keep:
-            return text
-        head = keep * 2 // 3
-        tail = keep - head
-        return (text[:head]
-                + "\n…[已截断 %d 字符——完整输出只在产生它的那一轮有意义]…\n"
-                % (len(text) - keep)
-                + text[-tail:])
-
-    def trim_old_tool_results(self, keep_recent=12):
-        """截断 keep_recent 条消息之前的超长 tool 结果（原地修改）。
-        tool_calls 的 arguments 同样可能巨大（create_nodes_batch 的几百个节点
-        定义），一并处理。"""
-        hist = self.history
-        if len(hist) <= keep_recent:
-            return
-        for m in hist[:-keep_recent]:
-            if m.get("role") != "tool":
-                tc = m.get("tool_calls")
-                if tc:
-                    for call in tc:
-                        fn = call.get("function") or {}
-                        fn["arguments"] = self._trim_tool_text(fn.get("arguments") or "")
-                continue
-            c = m.get("content")
-            if isinstance(c, str):
-                m["content"] = self._trim_tool_text(c)
-            elif isinstance(c, list):
-                for part in c:
-                    if isinstance(part, dict) and part.get("type") == "text":
-                        part["text"] = self._trim_tool_text(part.get("text") or "")
+        # 不再事后截短旧的工具结果：工具结果在产生时已按上限截断（_compress_tool_result），
+        # 之后原样保留，只在自动压缩时整体重建——改写旧消息会让下一轮的提示缓存在那里断开。
 
     def reset(self):
         self.history = []
@@ -257,38 +240,38 @@ class BaseAgentSession:
         return parts
 
     @staticmethod
-    def _append_ephemeral_context(messages, extra):
-        """将每轮动态检索的 RAG / 记忆附加到最后一条 user 消息末尾，不破坏历史 Prompt Cache 前缀。"""
-        if not messages or not extra:
-            return
-        chunks = [str(m.get("content", "")).strip() for m in extra if isinstance(m, dict) and m.get("content")]
-        if not chunks:
-            return
-        block = "\n\n<retrieved_context>\n" + "\n\n".join(chunks) + "\n</retrieved_context>"
-        target = messages[-1]
-        if target.get("role") != "user":
-            return
-        c = target.get("content")
-        if isinstance(c, list):
-            target["content"] = list(c) + [{"type": "text", "text": block}]
-        else:
-            target["content"] = (str(c) if c is not None else "") + block
+    def _append_text(content, text):
+        """把一段文本追加到用户消息内容（字符串或多模态列表）末尾。"""
+        if isinstance(content, list):
+            return list(content) + [{"type": "text", "text": "\n\n" + text}]
+        return ((str(content) if content is not None else "") + "\n\n" + text).lstrip("\n")
 
-    def _context_messages(self, query, memory):
-        """本轮临时上下文（只追加到末尾 user 消息，不破坏 prompt cache）：相关记忆正文召回。
-        不再按关键词自动塞文档片段——需要时模型自己调 search_local_doc（对齐 Claude）。"""
-        out = []
+    def _turn_context(self, user_text, memory, mode):
+        """本轮的 (固定的系统上下文, 要附在用户消息里的 system-reminder)。"""
+        current = self.context_block(memory)
+        reminders = []
+        if self._sys_ctx is None:
+            self._sys_ctx = current
+            self._sys_ctx_sent = current
+        elif current != self._sys_ctx_sent:
+            reminders.append("<system-reminder>\n说明文件或记忆索引在本段对话中有更新，以下是最新内容，以它为准"
+                             "（系统提示里的是对话开始时的版本）：\n\n%s\n</system-reminder>" % current)
+            self._sys_ctx_sent = current
+        if mode == "Ask":
+            reminders.append("<system-reminder>\n%s\n</system-reminder>" % ASK_MODE_NOTE)
         self.last_recalled = 0
         if memory:
             try:
                 from houdini_agent.core import memory_files
-                text, n = memory_files.recall(query, getattr(self, "active_hip", ""))
+                text, names = memory_files.recall(user_text, getattr(self, "active_hip", ""),
+                                                  exclude=self._surfaced)
                 if text:
-                    out.append({"role": "system", "content": text})
-                    self.last_recalled = n
+                    reminders.append(text)
+                    self._surfaced.update(names)
+                    self.last_recalled = len(names)
             except Exception as e:
                 print("[agent_session] memory recall failed:", e)
-        return out
+        return self._sys_ctx, "\n\n".join(reminders)
 
     def context_block(self, memory):
         """系统上下文的动态部分：说明文件（HOUDINI_AGENT.md/规则）+ 记忆索引。

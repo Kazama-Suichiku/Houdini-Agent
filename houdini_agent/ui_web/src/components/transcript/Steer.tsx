@@ -8,17 +8,29 @@ import { t, useLang } from "../../hooks";
 import { useCtl } from "../../store";
 import { IconButton } from "../ui";
 import { act, useQuery } from "../sidebar/rpc";
-import { copyText } from "../markdown/links";
+import { copyText, fileUrl } from "../markdown/links";
+import { openLightbox } from "./Lightbox";
 import { Copy } from "lucide-react";
 
-export interface SteerMsg { id: string; text: string }
+export interface SteerMsg { id: string; text: string; thumbs?: string[] }
+
+function Thumbs({ srcs }: { srcs: string[] }) {
+  if (!srcs.length) return null;
+  return (
+    <div className="msg-user-images">
+      {srcs.map((s, i) => <img key={i} src={s} alt="" loading="lazy" decoding="async" onClick={() => openLightbox(srcs, i)} />)}
+    </div>
+  );
+}
 
 /** 已被模型读到的消息（助手回复里的一个块） */
 export const SteerBubble = memo(function SteerBubble({ block }: { block: Block }) {
   const L = useLang();
   const text = String(block.text || "");
+  const images: string[] = (Array.isArray(block.images) ? block.images : []).map((x: any) => fileUrl(String(x))).filter(Boolean);
   return (
     <div className="msg-user is-steer">
+      <Thumbs srcs={images} />
       <div className="msg-user-bubble">{text}</div>
       <div className="msg-actions is-user">
         <IconButton size="sm" icon={<Copy />} label={t(L, "复制", "Copy")} onClick={() => copyText(text)} />
@@ -39,6 +51,7 @@ export function PendingSteers() {
     <div className="tr-pending">
       {items.map((m) => (
         <div key={m.id} className="msg-user is-pending">
+          <Thumbs srcs={m.thumbs || []} />
           <div className="msg-user-bubble">{m.text}</div>
           <div className="msg-receipt">
             <span>{t(L, "已发送 · 模型下一步读取", "Sent · read at the next step")}</span>

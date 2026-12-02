@@ -106,6 +106,7 @@
 .cp-band-list .cp-band-row { padding-left: 2px; border-radius: var(--r-md); }
 .cp-band-list .cp-band-row:hover { background: var(--surface-hover); }
 .cp-band-row.is-dragging { opacity: 0.5; }
+.cp-band-thumb { width: 22px; height: 22px; flex: none; border-radius: var(--r-sm); object-fit: cover; }
 .cp-band-text {
   flex: 1; min-width: 0; color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }

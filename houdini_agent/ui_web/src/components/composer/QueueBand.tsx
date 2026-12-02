@@ -8,7 +8,7 @@ import { Button, Dialog, MenuButton, Tooltip, cx, type MenuItem } from "../ui";
 import { act } from "../sidebar/rpc";
 
 type Lang = "zh" | "en";
-export interface QueuedMsg { id: string; text: string }
+export interface QueuedMsg { id: string; text: string; thumbs?: string[] }
 
 function sendNowTip(lang: Lang, running: boolean) {
   return running
@@ -34,6 +34,7 @@ export function QueueBand({ lang, items, running }: { lang: Lang; items: QueuedM
     return (
       <div className="cp-band">
         <div className="cp-band-row is-single">
+          {!!m.thumbs?.length && <img className="cp-band-thumb" src={m.thumbs[0]} alt="" />}
           <span className="cp-band-text" title={m.text}>{m.text}</span>
           <Tooltip label={sendNowTip(lang, running)}>
             <button className="cp-band-btn" aria-label={t(lang, "立即发送", "Send now")} onClick={() => sendNow(m.id)}><CornerDownLeft /></button>
@@ -89,6 +90,7 @@ export function QueueBand({ lang, items, running }: { lang: Lang; items: QueuedM
               onDragOver={(e) => { if (dragId) e.preventDefault(); }}
               onDrop={(e) => { e.preventDefault(); drop(m.id); setDragId(null); }}>
               <span className="cp-band-grip" aria-label={t(lang, "拖动排序", "Drag to reorder")}><GripVertical /></span>
+              {!!m.thumbs?.length && <img className="cp-band-thumb" src={m.thumbs[0]} alt="" />}
               <span className="cp-band-text is-multi" title={m.text}>{m.text}</span>
               <Tooltip label={sendNowTip(lang, running)}>
                 <button className="cp-band-btn" aria-label={t(lang, "立即发送", "Send now")} onClick={() => sendNow(m.id)}><CornerDownLeft /></button>

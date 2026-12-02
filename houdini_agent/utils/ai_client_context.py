@@ -54,13 +54,28 @@ class AIClientContextMixin:
 
     @staticmethod
     def _cap_text(text: str, max_chars: int = 20000) -> str:
-        """对极端超长工具输出做头尾保留截断，常规输出原样保留。"""
+        """超长工具输出在产生时就截成头 + 尾（之后不再改动，保证前缀缓存稳定）；
+        完整输出写到本地文件，模型需要时用 read_file 分段读取。"""
         if not text or len(text) <= max_chars:
             return text
         head = int(max_chars * 0.75)
         tail = max_chars - head
         omitted = len(text) - max_chars
-        return f"{text[:head]}\n\n...[省略中间 {omitted} 字符]...\n\n{text[-tail:]}"
+        where = ""
+        try:
+            import hashlib
+            import os
+            import time as _t
+            from pathlib import Path
+            base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "HoudiniAgent" / "tool_outputs"
+            base.mkdir(parents=True, exist_ok=True)
+            fp = base / ("%s_%s.txt" % (_t.strftime("%Y%m%d_%H%M%S"),
+                                        hashlib.md5(text.encode("utf-8", "replace")).hexdigest()[:8]))
+            fp.write_text(text, encoding="utf-8")
+            where = f"；完整输出 {len(text)} 字符已保存到 {fp}，需要时用 read_file 分段读取"
+        except Exception:
+            pass
+        return f"{text[:head]}\n\n...[省略中间 {omitted} 字符{where}]...\n\n{text[-tail:]}"
 
     def _compress_tool_result(self, tool_name: str, result: dict) -> str:
         """工具返回结果入口防爆处理：保留完整语义，只限制极端大块输出。"""
