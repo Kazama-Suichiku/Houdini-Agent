@@ -154,7 +154,7 @@
 
 | 工具 | 说明 |
 |------|------|
-| `web_search` | 联网搜索（Brave，失败时回退 DuckDuckGo；带缓存） |
+| `web_search` | 联网搜索。已登录 Claude 订阅时，单独发一个 Haiku 小请求经订阅调用 Anthropic 服务端搜索，返回带出处的摘要与来源（计入订阅额度）；未登录或失败时抓取 Brave，再回退 DuckDuckGo。缓存 5 分钟 |
 | `fetch_webpage` | 抓取网页正文，按行分页 |
 | `search_local_doc` | 搜索内置的节点 / VEX / HOM 索引和知识库 |
 | `get_houdini_node_doc` | 节点帮助（本地帮助服务器 → SideFX 在线文档 → 节点类型信息），分页 |

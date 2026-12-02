@@ -422,7 +422,7 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "web_search",
-            "description": "联网搜索任意信息。可搜索天气、新闻、技术文档、Houdini 帮助、编程问题、百科知识等任何内容。只要用户的问题涉及你不确定或需要最新数据的信息，都应主动调用此工具。",
+            "description": "联网搜索任意信息。可搜索天气、新闻、技术文档、Houdini 帮助、编程问题、百科知识等任何内容。只要用户的问题涉及你不确定或需要最新数据的信息，都应主动调用此工具。结果可能带一段已核对来源的摘要（方括号内是出处）和来源列表；要细节再用 fetch_webpage 打开来源。",
             "parameters": {
                 "type": "object",
                 "properties": {

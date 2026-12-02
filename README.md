@@ -154,7 +154,7 @@ Writes are refused for system folders, the Houdini install, the app install and 
 
 | Tool | Description |
 |------|-------------|
-| `web_search` | Web search (Brave, falling back to DuckDuckGo; cached) |
+| `web_search` | Web search. When signed in to a Claude plan, a separate small Haiku request runs Anthropic's server-side search through the plan and returns a cited summary plus sources (counts against the plan); otherwise, or if that fails, scrapes Brave, then DuckDuckGo. Cached for 5 minutes |
 | `fetch_webpage` | Fetch a page's main text, paged by line |
 | `search_local_doc` | Search the bundled node / VEX / HOM index and knowledge bases |
 | `get_houdini_node_doc` | Node help (local help server → SideFX online docs → node type info), paged |

@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-WebSearcher — extracted from ai_client.py
+WebSearcher — 联网搜索与网页抓取。
 
-Multi-engine web search with automatic fallback (Brave → DuckDuckGo) and caching.
+搜索顺序：
+  1. 已登录 Claude 订阅：经本机订阅代理（CPA）单独发一个小请求，让 Haiku 带 Anthropic 服务端搜索工具去搜，
+     返回带出处的摘要与来源列表（对齐 Claude Code 的 WebSearch：搜索是独立请求，主对话用什么模型都行）。
+  2. 否则或失败：抓取 Brave → DuckDuckGo 搜索页。
 """
 
 import os
@@ -149,6 +152,14 @@ class WebSearcher:
 
         errors = []
 
+        # 0. Claude 订阅的服务端搜索（已登录时）
+        result = self._search_claude(query, max_results)
+        if result.get('success') and (result.get('results') or result.get('summary')):
+            self._search_cache[cache_key] = (time.time(), result)
+            return result
+        if result.get('error'):
+            errors.append(f"Claude: {result['error']}")
+
         # 1. Brave Search（免费 HTML 抓取，结果质量好）
         result = self._search_brave(query, max_results, timeout)
         if result.get('success') and result.get('results'):
@@ -164,6 +175,96 @@ class WebSearcher:
         errors.append(f"DDG: {result.get('error', 'no results')}")
 
         return {"success": False, "error": f"All engines failed: {'; '.join(errors)}", "results": []}
+
+    # ---------- Claude 订阅：Anthropic 服务端搜索 ----------
+
+    _CLAUDE_FALLBACK_MODEL = "claude-haiku-4-5-20251001"
+    _claude_model_cache: Dict[str, tuple] = {}
+
+    @staticmethod
+    def _claude_sub():
+        """已登录 Claude 订阅时返回订阅代理 manager，否则 None（不在这里拉起代理）。"""
+        try:
+            from houdini_agent.subscription import manager
+        except Exception:
+            return None
+        try:
+            return manager if manager.logged_in("claude") else None
+        except Exception:
+            return None
+
+    def _claude_search_model(self, mgr) -> str:
+        """订阅里最新的 Haiku（搜索只需要便宜快的模型）；列不出来就用兜底型号。"""
+        cached = self._claude_model_cache.get("haiku")
+        if cached and time.time() - cached[0] < 3600:
+            return cached[1]
+        model = self._CLAUDE_FALLBACK_MODEL
+        try:
+            resp = requests.get(mgr.base_url() + "/models", timeout=5,
+                                headers={"Authorization": "Bearer " + mgr.client_key()})
+            ids = [m.get("id", "") for m in resp.json().get("data", [])
+                   if "haiku" in m.get("id", "").lower() and m.get("owned_by") in ("anthropic", "claude", None)]
+            ids = [i for i in ids if not i.startswith("claude-3")]
+            if ids:
+                model = sorted(ids)[-1]
+        except Exception:
+            pass
+        self._claude_model_cache["haiku"] = (time.time(), model)
+        return model
+
+    def _search_claude(self, query: str, max_results: int, timeout: int = 90) -> Dict[str, Any]:
+        if not HAS_REQUESTS:
+            return {"success": False, "error": ""}
+        mgr = self._claude_sub()
+        if mgr is None:
+            return {"success": False, "error": ""}      # 没登录：静默回退，不算错误
+        try:
+            mgr.ensure_running()
+            body = {
+                "model": self._claude_search_model(mgr),
+                "max_tokens": 1500,
+                "messages": [{"role": "user", "content":
+                              "Search the web for: %s\n\nThen report what the results say, concisely and factually, "
+                              "in the language of the query. Keep version numbers, dates and names exact." % query}],
+                "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}],
+            }
+            resp = requests.post(mgr.base_url() + "/messages", json=body, timeout=timeout, headers={
+                "Authorization": "Bearer " + mgr.client_key(), "x-api-key": mgr.client_key(),
+                "content-type": "application/json", "anthropic-version": "2023-06-01"})
+            if resp.status_code != 200:
+                return {"success": False, "error": "HTTP %d %s" % (resp.status_code, resp.text[:200])}
+            return self._parse_claude_search(resp.json(), max_results)
+        except Exception as e:
+            return {"success": False, "error": str(e)[:200]}
+
+    @staticmethod
+    def _parse_claude_search(data: dict, max_results: int) -> Dict[str, Any]:
+        """服务端搜索的响应 → 统一结果格式：summary（带出处的回答）+ results（标题 / URL / 发布时间）。"""
+        results, seen, texts, err = [], set(), [], ""
+        for b in data.get("content") or []:
+            t = b.get("type")
+            if t == "web_search_tool_result":
+                c = b.get("content")
+                if isinstance(c, dict):        # web_search_tool_result_error
+                    err = c.get("error_code") or "search error"
+                    continue
+                for it in c or []:
+                    url = it.get("url") or ""
+                    if url and url not in seen:
+                        seen.add(url)
+                        results.append({"title": it.get("title") or url, "url": url,
+                                        "snippet": ("发布于 %s" % it["page_age"]) if it.get("page_age") else ""})
+            elif t == "text" and b.get("text"):
+                txt = b["text"]
+                cites = [c.get("url") for c in (b.get("citations") or []) if c.get("url")]
+                if cites:
+                    txt += " [" + ", ".join(dict.fromkeys(cites)) + "]"
+                texts.append(txt)
+        summary = "".join(texts).strip()
+        if not results and not summary:
+            return {"success": False, "error": err or "no results"}
+        return {"success": True, "source": "Claude 订阅 · 服务端搜索", "summary": summary,
+                "results": results[:max(1, int(max_results or 5))]}
 
     # ---------- Brave Search ----------
 

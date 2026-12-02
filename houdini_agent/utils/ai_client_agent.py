@@ -1408,11 +1408,13 @@ class AIClientAgentMixin:
 
         if result.get('success'):
             items = result.get('results', [])
-            if not items:
+            if not items and not result.get('summary'):
                 return {"success": True, "result": f"搜索 '{query}' 未找到结果。可尝试换用不同关键词。"}
 
-            # 格式化结果：标题 + URL + 摘要
+            # 格式化结果：（服务端搜索的带出处摘要）+ 标题 + URL + 摘要
             lines = [f"搜索 '{query}' 的结果（来源: {result.get('source', 'Unknown')}，共 {len(items)} 条）：\n"]
+            if result.get('summary'):
+                lines += ["摘要（方括号里是出处）:", result['summary'], "", "来源:"]
             for i, item in enumerate(items, 1):
                 lines.append(f"{i}. {item.get('title', '无标题')}")
                 lines.append(f"   URL: {item.get('url', '')}")
