@@ -5,8 +5,8 @@
 jsonl，审计时直接出统计——"失败率最高的工具"一目了然。
 
 设计：
-  - 记录点 = 工具执行的统一入口（app 侧 _tool_executor 分派处 + 主线程
-    _on_tool_exec_main；bridge/Houdini 侧不重复记，避免双计）
+  - 记录点 = 工具执行的统一入口（app 侧 _tool_executor 分派处；
+    bridge/Houdini 侧不重复记，避免双计）
   - 文件 = cache/telemetry/tool_calls.jsonl（shared.get_cache_dir）
   - 每行：ts, tool, ok, ms, err_class（错误首行归一化）, hip（可空）
   - 轮转：>5MB 时截断保留后半（简单防失控）

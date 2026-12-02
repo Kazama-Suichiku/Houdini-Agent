@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Houdini TA system prompt: a short routing layer (rules + which skill to load for
 which task). Domain detail lives in skills; instruction files and memory indexes are
-appended per turn by AgentSession.context_block."""
+appended per turn by BaseAgentSession.context_block."""
 
 from typing import Optional
 

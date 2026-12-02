@@ -48,7 +48,6 @@ class Controller(
     fontScaleChanged = Signal()
     langChanged = Signal()
     askDeleteSessionChanged = Signal()
-    cookRealtimeChanged = Signal()
     customProvidersChanged = Signal()
     appearanceChanged = Signal()
     templatesChanged = Signal()
@@ -130,7 +129,6 @@ class Controller(
     paletteUiAction = Signal(str)    # 命令面板触发的纯 UI 动作
     desktopNotify = Signal(str, str) # (title, body) -> 桌面托盘通知
     # worker -> main thread, BLOCKING (Houdini tool execution)
-    _sigToolExec = Signal(str, str, str)   # tool_name, kwargs_json, token（结果配对防串扰）
     # worker -> main thread: 连接自愈/修复成功后刷新上下文条（场景路径/选择）
     _sigCtxRefresh = Signal()
     # worker -> main thread: 应用内更新状态机 (state, percent, message)
@@ -138,7 +136,7 @@ class Controller(
     # worker -> main thread: 检查到新版本，显示更新横幅。必须走信号：在 Python 后台线程里
     # 调 QTimer.singleShot 回调永远不会执行（该线程没有事件循环），横幅因此从未出现过。
 
-    def __init__(self, model, use_backend=False, parent=None):
+    def __init__(self, model, parent=None):
         super().__init__(parent)
         self._model = model
         self._provider = "duojie"
@@ -150,12 +148,10 @@ class Controller(
         self._confirm_mode = False
         self._memory_enabled = True
         self._ask_delete_session = True   # 删除会话前弹确认（可在设置里关）
-        self._cook_realtime = True
         self._auto_silent_update = True   # 后台自动静默下载更新（类似 Claude 桌面版，重启即生效）
         self._staged_update = None        # 已后台下载校验就绪的暂存更新元数据
         self._update_applying = False     # 防止退出时重复拉起更新器
         self._silent_checking = False
-        self._cook_suspended = False     # set when a cook is interrupted/too slow (per run)
         self._font_scale = 1.0
         # 外观（主题/强调色/字体方案/密度）——前端 ThemeSync 据此换肤
         self._app_theme = "noir"          # noir | graphite | midnight | day
@@ -237,16 +233,8 @@ class Controller(
         except Exception:
             pass
 
-        # backend
+        # Bridge 会话由独立程序在后台建立后挂上（external_app）
         self._session = None
-        if use_backend:
-            try:
-                from houdini_agent.ui.agent_session import AgentSession
-                self._session = AgentSession()
-                self._session.set_tool_executor(self._tool_executor)
-            except Exception as e:
-                print("[controller] backend unavailable, using simulated replies:", e)
-                self._session = None
 
         # re-apply persisted custom-provider config; avoid a stranded provider state
         self._load_custom()
@@ -261,9 +249,6 @@ class Controller(
                 self._model_name = names[0]
 
         # tool-exec marshalling
-        self._tool_q = queue.Queue()
-        self._tool_lock = threading.Lock()
-        self._sigToolExec.connect(self._on_tool_exec_main, Qt.BlockingQueuedConnection)
 
         # node-operation undo contexts: opId -> {op, paths, snapshot}
         self._op_ctx = {}
@@ -481,7 +466,6 @@ class Controller(
             self._confirm_mode = self._qbool(s.value("confirm_mode", False), False)
             self._memory_enabled = self._qbool(s.value("memory_enabled", True), True)
             self._ask_delete_session = self._qbool(s.value("ask_delete_session", True), True)
-            self._cook_realtime = self._qbool(s.value("cook_realtime", True), True)
             self._auto_silent_update = self._qbool(s.value("auto_silent_update", True), True)
             try:
                 self._font_scale = float(s.value("font_scale", 1.0))
@@ -641,18 +625,6 @@ class Controller(
 
     def _get_ask_delete(self): return self._ask_delete_session
     askDeleteSession = Property(bool, _get_ask_delete, notify=askDeleteSessionChanged)
-
-    def _get_cook_realtime(self): return self._cook_realtime
-    cookRealtime = Property(bool, _get_cook_realtime, notify=cookRealtimeChanged)
-
-    @Slot(bool)
-    def setCookRealtime(self, on):
-        on = bool(on)
-        if on != self._cook_realtime:
-            self._cook_realtime = on
-            self._set_pref("cook_realtime", on)
-            self.cookRealtimeChanged.emit()
-            self.toast.emit(self.tr("实时 Cook") + (" ON" if on else " OFF"))
 
     def _get_can_go_back(self): return self._nav_pos > 0
     canGoBack = Property(bool, _get_can_go_back, notify=navHistoryChanged)
@@ -1802,11 +1774,6 @@ class Controller(
             self._set_pref("memory_enabled", self._memory_enabled)
             self.memoryChanged.emit()
             self.toast.emit(self.tr("长期记忆") + (" ON" if self._memory_enabled else " OFF"))
-        elif action == "cook":
-            self._cook_realtime = not self._cook_realtime
-            self._set_pref("cook_realtime", self._cook_realtime)
-            self.cookRealtimeChanged.emit()
-            self.toast.emit(self.tr("实时 Cook") + (" ON" if self._cook_realtime else " OFF"))
         elif action == "font":
             self.openFontDialog.emit()
         elif action in ("lang_zh", "lang_en"):
@@ -2291,33 +2258,23 @@ class Controller(
     # ---- input completers ----
     @Slot(result="QVariantList")
     def nodePaths(self):
-        # @ 补全数据源：优先用对话中收集到的节点路径（独立 app 模式——没有 hou，
-        # 此前在这里直接 import hou，独立 app 永远返回空 = @ 补全是死按钮）。
-        # 内嵌 Houdini 面板才回退到全场景遍历（有缓存节流：每 5s 最多一次）。
+        """@ 补全数据源：对话里出现过的节点路径；还没有时经 Bridge 取场景节点（5 秒缓存）。"""
         if self._node_name_map:
             return list(self._node_name_map.values())
-        try:
-            import hou
-        except Exception:
-            return []
         now = time.monotonic()
         if now - getattr(self, "_nodepaths_t", 0) < 5.0:
             return getattr(self, "_nodepaths_cache", [])
         self._nodepaths_t = now
-        out = []
-        for root in ("/obj", "/out", "/mat", "/stage", "/ch"):
-            n = hou.node(root)
-            if not n:
-                continue
-            try:
-                for c in n.allSubChildren():
-                    out.append(c.path())
-                    if len(out) > 500:
-                        break
-            except Exception:
-                pass
-        self._nodepaths_cache = out
-        return out
+        res = self.app_houdini_python(
+            "_result = []\n"
+            "for _r in ('/obj', '/out', '/mat', '/stage', '/ch'):\n"
+            "    _n = hou.node(_r)\n"
+            "    if _n is not None:\n"
+            "        _result += [c.path() for c in _n.allSubChildren()][:500 - len(_result)]\n",
+            timeout=5)
+        out = res.get("value") if isinstance(res, dict) and res.get("success") else None
+        self._nodepaths_cache = list(out) if isinstance(out, list) else []
+        return self._nodepaths_cache
 
     @Slot(result="QVariantList")
     def slashCommands(self):
@@ -2769,7 +2726,6 @@ class Controller(
         self._reset_run_state()
         self._turn_id = uuid.uuid4().hex[:10]   # 检查点按轮次去重
         self._turn_guard = {"nudges": 0, "stop_blocks": 0}
-        self._cook_suspended = False
         self._t0 = time.monotonic()
         s = self._token_stats
         self._tokens_at_turn_start = s.get("input", 0) + s.get("output", 0)
@@ -3265,152 +3221,7 @@ class Controller(
                 if self._session.bridge.ping() is None and not self._heal_bridge():
                     return {"success": False, "error": _BRIDGE_LOST_MSG}
                 return {"success": False, "error": str(e)}
-        if tool_name in BG_SAFE:
-            try:
-                res = self._session.mcp.execute_tool(tool_name, kwargs)
-                self._last_activity = time.monotonic()
-                return res
-            except Exception as e:
-                return {"success": False, "error": str(e)}
-        # Houdini tools → main thread (blocking)
-        import json
-        import uuid as _uuid
-        with self._tool_lock:
-            while not self._tool_q.empty():
-                try:
-                    self._tool_q.get_nowait()
-                except queue.Empty:
-                    break
-            # token 配对：主线程若在 emit 前已卡在上一轮（BlockingQueuedConnection
-            # 只在主线程空闲时收到），上一轮超时的【迟到结果】绝不能被本轮拿走
-            # （结果串扰 = 模型收到错误工具的答案）。按 token 丢弃一切不匹配结果。
-            token = _uuid.uuid4().hex[:8]
-            # 主线程心跳基线：emit 前主线程至少碰过一次 _last_activity（watchdog
-            # 定时器 5s 一跳）。emit 后若心跳停跳超过 12s，说明主线程卡死（模态框
-            # /死锁）——BlockingQueuedConnection 永远不会被投递，干等满 75s 只是
-            # 浪费；立即报错并请求停止。
-            beat0 = getattr(self, "_last_activity", 0.0)
-            self._sigToolExec.emit(tool_name, json.dumps(kwargs, ensure_ascii=False), token)
-            try:
-                while True:
-                    tok, res = self._tool_q.get(timeout=1.0)
-                    if tok == token:
-                        self._last_activity = time.monotonic()
-                        return res
-                    print("[tool-exec] 丢弃迟到的过期结果 (tok=%s, 期待 %s)" % (tok, token))
-            except queue.Empty:
-                pass
-            # emit 未被立即投递（主线程忙）——分片等待直到总 deadline
-            deadline = time.monotonic() + 75.0
-            while time.monotonic() < deadline:
-                try:
-                    tok, res = self._tool_q.get(timeout=1.0)
-                except queue.Empty:
-                    if time.monotonic() - max(beat0, getattr(self, "_last_activity", 0.0)) > 12.0:
-                        # 主线程心跳停跳 ≥12s：槽进不来（BlockingQueuedConnection
-                        # 需要主线程空闲），继续等只会耗尽 75s。
-                        if self._session:
-                            self._session.stop()
-                        return {"success": False, "error":
-                                "Houdini/App 主线程已卡死 ≥12s（工具无法投递到主线程执行）。"
-                                "已请求停止本轮。请检查 Houdini 是否有模态对话框或长 cook。"}
-                    continue
-                if tok == token:
-                    self._last_activity = time.monotonic()
-                    return res
-                print("[tool-exec] 丢弃迟到的过期结果 (tok=%s, 期待 %s)" % (tok, token))
-            if self._session:
-                self._session.stop()
-            return {"success": False, "error": "tool execution timed out (75s); 已请求停止以避免卡死"}
-
-
-    # tools that mutate the scene (need an undo group + node-change snapshot)
-    _MUTATING = {"create_node", "create_nodes_batch", "create_wrangle_node", "delete_node",
-                 "set_node_parameter", "connect_nodes", "copy_node", "batch_set_parameters",
-                 "set_display_flag", "execute_python", "run_skill",
-                 "layout_nodes", "collapse_into_subnet", "undo_redo"}
-    _MUTATING = _MUTATING | MESHY_MUTATING   # + import_3d_asset（导入会建节点）
-    # tools that can trigger a scene cook (measure + report timing)
-    _COOK_TRIGGERING = {"create_node", "create_nodes_batch", "create_wrangle_node",
-                        "connect_nodes", "set_display_flag", "set_node_parameter",
-                        "batch_set_parameters", "execute_python", "run_skill"}
-
-    @Slot(str, str)
-    @Slot(str, str, str)
-    def _on_tool_exec_main(self, name, kwargs_json, token=""):
-        """Runs on the Qt main thread → safe to call hou.* / mcp.execute_tool.
-        Wraps mutating tools in an undo group and snapshots the target network
-        before/after to detect created/deleted nodes (locale-independent)."""
-        import json
-        self._touch_activity()
-        try:
-            kwargs = json.loads(kwargs_json) if kwargs_json else {}
-        except Exception:
-            kwargs = {}
-
-        result = {"success": False, "error": "unknown"}
-        use_grp = name in self._MUTATING
-        # set_node_parameter changes no nodes (uses _undo_snapshot instead)
-        should_snap = name in self._MUTATING and name not in ("save_hip", "set_node_parameter")
-        try:
-            import hou
-        except Exception:
-            hou = None
-
-        target = self._target_network(kwargs) if (should_snap and hou) else None
-        before = self._snapshot_children(target) if should_snap else {}
-
-        try:
-            if use_grp and hou:
-                try:
-                    hou.undos.beginGroup("AI Agent: %s" % name)
-                except Exception:
-                    use_grp = False
-            if name == "__app_exec__":
-                res = self._app_exec_main(kwargs)
-            else:
-                res = self._session.mcp.execute_tool(name, kwargs)
-            result = res if isinstance(res, dict) else {"success": False, "error": "tool returned non-dict"}
-        except Exception as e:
-            result = {"success": False, "error": str(e)}
-        finally:
-            if should_snap and result.get("success"):
-                try:
-                    after = self._snapshot_children(target)
-                    ch = self._diff_children(before, after)
-                    if ch:
-                        result["_node_changes"] = ch
-                except Exception:
-                    pass
-            if use_grp and hou:
-                try:
-                    hou.undos.endGroup()
-                except Exception:
-                    pass
-            if (hou and self._cook_realtime and name in self._COOK_TRIGGERING
-                    and isinstance(result, dict) and result.get("success")):
-                try:
-                    self._realtime_cook(result)
-                except Exception:
-                    pass
-        self._touch_activity()
-        # 场景台账：成功的写操作记入本 hip 的账本（压缩/重启后的状态锚点）
-        if isinstance(result, dict) and result.get("success") and result.get("_node_changes"):
-            try:
-                from ..core import task_ledger
-                hip = ""
-                for inst in (self._houdini_instances or []):
-                    if inst.get("active") and inst.get("hip_path"):
-                        hip = inst["hip_path"]
-                        break
-                if hip:
-                    task_ledger.record_from_result(hip, name, result)
-            except Exception:
-                pass
-        self._tool_q.put((token, result))
-
-    _SLOW_COOK_SEC = 12.0
-
+        return {"success": False, "error": _BRIDGE_LOST_MSG}
 
     # ---- node-operation rows + Keep/Undo ----
 
@@ -4086,7 +3897,6 @@ class Controller(
                                                     s.get("input", 0) + s.get("output", 0))))
         except Exception:
             pass
-        self._cook_suspended = False
         self._status_phase = ""
         self.statusChanged.emit()
         self._drop_unclaimed_rows()

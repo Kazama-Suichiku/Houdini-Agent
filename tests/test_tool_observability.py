@@ -38,7 +38,7 @@ def test_controller_wrapper_records(qtbot=None):
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     from houdini_agent.ui.controller import Controller, ChatModel
-    ctl = Controller(ChatModel(), use_backend=False)
+    ctl = Controller(ChatModel())
     ctl._tool_executor_inner = lambda name, **kw: {"success": name != "bad", "result": "x"}
     r = ctl._tool_executor("ok_tool")
     assert r["success"] is True

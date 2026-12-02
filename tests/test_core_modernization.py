@@ -237,7 +237,7 @@ def test_modularized_controller_exposes_all_mixin_slots_and_local_dispatch():
     _app = QCoreApplication.instance() or QCoreApplication([])
     from houdini_agent.ui.controller import Controller, ChatModel
 
-    ctl = Controller(ChatModel(), use_backend=False)
+    ctl = Controller(ChatModel())
     mo = ctl.metaObject()
     slots = {mo.method(i).name().data().decode() for i in range(mo.methodCount())}
     for name in (

@@ -84,7 +84,7 @@ def test_controller_marks_running_things_stopped():
     from PySide6.QtWidgets import QApplication
     from houdini_agent.ui.controller import ChatModel, Controller
     QApplication.instance() or QApplication([])
-    c = Controller(ChatModel(), use_backend=False)
+    c = Controller(ChatModel())
     c._blocks = [
         {"kind": "exec", "tools": [{"state": "ok", "name": "a"}, {"state": "run", "name": "b"}]},
         {"kind": "confirm", "cid": "c1", "state": "pending"},
@@ -106,7 +106,7 @@ def test_tool_row_appears_while_arguments_stream():
     from PySide6.QtWidgets import QApplication
     from houdini_agent.ui.controller import ChatModel, Controller
     QApplication.instance() or QApplication([])
-    c = Controller(ChatModel(), use_backend=False)
+    c = Controller(ChatModel())
     c._blocks, c._exec_block, c._think_block = [], None, None
     c._streaming, c._streamed_rows = None, []
     c._ui_preview("glob_files", '{"pattern": "**/bld_te')

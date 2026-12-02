@@ -64,7 +64,7 @@ User request → model → tool calls → results → more tool calls → … �
 - **Projects** — bind a project to a .hip folder with its own instructions; settings and templates can be exported/imported as a secret-free JSON bundle.
 - **Watch tasks** — recurring prompt runs, Houdini connection checks or Meshy background-task checks, with desktop notifications.
 - **Context popover** — used / limit tokens with a per-category breakdown and a "compact now" button.
-- **Settings** — General (language, realtime cook, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Rules, Plugins, Memory, About (version, update check, automatic background updates).
+- **Settings** — General (language, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Rules, Plugins, Memory, About (version, update check, automatic background updates).
 - **Meshy library** — a side panel listing your Meshy generation history with thumbnails, one-click import into Houdini, and account / credit balance.
 - **Bilingual** — Chinese / English UI (Settings › General). With the English UI the agent replies in English; otherwise it replies in the user's language.
 
@@ -331,7 +331,7 @@ stdio and Streamable HTTP servers are supported. Servers connect in the backgrou
 
 ```
 Houdini-Agent/
-├── launcher.py                  # Entry: embedded UI inside Houdini, standalone app outside it
+├── launcher.py                  # Entry: starts the standalone app
 ├── VERSION                      # App version
 ├── HoudiniAgent.spec            # PyInstaller spec (standalone app)
 ├── build_houdini_agent_exe.ps1  # Build the app with PyInstaller
@@ -352,7 +352,6 @@ Houdini-Agent/
 ├── design-preview/              # UI design mockups and reference renders
 ├── deploy/                      # Site deploy, installer upload (server / COS), latest.json manifest, telemetry server
 └── houdini_agent/
-    ├── main.py, shelf_tool.py   # In-Houdini entry points
     ├── qt_compat.py             # PySide2 / PySide6 compatibility
     ├── bridge/                  # server.py (runs in Houdini), client.py, doctor.py (diagnose / repair / multi-instance tools), app_exec.py
     ├── houdini_package/         # pythonrc.py that starts the bridge when Houdini loads the package
@@ -378,7 +377,6 @@ Houdini-Agent/
     │   │                        #   updater, workbench (artifacts, projects, watch tasks, palette, message actions)
     │   ├── agent_session.py     # Session backend (AIClient + tools + history)
     │   ├── bridge_session.py    # Standalone backend: scene tools go over the bridge
-    │   ├── app.py               # Embedded window inside Houdini
     │   ├── external_app.py      # Standalone app (Houdini detection, package install, tray, Quick Window hotkey)
     │   ├── web_bridge.py, web_host.py   # QWebChannel bridge + QtWebEngine view
     │   └── quick_window.py, houdini_picker.py
@@ -414,14 +412,7 @@ Houdini-Agent/
 
 The app checks for updates (the website's `latest.json`, then GitHub Releases) at startup and every 4 hours. With "download updates in the background" on (Settings › Updates, default on) the new version is downloaded and verified (size and sha256) in the background; a card at the bottom of the sidebar (a button in the title bar when the sidebar is closed) shows the download and then **Relaunch to update**. If the agent is working at that moment you choose: cancel, wait for it to finish (relaunches automatically), or update anyway. Without a relaunch the update installs when you next quit. A new version that fails to start twice is rolled back and shown as **Relaunch to retry update**; it is not downloaded again automatically. After an update the sidebar offers that version's release notes once.
 
-> **Developers** — run from source with `python launcher.py`, or inside Houdini:
-> ```python
-> import sys
-> sys.path.insert(0, r"C:\path\to\Houdini-Agent")
-> import launcher
-> launcher.show_tool()   # embedded window, tools run in-process
-> ```
-> `python -m houdini_agent.ui.preview` opens the UI with mock data (no Houdini). Build with `build_installer.ps1`; run tests with `pytest`.
+> **Developers** — run from source with `python launcher.py` (Houdini only needs the package that starts the bridge). `python -m houdini_agent.ui.preview` opens the UI with mock data (no Houdini). Build with `build_installer.ps1`; run tests with `pytest`.
 
 ### API Keys via Environment Variables
 
@@ -450,7 +441,6 @@ The app checks for updates (the website's `latest.json`, then GitHub Releases) a
 - **Bridge** — `bridge/server.py` runs inside Houdini and executes tool calls on Houdini's main thread; it answers "busy" instead of hanging when the main thread is blocked (modal dialog, long cook). The server listens on `127.0.0.1:45172` (next free port if taken, or `HAGENT_BRIDGE_PORT`), writes the port to `%LOCALAPPDATA%\HoudiniAgent\bridge.port` and registers itself in `%LOCALAPPDATA%\HoudiniAgent\bridges\<pid>.json`, which is how the app finds multiple instances. Startup problems are logged to `%LOCALAPPDATA%\HoudiniAgent\bridge.log`.
 - **Self-healing** — when the connection drops, the app rescans the candidate ports and reconnects; the connection tools let the model diagnose, reinstall the package or launch Houdini.
 - **App-side tools** never block Houdini: shell commands, renders (`run_rop` in hython), file tools, web, Meshy and MCP calls run in the app process. Fixed internal snippets (checkpoints, ROP preparation, window capture, HDA export) run in Houdini through `bridge/app_exec.py`; they are not reachable as model tools.
-- **Embedded mode** — `launcher.show_tool()` inside Houdini opens the same UI in a Houdini-parented window and runs scene tools in-process on the Qt main thread.
 
 ### Agent Loop
 

@@ -17,8 +17,7 @@ class ControllerAppToolsMixin:
 
     # ---- 在 Houdini 主线程跑 App 受信模板代码 ----
     def app_houdini_python(self, code, timeout=None, undo_label=""):
-        """返回 {"success","stdout","value","error"}。
-        bridge 模式：BridgeClient.app_exec；嵌入模式：Qt 主线程槽执行 __app_exec__。"""
+        """在 Houdini 里执行一段 Python（经 BridgeClient.app_exec）。返回 {"success","stdout","value","error"}。"""
         sess = getattr(self, "_session", None)
         if sess is None:
             return {"success": False, "error": "没有可用的 Agent 会话", "stdout": "", "value": None}
@@ -35,10 +34,7 @@ class ControllerAppToolsMixin:
             self._last_activity = time.monotonic()
             return res if isinstance(res, dict) else {
                 "success": False, "error": "bridge 返回异常", "stdout": "", "value": None}
-        # 嵌入模式（App 跑在 Houdini 进程里）：复用主线程投递通道
-        res = self._tool_executor("__app_exec__", code=code, undo_label=undo_label)
-        return res if isinstance(res, dict) else {
-            "success": False, "error": "执行失败", "stdout": "", "value": None}
+        return {"success": False, "error": "Houdini 未连接", "stdout": "", "value": None}
 
     # ---- 后台完成 → 投递给 Agent ----
     def app_enqueue_feedback(self, text, label=""):
@@ -99,12 +95,6 @@ class ControllerAppToolsMixin:
             return is_memory_path(str((kwargs or {}).get("path") or ""))
         except Exception:
             return False
-
-    # ---- 主线程侧：__app_exec__ 伪工具 ----
-    @staticmethod
-    def _app_exec_main(kwargs):
-        from houdini_agent.bridge import app_exec
-        return app_exec.run(str(kwargs.get("code") or ""), str(kwargs.get("undo_label") or ""))
 
     @staticmethod
     def _app_dump(obj):

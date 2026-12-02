@@ -50,7 +50,7 @@ def test_controller_state_summary_includes_ledger(qtbot=None):
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     from houdini_agent.ui.controller import Controller, ChatModel
-    ctl = Controller(ChatModel(), use_backend=False)
+    ctl = Controller(ChatModel())
     ctl._houdini_instances = [{"active": True, "hip_path": _HIP}]
     task_ledger.record(_HIP, {
         "created": [{"path": "/obj/led_node", "type": "geometry"}], "deleted": []}, "t")

@@ -1848,30 +1848,3 @@ def download_and_apply(progress_callback=None) -> dict:
 # 重启插件
 # ==========================================================
 
-def restart_plugin():
-    """重启 Houdini Agent 插件窗口
-    
-    通过重新加载模块并调用 show_tool() 来实现"重启"效果。
-    必须在 Qt 主线程调用。
-    """
-    try:
-        import importlib
-        
-        # 强制清除所有已加载的 houdini_agent 模块
-        mods_to_remove = [k for k in sys.modules if k.startswith('houdini_agent')]
-        for k in mods_to_remove:
-            del sys.modules[k]
-        
-        # 重新导入并启动
-        # 注意：main.py 中的 _reload_modules 会处理模块重新加载
-        if 'houdini_agent.main' in sys.modules:
-            del sys.modules['houdini_agent.main']
-        
-        from houdini_agent.main import show_tool
-        return show_tool()
-        
-    except Exception as e:
-        print(f"[Updater] Restart failed: {e}")
-        import traceback
-        traceback.print_exc()
-        return None

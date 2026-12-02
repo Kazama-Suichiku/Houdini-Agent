@@ -15,7 +15,6 @@ const set = (slot: string, ...a: unknown[]) => rpc(slot, ...a).catch(() => {});
 
 export function GeneralPage() {
   const lang = useLang();
-  const cook = useCtl<boolean>("cookRealtime");
   const confirm = useCtl<boolean>("confirmMode");
   const memory = useCtl<boolean>("memoryEnabled");
   const [prefs, setPrefs] = useState(readPrefs);
@@ -31,10 +30,6 @@ export function GeneralPage() {
         <Row label={t(lang, "每步操作需批准", "Ask before each action")}
           desc={t(lang, "执行会修改场景或产生费用的工具前，逐个弹出确认卡。", "Show a confirmation card before tools that modify the scene or cost credits.")}>
           <Switch checked={!!confirm} onChange={(v) => set("setConfirmMode", v)} label="confirm" />
-        </Row>
-        <Row label={t(lang, "实时 Cook", "Realtime cook")}
-          desc={t(lang, "修改场景的工具执行后立即重算。关闭可在批量操作时提速。", "Recook right after scene-changing tools. Turn off to speed up batch edits.")}>
-          <Switch checked={!!cook} onChange={(v) => set("setCookRealtime", v)} label="cook" />
         </Row>
         <Row label={t(lang, "长期记忆", "Long-term memory")}
           desc={t(lang, "跨会话记住你的偏好与项目信息。可在「记忆」中查看与删除。", "Remember your preferences and project facts across sessions. Manage them under Memory.")}>

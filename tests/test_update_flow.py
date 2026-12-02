@@ -35,7 +35,7 @@ def ctrl():
     from PySide6.QtWidgets import QApplication
     from houdini_agent.ui.controller import ChatModel, Controller
     QApplication.instance() or QApplication([])
-    return Controller(ChatModel(), use_backend=False)
+    return Controller(ChatModel())
 
 
 def test_state_machine(ctrl):

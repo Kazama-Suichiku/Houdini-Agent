@@ -663,7 +663,7 @@ def show_tool():
     app.setWindowIcon(_app_icon())
     repo_root = Path(__file__).resolve().parents[2]
     model = ChatModel()
-    controller = Controller(model, use_backend=False)
+    controller = Controller(model)
     try:
         controller.restore()
     except Exception:

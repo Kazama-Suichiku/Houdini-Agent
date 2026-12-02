@@ -227,8 +227,7 @@ def _connected(ctx) -> bool:
         inst = fn() or {}
     except Exception:
         return False
-    # 嵌入模式没有实例列表：有会话就尝试
-    return bool(inst) or not (getattr(ctx, "_houdini_instances", None) or [])
+    return bool(inst)
 
 
 def save_checkpoint(ctx, tool_name: str = "", turn_id: Any = "", note: str = "") -> Dict[str, Any]:

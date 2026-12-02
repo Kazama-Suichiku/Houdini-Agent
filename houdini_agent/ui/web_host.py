@@ -2,7 +2,7 @@
 """QtWebEngine 宿主：加载 houdini_agent/ui_web/dist/index.html（单文件构建），
 通过 QWebChannel 把 WebBridge 暴露为 window.hagent。
 
-- 嵌入 Houdini 与独立 App 共用（Houdini 21 自带 QtWebEngine）。
+- 独立 App 的主窗口、快速指令窗与 Houdini 版本选择框共用。
 - 开发模式：环境变量 HAGENT_WEB_DEV=http://localhost:5173 时加载 Vite 开发服务器（热更新）。
 - qwebchannel.js 从 Qt 资源读出后以 QWebEngineScript 注入（不依赖页面能否访问 qrc:）。
 """

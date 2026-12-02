@@ -4,7 +4,7 @@ Shared models and constants for the Houdini Agent UI.
 
 ChatModel  — QAbstractListModel exposed to the ListView (rows: user / ai / plan).
 Controller — QObject exposed as `controller`. Owns UI state + drives the REAL
-             agent loop via AgentSession (AIClient.agent_loop_auto on a background
+             agent loop via BridgeAgentSession (AIClient.agent_loop_auto on a background
              thread). All Houdini tool calls are marshalled to the Qt main thread
              through a BlockingQueuedConnection signal (mirrors the old RunMixin).
 
@@ -55,8 +55,6 @@ PROVIDER_LABELS = {
 CONTEXT_LIMITS = dict(catalog.STATIC_CONTEXT)
 VISION_MODELS = set(catalog.STATIC_VISION)
 # tools safe to run off the Qt main thread (no hou.* access)
-BG_SAFE = {"web_search", "fetch_webpage", "search_local_doc", "get_houdini_node_doc",
-           "list_skills", "search_memory", "execute_shell"}
 
 # 经 bridge 调 Houdini 侧工具时，若 Houdini 已关闭/断开（且自动扫描重连也失败），
 # 返回这条而不是卡超时或抛原始 socket 错误——并直接告诉模型有哪些自救工具可用。
@@ -251,7 +249,7 @@ UI_EN = {
     "全局记忆": "Global", "项目记忆": "Project", "说明文件": "Instructions",
     "打开记忆目录": "Open memory folder", "编辑用户说明": "Edit user instructions",
     "编辑项目说明": "Edit project instructions", "本轮调取了 %d 条相关记忆": "Recalled %d memories",
-    "实时 Cook": "Realtime cook", "语言：中文": "Language: 中文",
+"语言：中文": "Language: 中文",
     "语言：English": "Language: English", "清空对话": "Clear chat", "新对话": "New chat",
     "Token 分析": "Token analytics", "Token 用量": "Token usage",
     " 个操作待确认": " ops pending", "全部撤销": "Undo all", "全部保留": "Keep all",

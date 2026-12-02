@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""AgentSession-compatible backend that executes Houdini tools through BridgeClient."""
+"""Agent session that executes Houdini tools through BridgeClient."""
 
 from houdini_agent.bridge.client import BridgeClient
 from houdini_agent.ui.agent_session import BaseAgentSession

@@ -3,7 +3,7 @@
 - Session fork (parent/child nesting + deep copy + persistence)
 - Session rename & pin ordering
 - Session history back/forward navigation + pruning on delete
-- Direct toggle slots (confirmMode / cookRealtime / memoryEnabled)
+- Direct toggle slots (confirmMode / memoryEnabled)
 - Right Inspector aggregated state (inspectorState)
 - In-conversation search (findInChat)
 """
@@ -21,7 +21,7 @@ def ctrl(tmp_path):
 
     app = QApplication.instance() or QApplication([])
     model = ChatModel()
-    c = Controller(model, use_backend=False)
+    c = Controller(model)
     c._cache_dir = tmp_path / "sessions"
     c._saved_refs = {}
     return c
@@ -64,7 +64,7 @@ def test_session_fork_rename_pin_and_persistence(ctrl):
     # 真实顺序：flush=True 同步等在途写完成，再由新 Controller restore。
     from houdini_agent.ui.controller import ChatModel, Controller
     ctrl._save_all(flush=True)
-    c2 = Controller(ChatModel(), use_backend=False)
+    c2 = Controller(ChatModel())
     c2._cache_dir = ctrl._cache_dir
     c2._saved_refs = {}
     c2.restore()
@@ -108,11 +108,6 @@ def test_direct_toggles_and_inspector_state(ctrl):
     assert ctrl.confirmMode is True
     ctrl.setConfirmMode(False)
     assert ctrl.confirmMode is False
-
-    ctrl.setCookRealtime(False)
-    assert ctrl.cookRealtime is False
-    ctrl.setCookRealtime(True)
-    assert ctrl.cookRealtime is True
 
     ctrl.setMemoryEnabled(True)
     assert ctrl.memoryEnabled is True

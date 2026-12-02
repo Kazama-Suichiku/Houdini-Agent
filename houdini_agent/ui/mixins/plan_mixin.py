@@ -374,10 +374,7 @@ class ControllerPlanMixin:
                  "\n\n以下是用户最终确认的修订版计划 JSON，请以它为准，不要执行旧版本：\n"
                  + plan_json)
         self._start_run(instr, tools=self._execution_tools(), max_iter=80)
-        # Plan 执行通常会连续创建/连接节点，自动 cook 最容易让 Houdini 主线程假死。
-        # 执行结束后用户仍可手动 cook/刷新视口，避免每一步都强制 cook。
-        self._cook_suspended = True
-        self.toast.emit("开始执行计划 · 已暂停自动 Cook 以避免卡死")
+        self.toast.emit("开始执行计划")
         self.planExecutionStarted.emit()
 
     @Slot(str, result=str)

@@ -22,7 +22,7 @@ export function useInspector() {
   const [st, setSt] = useState<InspState>({});
   const key = useApp((s) => [
     s.ctl.houdiniConnected, s.ctl.activeInstanceLabel, s.ctl.houdiniInstanceCount, s.ctl.scenePath, s.ctl.sceneSelection,
-    s.ctl.ctxText, s.ctl.running, s.ctl.statusPhase, s.ctl.pendingOps, s.ctl.cookRealtime, s.ctl.memoryEnabled,
+    s.ctl.ctxText, s.ctl.running, s.ctl.statusPhase, s.ctl.pendingOps, s.ctl.memoryEnabled,
   ].join("|"));
   const reload = useCallback(() => rpcSafe<InspState>({}, "inspectorState").then(setSt), []);
   useEffect(() => {
@@ -38,7 +38,6 @@ export function useInspector() {
 export function InspectorTab({ onGoto }: { onGoto: (p: PanelName) => void }) {
   const lang = useLang();
   const { st } = useInspector();
-  const cook = useCtl<boolean>("cookRealtime");
   const memory = useCtl<boolean>("memoryEnabled");
   const running = useCtl<boolean>("running");
   const [instItems, setInstItems] = useState<{ label?: string; val?: string; checked?: boolean; sep?: boolean }[]>([]);
@@ -76,10 +75,6 @@ export function InspectorTab({ onGoto }: { onGoto: (p: PanelName) => void }) {
             {st.scenePath || "/obj"}{st.sceneSelection ? <span className="kit-muted"> · {st.sceneSelection}</span> : null}
           </span>
           <IconButton size="sm" icon={<RefreshCw />} label={t(lang, "刷新场景上下文", "Refresh scene context")} onClick={() => rpc("refreshContext")} />
-        </div>
-        <div className="insp-row">
-          <span className="insp-main">{t(lang, "实时 Cook 视口", "Realtime viewport cook")}</span>
-          <Switch checked={!!cook} onChange={(v) => rpc("setCookRealtime", v)} label="cook" />
         </div>
         <div className="insp-row">
           <span className="insp-main">{t(lang, "长期记忆", "Long-term memory")}</span>

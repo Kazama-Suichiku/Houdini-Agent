@@ -9,7 +9,7 @@
 
 约定：代码可以 print（收集为 stdout），也可以给全局变量 `_result` 赋值
 （必须 JSON 可序列化），返回 {"success", "stdout", "value", "error"}。
-调用方负责保证在主线程（bridge 用 _main_thread，嵌入模式走 Qt 主线程槽）。
+调用方负责保证在主线程（bridge 用 _main_thread）。
 """
 
 import io

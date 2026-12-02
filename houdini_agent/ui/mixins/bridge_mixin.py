@@ -126,14 +126,14 @@ class ControllerBridgeMixin:
         self.refreshContext()
 
     def _houdini_connected(self):
-        """会话存在且 Bridge 仍可达。独立 exe 下关闭 Houdini 后 _session 可能仍在、
-        但 bridge 已断，故用一次 ping 作为"是否真连着"的可靠信号；进程内会话无 bridge，视为已连。"""
+        """会话存在且 Bridge 仍可达。关闭 Houdini 后 _session 可能仍在、但 bridge 已断，
+        故用一次 ping 作为"是否真连着"的可靠信号。"""
         s = self._session
         if not s:
             return False
         b = getattr(s, "bridge", None)
         if b is None:
-            return True
+            return False
         try:
             return b.ping() is not None
         except Exception:
@@ -158,52 +158,40 @@ class ControllerBridgeMixin:
             url = p if "://" in p else ("https://" + p)
             self._open_browser(url)
             return
-        try:
-            import hou
-        except Exception:
-            self.toast.emit("当前不在 Houdini 环境，无法定位节点")
-            return
-        try:
-            n = hou.node(path)
-            if not n:
-                self.toast.emit("找不到节点：" + str(path))
-                return
-            n.setCurrent(True, clear_all_selected=True)
-            ed = hou.ui.curDesktop().paneTabOfType(hou.paneTabType.NetworkEditor)
-            if ed and n.parent():
-                ed.cd(n.parent().path())
-                try:
-                    ed.homeToSelection()
-                except Exception:
-                    pass
-        except Exception as e:
-            print("[controller] focusNode failed:", e)
-            self.toast.emit("定位节点失败：%s" % e)
+        # 在 Houdini 里选中节点并让网络编辑器跳过去（经 Bridge，后台线程执行，不卡界面）
+        code = (
+            "_n = hou.node(%r)\n"
+            "if _n is None:\n"
+            "    _result = False\n"
+            "else:\n"
+            "    _n.setCurrent(True, clear_all_selected=True)\n"
+            "    _ed = hou.ui.curDesktop().paneTabOfType(hou.paneTabType.NetworkEditor)\n"
+            "    if _ed is not None and _n.parent() is not None:\n"
+            "        _ed.cd(_n.parent().path())\n"
+            "        _ed.homeToSelection()\n"
+            "    _result = True\n" % p)
+
+        def work():
+            res = self.app_houdini_python(code, timeout=10)
+            if not (isinstance(res, dict) and res.get("success")):
+                self.toast.emit("定位节点失败：%s" % ((res or {}).get("error") or "Houdini 未连接"))
+            elif res.get("value") is False:
+                self.toast.emit("找不到节点：" + p)
+        threading.Thread(target=work, daemon=True).start()
 
     @Slot()
     def refreshContext(self):
+        ctx = None
         try:
-            import hou
-            net = None
-            try:
-                net = hou.ui.paneTabOfType(hou.paneTabType.NetworkEditor).pwd()
-            except Exception:
-                pass
-            sel = hou.selectedNodes()
-            self._scene_path = net.path() if net else "/obj"
-            self._scene_sel = ("%d node%s selected" % (len(sel), "" if len(sel) == 1 else "s")) if sel else "no selection"
+            bridge = getattr(getattr(self._session, "bridge", None), "scene_context", None)
+            ctx = bridge() if bridge else None
         except Exception:
             ctx = None
-            try:
-                bridge = getattr(getattr(self._session, "bridge", None), "scene_context", None)
-                ctx = bridge() if bridge else None
-            except Exception:
-                ctx = None
-            if isinstance(ctx, dict):
-                self._scene_path = ctx.get("path") or "/obj"
-                self._scene_sel = ctx.get("selection") or "no selection"
-            else:
-                self._scene_sel = "Houdini 未连接"
+        if isinstance(ctx, dict):
+            self._scene_path = ctx.get("path") or "/obj"
+            self._scene_sel = ctx.get("selection") or "no selection"
+        else:
+            self._scene_sel = "Houdini 未连接"
             self.scanHoudiniInstances()
         self.sceneChanged.emit()
 
@@ -379,8 +367,7 @@ class ControllerBridgeMixin:
     def _run_connection_tool(self, tool_name, kwargs):
         """连接诊断/修复及多 Houdini 实例协作工具：app 侧执行。"""
         if getattr(self._session, "bridge", None) is None:
-            return {"success": True,
-                    "result": "当前直接运行在 Houdini 进程内，不经过 Bridge，无需连接诊断或多实例切换。"}
+            return {"success": False, "error": "Agent 后端还在初始化，稍后再试。"}
         try:
             from houdini_agent.bridge import doctor
             if tool_name == "check_houdini_connection":
@@ -446,127 +433,6 @@ class ControllerBridgeMixin:
                 self._turn_bridge_target = self._probe_current_bridge_target()
         return res
 
-    def _realtime_cook(self, result):
-        """Cook display nodes with an interruptible progress dialog (Esc to cancel),
-        measure time, and report it. On interrupt/slow cook, switch to Manual and
-        suspend realtime cook for the rest of the run (avoids re-cook deadlock)."""
-        if self._cook_suspended:
-            return
-        import time as _t
-        try:
-            import hou
-        except Exception:
-            return
-        obj = hou.node("/obj")
-        if obj is None:
-            return
-        targets = []
-        for child in obj.children():
-            try:
-                if child.type().name() not in ("geo", "subnet"):
-                    continue
-                dn = child.displayNode()
-                if dn is not None:
-                    targets.append(dn)
-            except Exception:
-                pass
-        if not targets:
-            return
-
-        interrupted = False
-        budget = False
-        cooked = False
-        t0 = _t.time()
-        try:
-            with hou.InterruptableOperation("Cooking", long_operation_name="Houdini Agent: cooking",
-                                            open_interrupt_dialog=True) as op:
-                total = len(targets)
-                for i, dn in enumerate(targets):
-                    try:
-                        a = _t.time()
-                        dn.cook(force=False)
-                        if _t.time() - a >= 0.05:
-                            cooked = True
-                    except hou.OperationInterrupted:
-                        interrupted = True
-                        break
-                    except Exception:
-                        pass
-                    if (_t.time() - t0) >= self._SLOW_COOK_SEC:
-                        budget = True
-                        break
-                    try:
-                        op.updateProgress((i + 1) / float(total))
-                    except Exception:
-                        pass
-        except hou.OperationInterrupted:
-            interrupted = True
-        except Exception as e:
-            print("[Cook] interruptable op failed:", e)
-            return
-
-        elapsed = _t.time() - t0
-        slow = elapsed >= self._SLOW_COOK_SEC or budget
-
-        if interrupted or slow:
-            try:
-                if hou.updateModeSetting() != hou.updateMode.Manual:
-                    hou.setUpdateMode(hou.updateMode.Manual)
-            except Exception:
-                pass
-            self._cook_suspended = True
-
-        note = ""
-        if interrupted:
-            note = "cook 已中断 (%.1fs) · 已切手动更新" % elapsed
-        elif slow:
-            note = "cook %.1fs · 较慢，已切手动更新（⋯ 可切回实时）" % elapsed
-        elif cooked:
-            note = "cook %.2fs" % elapsed
-        if note:
-            result["result"] = (str(result.get("result", "")) + " · " + note).strip(" ·")
-
-    @staticmethod
-    def _target_network(kwargs):
-        try:
-            import hou
-        except Exception:
-            return None
-        p = kwargs.get("parent_path") or kwargs.get("parent")
-        if p:
-            return hou.node(p)
-        np = kwargs.get("node_path") or kwargs.get("path")
-        if np:
-            n = hou.node(np)
-            if n and n.parent():
-                return n.parent()
-        try:
-            ed = hou.ui.curDesktop().paneTabOfType(hou.paneTabType.NetworkEditor)
-            if ed:
-                return ed.pwd()
-        except Exception:
-            pass
-        return hou.node("/obj/geo1") or hou.node("/obj")
-
-    @staticmethod
-    def _snapshot_children(network):
-        if network is None:
-            return {}
-        try:
-            return {n.path(): {"name": n.name(), "type": n.type().name(), "path": n.path()}
-                    for n in network.children()}
-        except Exception:
-            return {}
-
-    @staticmethod
-    def _diff_children(before, after):
-        bp, ap = set(before), set(after)
-        created = [after[p] for p in sorted(ap - bp)]
-        deleted = [before[p] for p in sorted(bp - ap)]
-        if not created and not deleted:
-            return None
-        return {"created": created, "deleted": deleted}
-
     def _emit_node_ops(self, name, r):
         ops = []
         nc = r.get("_node_changes")
@@ -626,7 +492,7 @@ class ControllerBridgeMixin:
         self._flush()
 
     def _exec_houdini_tool(self, name, kwargs):
-        """从后台线程执行一个 Houdini 侧工具（走 bridge 或主线程阻塞队列）。
+        """从后台线程经 Bridge 执行一个 Houdini 侧工具。
         与 _tool_executor 的 Houdini 分支同路径，但跳过确认门/停止门（用户已显式触发）。"""
         sess = self._session
         if sess is None:
@@ -643,22 +509,7 @@ class ControllerBridgeMixin:
                 if sess.bridge.ping() is None:
                     return {"success": False, "error": _BRIDGE_LOST_MSG}
                 return {"success": False, "error": str(e)}
-        with self._tool_lock:
-            while not self._tool_q.empty():
-                try:
-                    self._tool_q.get_nowait()
-                except queue.Empty:
-                    break
-            token = uuid.uuid4().hex[:8]
-            self._sigToolExec.emit(name, json.dumps(kwargs, ensure_ascii=False), token)
-            try:
-                while True:
-                    tok, res = self._tool_q.get(timeout=120)
-                    if tok == token:
-                        return res
-                    print("[tool-exec] 丢弃迟到的过期结果 (tok=%s, 期待 %s)" % (tok, token))
-            except queue.Empty:
-                return {"success": False, "error": "导入超时（120s）"}
+        return {"success": False, "error": _BRIDGE_LOST_MSG}
 
     @Slot()
     def undoAll(self):
@@ -708,53 +559,8 @@ class ControllerBridgeMixin:
                 self._log_external("Bridge undo exception: %s ctx=%s" % (e, ctx))
                 self.toast.emit("撤销失败：%s" % e)
                 return False
-        try:
-            import hou
-        except Exception:
-            return False
-        op = ctx.get("op")
-        try:
-            if op == "create":
-                for p in ctx.get("paths", []):
-                    n = hou.node(p)
-                    if n is not None:
-                        n.destroy()
-            elif op == "delete":
-                # 快照重建（同 bridge 路径）；没有快照时不做危险的全局 undo
-                snap = ctx.get("snapshot") or {}
-                if snap and snap.get("node_type"):
-                    from houdini_agent.bridge.server import _restore_from_snapshot
-                    if _restore_from_snapshot(hou, snap) is None:
-                        self.toast.emit("快照重建失败：节点未能恢复")
-                        return False
-                else:
-                    self.toast.emit("该删除发生在快照机制之前，请用 Houdini 撤销(Ctrl+Z)手动恢复")
-                    return False
-            elif op == "modify":
-                snap = ctx.get("snapshot") or {}
-                n = hou.node(snap.get("node_path", ""))
-                if n is not None:
-                    pn = snap.get("param_name", "")
-                    old = snap.get("old_value")
-                    if snap.get("is_tuple"):
-                        pt = n.parmTuple(pn)
-                        if pt is not None:
-                            pt.set(old)
-                    else:
-                        pm = n.parm(pn)
-                        if pm is not None:
-                            if isinstance(old, dict) and "expr" in old:
-                                lang = (hou.exprLanguage.Python
-                                        if "python" in str(old.get("lang", "")).lower()
-                                        else hou.exprLanguage.Hscript)
-                                pm.setExpression(old["expr"], lang)
-                            else:
-                                pm.set(old)
-            return True
-        except Exception as e:
-            print("[undo] failed:", e)
-            self.toast.emit("撤销失败：%s" % e)
-            return False
+        self.toast.emit("撤销失败：Houdini 未连接")
+        return False
 
     @Slot(str, result=bool)
     def keepNodeOp(self, oid):

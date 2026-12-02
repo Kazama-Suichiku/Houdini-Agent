@@ -34,8 +34,9 @@ def test_no_references_to_missing_skills():
     assert not missing, missing
 
 
-def test_shelf_snippet_uses_launcher():
-    src = (ROOT / "houdini_agent" / "shelf_tool.py").read_text(encoding="utf-8")
-    assert "import launcher" in src and "import main" not in src
-    assert not (ROOT / "houdini_agent" / "QUICK_SHELF_CODE.py").exists()
-    assert (ROOT / "launcher.py").exists()
+def test_standalone_is_the_only_entry():
+    """独立程序是唯一入口：Houdini 内嵌入口已删除，launcher 只启动独立程序。"""
+    for gone in ("shelf_tool.py", "main.py", "ui/app.py", "QUICK_SHELF_CODE.py"):
+        assert not (ROOT / "houdini_agent" / gone).exists(), gone
+    src = (ROOT / "launcher.py").read_text(encoding="utf-8")
+    assert "external_app" in src and "show_tool" not in src

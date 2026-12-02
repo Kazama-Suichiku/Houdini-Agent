@@ -64,7 +64,7 @@
 - **项目** — 把项目绑定到 .hip 所在目录并配置专属说明；设置和模板可导出 / 导入为不含密钥的 JSON 包。
 - **值班任务** — 定期运行提示词、检查 Houdini 连接或 Meshy 后台任务，并发出桌面通知。
 - **上下文弹窗** — 显示已用 / 上限 token、按类别的占用明细，以及「压缩会话」按钮。
-- **设置** — 常规（语言、实时 Cook、长期记忆、默认生图模型）、外观与字号（四种主题含浅色「日光」、强调色、字体风格、密度、字号）、会话（删除确认、确认模式）、模型与 Provider、规则、插件、记忆、关于（版本、检查更新、后台自动静默更新）。
+- **设置** — 常规（语言、长期记忆、默认生图模型）、外观与字号（四种主题含浅色「日光」、强调色、字体风格、密度、字号）、会话（删除确认、确认模式）、模型与 Provider、规则、插件、记忆、关于（版本、检查更新、后台自动静默更新）。
 - **Meshy 资产库** — 侧边面板列出你的 Meshy 生成历史（带缩略图），一键导入 Houdini，并显示账户与剩余 credits。
 - **双语** — 中文 / English 界面（设置 › 常规）。英文界面下 Agent 用英文回复，否则跟随用户使用的语言。
 
@@ -331,7 +331,7 @@ Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一�
 
 ```
 Houdini-Agent/
-├── launcher.py                  # 入口：在 Houdini 内打开嵌入式界面，在外部启动独立程序
+├── launcher.py                  # 入口：启动独立程序
 ├── VERSION                      # 程序版本号
 ├── HoudiniAgent.spec            # PyInstaller 配置（独立程序）
 ├── build_houdini_agent_exe.ps1  # 用 PyInstaller 构建程序
@@ -352,7 +352,6 @@ Houdini-Agent/
 ├── design-preview/              # 界面设计稿与参考渲染图
 ├── deploy/                      # 站点部署、安装包上传（服务器 / COS）、latest.json 版本清单、埋点服务端
 └── houdini_agent/
-    ├── main.py, shelf_tool.py   # Houdini 内入口
     ├── qt_compat.py             # PySide2 / PySide6 兼容层
     ├── bridge/                  # server.py（运行在 Houdini 中）、client.py、doctor.py（诊断 / 修复 / 多实例工具）、app_exec.py
     ├── houdini_package/         # Houdini 加载集成包时启动 Bridge 的 pythonrc.py
@@ -377,7 +376,6 @@ Houdini-Agent/
     │   │                        #   更新、workbench（Artifacts、项目、值班任务、命令面板、消息操作）
     │   ├── agent_session.py     # 会话后端（AIClient + 工具 + 历史）
     │   ├── bridge_session.py    # 独立程序后端：场景工具经 Bridge 执行
-    │   ├── app.py               # Houdini 内的嵌入式窗口
     │   ├── external_app.py      # 独立程序（检测 Houdini、安装集成包、托盘、快捷窗口热键）
     │   ├── web_bridge.py, web_host.py   # QWebChannel 桥 + QtWebEngine 视图
     │   └── quick_window.py, houdini_picker.py
@@ -413,14 +411,7 @@ Houdini-Agent/
 
 程序在启动时和之后每 4 小时检查更新（先读官网 `latest.json`，再回退 GitHub Releases）。开启「在后台下载更新」（设置 › 更新，默认开启）时，新版本在后台下载并校验大小和 sha256；侧栏底部的卡片（侧栏收起时是标题栏上的按钮）显示下载进度，完成后显示 **重启以更新**。如果此时 Agent 正在工作，会让你选择：取消、等它完成（完成后自动重启）或仍然更新。不重启的话，下次关闭应用时自动装好。新版本连续两次没能启动会自动回滚，并显示 **重启以重试更新**，不会再自动下载同一版本。更新后侧栏会提示一次这一版的更新说明。
 
-> **开发者** — 用 `python launcher.py` 从源码运行，或在 Houdini 中：
-> ```python
-> import sys
-> sys.path.insert(0, r"C:\path\to\Houdini-Agent")
-> import launcher
-> launcher.show_tool()   # 嵌入式窗口，工具在 Houdini 进程内执行
-> ```
-> `python -m houdini_agent.ui.preview` 用模拟数据打开界面（不需要 Houdini）。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
+> **开发者** — 用 `python launcher.py` 从源码运行（Houdini 侧只需要启动 Bridge 的集成包）。`python -m houdini_agent.ui.preview` 用模拟数据打开界面（不需要 Houdini）。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
 
 ### 用环境变量配置 API Key
 
@@ -449,7 +440,6 @@ Houdini-Agent/
 - **Bridge** — `bridge/server.py` 运行在 Houdini 中，在 Houdini 主线程执行工具调用；主线程被占用（模态对话框、长时间 cook）时返回"忙"而不是卡住。服务监听 `127.0.0.1:45172`（被占用时顺延到下一个空闲端口，或用 `HAGENT_BRIDGE_PORT` 指定），把端口写到 `%LOCALAPPDATA%\HoudiniAgent\bridge.port`，并在 `%LOCALAPPDATA%\HoudiniAgent\bridges\<pid>.json` 登记自己，程序据此发现多个实例。启动问题记录在 `%LOCALAPPDATA%\HoudiniAgent\bridge.log`。
 - **自愈** — 连接断开时程序重新扫描候选端口并重连；连接工具让模型能诊断、重装集成包或启动 Houdini。
 - **程序侧工具** 不会阻塞 Houdini：Shell 命令、渲染（`run_rop` 用 hython）、文件工具、联网、Meshy 和 MCP 调用都在程序进程中执行。固定的内部代码片段（检查点、ROP 准备、窗口截图、HDA 导出）经 `bridge/app_exec.py` 在 Houdini 中执行，模型无法作为工具调用它们。
-- **嵌入模式** — 在 Houdini 中调用 `launcher.show_tool()` 会在以 Houdini 为父窗口的窗口中打开同一套界面，场景工具在进程内的 Qt 主线程执行。
 
 ### Agent 循环
 

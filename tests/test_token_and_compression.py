@@ -354,7 +354,7 @@ class _CompressingLoopAgent(AIClientContextMixin, AIClientAgentMixin):
 
 
 def test_agent_loop_proactively_compresses_on_iteration_1_and_writes_back():
-    from houdini_agent.ui.agent_session import AgentSession
+    from houdini_agent.ui.agent_session import BaseAgentSession as AgentSession
 
     agent = _CompressingLoopAgent()
     messages = [{'role': 'system', 'content': 'sys'}]
@@ -377,7 +377,7 @@ def test_agent_loop_proactively_compresses_on_iteration_1_and_writes_back():
     assert isinstance(res.get('compressed_history'), list)
     assert len(res['compressed_history']) < len(messages) - 1
 
-    # Verify AgentSession._absorb replaces self.history with compressed_history
+    # Verify BaseAgentSession._absorb replaces self.history with compressed_history
     sess = object.__new__(AgentSession)
     sess.history = copy.deepcopy(messages[1:])
     sess._absorb(res)
@@ -418,7 +418,7 @@ def test_controller_token_stats_hit_rate_and_no_reasoning_double_count():
 # ── 8. Claude Agent SDK alignment (Items 1-4) ───────────────────────────────
 
 def test_ephemeral_rag_appends_to_last_user_preserving_cache_prefix():
-    from houdini_agent.ui.agent_session import AgentSession
+    from houdini_agent.ui.agent_session import BaseAgentSession as AgentSession
 
     msgs = [
         {'role': 'system', 'content': 'base sys'},

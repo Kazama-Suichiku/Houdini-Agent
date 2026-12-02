@@ -54,6 +54,6 @@ the Python that builds each kind is in `houdini_agent/ui/controller.py` and `mix
 
 | Hash | Host | Component |
 |------|------|-----------|
-| (none) | `ui/app.py`, `ui/external_app.py` | `App` — main window |
+| (none) | `ui/external_app.py` | `App` — main window |
 | `#quick` | `ui/quick_window.py` (extra target `quick`) | `quick/QuickWindow` |
 | `#picker` | `ui/houdini_picker.py` (controller target = picker bridge) | `picker/HoudiniPicker` |

@@ -3,9 +3,8 @@
 UI-agnostic agent backend for the desktop UI.
 
 Provides `BaseAgentSession` (shared turn execution, history management,
-ephemeral RAG/memory injection, compaction write-back) and `AgentSession`
-(in-process HoudiniMCP backend). `BridgeAgentSession` subclasses
-`BaseAgentSession` to route Houdini tools over TCP bridge without duplicating
+ephemeral RAG/memory injection, compaction write-back). `BridgeAgentSession`
+subclasses it to route Houdini tools over the TCP bridge without duplicating
 session logic.
 """
 
@@ -32,7 +31,7 @@ ASK_MODE_NOTE = ("Current mode: Ask (read-only). Inspect and answer; scene-editi
 
 
 class BaseAgentSession:
-    """Shared session lifecycle for in-process MCP and standalone Bridge modes."""
+    """Shared session lifecycle (the Bridge session subclasses it)."""
 
     def _init_common(self, system_note=""):
         from houdini_agent.utils.ai_client import AIClient, HOUDINI_TOOLS
@@ -334,15 +333,3 @@ class BaseAgentSession:
         text = "\n\n".join(parts)
         self._ctx_block_cache = (key, _t.monotonic(), text)
         return text
-
-
-class AgentSession(BaseAgentSession):
-    """In-process Houdini panel session (executes tools via local HoudiniMCP)."""
-
-    def __init__(self):
-        from houdini_agent.utils.mcp import HoudiniMCP
-
-        self._init_common()
-        self.mcp = HoudiniMCP()
-        # share the stop event so execute_python / execute_shell can be interrupted
-        self.mcp.set_stop_event(self.client._stop_event)
