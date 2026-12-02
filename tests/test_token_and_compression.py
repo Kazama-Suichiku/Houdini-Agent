@@ -647,3 +647,21 @@ def test_broken_tool_pairing_is_cleaned_before_sending_and_400_is_not_resent():
     res = agent.agent_loop_stream(messages=[{'role': 'system', 'content': 's'}, {'role': 'user', 'content': 'u'}],
                                   model='m', provider='p', context_limit=200000, tools_override=[], enable_thinking=False)
     assert not res['ok'] and len(agent.sent) == 1
+
+
+def test_manual_compact_keeps_history_when_summary_fails():
+    c = _DummyContextClient()          # 摘要不可用
+    hist = _long_round(30, 2000)
+    new_hist, stats = c.compress_history(hist, context_limit=20000, model='m', provider='p')
+    assert new_hist is hist and stats['compressed'] is False and '摘要生成失败' in stats['reason']
+
+
+def test_summary_request_carries_no_images():
+    c = _DummyContextClient(summary_reply='checkpoint')
+    shot = {'role': 'user', 'content': [{'type': 'text', 'text': 'viewport'},
+                                         {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + 'A' * 5000}}]}
+    msgs = [{'role': 'system', 'content': 'sys'}] + _long_round(10, 2000) + [shot] + _long_round(10, 2000, first='more')
+    c._smart_compress_in_loop(msgs, context_limit=6000, model='m', provider='p')
+    sent = c.summary_kwargs['messages']
+    assert not any(isinstance(m.get('content'), list) and any(p.get('type') == 'image_url' for p in m['content'])
+                   for m in sent)

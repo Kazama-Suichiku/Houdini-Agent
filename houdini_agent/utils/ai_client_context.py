@@ -413,7 +413,11 @@ class AIClientContextMixin:
                                   tools: Optional[list], model: str, provider: str,
                                   enable_thinking: bool, usage_out: dict) -> Optional[str]:
         """把对话原样发给当前模型 + 末尾一条总结指令，取回摘要正文。失败返回 None。"""
-        msgs = self._fit_for_summary(self._sanitize_working_messages(request_messages), context_limit, tools)
+        # 摘要只需要文字：历史里的截图（一张常有几百 KB）全部换成占位。真实会话里 29 张截图让请求
+        # 达到 19.5 MB，上传超时；去掉后 0.4 MB。代价是第一张图之后的部分不再命中缓存。
+        msgs = copy.deepcopy(self._sanitize_working_messages(request_messages))
+        self._strip_image_content(msgs, keep_recent_user=0)
+        msgs = self._fit_for_summary(msgs, context_limit, tools)
         msgs = msgs + [{'role': 'user', 'content': self.COMPACT_INSTRUCTION}]
         attempts = [(tools, enable_thinking)]
         if tools:
@@ -585,6 +589,13 @@ class AIClientContextMixin:
             model=model, provider=provider, use_llm=bool(use_llm and model and provider),
             state_context=state_context, tail_ratio=0.0, meta_out=meta, reason='manual',
         )
+        if compacted is not msgs and not used_llm:
+            # 手动压缩时摘要没生成出来：不丢历史（自动压缩才需要靠丢弃较早部分继续跑）
+            return history, {
+                'compressed': False, 'reason': '摘要生成失败，没有压缩（历史保持不变），稍后再试',
+                'before_tokens': before_tokens, 'after_tokens': before_tokens,
+                'before_count': before_count, 'after_count': before_count,
+            }
         result = [m for m in compacted if m.get('role') != 'system'] if system_prompt else compacted
         after_tokens = self._estimate_messages_tokens(result, None)
         if compacted is msgs or after_tokens >= before_tokens:
