@@ -129,7 +129,7 @@ User request → model → tool calls → results → more tool calls → … �
 | Tool | Description |
 |------|-------------|
 | `execute_python` | Run Python with `hou` in Houdini; long output is paged. Each call is one undo group; a call that raises is rolled back and the error names the failing line |
-| `execute_shell` | Run a shell command in the app process (not inside Houdini), with `$HFS/bin` on `PATH` and `HIP` / `HIPFILE` set; foreground timeout up to 600 s, or `run_in_background` for long jobs |
+| `execute_shell` | Run a shell command in the app process (not inside Houdini), with `$HFS/bin` on `PATH` and `HIP` / `HIPFILE` set; waits up to `timeout` (default 120 s, max 600 s) and then moves a still-running command to the background instead of killing it; `run_in_background` starts it there directly. Background jobs report back to the agent when they finish |
 | `run_rop` | Render / write out a ROP or cache node in a separate hython process from a snapshot of the scene, so Houdini stays responsive; runs in the background by default |
 | `get_background_job` | Status and output tail of background jobs |
 | `stop_background_job` | Kill a background job and its process tree |

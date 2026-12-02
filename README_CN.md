@@ -129,7 +129,7 @@
 | 工具 | 说明 |
 |------|------|
 | `execute_python` | 在 Houdini 中执行带 `hou` 的 Python；长输出分页。每次调用是一个撤销组；中途报错会整体回滚，报错指出出错的那一行 |
-| `execute_shell` | 在程序进程（不在 Houdini 内）执行 Shell 命令，`PATH` 已含 `$HFS/bin` 并设置 `HIP` / `HIPFILE`；前台超时最长 600 秒，长任务用 `run_in_background` |
+| `execute_shell` | 在程序进程（不在 Houdini 内）执行 Shell 命令，`PATH` 已含 `$HFS/bin` 并设置 `HIP` / `HIPFILE`；前台最多等 `timeout`（默认 120 秒、最长 600 秒），到时还没结束就转为后台继续跑，不会被杀掉；`run_in_background` 直接后台启动。后台任务完成后自动通知 Agent |
 | `run_rop` | 基于场景快照在独立 hython 进程中渲染 / 写出 ROP 或缓存节点，Houdini 不会卡住；默认后台运行 |
 | `get_background_job` | 后台任务的状态和输出尾部 |
 | `stop_background_job` | 终止后台任务及其进程树 |

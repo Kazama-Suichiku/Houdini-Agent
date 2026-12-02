@@ -31,7 +31,6 @@ class ControllerAppToolsMixin:
                     msg = ("Houdini 侧集成包版本过旧，不支持该功能。请让用户重启 Houdini"
                            "（或调用 repair_houdini_connection(action='reinstall_package') 后重启）。")
                 return {"success": False, "error": msg, "stdout": "", "value": None}
-            self._last_activity = time.monotonic()
             return res if isinstance(res, dict) else {
                 "success": False, "error": "bridge 返回异常", "stdout": "", "value": None}
         return {"success": False, "error": "Houdini 未连接", "stdout": "", "value": None}

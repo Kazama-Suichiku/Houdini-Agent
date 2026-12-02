@@ -1,5 +1,5 @@
 // 思考 + 工具调用的"过程"段（Claude Code 桌面端式）：一行摘要标题 + 可展开的竖向时间线。
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle, BookOpen, Box, Brain, Camera, Check, ChevronRight, FileText, Globe, Image as ImageIcon,
   Link2, ListChecks, Network, Search, Settings2, Sparkles, SquareTerminal, Trash2, Wrench, X,
@@ -90,6 +90,19 @@ const ThinkRow = memo(function ThinkRow({ step, active }: { step: ThinkStep; act
   );
 });
 
+/** 运行中的工具行显示已运行时长（3 秒后出现）：长任务一眼能看出在跑，不是卡住 */
+function Elapsed() {
+  const L = useLang();
+  const [t0] = useState(() => Date.now());
+  const [now, setNow] = useState(t0);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const sec = (now - t0) / 1000;
+  return sec >= 3 ? <span className="pr-tool-time">{fmtSecs(sec, L)}</span> : null;
+}
+
 const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; active: boolean; live: boolean }) {
   const L = useLang();
   const [open, setOpen] = useState(false);
@@ -109,7 +122,7 @@ const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; 
           <span className={cx("pr-tool-name", running && "shimmer-text")}>{step.name}</span>
           {step.arg && <span className="pr-tool-arg">{step.arg}</span>}
           <span className="pr-tool-meta">
-            {step.time && <span className="pr-tool-time">{step.time}</span>}
+            {running ? <Elapsed /> : step.time && <span className="pr-tool-time">{step.time}</span>}
             {running ? <Spinner size={11} /> : warn ? (
               <span className="pr-warn" title={t(L, "有警告", "Warning")}><AlertTriangle size={12} /></span>
             ) : failed ? <span className="pr-err"><X size={12} /></span> : stale ? (

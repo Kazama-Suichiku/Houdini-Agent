@@ -233,7 +233,6 @@ class ControllerMeshyMixin:
                 self._meshy_bg_requests.pop(op, None)
                 if not bg_evt.is_set():
                     self._meshy_bg.pop(op, None)   # 内联完成的不留在后台列表里
-                self._last_activity = time.monotonic()
                 return holder.get("res", {"success": False, "error": "未知错误"})
             if bg_evt.is_set():
                 self._meshy_bg_requests.pop(op, None)
@@ -241,7 +240,6 @@ class ControllerMeshyMixin:
                 prog = int((self._meshy_bg.get(op) or {}).get("progress", 0))
                 emit("已转入后台", prog, "后台", done=True, ok=True, background=True,
                      summary="已转入后台运行，完成后结果会自动发给 Agent（此卡片不再更新）。")
-                self._last_activity = time.monotonic()
                 return {"success": True, "error": "",
                         "result": ("已将【%s】转入后台运行（任务号 %s）。你现在可以继续做"
                                    "别的事；该任务完成后，结果会自动作为新消息发给你——"
@@ -543,7 +541,6 @@ class ControllerMeshyMixin:
             self._meshy_bg_requests.pop(token, None)
             if not bg_evt.is_set():
                 self._meshy_bg.pop(token, None)
-            self._last_activity = time.monotonic()
 
     def _run_meshy_batch(self, tool_name, kwargs, count):
         """Parallel multi-generation for a batch-capable Meshy tool (count>1):
@@ -659,7 +656,6 @@ class ControllerMeshyMixin:
             self._meshy_bg_requests.pop(token, None)
             if not bg_evt.is_set():
                 self._meshy_bg.pop(token, None)
-            self._last_activity = time.monotonic()
 
     @Slot(str)
     def _ui_meshy_progress(self, js):
@@ -667,9 +663,6 @@ class ControllerMeshyMixin:
             d = json.loads(js)
         except Exception:
             return
-        # Meshy 生成期间只发进度信号、不走 content/tool 回调；这里刷新活动时间，
-        # 否则长达数分钟的正常生成会被看门狗误判为"超过 45 秒无进展"。
-        self._touch_activity()
         self._meshy_ledger_ensure()
         op = d.get("op")
         block = self._meshy_ops.get(op)

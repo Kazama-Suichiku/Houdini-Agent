@@ -156,7 +156,15 @@ class BridgeClient:
             return None
 
     def execute_tool(self, name, args=None):
-        return self.request("execute_tool", {"name": name, "args": args or {}})
+        args = args or {}
+        timeout = None
+        if name == "execute_python":
+            # 代码自己的超时（最多 600s）之外再留余量，免得 App 先断开、Houdini 还在跑
+            try:
+                timeout = max(self.request_timeout, min(float(args.get("timeout") or 120), 600.0) + 30.0)
+            except (TypeError, ValueError):
+                timeout = None
+        return self.request("execute_tool", {"name": name, "args": args}, timeout=timeout)
 
     def app_exec(self, code, timeout=120.0, undo_label=""):
         """App 内部受信代码（见 bridge/app_exec.py）。旧版桥没有该 action 时

@@ -522,6 +522,10 @@ HOUDINI_TOOLS = [
                     "page": {
                         "type": "integer",
                         "description": "页码（从1开始），输出较长时翻页查看后续内容。翻页时必须传入与首次相同的 code"
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "description": "超时秒数（可选，默认 120，最大 600）。代码在 Houdini 主线程执行，期间 Houdini 界面不响应；长时间的 cook / 渲染 / 缓存请用 run_rop 或 execute_shell 调 hython 后台跑"
                     }
                 },
                 "required": ["code"]
@@ -532,7 +536,7 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "execute_shell",
-            "description": "在系统 Shell 中执行命令（在 App 进程里跑，不阻塞 Houdini）。可运行 pip、git、ffmpeg、hython、husk、ssh 等。已自动把当前 Houdini 版本的 $HFS/bin 加进 PATH，并设置 HIP/HIPFILE。工作目录默认为当前 .hip 所在目录。前台超时默认 60s、最大 600s；渲染/烘缓存/PDG 等长任务用 run_in_background=true——立即返回 job_id，完成后系统自动通知你（不要轮询）。危险命令（rm -rf、format、del /s 等）会被拦截。注意：1)命令必须完整可运行、不用占位符；2)交互式命令要传非交互参数；3)路径有空格加引号；4)失败先读输出分析再改，不要盲目重试。输出过长时中间部分省略，完整输出在日志文件里（结果里给出路径，可用 read_file/grep_files 查看）。",
+            "description": "在系统 Shell 中执行命令（在 App 进程里跑，不阻塞 Houdini）。可运行 pip、git、ffmpeg、hython、husk、ssh 等。已自动把当前 Houdini 版本的 $HFS/bin 加进 PATH，并设置 HIP/HIPFILE。工作目录默认为当前 .hip 所在目录。前台最多等 timeout 秒（默认 120、最大 600），没跑完会自动转为后台任务继续执行、完成后通知你；已知是渲染/烘缓存/PDG 等长任务就直接 run_in_background=true，立即返回 job_id，完成后系统自动通知你（不要轮询）。危险命令（rm -rf、format、del /s 等）会被拦截。注意：1)命令必须完整可运行、不用占位符；2)交互式命令要传非交互参数；3)路径有空格加引号；4)失败先读输出分析再改，不要盲目重试。输出过长时中间部分省略，完整输出在日志文件里（结果里给出路径，可用 read_file/grep_files 查看）。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -546,7 +550,7 @@ HOUDINI_TOOLS = [
                     },
                     "timeout": {
                         "type": "integer",
-                        "description": "前台超时秒数（可选，默认 60，最大 600）"
+                        "description": "前台最多等待的秒数（可选，默认 120，最大 600）；到时未结束自动转后台"
                     },
                     "run_in_background": {
                         "type": "boolean",

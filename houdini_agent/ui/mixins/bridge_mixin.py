@@ -200,7 +200,7 @@ class ControllerBridgeMixin:
         运行在工具执行线程（localhost 扫描 <1 秒），成功后刷新上下文条。"""
         try:
             from houdini_agent.bridge import doctor
-            port, _info = doctor.ensure_connected(heartbeat=self._touch_activity)
+            port, _info = doctor.ensure_connected()
         except Exception:
             return False
         if port:
@@ -375,19 +375,16 @@ class ControllerBridgeMixin:
             elif tool_name == "repair_houdini_connection":
                 res = doctor.repair(kwargs.get("action") or "",
                                     version=kwargs.get("version"),
-                                    wait_seconds=kwargs.get("wait_seconds"),
-                                    heartbeat=self._touch_activity)
+                                    wait_seconds=kwargs.get("wait_seconds"))
             elif tool_name == "list_houdini_instances":
-                res = doctor.list_instances_result(heartbeat=self._touch_activity)
+                res = doctor.list_instances_result()
             elif tool_name == "switch_houdini_instance":
-                res = doctor.switch_instance(kwargs.get("instance") or "",
-                                             heartbeat=self._touch_activity)
+                res = doctor.switch_instance(kwargs.get("instance") or "")
             elif tool_name == "run_in_houdini_instance":
                 res = doctor.run_in_instance(
                     kwargs.get("instance") or "",
                     kwargs.get("tool_name") or "",
                     arguments=kwargs.get("arguments") or {},
-                    heartbeat=self._touch_activity,
                     read_only=(self._mode in ("Ask", "Plan")))
             elif tool_name == "close_houdini_instance":
                 if self._mode in ("Ask", "Plan"):
@@ -397,8 +394,7 @@ class ControllerBridgeMixin:
                     kwargs.get("instance") or "",
                     save=kwargs.get("save") or "auto",
                     save_path=kwargs.get("save_path"),
-                    wait_seconds=kwargs.get("wait_seconds"),
-                    heartbeat=self._touch_activity)
+                    wait_seconds=kwargs.get("wait_seconds"))
                 # 被关的是本轮写锁目标 → 锁失效（下次派发会重新探测并重锁）
                 if isinstance(res, dict) and res.get("success"):
                     try:
@@ -414,8 +410,7 @@ class ControllerBridgeMixin:
                     kwargs.get("target_instance") or "",
                     kwargs.get("node_paths") or [],
                     target_parent=kwargs.get("target_parent") or "/obj",
-                    create_parent=bool(kwargs.get("create_parent", True)),
-                    heartbeat=self._touch_activity)
+                    create_parent=bool(kwargs.get("create_parent", True)))
             else:
                 return {"success": False, "error": "未知连接/多实例工具: %s" % tool_name}
         except Exception as e:

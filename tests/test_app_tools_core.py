@@ -159,13 +159,23 @@ def test_shell_foreground_ok_and_fail(tmp_path):
     assert not r["success"] and "退出码: 3" in r["error"]
 
 
-def test_shell_timeout_kills(tmp_path):
+def test_shell_foreground_timeout_moves_to_background(tmp_path):
+    """对齐 Claude Code：前台等满 timeout 还没结束 → 转后台继续跑（不杀进程），完成后通知 Agent。"""
     ctx = FakeCtx()
     t0 = time.time()
-    r = bg_jobs.handle(ctx, "execute_shell", {"command": PY + ' -c "import time; time.sleep(30)"',
-                                              "cwd": str(tmp_path), "timeout": 1})
-    assert not r["success"] and "超时" in r["error"]
-    assert time.time() - t0 < 15
+    r = bg_jobs.handle(ctx, "execute_shell", {
+        "command": PY + ' -c "import time; print(\'started\', flush=True); time.sleep(3); print(\'long-done\')"',
+        "cwd": str(tmp_path), "timeout": 1})
+    assert r["success"] and r["job_id"] and "后台" in r["result"]
+    assert time.time() - t0 < 3
+    job = bg_jobs.manager().get(r["job_id"])
+    assert job.running
+    assert job.wait(20) and job.returncode == 0
+    for _ in range(50):
+        if ctx.fed:
+            break
+        time.sleep(0.05)
+    assert ctx.fed and "long-done" in ctx.fed[0][1]
 
 
 def test_shell_denylist():

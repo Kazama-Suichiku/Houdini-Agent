@@ -267,7 +267,7 @@ def _prune_stale_registrations(live_ports):
             continue
 
 
-def discover_all_bridges(heartbeat=None, include_context=True):
+def discover_all_bridges(include_context=True):
     """并发扫描全部候选端口，发现所有活着的 Houdini Bridge 实例（支持同版本多开与跨版本）。
     返回按端口升序排列的实例列表，并标明当前 active 实例。"""
     cands = _candidate_ports()
@@ -279,11 +279,6 @@ def discover_all_bridges(heartbeat=None, include_context=True):
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {ex.submit(_probe_instance, p, include_context): p for p in cands}
         for f in concurrent.futures.as_completed(futs):
-            if heartbeat:
-                try:
-                    heartbeat()
-                except Exception:
-                    pass
             try:
                 inst = f.result()
             except Exception:
@@ -301,11 +296,11 @@ def discover_all_bridges(heartbeat=None, include_context=True):
     return found
 
 
-def resolve_instance(query, instances=None, heartbeat=None):
+def resolve_instance(query, instances=None):
     """按端口 / PID / 序号 / .hip 文件名 / 版本号解析目标 Houdini 实例。
     返回 (instance_dict, "") 或 (None, 可读中文错误说明)。"""
     if instances is None:
-        instances = discover_all_bridges(heartbeat=heartbeat, include_context=True)
+        instances = discover_all_bridges(include_context=True)
     if not instances:
         return None, "当前没有已连接的 Houdini 实例。请先启动 Houdini 或调用 check_houdini_connection 排查。"
     q = str(query or "").strip()
@@ -372,8 +367,8 @@ def resolve_instance(query, instances=None, heartbeat=None):
     return None, "未找到匹配的 Houdini 实例 %r。当前在线实例：%s" % (q, avail)
 
 
-def list_instances_result(heartbeat=None):
-    instances = discover_all_bridges(heartbeat=heartbeat, include_context=True)
+def list_instances_result():
+    instances = discover_all_bridges(include_context=True)
     if not instances:
         return {
             "success": True,
@@ -402,8 +397,8 @@ def list_instances_result(heartbeat=None):
     }
 
 
-def switch_instance(query, heartbeat=None):
-    instances = discover_all_bridges(heartbeat=heartbeat, include_context=True)
+def switch_instance(query):
+    instances = discover_all_bridges(include_context=True)
     inst, err = resolve_instance(query, instances=instances)
     if err:
         return {"success": False, "error": err, "instances": instances}
@@ -424,12 +419,12 @@ def switch_instance(query, heartbeat=None):
 
 
 def close_instance(instance_query="", save="auto", save_path=None,
-                   wait_seconds=20, heartbeat=None):
+                   wait_seconds=20):
     """graceful 关闭一个 Houdini 实例（先按需保存 .hip，再 hou.exit）。
     经该实例的桥发 shutdown_houdini；随后轮询确认实例从发现列表消失。
     若目标是当前活跃实例，活跃目标会随其消失而自动失效（App 侧下次派发会重定向）。"""
     from .client import BridgeClient
-    instances = discover_all_bridges(heartbeat=heartbeat, include_context=True)
+    instances = discover_all_bridges(include_context=True)
     inst, err = resolve_instance(instance_query, instances=instances)
     if err:
         return {"success": False, "error": err, "instances": instances}
@@ -454,7 +449,7 @@ def close_instance(instance_query="", save="auto", save_path=None,
     gone = False
     while time.monotonic() < deadline:
         time.sleep(1.0)
-        now = discover_all_bridges(heartbeat=heartbeat, include_context=False)
+        now = discover_all_bridges(include_context=False)
         if not any(x["port"] == port for x in now):
             gone = True
             break
@@ -469,11 +464,11 @@ def close_instance(instance_query="", save="auto", save_path=None,
     out = {"success": True, "closed": gone, "port": port, "info": info,
            "result": " ".join(parts)}
     if gone:
-        out["instances"] = discover_all_bridges(heartbeat=heartbeat, include_context=True)
+        out["instances"] = discover_all_bridges(include_context=True)
     return out
 
 
-def run_in_instance(instance_query, tool_name, arguments=None, heartbeat=None, read_only=False):
+def run_in_instance(instance_query, tool_name, arguments=None, read_only=False):
     tool_name = str(tool_name or "").strip()
     if not tool_name:
         return {"success": False, "error": "缺少 tool_name"}
@@ -483,7 +478,7 @@ def run_in_instance(instance_query, tool_name, arguments=None, heartbeat=None, r
         from .server import _MUTATING
         if tool_name in _MUTATING or tool_name in ("save_hip", "delete_node", "execute_shell"):
             return {"success": False, "error": "当前处于只读模式（Ask/Plan），禁止在实例上执行写入工具 %s" % tool_name}
-    inst, err = resolve_instance(instance_query, heartbeat=heartbeat)
+    inst, err = resolve_instance(instance_query)
     if err:
         return {"success": False, "error": err}
     try:
@@ -505,12 +500,12 @@ def run_in_instance(instance_query, tool_name, arguments=None, heartbeat=None, r
 
 
 def transfer_nodes(source_instance, target_instance, node_paths, target_parent="/obj",
-                   create_parent=True, heartbeat=None):
+                   create_parent=True):
     """跨 Houdini 实例/文件复制节点（经 Houdini 原生 saveItemsToFile / loadItemsFromFile）。"""
     paths = [str(p).strip() for p in (node_paths or []) if str(p or "").strip()]
     if not paths:
         return {"success": False, "error": "node_paths 不能为空"}
-    instances = discover_all_bridges(heartbeat=heartbeat, include_context=True)
+    instances = discover_all_bridges(include_context=True)
     src, err = resolve_instance(source_instance, instances=instances)
     if err:
         return {"success": False, "error": "源实例解析失败：%s" % err}
@@ -572,15 +567,10 @@ def transfer_nodes(source_instance, target_instance, node_paths, target_parent="
             pass
 
 
-def scan_for_bridge(heartbeat=None):
+def scan_for_bridge():
     """在候选端口上找活着的 Bridge。返回 (port, ping_result)；找不到返回 (None, None)。
     localhost 上关闭端口是瞬时拒绝，整轮扫描通常 <1 秒。"""
     for p in _candidate_ports():
-        if heartbeat:
-            try:
-                heartbeat()
-            except Exception:
-                pass
         if _tcp_state(p) != "open":
             continue
         info = _ping(p)
@@ -595,14 +585,14 @@ def adopt_port(port):
     os.environ["HAGENT_BRIDGE_PORT"] = str(int(port))
 
 
-def ensure_connected(heartbeat=None):
+def ensure_connected():
     """一步自愈：当前解析端口 ping 得通直接返回；不通就全端口扫描并采纳。
     返回 (port, ping_result) 或 (None, None)。协调器心跳与工具调用门禁共用。"""
     p = resolve_port()
     info = _ping(p)
     if isinstance(info, dict) and info.get("status") == "ok":
         return p, info
-    found, info = scan_for_bridge(heartbeat)
+    found, info = scan_for_bridge()
     if found:
         if found != p:
             adopt_port(found)
@@ -731,22 +721,22 @@ def diagnose():
 
 # ------------------------------------------------------------------- repair
 
-def repair(action, version=None, wait_seconds=None, heartbeat=None):
+def repair(action, version=None, wait_seconds=None):
     action = (action or "").strip()
     if action == "reconnect":
-        return _repair_reconnect(int(wait_seconds or 10), heartbeat)
+        return _repair_reconnect(int(wait_seconds or 10))
     if action == "reinstall_package":
         return _repair_reinstall()
     if action == "launch_houdini":
-        return _repair_launch(version, int(wait_seconds or 90), heartbeat)
+        return _repair_launch(version, int(wait_seconds or 90))
     return {"success": False,
             "error": "未知修复动作: %r（可选 reconnect / reinstall_package / launch_houdini）" % action}
 
 
-def _repair_reconnect(wait_seconds, heartbeat=None):
+def _repair_reconnect(wait_seconds):
     deadline = time.monotonic() + max(2, min(wait_seconds, 60))
     while True:
-        port, info = ensure_connected(heartbeat)
+        port, info = ensure_connected()
         if port:
             return {"success": True, "reconnected": True, "port": port,
                     "houdini": (info or {}).get("houdini"),
@@ -772,11 +762,11 @@ def _repair_reinstall():
                        "(action='reconnect') 验证连接。" % (len(result_map), len(written)))}
 
 
-def _repair_launch(version, wait_seconds, heartbeat=None):
+def _repair_launch(version, wait_seconds):
     from houdini_agent.launcher.houdini_discovery import (
         find_houdini_installs, is_houdini_running, launch_houdini)
     # 先看是不是其实已经能连上，免得白启动一个新实例
-    port, info = ensure_connected(heartbeat)
+    port, info = ensure_connected()
     if port:
         return {"success": True, "reconnected": True, "port": port,
                 "houdini": (info or {}).get("houdini"),
@@ -807,13 +797,8 @@ def _repair_launch(version, wait_seconds, heartbeat=None):
         return {"success": False, "error": "启动 Houdini 失败: %s" % e}
     deadline = time.monotonic() + max(10, min(wait_seconds, 300))
     while time.monotonic() < deadline:
-        if heartbeat:
-            try:
-                heartbeat()
-            except Exception:
-                pass
         time.sleep(2.0)
-        port, info = ensure_connected(heartbeat)
+        port, info = ensure_connected()
         if port:
             return {"success": True, "reconnected": True, "port": port,
                     "houdini": (info or {}).get("houdini"),

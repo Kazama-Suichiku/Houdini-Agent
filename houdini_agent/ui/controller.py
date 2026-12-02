@@ -338,12 +338,6 @@ class Controller(
         self._flush_timer.timeout.connect(self._do_flush)
         self._answer_dirty = False
 
-        self._last_activity = time.monotonic()
-        self._watchdog_warned = False
-        self._watchdog_timer = QTimer(self)
-        self._watchdog_timer.setInterval(5000)
-        self._watchdog_timer.timeout.connect(self._watchdog_tick)
-        self._watchdog_timer.start()
 
         # per-run state
         self._ai_row = None
@@ -2719,8 +2713,6 @@ class Controller(
         self._t0 = time.monotonic()
         s = self._token_stats
         self._tokens_at_turn_start = s.get("input", 0) + s.get("output", 0)
-        self._last_activity = self._t0
-        self._watchdog_warned = False
         self._set_running(True)
         if not self._session:
             self._simulate(user_text)
@@ -2803,33 +2795,11 @@ class Controller(
         return bool(getattr(self, "_stopping", False))
     stopping = Property(bool, _get_stopping, notify=stoppingChanged)
 
-    def _touch_activity(self):
-        self._last_activity = time.monotonic()
-        self._watchdog_warned = False
-
-
-    def _watchdog_tick(self):
-        if not self._running:
-            return
-        # 人在环等待中（画廊挑选 / 确认卡 / ask_question）：是在等用户操作，不是卡死，
-        # 别弹"无进展，可点 Stop"误导用户。
-        if getattr(self, "_interactive", None):
-            self._last_activity = time.monotonic()
-            return
-        idle = time.monotonic() - self._last_activity
-        if idle > 45 and not self._watchdog_warned:
-            self._watchdog_warned = True
-            self.toast.emit("执行中超过 45 秒无进展，可点 Stop 中断。若在 cook，请按 Esc。")
-        if idle > 180 and self._plan_phase == "executing" and self._session:
-            self._session.stop()
-            self.toast.emit("Plan 执行长时间无进展，已请求停止。")
-
     # ---- worker thread ----
     def _worker(self, text, model, provider, mode, tools, max_iter, images=None,
                 supports_vision=False, context_limit=None,
                 initial_actual_tokens=0, state_context=""):
         def cb_content(t):
-            self._last_activity = time.monotonic()
             vis, thk = self._split(t)
             if thk:
                 self._sigThink.emit(thk)
@@ -2839,17 +2809,14 @@ class Controller(
 
         def cb_think(t):
             if t:
-                self._last_activity = time.monotonic()
                 self._sigStatus.emit("thinking")
                 self._sigThink.emit(t)
 
         def cb_tool_call(n, a):
-            self._last_activity = time.monotonic()
             self._sigStatus.emit("tool:" + n)
             self._sigToolCall.emit(n, self._arg_preview(a))
 
         def cb_args_delta(name, delta, acc):
-            self._last_activity = time.monotonic()
             if name == "create_plan":
                 self._sigStatus.emit("planning")
                 self._sigPlanStream.emit(acc)
@@ -2857,7 +2824,6 @@ class Controller(
                 self._sigPreview.emit(name, acc)
 
         def cb_tool_result(n, a, r):
-            self._last_activity = time.monotonic()
             ok = bool(r.get("success")) if isinstance(r, dict) else False
             detail = ""
             if isinstance(r, dict):
@@ -2878,7 +2844,6 @@ class Controller(
                     self._sigImage.emit("data:%s;base64,%s" % (mt, img))
 
         def cb_compaction(meta):
-            self._last_activity = time.monotonic()
             try:
                 self._sigCompaction.emit(json.dumps({
                     "before_tokens": int((meta or {}).get("before_tokens") or 0),
@@ -3092,7 +3057,6 @@ class Controller(
         return res
 
     def _tool_executor_inner(self, tool_name, **kwargs):
-        self._last_activity = time.monotonic()
         if self._session and self._session.client.is_stop_requested():
             return {"success": False, "error": "stopped"}
 
@@ -3171,7 +3135,6 @@ class Controller(
                 return guard_err
             try:
                 res = self._session.mcp.execute_tool(tool_name, kwargs)
-                self._last_activity = time.monotonic()
                 # 场景台账：成功的写操作记入本 hip 的账本（压缩/重启后的状态锚点）
                 if isinstance(res, dict) and res.get("success"):
                     try:
@@ -3194,7 +3157,6 @@ class Controller(
             except BridgeBusyError as e:
                 # 主线程忙（模态框/长 cook）被 server 互斥拒绝：连接是好的，
                 # 不能按断连处理（ping/自愈都是浪费且误导模型）。
-                self._last_activity = time.monotonic()
                 return {"success": False, "error": str(e), "busy": True}
             except Exception as e:
                 if self._session.bridge.ping() is None and not self._heal_bridge():
@@ -3212,7 +3174,6 @@ class Controller(
 
     @Slot(str)
     def _ui_status(self, phase):
-        self._touch_activity()
         if phase != self._status_phase:
             self._status_phase = phase
             self.statusChanged.emit()
@@ -3272,7 +3233,6 @@ class Controller(
     def _ui_preview(self, name, acc):
         """对齐 Claude：模型一开始写某个工具调用，过程组里就出现这个工具的运行行（名字 + 参数摘要），
         之后执行沿用同一行。不再把参数 JSON 当代码块实时铺在正文里。"""
-        self._touch_activity()
         st = self._streaming
         if st is None or st["row"]["name"] != name or len(acc) < st["len"]:
             self._close_think()
@@ -3766,7 +3726,6 @@ class Controller(
 
     @Slot(str)
     def _ui_think(self, t):
-        self._touch_activity()
         self._ensure_think()
         self._think_text += t
         # 流式期间把当前段摘要写进 exec 行的 arg（模型可直接读），节流不需要：
@@ -3776,7 +3735,6 @@ class Controller(
 
     @Slot(str)
     def _ui_content(self, t):
-        self._touch_activity()
         self._close_think()
         self._nodeop_group = None
         if not self._prose_text:
@@ -3805,7 +3763,6 @@ class Controller(
 
     @Slot(str, str)
     def _ui_tool_call(self, name, arg):
-        self._touch_activity()
         self._streaming = None
         # 参数流式阶段已经建好的行：认领它（同名、按顺序），不重复加行
         row = next((r for r in self._streamed_rows if r["name"] == name), None)
@@ -3824,7 +3781,6 @@ class Controller(
 
     @Slot(str, bool, str)
     def _ui_tool_result(self, name, ok, detail):
-        self._touch_activity()
         # 本轮各个过程组里找最早一个同名、还在运行的行（工具按调用顺序回结果）
         for b in self._blocks:
             if b.get("kind") != "exec":

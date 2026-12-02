@@ -548,7 +548,11 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         security_msg = self._check_code_security(code)
         if security_msg:
             return {"success": False, "error": security_msg}
-        timeout = int(args.get("timeout", 30))
+        try:
+            timeout = int(args.get("timeout") or 120)
+        except (TypeError, ValueError):
+            timeout = 120
+        timeout = max(5, min(timeout, 600))
         ok, result = self.execute_python(code, timeout=timeout)
         if ok:
             output_parts = []

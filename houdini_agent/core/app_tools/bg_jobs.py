@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 FOREGROUND_MAX = 600
-FOREGROUND_DEFAULT = 60
+FOREGROUND_DEFAULT = 120
 OUTPUT_HEAD = 6000
 OUTPUT_TAIL = 14000
 
@@ -359,19 +359,25 @@ def _execute_shell(ctx, kw: dict) -> dict:
     except Exception:
         timeout = FOREGROUND_DEFAULT
     timeout = max(1, min(timeout, FOREGROUND_MAX))
-    job = manager().start(command, cwd=cwd, env=env, label=label, timeout=timeout)
+    # 对齐 Claude Code：前台最多等 timeout 秒；还没跑完就转为后台任务继续跑（不杀进程），
+    # 完成后自动通知 Agent。长任务是常态，不该被当成失败。
+    job = manager().start(command, cwd=cwd, env=env, label=label)
+    deadline = time.time() + timeout
     while not job.wait(0.3):
         stop = getattr(ctx, "app_stop_requested", None)
         if stop is not None and stop():
             manager().stop(job.id)
             job.wait(5)
             return {"success": False, "error": "用户停止了命令（已终止进程树）"}
+        if time.time() >= deadline:
+            notify_on_done(ctx, job)
+            so_far = _clip_output(job.read_all().rstrip(), job.log_path)
+            return {"success": True, "job_id": job.id, "result":
+                    "命令运行超过 %ds，已转为后台任务继续执行 job_id=%s（%s）。完成后系统会自动把结果发给你，"
+                    "期间可以继续做别的事，不要轮询；需要中途看进度用 get_background_job(job_id=\"%s\")。日志: %s"
+                    "\n--- 目前的输出 ---\n%s" % (timeout, job.id, label, job.id, job.log_path, so_far[-3000:])}
     out = _clip_output(job.read_all().rstrip(), job.log_path)
     elapsed = (job.ended or time.time()) - job.started
-    if job.timed_out:
-        return {"success": False, "error":
-                "命令超时（%ds 限制，已终止）。耗时较长的命令请用 run_in_background=true。\n%s"
-                % (timeout, out[-4000:])}
     footer = "\n[退出码: %s, 耗时: %.2fs]" % (job.returncode, elapsed)
     res = {"success": job.returncode == 0, "result": (out + footer).strip()}
     if job.returncode != 0:
