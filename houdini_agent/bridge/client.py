@@ -150,8 +150,9 @@ class BridgeClient:
         return res.get("result")
 
     def ping(self):
+        """存活探测。新版 Bridge 在 socket 线程直接回答（含 main_lag / running_tool），主线程忙也秒回。"""
         try:
-            return self.request("ping", timeout=1.0)
+            return self.request("ping", timeout=2.0)
         except Exception:
             return None
 

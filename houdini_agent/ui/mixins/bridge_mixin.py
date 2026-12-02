@@ -3,6 +3,7 @@
 
 import json
 import os
+import time
 import queue
 import threading
 import uuid
@@ -213,20 +214,15 @@ class ControllerBridgeMixin:
         bridge = getattr(self._session, "bridge", None)
         if bridge is None:
             return None
+        # 只用 ping：它在 socket 线程回答、带缓存的 .hip 信息；scene_context 要排主线程，
+        # 主线程一忙（cook / 存盘 / 弹窗）就超时，会被误判成断连。
         info = None
         try:
-            ctx = bridge.scene_context()
-            if isinstance(ctx, dict) and (ctx.get("houdini") or ctx.get("path") or ctx.get("pid")):
-                info = ctx
+            ping = bridge.ping()
+            if isinstance(ping, dict) and ping.get("status") == "ok":
+                info = ping
         except Exception:
             info = None
-        if not isinstance(info, dict):
-            try:
-                ping = bridge.ping()
-                if isinstance(ping, dict) and ping.get("status") == "ok":
-                    info = ping
-            except Exception:
-                info = None
         if not isinstance(info, dict):
             return None
         hip_path = str(info.get("hip_path") or "").strip()
@@ -317,6 +313,41 @@ class ControllerBridgeMixin:
         suffix = (" (%s)" % ", ".join(parts)) if parts else ""
         return "%s · %s%s" % (ver, hip, suffix)
 
+    MAIN_BUSY_LAG = 3.0        # 主线程超过这么多秒没转一圈，就算「忙」
+    MAIN_BUSY_WAIT = 120.0     # 派发前最多等主线程空出来这么久
+
+    @staticmethod
+    def _busy_text(ping, waited=None):
+        lag = ping.get("main_lag") if isinstance(ping, dict) else None
+        tool = ping.get("running_tool") if isinstance(ping, dict) else None
+        parts = []
+        if tool:
+            parts.append("正在执行 %s，已 %.0f 秒" % (tool, float(ping.get("running_for") or 0)))
+        elif lag:
+            parts.append("主线程已 %.0f 秒没有响应" % float(lag))
+        if waited:
+            parts.append("已等待 %.0f 秒" % waited)
+        return ("Houdini 正忙（%s）：可能在 cook、存盘，或有弹窗挡住。连接是好的，不是断开；"
+                "等它空下来再继续，不要重复发起同样的修改。" % "，".join(parts or ["主线程占用中"]))
+
+    def _wait_main_thread(self, bridge):
+        """派发前等 Houdini 主线程空下来（最多 MAIN_BUSY_WAIT 秒，可被停止打断）。
+        返回 (状态, ping)：ok / busy / lost / stopped。旧版 Bridge 没有 main_lag，视为空闲。"""
+        t0 = time.monotonic()
+        while True:
+            p = bridge.ping()
+            if not (isinstance(p, dict) and p.get("status") == "ok"):
+                return "lost", None
+            lag = p.get("main_lag")
+            if lag is None or float(lag) < self.MAIN_BUSY_LAG:
+                return "ok", p
+            stop = getattr(self, "app_stop_requested", None)
+            if stop is not None and stop():
+                return "stopped", p
+            if time.monotonic() - t0 >= self.MAIN_BUSY_WAIT:
+                return "busy", p
+            time.sleep(1.0)
+
     def _check_bridge_write_target(self, tool_name):
         """Bridge 工具派发门禁：保留断连自动重连，但锁定写操作到原 Houdini 会话与场景。
 
@@ -331,6 +362,16 @@ class ControllerBridgeMixin:
             current = self._probe_current_bridge_target()
             if current is None:
                 return False, {"success": False, "error": _BRIDGE_LOST_MSG}
+        # 连接在、但主线程忙（上一步引发的重算、存盘、弹窗）：等它空下来再发，不当断连处理
+        t_wait = time.monotonic()
+        state, p = self._wait_main_thread(self._session.bridge)
+        if state == "lost":
+            return False, {"success": False, "error": _BRIDGE_LOST_MSG}
+        if state == "stopped":
+            return False, {"success": False, "error": "用户已停止"}
+        if state == "busy":
+            return False, {"success": False, "busy": True,
+                           "error": self._busy_text(p, time.monotonic() - t_wait)}
 
         locked = getattr(self, "_turn_bridge_target", None)
         if locked is None:
@@ -501,10 +542,24 @@ class ControllerBridgeMixin:
                 # 主线程忙被 server 互斥拒绝：连接好的，不当断连处理
                 return {"success": False, "error": str(e), "busy": True}
             except Exception as e:
-                if sess.bridge.ping() is None:
-                    return {"success": False, "error": _BRIDGE_LOST_MSG}
-                return {"success": False, "error": str(e)}
+                return self._after_bridge_error(e)
         return {"success": False, "error": _BRIDGE_LOST_MSG}
+
+    def _after_bridge_error(self, exc):
+        """调用出错（多为等待超时）后区分「忙」和「断」：ping 不通才算断开；
+        ping 通但主线程忙，说明调用还在 Houdini 里排队或执行，如实告诉模型。"""
+        bridge = getattr(self._session, "bridge", None)
+        p = bridge.ping() if bridge is not None else None
+        if not (isinstance(p, dict) and p.get("status") == "ok"):
+            if self._heal_bridge():
+                return {"success": False, "error": str(exc)}
+            return {"success": False, "error": _BRIDGE_LOST_MSG}
+        lag = p.get("main_lag")
+        if p.get("running_tool") or (lag is not None and float(lag) >= self.MAIN_BUSY_LAG):
+            return {"success": False, "busy": True,
+                    "error": "等待 Houdini 返回超时。" + self._busy_text(p)
+                             + "本次调用可能仍在执行，完成后改动会生效；先用读取类工具确认结果，再决定下一步。"}
+        return {"success": False, "error": str(exc)}
 
     @Slot()
     def undoAll(self):

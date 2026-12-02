@@ -3201,9 +3201,7 @@ class Controller(
                 # 不能按断连处理（ping/自愈都是浪费且误导模型）。
                 return {"success": False, "error": str(e), "busy": True}
             except Exception as e:
-                if self._session.bridge.ping() is None and not self._heal_bridge():
-                    return {"success": False, "error": _BRIDGE_LOST_MSG}
-                return {"success": False, "error": str(e)}
+                return self._after_bridge_error(e)
         return {"success": False, "error": _BRIDGE_LOST_MSG}
 
     # ---- node-operation rows + Keep/Undo ----

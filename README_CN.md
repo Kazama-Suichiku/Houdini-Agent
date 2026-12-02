@@ -417,7 +417,7 @@ Houdini-Agent/
 └──────────────────────────────────────────────────────────────┘ lines  └──────────────────────────┘
 ```
 
-- **Bridge** — `bridge/server.py` 运行在 Houdini 中，在 Houdini 主线程执行工具调用；主线程被占用（模态对话框、长时间 cook）时返回"忙"而不是卡住。服务监听 `127.0.0.1:45172`（被占用时顺延到下一个空闲端口，或用 `HAGENT_BRIDGE_PORT` 指定），把端口写到 `%LOCALAPPDATA%\HoudiniAgent\bridge.port`，并在 `%LOCALAPPDATA%\HoudiniAgent\bridges\<pid>.json` 登记自己，程序据此发现多个实例。启动问题记录在 `%LOCALAPPDATA%\HoudiniAgent\bridge.log`。
+- **Bridge** — `bridge/server.py` 运行在 Houdini 中，在 Houdini 主线程执行工具调用；主线程被占用（模态对话框、长时间 cook）时返回"忙"而不是卡住。`ping` 不经过主线程，会报告主线程已多久没响应、正在执行哪个工具，因此 Houdini 忙时不会被误判为断开：程序发调用前最多等主线程 2 分钟，调用超时但 Houdini 仍可达时报「忙」而不是「断开」。服务监听 `127.0.0.1:45172`（被占用时顺延到下一个空闲端口，或用 `HAGENT_BRIDGE_PORT` 指定），把端口写到 `%LOCALAPPDATA%\HoudiniAgent\bridge.port`，并在 `%LOCALAPPDATA%\HoudiniAgent\bridges\<pid>.json` 登记自己，程序据此发现多个实例。启动问题记录在 `%LOCALAPPDATA%\HoudiniAgent\bridge.log`。
 - **自愈** — 连接断开时程序重新扫描候选端口并重连；连接工具让模型能诊断、重装集成包或启动 Houdini。
 - **程序侧工具** 不会阻塞 Houdini：Shell 命令、渲染（`run_rop` 用 hython）、文件工具、联网、Meshy 和 MCP 调用都在程序进程中执行。固定的内部代码片段（检查点、ROP 准备、窗口截图、HDA 导出）经 `bridge/app_exec.py` 在 Houdini 中执行，模型无法作为工具调用它们。
 

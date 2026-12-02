@@ -87,6 +87,56 @@ def _main_thread(fn):
 
 # execute_tool 互斥门（busy 拒绝语义，见 _execute_tool）
 _TOOL_INFLIGHT = __import__("threading").Semaphore(1)
+_INFLIGHT_INFO = {}          # {"name": 工具名, "since": time.time()}：正在主线程执行的工具
+
+# 主线程心跳：Houdini 事件循环每转一圈记一次时间。ping 在 socket 线程直接回答，
+# 用它判断主线程是否被 cook / 弹窗 / 存盘占住——「主线程忙」和「连接断了」必须分开。
+_MAIN_TICK = {"t": None, "meta_t": 0.0}
+
+
+def _on_main_tick():
+    now = time.time()
+    _MAIN_TICK["t"] = now
+    if now - _MAIN_TICK["meta_t"] >= 2.0:        # 顺便低频刷新 .hip 信息缓存（ping 不再进主线程读它）
+        _MAIN_TICK["meta_t"] = now
+        try:
+            hip_path, hip_name = _hip_info()
+            _CACHED_META.update({"hip_path": hip_path, "hip_name": hip_name})
+        except Exception:
+            pass
+
+
+def _install_main_tick():
+    try:
+        import hou
+        _CACHED_META["houdini"] = hou.applicationVersionString()
+        hip_path, hip_name = _hip_info()
+        _CACHED_META.update({"hip_path": hip_path, "hip_name": hip_name})
+        hou.ui.addEventLoopCallback(_on_main_tick)
+        _MAIN_TICK["t"] = time.time()
+    except Exception as exc:          # hython 等无界面环境：没有事件循环，不报主线程延迟
+        _log("main tick unavailable: %s" % exc)
+
+
+def _ping_info():
+    """socket 线程直接回答，不碰 HOM、不排主线程队列。"""
+    now = time.time()
+    t = _MAIN_TICK.get("t")
+    info = {
+        "status": "ok",
+        "houdini": _CACHED_META.get("houdini", ""),
+        "pid": os.getpid(),
+        "port": _BOUND_PORT,
+        "hip_path": _CACHED_META.get("hip_path", ""),
+        "hip_name": _CACHED_META.get("hip_name", ""),
+        "agent_code_version": _code_version(),
+        "main_lag": round(now - t, 1) if t else None,
+    }
+    cur = dict(_INFLIGHT_INFO)
+    if cur.get("name"):
+        info["running_tool"] = cur["name"]
+        info["running_for"] = round(now - cur.get("since", now), 1)
+    return info
 
 
 def _mcp():
@@ -387,10 +437,13 @@ def _execute_tool(payload):
     # 模型重试后造成同一写操作双写（zombie writes）。互斥拒绝明确返回 busy。
     global _TOOL_INFLIGHT
     if not _TOOL_INFLIGHT.acquire(blocking=False):
+        cur = dict(_INFLIGHT_INFO)
+        doing = ("（正在执行 %s，已 %.0f 秒）" % (cur["name"], time.time() - cur.get("since", time.time()))
+                 if cur.get("name") else "")
         return {"success": False, "error":
-                "Houdini 正忙（上一个工具调用尚未在主线程完成，可能被模态对话框或"
-                "长时间 cook 阻塞）。请稍等几秒再重试；若持续出现，请检查 Houdini "
-                "是否有弹窗挡住主线程。", "busy": True}
+                "Houdini 正忙%s：上一个工具调用还没在主线程完成，可能在 cook 或有弹窗挡住。"
+                "等它完成后再继续；若长时间不动，请检查 Houdini 是否有弹窗。" % doing, "busy": True}
+    _INFLIGHT_INFO.update({"name": name, "since": time.time()})
 
     def run():
         import hou
@@ -430,6 +483,7 @@ def _execute_tool(payload):
                     result["error"] = "%s\n\n%s" % (result.get("error") or "执行失败", note)
             return result
         finally:
+            _INFLIGHT_INFO.clear()
             _TOOL_INFLIGHT.release()   # 无论成败/排队后执行，都放行下一个调用
 
     return _main_thread(run)
@@ -559,23 +613,9 @@ class _Handler(socketserver.StreamRequestHandler):
             action = req.get("action")
             payload = req.get("payload") or {}
             if action == "ping":
-                def _ping():
-                    import hou
-                    ver = hou.applicationVersionString()
-                    hip_path, hip_name = _hip_info()
-                    _CACHED_META.update({"houdini": ver, "hip_path": hip_path, "hip_name": hip_name})
-                    return {
-                        "status": "ok",
-                        "houdini": ver,
-                        "pid": os.getpid(),
-                        "port": _BOUND_PORT,
-                        "hip_path": hip_path,
-                        "hip_name": hip_name,
-                        "agent_code_version": _code_version(),
-                    }
-                # hou 调用必须在主线程（socket 线程调用非线程安全 HOM 是
-                # "偶发 bridge 断连风暴"的来源之一）
-                result = _main_thread(_ping)
+                # 存活探测在 socket 线程直接回答（缓存的元信息 + 主线程延迟），不排主线程队列：
+                # 主线程在 cook / 存盘 / 弹窗时 ping 照样秒回，客户端据此区分「忙」和「断」。
+                result = _ping_info()
             elif action == "scene_context":
                 result = _main_thread(_scene_context)
             elif action == "execute_tool":
@@ -712,6 +752,7 @@ def start_bridge(host=DEFAULT_HOST, port=None):
         print(msg)
         return None
     _write_port_file(bound)
+    _install_main_tick()
     _THREAD = threading.Thread(target=_SERVER.serve_forever, name="HoudiniAgentBridge", daemon=True)
     _THREAD.start()
     _log("Bridge listening on %s:%s root=%s" % (host, bound, Path(__file__).resolve().parents[2]))

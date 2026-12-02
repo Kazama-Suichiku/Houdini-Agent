@@ -454,7 +454,8 @@ class ExternalCoordinator(QObject):
         只允许在后台线程调用。返回 {"instances": [...], "switched_to": dict|None}。"""
         try:
             from houdini_agent.bridge import doctor
-            instances = doctor.discover_all_bridges(include_context=True)
+            # 心跳只用 ping（socket 线程回答）；scene_context 要排主线程，长 cook 时会把在线的 Houdini 误判成断开
+            instances = doctor.discover_all_bridges(include_context=False)
             if not instances:
                 return {"instances": [], "switched_to": None}
             switched_to = None
