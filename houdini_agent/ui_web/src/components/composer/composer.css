@@ -42,7 +42,11 @@
 /* 底栏 */
 .cp-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: default; }
 .cp-bar-l, .cp-bar-r { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.cp-bar-r { flex-shrink: 0; }
+/* 空间不够时只压缩模型名，其余按钮保持原宽 */
+.cp-bar-l { flex-shrink: 0; }
+.cp-bar-r { flex: 1 1 auto; justify-content: flex-end; }
+.cp-bar-r > * { flex-shrink: 0; }
+.cp-bar-r > .cp-model { flex-shrink: 1; }
 
 .cp-icon {
   position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
@@ -219,12 +223,10 @@
 
 @container main (max-width: 640px) {
   .cp-hide-sm { display: none; }
-  .cp-model { max-width: 140px; }
   .cp-model-eff { display: none; }
 }
 
 @container main (max-width: 460px) {
-  .cp-model { max-width: 96px; }
   .cp-bar-l { gap: 2px; }
   .cp-foot { display: none; }
 }
