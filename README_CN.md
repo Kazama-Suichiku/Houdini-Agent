@@ -245,6 +245,7 @@ Agent 可以像操作 Houdini 一样操作正在运行的 Unreal 编辑器。已
 - **UE 怎么加载** — UE 启动时会执行 `UE_PYTHONPATH` 里每个目录下的 `init_unreal.py`。我们的（`houdini_agent/unreal/ue_boot/`）在本机 45300 起的端口启动 Bridge，不往你的工程里写任何东西。命令行 commandlet（`-run=…`）和 `-game` 不启动；`HAGENT_UE_BRIDGE=0` 可关闭。
 - **接入** — 直接跟 Agent 说；它会先调 `ue_status`，再用 `ue_setup`：`launch` 按工程的 `EngineAssociation` 选引擎打开工程，只给这个进程加载 Bridge；`install_env` 把 Bridge 目录加进当前用户的 `UE_PYTHONPATH`，之后打开的 UE 都会加载（已开着的 Epic 启动器先重开一次）；`select` 在多个编辑器之间选目标。
 - **工具**（`ue_*`，经 `tool_search` 按需加载）：在运行中的编辑器里查 API（`ue_api_categories` / `ue_api_search` / `ue_api_describe`：这个编辑器的 `unreal` Python 模块提供什么，按 PCG、几何建模、地形水体、材质、Sequencer 等领域分好，已弃用的接口会标出），让 `ue_execute_python` 用的都是这个引擎和插件组合里真实存在的接口；编辑器状态；actor 的列出 / 查看 / 生成 / 修改 / 删除 / 选中（actor 上没有的属性落到根组件）；资产列出 / 查看；导入 FBX / OBJ / glTF / 贴图；打开与保存关卡；控制台命令；视口截图（模型能看到）；在编辑器里执行 Python（带超时）。每次改动是一个编辑器事务，在 UE 里 Ctrl+Z 一次撤销。确认模式下改动类工具需要确认，与 Houdini 工具一致。
+- **插件** — UE 的 Python 接口只能读插件信息，所以 `ue_list_plugins` 扫描引擎和工程里的 `.uplugin`，`ue_set_plugins` 按编辑器「插件」窗口的做法启用 / 禁用：改工程 `.uproject`（保留原格式），再保存、关闭、重新打开编辑器并等它连回来。有未保存的未命名关卡时不自动重启（UE 会卡在另存为对话框）。`ue_setup(action='launch')` 同样会等新编辑器连上再返回。
 - **忙与断开** — 工具在 UE 游戏线程上逐个执行；ping 不经过游戏线程，所以编译着色器、导入资产时显示为忙而不是断开。「停止」同样会中断 UE 里正在执行的 Python。
 - 单位是厘米，Z 轴朝上。把 Houdini 的结果带过去：在 Houdini 里导出，再用 `ue_import_files` 导入写出的文件。
 

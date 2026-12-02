@@ -189,14 +189,36 @@ def launch(project: str = "", engine: Optional[dict] = None) -> dict:
     return engine
 
 
+def wait_for_bridge(project: str = "", timeout: float = 240.0, exclude_pids=(), poll: float = 3.0) -> Optional[dict]:
+    """等一个（打开指定工程的、且不是 exclude_pids 里的）UE 编辑器连上 Bridge 并能执行工具。
+    返回它的 ping 信息；超时返回 None。编辑器第一次打开工程要编译着色器，可能要几分钟。"""
+    import time
+    from houdini_agent.unreal import client
+    want = os.path.normcase(os.path.normpath(project)) if project else ""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for inst in client.discover():
+            if inst.get("pid") in exclude_pids:
+                continue
+            p = os.path.normcase(os.path.normpath(str(inst.get("project") or "")))
+            if want and p != want:
+                continue
+            if not inst.get("unresponsive") and (inst.get("main_lag") is None or inst["main_lag"] < 10):
+                client.select(inst["port"])
+                return inst
+        time.sleep(poll)
+    return None
+
+
 def running_editors() -> List[int]:
     """正在运行的 UnrealEditor 进程 pid（不管有没有加载 Bridge）。"""
     if sys.platform != "win32":
         return []
     try:
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq UnrealEditor.exe", "/FO", "CSV", "/NH"],
-                             capture_output=True, text=True, timeout=10,
+                             capture_output=True, timeout=10,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        out = out.decode("mbcs" if sys.platform == "win32" else "utf-8", errors="replace")   # 中文系统是 GBK
     except Exception:
         return []
     pids = []

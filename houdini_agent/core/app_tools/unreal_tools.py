@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Dict
 
 
@@ -30,7 +31,19 @@ TOOLS = [
         {"action": {"type": "string", "enum": ["launch", "install_env", "select"]},
          "project": {"type": "string", "description": "launch 时的 .uproject 完整路径；省略则只打开引擎"},
          "engine_version": {"type": "string", "description": "launch 时指定引擎版本（如 5.7），默认按工程的 EngineAssociation"},
-         "port": {"type": "integer", "description": "select 时的实例端口"}}, ["action"]),
+         "port": {"type": "integer", "description": "select 时的实例端口"},
+         "wait": {"type": "boolean", "description": "launch 后等编辑器连上再返回（默认 true，最多约 4 分钟）"}}, ["action"]),
+    _fn("ue_list_plugins", "列出 UE 插件（引擎自带与工程里的）：名字、显示名、类别、说明、当前工程是否启用、是否实验性。"
+        "按关键词过滤；用 ue_api_search 找不到某个功能的类时，先看是不是对应插件没开（如 PCG、GeometryScripting、Water）。",
+        {"query": {"type": "string", "description": "关键词，匹配名字 / 显示名 / 类别 / 说明"},
+         "enabled_only": {"type": "boolean"}, "limit": {"type": "integer", "description": "默认 40"}}),
+    _fn("ue_set_plugins", "启用 / 禁用当前 UE 工程的插件：改工程 .uproject 的 Plugins 列表（和编辑器「插件」窗口勾选一样），"
+        "插件要重启编辑器才生效。restart=true（默认）时先保存、关闭编辑器、用同一工程重新打开并等它连回来；"
+        "有未保存的未命名关卡时不会自动重启。工程自带且带 C++ 代码、还没编译的插件需要先编译工程。",
+        {"enable": {"type": "array", "items": {"type": "string"}, "description": "要启用的插件名（ue_list_plugins 里的 name）"},
+         "disable": {"type": "array", "items": {"type": "string"}},
+         "restart": {"type": "boolean", "description": "改完后重启编辑器使其生效，默认 true"},
+         "project": {"type": "string", "description": "没有连着的 UE 时，直接给 .uproject 路径（只改文件，不重启）"}}),
     _fn("ue_get_editor_state", "UE 编辑器当前状态：引擎版本、工程、当前关卡、actor 数、选中的 actor、是否在 PIE、视口相机、未保存的包。"),
     _fn("ue_list_actors", "列出当前关卡的 actor（label、类、位置、大纲文件夹），可按类名 / 名字 / 文件夹过滤。",
         {"class_filter": {"type": "string", "description": "类名包含此文本，如 StaticMeshActor、Light"},
@@ -97,7 +110,7 @@ TOOLS = [
 ]
 
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
-READONLY = {"ue_status", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
+READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
             "ue_list_assets", "ue_get_asset", "ue_capture_viewport"}
 CONFIRM = _UE_NAMES - READONLY
 DEFERRED = set(_UE_NAMES)
@@ -153,13 +166,105 @@ def _setup(kw) -> Dict[str, Any]:
             engine = next((e for e in setup.find_engines() if e["version"].startswith(str(kw["engine_version"]))), None)
             if engine is None:
                 return {"success": False, "error": "没有找到 UE %s" % kw["engine_version"]}
+        before = {b.get("pid") for b in client.discover()}
         try:
             used = setup.launch(project, engine)
         except Exception as e:
             return {"success": False, "error": "启动 UE 失败：%s" % e}
-        return {"success": True, "result": "正在用 UE %s 打开%s。编辑器启动需要一段时间（首次打开工程要编译着色器），"
-                                           "稍后用 ue_status 确认已连接。" % (used["version"], (" " + project) if project else "")}
+        if kw.get("wait", True):
+            inst = setup.wait_for_bridge(project, exclude_pids=before)
+            if inst:
+                return {"success": True, "result": "已用 UE %s 打开%s，并已连接（端口 %s）。"
+                                                   % (used["version"], (" " + project) if project else "", inst["port"])}
+        return {"success": True, "result": "正在用 UE %s 打开%s。编辑器还在加载（首次打开工程要编译着色器），"
+                                           "完成后会自动可用，稍后用 ue_status 确认。" % (used["version"], (" " + project) if project else "")}
     return {"success": False, "error": "未知 action：%s（launch / install_env / select）" % action}
+
+
+def _project_context(kw):
+    """(工程路径, 引擎目录, 已加载插件, 未保存的包, 是否连着 UE)。连着 UE 时从编辑器取，否则用 kw['project']。"""
+    from houdini_agent.unreal import client, setup
+    try:
+        info = client.call("project_info", {})
+    except LookupError:
+        info = None
+    if isinstance(info, dict) and info.get("success"):
+        r = info["result"]
+        return r["project"], r["engine_dir"], set(r.get("loaded_plugins") or []), list(r.get("unsaved_packages") or []), True
+    project = str(kw.get("project") or "").strip()
+    if not project:
+        raise LookupError
+    engine = setup.engine_for_project(project)
+    if engine is None:
+        raise RuntimeError("找不到能打开 %s 的 UE 引擎" % project)
+    return project, os.path.join(engine["path"], "Engine"), set(), [], False
+
+
+def _list_plugins(kw):
+    from houdini_agent.unreal import plugins
+    project, engine_dir, loaded, _dirty, live = _project_context(kw)
+    allp = plugins.available(engine_dir, project)
+    state = plugins.enabled_now(project, allp)
+    only = {n for n, on in state.items() if on} | loaded if kw.get("enabled_only") else None
+    rows = []
+    for p in plugins.search(allp, kw.get("query", ""), only, int(kw.get("limit") or 40)):
+        row = {k: p[k] for k in ("name", "friendly_name", "category", "description", "source")}
+        row["enabled_in_project"] = state.get(p["name"], False)
+        if live:
+            row["loaded_now"] = p["name"] in loaded
+        if p["experimental"] or p["beta"]:
+            row["status"] = "experimental" if p["experimental"] else "beta"
+        if p["needs_build"]:
+            row["needs_build"] = True
+        rows.append(row)
+    return {"success": True, "result": {"project": project, "total_available": len(allp), "plugins": rows}}
+
+
+def _set_plugins(kw):
+    import time
+    from houdini_agent.unreal import client, plugins, setup
+    enable = [str(x) for x in kw.get("enable") or []]
+    disable = [str(x) for x in kw.get("disable") or []]
+    if not enable and not disable:
+        return {"success": False, "error": "需要 enable 或 disable"}
+    project, engine_dir, loaded, dirty, live = _project_context(kw)
+    allp = plugins.available(engine_dir, project)
+    changes, errors = plugins.set_enabled(project, enable, disable, allp)
+    if errors:
+        return {"success": False, "error": "；".join(errors)}
+    build = [n for n in enable if allp[n]["needs_build"]]
+    notes = []
+    if build:
+        notes.append("这些工程插件带 C++ 代码且还没编译，需要先编译工程才能加载：%s。" % "、".join(build))
+    if not changes:
+        return {"success": True, "result": "没有需要改的（已经是目标状态）。" + "".join(notes)}
+    done = "已修改 %s：%s。" % (os.path.basename(project), "、".join(changes))
+    if not live or not kw.get("restart", True):
+        return {"success": True, "result": done + "重启 UE 编辑器后生效。" + "".join(notes)}
+    untitled = [p for p in dirty if p.startswith("/Temp/")]
+    if untitled:
+        return {"success": True, "result": done + "当前有未保存的未命名关卡（%s），自动保存会弹出另存为对话框，所以没有重启。"
+                                                  "请先在 UE 里保存或放弃这个关卡，再重启编辑器。" % "、".join(untitled)}
+    if dirty:
+        saved = client.call("save", {})
+        if not saved.get("success"):
+            return {"success": True, "result": done + "保存未保存的内容失败（%s），没有重启。请在 UE 里处理后手动重启。"
+                                                      % saved.get("error")}
+    old = {b.get("pid") for b in client.discover()}
+    old_pid = next((b.get("pid") for b in client.discover() if b.get("active")), None)
+    client.call("run_console_command", {"command": "QUIT_EDITOR"})
+    deadline = time.time() + 90
+    while time.time() < deadline and old_pid in setup.running_editors():
+        time.sleep(1)
+    if old_pid in setup.running_editors():
+        return {"success": True, "result": done + "编辑器 90 秒内没有退出（可能弹了对话框），请在 UE 里处理后手动重启。"}
+    editor = os.path.join(engine_dir, "Binaries", "Win64", "UnrealEditor.exe")
+    setup.launch(project, {"editor": editor, "version": os.path.basename(os.path.dirname(os.path.normpath(engine_dir)))})
+    inst = setup.wait_for_bridge(project, exclude_pids=old)
+    if inst:
+        return {"success": True, "result": done + ("已保存、重启编辑器并重新连接（端口 %s），插件已生效。" % inst["port"]) + "".join(notes)}
+    return {"success": True, "result": done + "已重启编辑器，它还在加载（启用新插件后首次打开可能要编译着色器），"
+                                              "完成后会自动可用，稍后用 ue_status 确认。" + "".join(notes)}
 
 
 def handle(ctx, name: str, kw: dict):
@@ -169,6 +274,13 @@ def handle(ctx, name: str, kw: dict):
         return _status()
     if name == "ue_setup":
         return _setup(kw or {})
+    if name in ("ue_list_plugins", "ue_set_plugins"):
+        try:
+            return (_list_plugins if name == "ue_list_plugins" else _set_plugins)(kw or {})
+        except LookupError:
+            return {"success": False, "error": _NOT_CONNECTED + "（或者给 project=.uproject 路径）"}
+        except Exception as e:
+            return {"success": False, "error": "处理插件失败：%s" % e}
     from houdini_agent.unreal import client
     try:
         res = client.call(name[3:], kw or {})

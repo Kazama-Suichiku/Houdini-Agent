@@ -559,6 +559,20 @@ def execute_python(args, stop):
     return _ok(res)
 
 
+def project_info(args, stop):
+    """工程文件、引擎目录、当前已加载的插件、未保存的包（App 侧改插件 / 重启编辑器时用）。"""
+    full = unreal.Paths.convert_relative_path_to_full
+    dirty = []
+    try:
+        dirty = [p.get_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages()] +                 [p.get_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages()]
+    except Exception:
+        pass
+    return _ok({"project": full(unreal.Paths.get_project_file_path()), "engine_dir": full(unreal.Paths.engine_dir()),
+                "engine": unreal.SystemLibrary.get_engine_version(),
+                "loaded_plugins": sorted(str(n) for n in unreal.PluginBlueprintLibrary.get_enabled_plugin_names()),
+                "unsaved_packages": dirty})
+
+
 def api_search(args, stop):
     from houdini_agent.unreal import api_index
     return _ok(api_index.search(unreal, args.get("query", ""), args.get("category", ""), args.get("kind", ""),
@@ -578,6 +592,7 @@ def api_categories(args, stop):
 
 TOOLS = {
     "api_search": api_search, "api_describe": api_describe, "api_categories": api_categories,
+    "project_info": project_info,
     "get_editor_state": get_editor_state, "list_actors": list_actors, "get_actor": get_actor,
     "spawn_actor": spawn_actor, "modify_actors": modify_actors, "delete_actors": delete_actors,
     "select_actors": select_actors, "list_assets": list_assets, "get_asset": get_asset,
