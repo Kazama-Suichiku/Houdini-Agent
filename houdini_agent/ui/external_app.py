@@ -693,11 +693,11 @@ def show_tool():
         win.resize(1180, 780)
 
     coord = ExternalCoordinator(win, controller, repo_root)
-    try:
-        controller.requestOpenHoudini.connect(coord.prompt_relaunch)
-        controller.requestLaunchAnotherHoudini.connect(coord.launch_another)
-    except Exception:
-        pass
+    # 这两个请求都从页面的 RPC 里发出，而处理它们会弹模态的 Houdini 选择框（里面是另一个网页）。
+    # 必须排队到 RPC 返回之后再弹：在 QWebChannel 调用里开嵌套事件循环，选择框页面永远加载不出来，
+    # 透明无边框的模态框看不见又挡住主窗口，表现就是整个程序卡死。
+    controller.requestOpenHoudini.connect(coord.prompt_relaunch, Qt.QueuedConnection)
+    controller.requestLaunchAnotherHoudini.connect(coord.launch_another, Qt.QueuedConnection)
     win._controller = controller
     win._coordinator = coord
     win._quick_window = None
@@ -805,7 +805,7 @@ def main():
         QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication.instance() or QApplication([])
     show_tool()
-    return app.exec_()
+    return app.exec()
 
 
 if __name__ == "__main__":

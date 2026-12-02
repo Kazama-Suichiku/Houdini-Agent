@@ -107,8 +107,5 @@ def pick_houdini(installs, parent=None):
     layout.addWidget(view)
     dlg._picker_bridge = bridge
     dlg._picker_view = view
-    try:
-        dlg.exec_()
-    except AttributeError:  # PySide6 renamed exec_ -> exec
-        dlg.exec()
+    dlg.exec()
     return chosen["sel"]
