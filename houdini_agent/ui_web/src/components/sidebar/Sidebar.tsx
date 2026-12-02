@@ -171,12 +171,42 @@ function NavItem({ icon, label, onClick }: { icon: ReactNode; label: string; onC
   );
 }
 
+/** 相对时间：悬停提示打开时才算，保证是"现在"的多久之前 */
+function relTime(ts: number | undefined, lang: Lang): string {
+  if (!ts) return "";
+  const d = Math.max(0, Date.now() / 1000 - ts);
+  const zh = lang === "zh";
+  if (d < 60) return zh ? "刚刚" : "just now";
+  if (d < 3600) return zh ? `${Math.floor(d / 60)} 分钟前` : `${Math.floor(d / 60)}m ago`;
+  if (d < 86400) return zh ? `${Math.floor(d / 3600)} 小时前` : `${Math.floor(d / 3600)}h ago`;
+  const days = Math.floor(d / 86400);
+  if (days < 7) return zh ? `${days} 天前` : `${days}d ago`;
+  if (days < 30) return zh ? `${Math.floor(days / 7)} 周前` : `${Math.floor(days / 7)}w ago`;
+  return new Date(ts * 1000).toLocaleDateString(zh ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
+/** 会话行悬停提示：多久之前；标题被截断时先给出完整标题 */
+function SessionTip({ title, ts, lang, titleRef }: {
+  title: string; ts?: number; lang: Lang; titleRef: React.RefObject<HTMLSpanElement | null>;
+}) {
+  const el = titleRef.current;
+  const cut = !!el && el.scrollWidth > el.clientWidth + 1;
+  const when = relTime(ts, lang);
+  return (
+    <span className="sb-tip">
+      {cut && <span className="sb-tip-title">{title}</span>}
+      {when && <span className="sb-tip-time">{when}</span>}
+    </span>
+  );
+}
+
 function SessionRow({ it, lang, running, renaming, canDelete, onRename, onRenameDone, onDelete }: {
   it: SessionItem; lang: Lang; running: boolean; renaming: boolean; canDelete: boolean;
   onRename: () => void; onRenameDone: (title: string | null) => void; onDelete: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
   const title = it.title || t(lang, "新对话", "New chat");
   const items: MenuItem[] = [
     { key: "pin", label: it.pinned ? t(lang, "取消置顶", "Unpin") : t(lang, "置顶", "Pin"), icon: it.pinned ? <PinOff /> : <Pin />,
@@ -192,6 +222,7 @@ function SessionRow({ it, lang, running, renaming, canDelete, onRename, onRename
     { key: "del", label: t(lang, "删除", "Delete"), icon: <Trash2 />, danger: true, disabled: !canDelete, onSelect: onDelete },
   ];
   return (
+    <Tooltip side="right" delay={500} disabled={renaming || menuOpen} label={<SessionTip title={title} ts={it.updated} lang={lang} titleRef={titleRef} />}>
     <div className={cx("sb-row", it.active && "is-active", menuOpen && "is-menu")}
       style={{ paddingLeft: 10 + it.depth * 16 }}
       onClick={() => !renaming && !it.active && act("switchSession", it.idx)}
@@ -204,7 +235,7 @@ function SessionRow({ it, lang, running, renaming, canDelete, onRename, onRename
       {renaming ? (
         <RenameInput initial={title} onDone={onRenameDone} />
       ) : (
-        <span className="sb-row-title" title={title}>{title}</span>
+        <span className="sb-row-title" ref={titleRef}>{title}</span>
       )}
       {running && <span className="sb-row-run"><Spinner size={11} /></span>}
       {!renaming && (
@@ -222,6 +253,7 @@ function SessionRow({ it, lang, running, renaming, canDelete, onRename, onRename
         </div>
       </Popover>
     </div>
+    </Tooltip>
   );
 }
 

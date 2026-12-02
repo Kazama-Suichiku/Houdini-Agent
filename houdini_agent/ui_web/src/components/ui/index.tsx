@@ -13,8 +13,8 @@ export { cx };
 
 type Side = "top" | "bottom" | "left" | "right";
 
-export function Tooltip({ label, side = "top", children, delay = 350, shortcut }: {
-  label: ReactNode; side?: Side; children: ReactElement; delay?: number; shortcut?: string;
+export function Tooltip({ label, side = "top", children, delay = 350, shortcut, disabled = false }: {
+  label: ReactNode; side?: Side; children: ReactElement; delay?: number; shortcut?: string; disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -23,6 +23,7 @@ export function Tooltip({ label, side = "top", children, delay = 350, shortcut }
 
   const show = useCallback(() => {
     window.clearTimeout(timer.current);
+    if (disabled) return;
     timer.current = window.setTimeout(() => {
       const el = anchor.current;
       if (!el) return;
@@ -32,12 +33,15 @@ export function Tooltip({ label, side = "top", children, delay = 350, shortcut }
       setPos({ x, y });
       setOpen(true);
     }, delay);
-  }, [delay, side]);
+  }, [delay, side, disabled]);
   const hide = useCallback(() => {
     window.clearTimeout(timer.current);
     setOpen(false);
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (disabled) hide();
+  }, [disabled, hide]);
 
   if (!label || !isValidElement(children)) return children;
   const child = cloneElement(children as ReactElement<any>, {

@@ -123,3 +123,6 @@ body.is-col-resizing { cursor: col-resize; user-select: none; }
 }
 .sb-seg-btn:hover { color: var(--text); }
 .sb-seg-btn.is-on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); font-weight: 500; }
+.sb-tip { display: flex; flex-direction: column; gap: 2px; max-width: 280px; }
+.sb-tip-title { white-space: normal; overflow-wrap: anywhere; }
+.sb-tip-time { opacity: 0.75; }
