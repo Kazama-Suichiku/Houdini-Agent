@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Blocks, BookTemplate, Box, Brain, ChevronDown, Clock, Code2, Download, FolderKanban, GitFork, Info, MoreHorizontal,
-  PanelLeftClose, Pencil, Pin, PinOff, Plus, Puzzle, RefreshCw, ScrollText, Search, Settings, Trash2, Type, UserRound, X, Zap,
+  PanelLeftClose, Pencil, Pin, PinOff, Plus, Puzzle, RefreshCw, Search, Settings, Trash2, Type, UserRound, X, Zap,
 } from "lucide-react";
 import { callWindow } from "../../bridge";
 import { useApp, useCtl } from "../../store";
@@ -315,7 +315,6 @@ function AccountRow({ lang }: { lang: Lang }) {
     ...(sub ? [{ key: "subacc", label: t(lang, "订阅账号", "Subscription account"), icon: <UserRound />, onSelect: () => openDialog("subscription") }] : []),
     { key: "font", label: t(lang, "字体与字号", "Font & size"), icon: <Type />, onSelect: () => openDialog("font") },
     { key: "sep2", label: "", separator: true },
-    { key: "rules", label: t(lang, "规则 (Rules)", "Rules"), icon: <ScrollText />, onSelect: () => openDialog("rules") },
     { key: "plugins", label: t(lang, "插件与工具", "Plugins & tools"), icon: <Puzzle />, onSelect: () => openDialog("plugins") },
     { key: "memory", label: t(lang, "长期记忆", "Memory"), icon: <Brain />, onSelect: () => openDialog("memory") },
   ];

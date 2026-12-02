@@ -89,7 +89,6 @@ class Controller(
     planExecutionStarted = Signal()
     planConfirmFailed = Signal(str)
     managementChanged = Signal()
-    openRulesDialog = Signal()
     openPluginsDialog = Signal()
     openMemoryDialog = Signal()
     openSettingsDialog = Signal()         # request the unified settings window
@@ -1545,11 +1544,7 @@ class Controller(
         meshy_connected = bool(meshy_acct.get("connected"))
         meshy_balance = int(meshy_acct.get("balance", -1)) if meshy_acct.get("balance") is not None else -1
 
-        rules_cnt = plugins_cnt = skills_cnt = 0
-        try:
-            rules_cnt = sum(1 for r in (self.rulesItems() or []) if r.get("enabled", True))
-        except Exception:
-            pass
+        plugins_cnt = skills_cnt = 0
         try:
             plugins_cnt = sum(1 for p in (self.pluginItems() or []) if p.get("enabled", True))
         except Exception:
@@ -1597,7 +1592,6 @@ class Controller(
             "tokenText": self._token_text,
             "meshyConnected": meshy_connected,
             "meshyBalance": meshy_balance,
-            "rulesCount": rules_cnt,
             "pluginsCount": plugins_cnt,
             "skillsCount": skills_cnt,
             "connectorCount": connector_count,
@@ -1797,8 +1791,6 @@ class Controller(
             self._info("缓存位置", str(self._cache_dir or "(unavailable)"))
         elif action == "update":
             self.checkForUpdates()
-        elif action == "rules":
-            self.openRulesDialog.emit()
         elif action == "plugins":
             self.openPluginsDialog.emit()
         elif action == "memory_mgr":

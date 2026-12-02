@@ -32,7 +32,6 @@ export function DialogsHost() {
 
   /* ---- Controller 信号 ---- */
   useSignal("openSettingsDialog", () => openSettings("general"));
-  useSignal("openRulesDialog", () => openSettings("rules"));
   useSignal("openPluginsDialog", () => openSettings("plugins"));
   useSignal("openMemoryDialog", () => openSettings("memory"));
   useSignal("openSubscriptionDialog", () => show("subscription"));
@@ -55,7 +54,6 @@ export function DialogsHost() {
       case "providers": case "models": openSettings("models"); break;
       case "appearance": openSettings("appearance"); break;
       case "memory": openSettings("memory"); break;
-      case "rules": openSettings("rules"); break;
       case "plugins": case "tools": case "skills": openSettings("plugins"); break;
       case "about": openSettings("about"); break;
       case "update": case "updates": openSettings("updates"); break;

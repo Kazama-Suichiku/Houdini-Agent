@@ -13,9 +13,6 @@ from houdini_agent.core.app_tools import memory_tools
 @pytest.fixture(autouse=True)
 def _isolate(tmp_path, monkeypatch):
     monkeypatch.setenv("HAGENT_HOME", str(tmp_path / "home"))
-    # 规则编辑器的规则不参与（避免读到真实用户配置）
-    import houdini_agent.utils.rules_manager as rm
-    monkeypatch.setattr(rm, "get_rules_for_prompt", lambda: "")
     yield
 
 
@@ -178,12 +175,6 @@ def test_import_depth_limit():
 
 def test_no_instructions_is_empty():
     assert instructions.build("") == ""
-
-
-def test_ui_rules_are_injected(monkeypatch):
-    import houdini_agent.utils.rules_manager as rm
-    monkeypatch.setattr(rm, "get_rules_for_prompt", lambda: "<user_rules>节点用下划线命名</user_rules>")
-    assert "节点用下划线命名" in instructions.build("")
 
 
 # ---------------- tools ----------------

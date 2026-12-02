@@ -22,8 +22,6 @@ datas += datas_for("lib", "lib")
 # 是开发机本地文件、已被 .gitignore；以前整目录打包，会把开发者的 key 和遥测 ID
 # 发给所有用户，并在每次覆盖安装时冲掉用户自己保存的配置。
 datas += datas_for("config/plugins.json", "config")
-datas += datas_for("config/user_rules.json", "config")
-datas += datas_for("rules", "rules")
 datas += datas_for("plugins", "plugins")
 datas += datas_for("trainData", "trainData")
 datas += datas_for("VERSION", ".")

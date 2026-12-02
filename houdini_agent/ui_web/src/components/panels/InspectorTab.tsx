@@ -1,7 +1,7 @@
 // 概览（Inspector）：环境 / 上下文 / 连接器 / 后台任务摘要。对应 QML InspectorPanel。
 // 数据：inspectorState()；相关 Controller 属性或信号变化时重拉。
 import { useCallback, useEffect, useState } from "react";
-import { Box, ChevronRight, FolderOpen, Monitor, Plug, RefreshCw, ScrollText, Settings, Workflow } from "lucide-react";
+import { Box, ChevronRight, FolderOpen, Monitor, Plug, Puzzle, RefreshCw, Settings, Workflow } from "lucide-react";
 import { IconButton, MenuButton, Switch, cx } from "../ui";
 import { useApp, useCtl } from "../../store";
 import { useSignal, t, useLang } from "../../hooks";
@@ -12,7 +12,7 @@ import type { PanelName } from "./SidePanel";
 export interface InspState {
   houdiniConnected?: boolean; instanceLabel?: string; instanceCount?: number; hipName?: string; hipPath?: string; hipDir?: string;
   scenePath?: string; sceneSelection?: string; ctxPct?: number; ctxText?: string; tokenText?: string; meshyConnected?: boolean;
-  meshyBalance?: number; rulesCount?: number; pluginsCount?: number; skillsCount?: number; connectorCount?: number; running?: boolean;
+  meshyBalance?: number; pluginsCount?: number; skillsCount?: number; connectorCount?: number; running?: boolean;
   statusPhase?: string; pendingOps?: number; bgRunning?: { op: string; label: string; stage: string; progress: number }[];
   bgDone?: number; bgFail?: number;
 }
@@ -111,10 +111,10 @@ export function InspectorTab({ onGoto }: { onGoto: (p: PanelName) => void }) {
             {st.meshyConnected ? ((st.meshyBalance ?? -1) >= 0 ? `${st.meshyBalance} cr` : t(lang, "已连接", "Connected")) : t(lang, "未登录", "Signed out")}
           </Badge>
         </button>
-        <button className="insp-row is-btn" onClick={() => openDialog("settings", { page: "rules" })}>
-          <ScrollText className="insp-ic" />
-          <span className="insp-main">{t(lang, "规则 · Skills · 插件", "Rules · Skills · Plugins")}</span>
-          <span className="kit-mono kit-muted">{st.rulesCount || 0}/{st.skillsCount || 0}/{st.pluginsCount || 0}</span>
+        <button className="insp-row is-btn" onClick={() => openDialog("settings", { page: "plugins" })}>
+          <Puzzle className="insp-ic" />
+          <span className="insp-main">{t(lang, "Skills · 插件", "Skills · Plugins")}</span>
+          <span className="kit-mono kit-muted">{st.skillsCount || 0}/{st.pluginsCount || 0}</span>
         </button>
       </section>
 

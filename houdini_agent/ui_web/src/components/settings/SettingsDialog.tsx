@@ -1,18 +1,18 @@
-// 设置窗口：左侧分类导航 + 右侧内容。对应 QML SettingsWindow + ManagementPanel（规则/插件/记忆内嵌）。
+// 设置窗口：左侧分类导航 + 右侧内容。对应 QML SettingsWindow + ManagementPanel（插件/记忆内嵌）。
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Brain, CreditCard, Cpu, Image, Info, MessagesSquare, Palette, Puzzle, RefreshCw, ScrollText, Settings, X,
+  Brain, CreditCard, Cpu, Image, Info, MessagesSquare, Palette, Puzzle, RefreshCw, Settings, X,
 } from "lucide-react";
 import { IconButton, cx } from "../ui";
 import { t, useLang } from "../../hooks";
 import { Modal } from "../dialogs/kit";
 import { AboutPage, AppearancePage, GeneralPage, SessionsPage, UpdatesPage } from "./PagesBasic";
 import { ImagesPage, ModelsPage, SubscriptionPage } from "./PagesModels";
-import { MemoryPage, PluginsPage, RulesPage } from "./PagesManage";
+import { MemoryPage, PluginsPage } from "./PagesManage";
 import "./settings.css";
 
 export type SettingsPage =
-  | "general" | "appearance" | "models" | "subscription" | "images" | "memory" | "rules" | "plugins"
+  | "general" | "appearance" | "models" | "subscription" | "images" | "memory" | "plugins"
   | "sessions" | "updates" | "about";
 
 /** 外部可能传入的别名（QML 旧分区名 / 其他工程师的叫法） */
@@ -43,14 +43,13 @@ export function SettingsDialog({ open, page, onClose }: { open: boolean; page: S
     { id: "sessions", name: t(lang, "会话", "Sessions"), icon: <MessagesSquare /> },
     { grp: t(lang, "扩展", "Extensions") },
     { id: "memory", name: t(lang, "记忆", "Memory"), icon: <Brain /> },
-    { id: "rules", name: t(lang, "规则", "Rules"), icon: <ScrollText /> },
     { id: "plugins", name: t(lang, "插件与工具", "Plugins & tools"), icon: <Puzzle /> },
     { grp: t(lang, "应用", "App") },
     { id: "updates", name: t(lang, "更新", "Updates"), icon: <RefreshCw /> },
     { id: "about", name: t(lang, "关于", "About"), icon: <Info /> },
   ];
   const title = (nav.find((n) => "id" in n && n.id === sec) as { name: string } | undefined)?.name || "";
-  const wide = sec === "rules" || sec === "plugins" || sec === "memory" || sec === "models";
+  const wide = sec === "plugins" || sec === "memory" || sec === "models";
 
   return (
     <Modal open onClose={onClose} width={960} className="st-dialog">
@@ -77,7 +76,6 @@ export function SettingsDialog({ open, page, onClose }: { open: boolean; page: S
             {sec === "images" && <ImagesPage />}
             {sec === "sessions" && <SessionsPage />}
             {sec === "memory" && <MemoryPage />}
-            {sec === "rules" && <RulesPage />}
             {sec === "plugins" && <PluginsPage />}
             {sec === "updates" && <UpdatesPage />}
             {sec === "about" && <AboutPage />}

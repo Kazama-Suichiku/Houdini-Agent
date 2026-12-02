@@ -8,11 +8,6 @@ const setProp = (values: Record<string, unknown>) =>
 const signal = (name: string, ...args: unknown[]) => emitLocal("signal", { target: "controller", name, args });
 const toast = (s: string) => signal("toast", s);
 
-let rules = [
-  { id: "r1", title: "命名规范", content: "节点名用小写加下划线，例如 hf_erode_main。", enabled: true, source: "ui", readonly: false, path: "" },
-  { id: "r2", title: "单位制", content: "场景统一使用米制，1 单位 = 1 米。", enabled: false, source: "ui", readonly: false, path: "" },
-  { id: "file:studio.md", title: "工作室渲染约定", content: "渲染器默认 Karma XPU；输出 EXR 半精度。", enabled: true, source: "file", readonly: true, path: "C:/Users/demo/.houdini_agent/rules/studio.md" },
-];
 let customs = [
   { id: "c1", name: "Kimi", base_url: "https://api.example-kimi.test/v1", api_key: "sk-demo", anthropic: false,
     models: [{ name: "kimi-k2", context: 128000, vision: false }, { name: "kimi-k2-vision", context: 128000, vision: true }], active: false, configured: true },
@@ -138,26 +133,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
         { id: "g/render.md", title: "render_pref", body: "偏好 — 默认 Karma XPU，预览 64 spp。", meta: "feedback · 2026-11-20 14:03" },
         { id: "g/meshy.md", title: "meshy_style", body: "Meshy 生成默认写实 PBR、低于 30k 面。", meta: "user · 2026-11-12 21:40" },
       ],
-  rulesItems: () => rules,
-  addRule: () => {
-    const id = "r" + Date.now();
-    rules = [...rules, { id, title: "未命名", content: "", enabled: true, source: "ui", readonly: false, path: "" }];
-    signal("managementChanged");
-    return { id, ok: true };
-  },
-  saveRule: (id, title, content, enabled) => {
-    rules = rules.map((r) => (r.id === id ? { ...r, title, content, enabled } : r));
-    toast("规则已保存");
-    signal("managementChanged");
-    return true;
-  },
-  deleteRule: (id) => signal("openConfirmDialog", "删除规则", "确定要删除这条规则吗？", "tok-rule-" + id),
-  acceptDialogConfirm: (tok: string) => {
-    if (tok.startsWith("tok-rule-")) {
-      rules = rules.filter((r) => r.id !== tok.slice(9));
-      signal("managementChanged");
-    }
-  },
+  acceptDialogConfirm: () => {},
   pluginItems: () => [
     { name: "scene_snapshot", version: "1.2.0", author: "studio", description: "每次修改前自动保存场景快照，可一键回滚。", enabled: true, settings: true },
     { name: "slack_notify", version: "0.3.1", author: "community", description: "长任务完成后发通知到 Slack 频道。", enabled: false, settings: true },
@@ -242,7 +218,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
     return {
       houdiniConnected: true, instanceLabel: c.activeInstanceLabel || "H21.0 · forest.hip", instanceCount: 2, hipName: "forest.hip",
       hipPath: "D:/projects/forest/forest.hip", hipDir: "D:/projects/forest", scenePath: c.scenePath, sceneSelection: c.sceneSelection,
-      ctxPct: 0.091, ctxText: c.ctxText, tokenText: c.tokenText, meshyConnected: true, meshyBalance: 1240, rulesCount: 2,
+      ctxPct: 0.091, ctxText: c.ctxText, tokenText: c.tokenText, meshyConnected: true, meshyBalance: 1240,
       pluginsCount: 1, skillsCount: 2, connectorCount: 3, running: c.running, statusPhase: c.statusPhase, pendingOps: 3,
       bgRunning: [{ op: "op1", label: "Meshy · 文生3D 松树", stage: "生成贴图", progress: 62 }], bgDone: 4, bgFail: 1,
     };

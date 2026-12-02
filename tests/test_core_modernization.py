@@ -242,7 +242,7 @@ def test_modularized_controller_exposes_all_mixin_slots_and_local_dispatch():
     slots = {mo.method(i).name().data().decode() for i in range(mo.methodCount())}
     for name in (
         'send', 'tokenStats', 'refreshModels', 'subscriptionLogin',
-        'confirmPlan', 'rulesItems', 'scanHoudiniInstances',
+        'confirmPlan', 'scanHoudiniInstances',
         'toggleLibrary', 'startUpdate',
     ):
         assert name in slots, name

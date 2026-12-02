@@ -4,7 +4,7 @@
 
 An AI agent for SideFX Houdini. Houdini Agent is a standalone desktop app (Qt shell + a web front end in QtWebEngine, laid out like the Claude desktop app) that connects to one or more running Houdini sessions over a local TCP **bridge** and works on the scene through an autonomous tool-calling loop: it reads and builds node networks, writes VEX wrangles, runs Python and shell commands, renders ROPs in the background, reads and edits files, searches the web and the bundled Houdini docs, plans complex tasks, delegates research to subagents, generates and imports 3D assets with **Meshy AI**, and remembers user preferences across sessions.
 
-It is extensible without touching the code: Agent Skills (`SKILL.md` folders), instruction files (`HOUDINI_AGENT.md`), file-based memory, user rules, `hooks.json` command hooks, Python plugins and external MCP servers.
+It is extensible without touching the code: Agent Skills (`SKILL.md` folders), instruction files (`HOUDINI_AGENT.md`), file-based memory, `hooks.json` command hooks, Python plugins and external MCP servers.
 
 ## Core Features
 
@@ -64,7 +64,7 @@ User request → model → tool calls → results → more tool calls → … �
 - **Projects** — bind a project to a .hip folder with its own instructions; settings and templates can be exported/imported as a secret-free JSON bundle.
 - **Watch tasks** — recurring prompt runs, Houdini connection checks or Meshy background-task checks, with desktop notifications.
 - **Context popover** — used / limit tokens with a per-category breakdown and a "compact now" button.
-- **Settings** — General (language, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Rules, Plugins, Memory, About (version, update check, automatic background updates).
+- **Settings** — General (language, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Plugins, Memory, About (version, update check, automatic background updates).
 - **Meshy library** — a side panel listing your Meshy generation history with thumbnails, one-click import into Houdini, and account / credit balance.
 - **Bilingual** — Chinese / English UI (Settings › General). With the English UI the agent replies in English; otherwise it replies in the user's language.
 
@@ -269,17 +269,11 @@ Built-in skills (`houdini_agent/skills/`):
 
 | Piece | Description |
 |-------|-------------|
-| `core/instructions.py` | Instruction files (CLAUDE.md-style): enabled UI rules + `<base>/HOUDINI_AGENT.md` + `<base>/rules/*.md`, then every `HOUDINI_AGENT.md` / `.houdini_agent/HOUDINI_AGENT.md` / `HOUDINI_AGENT.local.md` / `.houdini_agent/rules/*.md` from the filesystem root down to the .hip folder (`AGENTS.md` when no HOUDINI_AGENT.md exists). `@path` imports up to 4 hops; HTML comments stripped. |
+| `core/instructions.py` | Instruction files (CLAUDE.md-style): `<base>/HOUDINI_AGENT.md` + `<base>/rules/*.md`, then every `HOUDINI_AGENT.md` / `.houdini_agent/HOUDINI_AGENT.md` / `HOUDINI_AGENT.local.md` / `.houdini_agent/rules/*.md` from the filesystem root down to the .hip folder (`AGENTS.md` when no HOUDINI_AGENT.md exists). `@path` imports up to 4 hops; HTML comments stripped. |
 | `core/memory_files.py` | Auto memory: one fact per `.md` file (frontmatter `name` / `description` / `metadata.type` = user, feedback, project, reference) plus a `MEMORY.md` index. Global dir `<base>/memory/`, project dir `<base>/projects/<key>/memory/`. |
 | `core/app_tools/memory_tools.py` | `save_memory` / `forget_memory` / `search_memory`; the model may also edit memory files directly with the file tools (no confirm prompt inside memory dirs). |
 
 `<base>` is `%LOCALAPPDATA%/HoudiniAgent`. Each turn the instructions and the first 200 lines / 25KB of each `MEMORY.md` go into the system context (re-read from disk, so they survive compaction); the bodies of the few memories most relevant to the user's message are attached as background for that turn. Subagents get the instructions but not the auto memory. Memory is on by default (Settings › Memory).
-
-### User Rules
-
-- **UI rules** — created in Settings › Rules, stored in `config/user_rules.json`, each can be enabled or disabled.
-- **File rules** — `.md` / `.txt` files in the `rules/` folder of the app are loaded automatically (names starting with `_` are skipped).
-- All enabled rules are wrapped in `<user_rules>` and included with the instruction files every turn.
 
 ### hooks.json (command hooks)
 
@@ -340,8 +334,7 @@ Houdini-Agent/
 ├── installer/HoudiniAgent.iss   # Inno Setup script (per-user install, no admin)
 ├── pytest.ini, tests/           # Offline test suite (no Houdini, no network); CI in .github/workflows/tests.yml
 ├── assets/                      # App icon
-├── config/                      # houdini_ai.ini (keys & settings, gitignored), plugins.json, user_rules.json
-├── rules/                       # File-based user rules (*.md / *.txt)
+├── config/                      # houdini_ai.ini (keys & settings, gitignored), plugins.json
 ├── plugins/                     # Python plugins + PLUGIN_DEV_GUIDE.md + _example_plugin.py
 ├── Doc/                         # Offline docs: nodes / vex / hom zips and knowledge bases (Labs, heightfields, Copernicus, MPM, ML, VEX)
 ├── lib/                         # Bundled dependencies (requests, urllib3, certifi, trafilatura, lxml, …)
@@ -358,7 +351,7 @@ Houdini-Agent/
     ├── launcher/                # houdini_discovery.py: find Houdini installs, install the package, launch Houdini
     ├── core/
     │   ├── system_prompt.py     # System prompt and skill routing
-    │   ├── instructions.py      # HOUDINI_AGENT.md / rules loading
+    │   ├── instructions.py      # HOUDINI_AGENT.md loading
     │   ├── memory_files.py      # File-based memory
     │   ├── permissions.py       # Deny / confirm rules for Python and shell
     │   ├── config_hooks.py      # hooks.json
@@ -389,7 +382,6 @@ Houdini-Agent/
         ├── doc_rag.py           # Local doc index
         ├── web_searcher.py      # Web search and page fetching
         ├── hooks.py             # Plugin system
-        ├── rules_manager.py     # User rules
         ├── tool_registry.py     # Registry of core / skill / plugin tools (Settings › Plugins tool list)
         ├── token_optimizer.py   # Token counting
         ├── training_data_exporter.py, updater.py, lang.py

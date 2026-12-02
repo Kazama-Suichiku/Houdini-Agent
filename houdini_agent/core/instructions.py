@@ -2,8 +2,7 @@
 """说明文件（对齐 Claude Code 的 CLAUDE.md 体系）。
 
 加载顺序（宽 → 窄，全部拼接、不覆盖；越靠近 .hip 的越后读）：
-  1. 用户级：规则编辑器里启用的规则（config/user_rules.json + rules/*.md）
-             <base>/HOUDINI_AGENT.md、<base>/rules/*.md
+  1. 用户级：<base>/HOUDINI_AGENT.md、<base>/rules/*.md
   2. 项目级：从文件系统根一路向下到 .hip 所在目录，每层读
              HOUDINI_AGENT.md、.houdini_agent/HOUDINI_AGENT.md、HOUDINI_AGENT.local.md
              以及 .houdini_agent/rules/*.md；整条链上没有任何 HOUDINI_AGENT.md 时改读 AGENTS.md
@@ -115,13 +114,6 @@ def build(hip: str = "") -> str:
     """拼好的说明上下文；没有任何内容时返回空串。"""
     seen: Set[str] = set()
     parts: List[str] = []
-    try:
-        from houdini_agent.utils.rules_manager import get_rules_for_prompt
-        ui_rules = get_rules_for_prompt()
-    except Exception:
-        ui_rules = ""
-    if ui_rules:
-        parts.append(ui_rules)
     for scope, paths in (("用户级", user_files()), ("项目级", project_files(hip))):
         for p in paths:
             for fp, text in _read(p, seen):
@@ -129,5 +121,5 @@ def build(hip: str = "") -> str:
                     parts.append("<instructions scope=\"%s\" path=\"%s\">\n%s\n</instructions>" % (scope, fp, text))
     if not parts:
         return ""
-    return ("# 用户与项目说明\n以下内容来自用户的规则与说明文件（HOUDINI_AGENT.md 等），"
+    return ("# 用户与项目说明\n以下内容来自用户与项目的说明文件（HOUDINI_AGENT.md 等），"
             "必须遵守；与系统默认做法冲突时以这里为准（安全规则除外）。\n\n" + "\n\n".join(parts))

@@ -1,10 +1,10 @@
-// 设置：记忆 / 规则 / 插件与工具（对应 QML ManagementContent 的三种 mode）
+// 设置：记忆 / 插件与工具
 import { useEffect, useMemo, useState } from "react";
-import { Brain, FilePen, FolderOpen, Plus, RotateCcw, ScrollText, Search, Settings2, Trash2, ExternalLink } from "lucide-react";
-import { Button, IconButton, Switch, cx, pushToast } from "../ui";
+import { Brain, FilePen, FolderOpen, RotateCcw, Search, Settings2, Trash2, ExternalLink } from "lucide-react";
+import { Button, IconButton, Switch } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
-import { Badge, Empty, Field, Modal, Row, Section, Tabs, TextArea, TextInput } from "../dialogs/kit";
+import { Badge, Empty, Field, Modal, Row, Section, Tabs, TextInput } from "../dialogs/kit";
 import { rpc, rpcSafe, useRpc } from "../dialogs/rpc";
 
 /* ---------------- 记忆 ---------------- */
@@ -73,109 +73,6 @@ export function MemoryPage() {
         </div>
       )}
     </>
-  );
-}
-
-/* ---------------- 规则 ---------------- */
-
-interface Rule { id: string; title: string; content: string; enabled: boolean; source: string; readonly: boolean; path: string }
-
-export function RulesPage() {
-  const lang = useLang();
-  const { data: rules, reload } = useRpc<Rule[]>("rulesItems", [], [], { signals: ["managementChanged"] });
-  const [selId, setSelId] = useState<string>("");
-  const [draft, setDraft] = useState({ title: "", content: "", enabled: true });
-  const [dirty, setDirty] = useState(false);
-  const sel = rules.find((r) => r.id === selId) || rules[0];
-  useEffect(() => {
-    if (!sel || dirty) return;
-    setDraft({ title: sel.title, content: sel.content, enabled: sel.enabled !== false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel?.id, sel?.title, sel?.content, sel?.enabled]);
-  const pick = (r: Rule) => {
-    if (dirty && r.id !== sel?.id) {
-      pushToast(t(lang, "当前规则有未保存修改，请先保存或取消", "This rule has unsaved changes — save or discard first"));
-      return;
-    }
-    setSelId(r.id);
-  };
-  const add = async () => {
-    const r = await rpcSafe<{ id?: string }>({}, "addRule");
-    setDirty(false);
-    if (r.id) setSelId(r.id);
-    reload();
-  };
-  const save = async () => {
-    if (!sel) return;
-    const ok = await rpcSafe<boolean>(false, "saveRule", sel.id, draft.title, draft.content, draft.enabled);
-    if (ok) {
-      setDirty(false);
-      reload();
-    }
-  };
-  const edit = (p: Partial<typeof draft>) => {
-    setDraft((d) => ({ ...d, ...p }));
-    setDirty(true);
-  };
-  return (
-    <div className="st-rules">
-      <div className="st-rules-list">
-        <div className="st-rules-head">
-          <span>{t(lang, "规则", "Rules")} · {rules.length}</span>
-          <IconButton size="sm" icon={<Plus />} label={t(lang, "新建规则", "New rule")} onClick={add} />
-        </div>
-        <div className="st-rules-items">
-          {rules.map((r) => (
-            <button key={r.id || r.title} className={cx("st-rule", sel?.id === r.id && "is-on")} onClick={() => pick(r)}>
-              <span className="st-rule-title">{r.title || t(lang, "未命名", "Untitled")}</span>
-              <span className="st-rule-meta">
-                <span className={cx("st-dot", r.enabled !== false && !r.readonly && "is-ok")} />
-                {r.readonly ? t(lang, "文件 · 只读", "File · read-only") : r.enabled === false ? t(lang, "已停用", "Off") : t(lang, "已启用", "On")}
-              </span>
-            </button>
-          ))}
-        </div>
-        <button className="kit-link st-rules-folder" onClick={() => rpc("openRulesFolder")}><FolderOpen />{t(lang, "打开规则目录", "Open rules folder")}</button>
-      </div>
-      <div className="st-rules-edit">
-        {!sel ? (
-          <Empty icon={<ScrollText />} title={t(lang, "还没有规则", "No rules yet")}
-            desc={t(lang, "规则会注入到每次对话、长期生效。", "Rules are injected into every conversation.")}>
-            <Button variant="primary" onClick={add}><Plus size={14} />{t(lang, "新建规则", "New rule")}</Button>
-          </Empty>
-        ) : (
-          <>
-            <div className="st-rules-row">
-              <Field label={t(lang, "标题", "Title")}>
-                <TextInput value={draft.title} disabled={sel.readonly} onChange={(e) => edit({ title: e.target.value })} />
-              </Field>
-              <div className="st-rules-toggle">
-                <span className="kit-field-label">{t(lang, "启用", "Enabled")}</span>
-                <Switch checked={draft.enabled} disabled={sel.readonly} onChange={(v) => edit({ enabled: v })} label="enabled" />
-              </div>
-            </div>
-            <TextArea className="st-rules-body" value={draft.content} readOnly={sel.readonly}
-              placeholder={t(lang, "写下这条规则的内容…", "Write the rule…")} onChange={(e) => edit({ content: e.target.value })} />
-            <div className="st-rules-foot">
-              <span className="st-hint is-inline st-ellipsis">
-                {sel.readonly ? (sel.path || t(lang, "文件规则 · 只读", "File rule · read-only"))
-                  : dirty ? t(lang, "有未保存修改", "Unsaved changes") : t(lang, "界面规则", "UI rule")}
-              </span>
-              {!sel.readonly && (
-                <>
-                  <Button variant="ghost" size="sm" className="st-danger-text" onClick={() => rpc("deleteRule", sel.id)}><Trash2 size={13} />{t(lang, "删除", "Delete")}</Button>
-                  {dirty && <Button variant="ghost" size="sm" onClick={() => {
-                    setDirty(false);
-                    setDraft({ title: sel.title, content: sel.content, enabled: sel.enabled !== false });
-                  }}>{t(lang, "放弃", "Discard")}</Button>}
-                  <Button variant="primary" size="sm" disabled={!dirty} onClick={save}>{t(lang, "保存", "Save")}</Button>
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
   );
 }
 

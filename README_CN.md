@@ -4,7 +4,7 @@
 
 面向 SideFX Houdini 的 AI Agent。Houdini Agent 是一个独立桌面程序（Qt 外壳 + QtWebEngine 中的 Web 前端，布局参照 Claude 桌面端），通过本机 TCP **Bridge** 连接一个或多个正在运行的 Houdini，并以自主工具调用循环操作场景：读取和搭建节点网络、编写 VEX Wrangle、执行 Python 与 Shell 命令、后台渲染 ROP、读写文件、联网搜索与查询内置 Houdini 文档、规划复杂任务、把调研工作委派给子代理、用 **Meshy AI** 生成并导入 3D 资产，并跨会话记住用户偏好。
 
-无需改代码即可扩展：Agent Skills（`SKILL.md` 文件夹）、说明文件（`HOUDINI_AGENT.md`）、文件式记忆、用户规则、`hooks.json` 命令钩子、Python 插件和外部 MCP 服务器。
+无需改代码即可扩展：Agent Skills（`SKILL.md` 文件夹）、说明文件（`HOUDINI_AGENT.md`）、文件式记忆、`hooks.json` 命令钩子、Python 插件和外部 MCP 服务器。
 
 ## 核心特性
 
@@ -64,7 +64,7 @@
 - **项目** — 把项目绑定到 .hip 所在目录并配置专属说明；设置和模板可导出 / 导入为不含密钥的 JSON 包。
 - **值班任务** — 定期运行提示词、检查 Houdini 连接或 Meshy 后台任务，并发出桌面通知。
 - **上下文弹窗** — 显示已用 / 上限 token、按类别的占用明细，以及「压缩会话」按钮。
-- **设置** — 常规（语言、长期记忆、默认生图模型）、外观与字号（四种主题含浅色「日光」、强调色、字体风格、密度、字号）、会话（删除确认、确认模式）、模型与 Provider、规则、插件、记忆、关于（版本、检查更新、后台自动静默更新）。
+- **设置** — 常规（语言、长期记忆、默认生图模型）、外观与字号（四种主题含浅色「日光」、强调色、字体风格、密度、字号）、会话（删除确认、确认模式）、模型与 Provider、插件、记忆、关于（版本、检查更新、后台自动静默更新）。
 - **Meshy 资产库** — 侧边面板列出你的 Meshy 生成历史（带缩略图），一键导入 Houdini，并显示账户与剩余 credits。
 - **双语** — 中文 / English 界面（设置 › 常规）。英文界面下 Agent 用英文回复，否则跟随用户使用的语言。
 
@@ -269,17 +269,11 @@ Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一�
 
 | 组成 | 说明 |
 |------|------|
-| `core/instructions.py` | 说明文件（对标 CLAUDE.md）：规则编辑器中启用的规则 + `<base>/HOUDINI_AGENT.md` + `<base>/rules/*.md`，再从文件系统根一路到 .hip 所在目录读取每层的 `HOUDINI_AGENT.md` / `.houdini_agent/HOUDINI_AGENT.md` / `HOUDINI_AGENT.local.md` / `.houdini_agent/rules/*.md`（整条链没有 HOUDINI_AGENT.md 时读 `AGENTS.md`）。支持 `@路径` 导入（最多 4 跳），剥除 HTML 注释。 |
+| `core/instructions.py` | 说明文件（对标 CLAUDE.md）：`<base>/HOUDINI_AGENT.md` + `<base>/rules/*.md`，再从文件系统根一路到 .hip 所在目录读取每层的 `HOUDINI_AGENT.md` / `.houdini_agent/HOUDINI_AGENT.md` / `HOUDINI_AGENT.local.md` / `.houdini_agent/rules/*.md`（整条链没有 HOUDINI_AGENT.md 时读 `AGENTS.md`）。支持 `@路径` 导入（最多 4 跳），剥除 HTML 注释。 |
 | `core/memory_files.py` | 自动记忆：一条记忆一个 `.md` 文件（frontmatter `name` / `description` / `metadata.type` = user、feedback、project、reference）+ `MEMORY.md` 索引。全局目录 `<base>/memory/`，项目目录 `<base>/projects/<key>/memory/`。 |
 | `core/app_tools/memory_tools.py` | `save_memory` / `forget_memory` / `search_memory`；模型也可以直接用文件工具编辑记忆文件（记忆目录内免确认）。 |
 
 `<base>` 为 `%LOCALAPPDATA%/HoudiniAgent`。每轮把说明文件和每个 `MEMORY.md` 的前 200 行 / 25KB 放进系统上下文（从磁盘重读，压缩后不丢）；与用户本轮消息最相关的几条记忆正文作为背景附在本轮。子代理加载说明文件，不加载自动记忆。记忆默认开启（设置 › 记忆）。
-
-### 用户规则
-
-- **界面规则** — 在 设置 › 规则 中创建，保存在 `config/user_rules.json`，可逐条启用或禁用。
-- **文件规则** — 程序 `rules/` 目录下的 `.md` / `.txt` 文件自动加载（以 `_` 开头的文件跳过）。
-- 所有启用的规则包在 `<user_rules>` 中，每轮随说明文件一起注入。
 
 ### hooks.json（命令钩子）
 
@@ -340,8 +334,7 @@ Houdini-Agent/
 ├── installer/HoudiniAgent.iss   # Inno Setup 脚本（按用户安装，无需管理员）
 ├── pytest.ini, tests/           # 离线测试套件（不需要 Houdini、不联网）；CI 见 .github/workflows/tests.yml
 ├── assets/                      # 程序图标
-├── config/                      # houdini_ai.ini（Key 与设置，不入库）、plugins.json、user_rules.json
-├── rules/                       # 文件式用户规则（*.md / *.txt）
+├── config/                      # houdini_ai.ini（Key 与设置，不入库）、plugins.json
 ├── plugins/                     # Python 插件 + PLUGIN_DEV_GUIDE.md + _example_plugin.py
 ├── Doc/                         # 离线文档：nodes / vex / hom 压缩包和知识库（Labs、高度场、Copernicus、MPM、ML、VEX）
 ├── lib/                         # 内置依赖（requests、urllib3、certifi、trafilatura、lxml 等）
@@ -358,7 +351,7 @@ Houdini-Agent/
     ├── launcher/                # houdini_discovery.py：查找 Houdini 安装、安装集成包、启动 Houdini
     ├── core/
     │   ├── system_prompt.py     # 系统提示词与 Skill 路由
-    │   ├── instructions.py      # HOUDINI_AGENT.md / 规则加载
+    │   ├── instructions.py      # HOUDINI_AGENT.md 加载
     │   ├── memory_files.py      # 文件式记忆
     │   ├── permissions.py       # Python 与 Shell 的拦截 / 确认规则
     │   ├── config_hooks.py      # hooks.json
@@ -388,7 +381,6 @@ Houdini-Agent/
         ├── doc_rag.py           # 本地文档索引
         ├── web_searcher.py      # 联网搜索与网页抓取
         ├── hooks.py             # 插件系统
-        ├── rules_manager.py     # 用户规则
         ├── tool_registry.py     # 核心 / Skill / 插件工具注册表（设置 › 插件 的工具列表）
         ├── token_optimizer.py   # Token 计数
         ├── training_data_exporter.py, updater.py, lang.py
