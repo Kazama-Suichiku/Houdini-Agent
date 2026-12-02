@@ -69,38 +69,3 @@ def record(tool_name: str, ok: bool, ms: float, error_text: str = "",
         pass
 
 
-def summarize(lines: int = 0) -> dict:
-    """统计最近 N 行（0=全部）：每工具调用数/失败数/平均时长，按失败率排序。"""
-    try:
-        p = _log_path()
-        if not p.exists():
-            return {"tools": {}, "total": 0}
-        rows = p.read_text(encoding="utf-8", errors="replace").splitlines()
-        if lines > 0:
-            rows = rows[-lines:]
-        tools = {}
-        total = 0
-        for line in rows:
-            try:
-                r = json.loads(line)
-            except Exception:
-                continue
-            t = r.get("tool") or "?"
-            d = tools.setdefault(t, {"calls": 0, "fails": 0, "ms": 0.0})
-            d["calls"] += 1
-            if not r.get("ok"):
-                d["fails"] += 1
-                if r.get("err"):
-                    d["last_err"] = r["err"]
-            d["ms"] += float(r.get("ms") or 0.0)
-            total += 1
-        for d in tools.values():
-            d["avg_ms"] = round(d["ms"] / d["calls"], 1) if d["calls"] else 0.0
-            del d["ms"]
-            d["fail_rate"] = round(d["fails"] / d["calls"], 3) if d["calls"] else 0.0
-        # 失败率降序，其次调用量降序
-        ordered = dict(sorted(tools.items(),
-                              key=lambda kv: (-kv[1]["fail_rate"], -kv[1]["calls"])))
-        return {"tools": ordered, "total": total}
-    except Exception:
-        return {"tools": {}, "total": 0}

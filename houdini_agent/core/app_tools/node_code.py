@@ -16,7 +16,7 @@ import difflib
 import hashlib
 import re
 import threading
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 from .checkpoints import args_prelude
 

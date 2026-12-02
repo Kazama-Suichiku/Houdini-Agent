@@ -2,10 +2,26 @@
 """UI Controller: state + slots + signals exposed to the web front end through
 web_bridge.WebBridge (mixins under houdini_agent/ui/mixins/)."""
 
-from .controller_shared import *  # noqa: F401,F403 — preserve all public exports
+import base64
+import copy
+import hashlib
+import json
+import os
+import re
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from PySide6.QtCore import Property, QObject, QSettings, QTimer, Signal, Slot
+
+from houdini_agent.utils import model_catalog as catalog
 from .controller_shared import (
-    _BRIDGE_LOST_MSG, _MESHY_URLS, _MESHY_UTM, _TPL_HOU, _TPL_MESHY,
-    _block_fp, _meshy, _app_tools, _is_readonly_tool,
+    CONFIRM_TOOLS, CONTEXT_LIMITS, MESHY_BATCH_TOOLS, MESHY_LOCAL_TOOLS, MESHY_NETWORK_TOOLS,
+    MESHY_VISION_TOOLS, MODEL_MAP, PLAN_TOOL_ASK_QUESTION, PLAN_TOOL_CREATE, PLAN_TOOL_UPDATE_STEP,
+    PROVIDER_LABELS, UI_EN, VISION_MODELS, BlockModel,
+    _BRIDGE_LOST_MSG, _app_tools, _is_readonly_tool, _meshy,
 )
 from ..bridge.client import BridgeBusyError
 from .mixins import (
@@ -82,7 +98,6 @@ class Controller(
     openSubscriptionDialog = Signal()      # 打开「ChatGPT 订阅」登录对话框
     subscriptionChanged = Signal()         # 订阅状态变化（界面重新取 subscriptionStatus()）
     openApiKeyDialog = Signal(str)         # provider
-    openCustomProviderDialog = Signal(str, str, str, bool, str, bool)  # url, key, model, anthropic, context_limit, supports_vision
     openConfirmDialog = Signal(str, str, str)  # title, body, token
     planExecutionStarted = Signal()
     planConfirmFailed = Signal(str)
@@ -107,7 +122,6 @@ class Controller(
     _sigPlan = Signal(str)     # plan payload json -> append a plan card row
     _sigPlanStep = Signal(str) # {step_id,status,summary} json -> update plan step
     _sigMeshyProgress = Signal(str)  # json -> create/update a Meshy generation card
-    _sigConcept = Signal(str)        # legacy: gallery removed; slot is a no-op
     _sigLibrary = Signal(str)        # json {items, append} -> store on main thread
     _sigMeshyAccount = Signal(str)   # json {connected, balance, error} -> main thread
     _sigDeliverBg = Signal()         # a backgrounded Meshy task finished -> feed agent
@@ -184,8 +198,6 @@ class Controller(
         self._meshy_bg_requests = {}    # op -> threading.Event（请求转入后台）
         self._meshy_bg_feedback = []    # 已完成、待投递给 agent 的结果文本
         self._meshy_bg_lock = threading.Lock()
-        self._bg_galleries = {}         # legacy: gallery removed, kept empty
-        self._pending_bg_galleries = [] # legacy: gallery removed, kept empty
         # 用量按会话记（随会话持久化），_load_active 时绑定到当前会话的 usage
         self._token_stats = self._new_token_stats()
         self._ctx_anchor = None     # 最近一次请求的真实上下文：{"tokens", "hist_len"}
@@ -261,7 +273,6 @@ class Controller(
         # multi-session + persistence
         self._cache_dir = self._session_cache_dir()
         self._saved_refs = {}   # session id -> 上次写盘时的签名（只重写有变化的会话）
-        self._migrate_legacy_sessions()
         self._sessions = []     # [{id, title, rows, history, pinned, parent_id, updated}]
         self._active = 0
         self._nav_history = []
@@ -293,7 +304,6 @@ class Controller(
         self._sigImage.connect(self._ui_image)
         self._sigTodo.connect(self._ui_todo)
         self._sigMeshyProgress.connect(self._ui_meshy_progress)
-        self._sigConcept.connect(self._ui_concept)   # legacy no-op slot
         self._sigLibrary.connect(self._ui_library)
         self._sigMeshyAccount.connect(self._ui_meshy_account)
         self._sigDeliverBg.connect(self._flush_bg_feedback)
@@ -339,7 +349,6 @@ class Controller(
         self._flush_timer.timeout.connect(self._do_flush)
         self._answer_dirty = False
 
-
         # per-run state
         self._ai_row = None
         self._bm = None
@@ -359,22 +368,6 @@ class Controller(
             return here.parents[2] / "cache" / "qml_sessions"
         except Exception:
             return None
-
-    def _migrate_legacy_sessions(self):
-        try:
-            if not self._cache_dir or (self._cache_dir / "manifest.json").exists():
-                return
-            here = Path(__file__).resolve()
-            legacy = here.parents[2] / "cache" / "qml_sessions"
-            if legacy == self._cache_dir or not (legacy / "manifest.json").exists():
-                return
-            self._cache_dir.mkdir(parents=True, exist_ok=True)
-            for p in legacy.glob("*.json"):
-                dst = self._cache_dir / p.name
-                if not dst.exists():
-                    shutil.copy2(str(p), str(dst))
-        except Exception as e:
-            self._log_external("Session migration failed: %s" % e)
 
     def attach_backend_session(self, session, announce=True):
         """Attach a late-created backend session, used by the external launcher.
@@ -506,7 +499,6 @@ class Controller(
 
     def _get_model(self): return self._model_name
     model = Property(str, _get_model, notify=modelChanged)
-
 
     # ---- 推理强度（目前只有订阅渠道 ChatGPT / Claude 支持选择） ----
     _EFFORT_LABELS = {"low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高", "ultra": "极限"}
@@ -772,7 +764,6 @@ class Controller(
     def _get_models_updated_at(self): return self._models_updated_at
     modelsUpdatedAt = Property(str, _get_models_updated_at, notify=modelsChanged)
 
-
     def _get_scene_path(self): return self._scene_path
     scenePath = Property(str, _get_scene_path, notify=sceneChanged)
 
@@ -780,7 +771,6 @@ class Controller(
     sceneSelection = Property(str, _get_scene_sel, notify=sceneChanged)
 
     # ---- 多 Houdini 实例管理（仅独立 Bridge 模式启用） ----
-
 
     def _get_active_instance_label(self):
         if not self._is_bridge_mode():
@@ -798,7 +788,6 @@ class Controller(
     def _get_houdini_connected_prop(self):
         return bool(self._houdini_instances)
     houdiniConnected = Property(bool, _get_houdini_connected_prop, notify=houdiniInstancesChanged)
-
 
     # ---- menu data for the UI ----
     @Slot(result="QVariantList")
@@ -1042,7 +1031,6 @@ class Controller(
             self.appearanceChanged.emit()
 
     # ---- 起手式 / 模板库 ----
-
 
     # ---- multi-session ----
     def _add_session(self, title=None, parent_id=""):
@@ -1623,53 +1611,11 @@ class Controller(
             if sys.platform == "win32":
                 os.startfile(str(target))
             else:
-                from houdini_agent.qt_compat import QUrl
+                from PySide6.QtCore import QUrl
+                from PySide6.QtGui import QDesktopServices
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
         except Exception as e:
             self.toast.emit(str(e))
-
-    @Slot(str, result="QVariantList")
-    def findInChat(self, query):
-        """会话内搜索（Ctrl+F）：返回所有命中的消息行号与摘要片段。"""
-        q = (query or "").strip().lower()
-        if not q:
-            return []
-        hits = []
-        for idx, it in enumerate(self._model._items):
-            rtype = it.get("type")
-            pay = it.get("payload") or {}
-            texts = []
-            if rtype == "user":
-                texts.append(str(pay.get("text") or ""))
-            elif rtype == "plan":
-                texts.append(str(pay.get("title") or ""))
-                for st in (pay.get("steps") or []):
-                    if isinstance(st, dict):
-                        texts.append(str(st.get("title") or st.get("description") or ""))
-            elif rtype == "ai":
-                bm = pay.get("bm")
-                blocks = bm.to_list() if bm else (pay.get("blocks") or [])
-                for b in blocks:
-                    if not isinstance(b, dict):
-                        continue
-                    if b.get("kind") == "nodeop_group":
-                        for op in (b.get("ops") or []):
-                            if isinstance(op, dict):
-                                for k in ("text", "paths", "old", "new"):
-                                    if op.get(k):
-                                        texts.append(str(op.get(k)))
-                    for k in ("text", "code", "cmd", "stdout", "stderr", "detail", "label", "summary", "paths"):
-                        v = b.get(k)
-                        if v:
-                            texts.append(str(v))
-            joined = "\n".join(texts)
-            pos = joined.lower().find(q)
-            if pos >= 0:
-                s = max(0, pos - 24)
-                e = min(len(joined), pos + len(q) + 36)
-                snippet = joined[s:e].replace("\n", " ").strip()
-                hits.append({"row": idx, "snippet": snippet})
-        return hits
 
     @Slot(bool)
     def setAskDeleteSession(self, on):
@@ -1791,8 +1737,6 @@ class Controller(
             self.openSkillsDialog.emit()
         elif action == "memory_mgr":
             self.openMemoryDialog.emit()
-        elif action == "custom_cfg":
-            self._open_custom_provider()
         elif action == "optimize":
             self._start_optimize_context()
 
@@ -1960,7 +1904,6 @@ class Controller(
     def cancelDialogConfirm(self, token):
         self._confirm_actions.pop(token, None)
 
-
     def _set_language(self, lang):
         self._lang = lang
         from houdini_agent.utils.lang import set_language
@@ -2029,21 +1972,16 @@ class Controller(
         except Exception as e:
             self._info("导出对话", "导出失败：%s" % e)
 
-
     # ---- 安装阶段（主线程） ----
     # 1) Agent 正在回答或还有后台 Meshy 任务时不安装（安装要退出应用，会打断它们），
     #    进入 waiting，空闲后自动继续；
     # 2) 免安装器原子替换（mode='swap'）或用户目录静默安装直接保存退出，1 秒内无窗口换新重启；
     # 3) 若装在 Program Files 需要 UAC，等授权通过再退出，拒绝授权时保持运行并可重试。
 
-
     @Slot(str, result=bool)
     def copyToClipboard(self, text):
         try:
-            try:
-                from PySide6.QtGui import QGuiApplication
-            except ImportError:
-                from PySide2.QtGui import QGuiApplication
+            from PySide6.QtGui import QGuiApplication
             QGuiApplication.clipboard().setText(text or "")
             self.toast.emit("已复制")
             return True
@@ -2070,7 +2008,6 @@ class Controller(
     # ---- 订阅登录（本机 CPA：ChatGPT 走 Codex OAuth，Claude 走 Claude Code OAuth） ----
     # 后台线程只发 (str, str) 信号回主线程（PySide6 跨线程 Signal(dict) 会崩，见 memory）。
 
-
     @Slot(str)
     def openExternalUrl(self, url):
         try:
@@ -2079,7 +2016,6 @@ class Controller(
                 webbrowser.open(url)
         except Exception:
             pass
-
 
     def _open_token_panel(self):
         self.openTokenDialog.emit()
@@ -2136,17 +2072,6 @@ class Controller(
             # 传原始数字，格式化由前端负责。
             "until_compact": max(0, int(bd.get("compaction_at", int(ctx_limit * 0.85)) - ctx_used)),
         }
-
-    @Slot(int)
-    def closeSession(self, idx):
-        if self._running:
-            self.toast.emit("当前正在运行，不能关闭会话")
-            return
-        if idx < 0 or idx >= len(self._sessions) or len(self._sessions) <= 1:
-            return
-        title = self._sessions[idx].get("title", "当前会话")
-        self._request_confirm("关闭会话", "确定要关闭「%s」吗？该会话会从本地历史中移除。" % title,
-                              lambda idx=idx: self._close_session_now(idx))
 
     def _close_session_now(self, idx):
         if idx < 0 or idx >= len(self._sessions) or len(self._sessions) <= 1:
@@ -2413,7 +2338,7 @@ class Controller(
             print("[controller] save custom providers failed:", e)
 
     def _load_custom_providers(self):
-        """从 QSettings 读取自定义供应商列表；空且存在旧版单一 custom 配置时自动迁移。"""
+        """从 QSettings 读取自定义供应商列表。"""
         s = QSettings("HoudiniAI", "Assistant")
         out = []
         try:
@@ -2430,22 +2355,6 @@ class Controller(
                             out.append(p)
         except Exception as e:
             print("[controller] load custom providers failed:", e)
-        # 旧版单一 custom 迁移成一个供应商条目，老用户不丢配置
-        if not out:
-            url = str(s.value("custom_url", "") or "")
-            model = str(s.value("custom_model", "") or "")
-            if url and model and not self._is_placeholder_custom_url(url):
-                ctx = self._to_int(s.value("custom_context_limit", 128000), 128000)
-                pid = uuid.uuid4().hex[:8]
-                out.append({
-                    "id": pid, "name": model, "base_url": url,
-                    "api_key": str(s.value("custom_key", "") or ""),
-                    "anthropic": str(s.value("custom_proto", "openai")) == "anthropic",
-                    "models": [{"name": model, "context": ctx,
-                                "vision": self._qbool(s.value("custom_supports_vision", False), False)}],
-                })
-                if str(s.value("last_provider", "")) == "custom":
-                    s.setValue("last_provider", "custom:" + pid)
         self._custom_providers = out
 
     def _load_custom(self):
@@ -2474,94 +2383,12 @@ class Controller(
         self.modelChanged.emit()
         self._save_prefs()
 
-
-    def _open_custom_provider(self):
-        # 配置自定义 LLM Provider 只需要一个承载 client 配置的后端会话即可，
-        # 与 Houdini 场景/Bridge 是否连通【无关】。此前用 _houdini_connected()
-        # （依赖一次 Bridge ping）做门禁：Houdini 明明已连接、仅 ping 抖动/时机不对时
-        # 会被误判为"未连接"，把用户错误地引去重开 Houdini。改为只看后端会话是否存在——
-        # 会话在（哪怕 bridge 暂时不可达），配置都能写入 client，下次即生效。
-        if self._session is None:
-            # 后端会话随应用启动异步构建（不依赖 Bridge）；走到这说明仍在初始化或构建失败，
-            # 与 Houdini 是否连接无关——不要把用户误导去开启动器。
-            self._revert_provider_from_custom()
-            self.toast.emit(self.tr("AI 后端尚未就绪，请稍候几秒再试"))
-            return
-        try:
-            cur = QSettings("HoudiniAI", "Assistant")
-            self.openCustomProviderDialog.emit(
-                str(cur.value("custom_url", "")),
-                str(cur.value("custom_key", "")),
-                str(cur.value("custom_model", "")),
-                str(cur.value("custom_proto", "openai")) == "anthropic",
-                str(cur.value("custom_context_limit", "128000")),
-                self._qbool(cur.value("custom_supports_vision", False), False),
-            )
-        except Exception as e:
-            self._info("Custom Provider", "设置失败：%s" % e)
-            if not MODEL_MAP.get("custom"):
-                self._revert_provider_from_custom()
-
-    @Slot(str, str, str, bool, str, bool, result=bool)
-    def submitCustomProvider(self, url, key, model, anthropic, context_limit, supports_vision=False):
-        if not self._session:
-            self._revert_provider_from_custom()
-            self.toast.emit(self.tr("AI 后端尚未就绪，请稍候几秒再试"))
-            return False
-        url = (url or "").strip()
-        key = (key or "").strip()
-        model = (model or "").strip()
-        ctx = self._to_int(context_limit, 128000)
-        if ctx <= 0:
-            ctx = 128000
-        if not url or not model:
-            if not MODEL_MAP.get("custom"):
-                self._revert_provider_from_custom()
-            self._info("Custom Provider", "API URL 和 Model name 不能为空。")
-            return False
-        if self._is_placeholder_custom_url(url):
-            self._info("Custom Provider", "API URL 不能使用 example.com/example.org 等示例地址，请填写真实 API 地址。")
-            return False
-        try:
-            self._session.client.set_custom_provider(url, key, True, bool(anthropic))
-            MODEL_MAP["custom"] = [model]
-            CONTEXT_LIMITS[model] = ctx
-            self._provider = "custom"
-            self._model_name = model
-            s = QSettings("HoudiniAI", "Assistant")
-            s.setValue("custom_url", url)
-            s.setValue("custom_key", key)
-            s.setValue("custom_model", model)
-            s.setValue("custom_proto", "anthropic" if anthropic else "openai")
-            s.setValue("custom_context_limit", str(ctx))
-            s.setValue("custom_supports_vision", bool(supports_vision))
-            self.providerChanged.emit()
-            self.modelChanged.emit()
-            self.tokensChanged.emit()
-            self._save_prefs()
-            self.toast.emit("已配置 Custom Provider：%s · %s ctx" % (model, self._fmt_k(ctx)))
-            return True
-        except Exception as e:
-            self._info("Custom Provider", "设置失败：%s" % e)
-            if not MODEL_MAP.get("custom"):
-                self._revert_provider_from_custom()
-            return False
-
-    @Slot()
-    def cancelCustomProvider(self):
-        if self._provider == "custom" and not MODEL_MAP.get("custom"):
-            self._revert_provider_from_custom()
-
     # ---- external browser / Meshy 网页入口 ----
     def _open_browser(self, url):
         """在系统默认浏览器打开一个 URL（PySide6/2 兼容）。"""
         try:
-            try:
-                from PySide6.QtGui import QDesktopServices
-                from PySide6.QtCore import QUrl
-            except ImportError:
-                from PySide2.QtGui import QDesktopServices
-                from PySide2.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            from PySide6.QtCore import QUrl
             QDesktopServices.openUrl(QUrl(url))
         except Exception as e:
             print("[controller] open url failed:", e)
@@ -2569,7 +2396,6 @@ class Controller(
                 self.toast.emit(self.tr("无法打开链接：") + str(url))
             except Exception:
                 pass
-
 
     # ---- node focus ----
 
@@ -2697,7 +2523,6 @@ class Controller(
                 self._gc_images()
         except Exception as e:
             print("[controller] restore failed:", e)
-
 
     @Slot()
     def stop(self):
@@ -3227,7 +3052,6 @@ class Controller(
 
     # ---- node-operation rows + Keep/Undo ----
 
-
     @Slot(str)
     def _ui_image(self, data_uri):
         self._blocks.append({"kind": "image", "src": self._externalize_image(data_uri)})
@@ -3241,17 +3065,13 @@ class Controller(
 
     # ---- todo card ----
 
-
     # ---- Meshy generation card ----
 
     # ---- Meshy concept-gallery card ----
 
-
     # ---- Meshy 云资产库（侧滑抽屉） ----
 
-
     # ---- Meshy 账号（API Key 即登录凭证；公开 API 无 OAuth 登录） ----
-
 
     # ---- python / system shell block ----
     @Slot(str)
@@ -3325,9 +3145,7 @@ class Controller(
         except Exception:
             return s.replace('\\"', '"').replace("\\n", "\n")
 
-
     # ---- batch undo / keep ----
-
 
     # ---- bare node-name resolution ----
     def _collect_node_names(self, a, r):
@@ -3357,23 +3175,6 @@ class Controller(
             return list(getattr(self._session, "tools", []) or [])
         except Exception:
             return list(getattr(self._session, "tools", []) or [])
-
-    def _latest_user_text(self):
-        try:
-            for msg in reversed(getattr(self._session, "history", []) or []):
-                if msg.get("role") != "user":
-                    continue
-                c = msg.get("content", "")
-                if isinstance(c, list):
-                    parts = []
-                    for p in c:
-                        if isinstance(p, dict) and p.get("type") == "text":
-                            parts.append(str(p.get("text", "")))
-                    return "\n".join(parts)
-                return str(c)
-        except Exception:
-            pass
-        return ""
 
     def _estimate_ctx(self):
         if not self._session:
@@ -3595,15 +3396,11 @@ class Controller(
             self._pending_ops -= 1
             self.pendingOpsChanged.emit()
 
-
     # ---- Plan mode ----
-
 
     # ---- confirm mode + ask_question (blocking UI cards) ----
 
-
     # ---- <think> splitter ----
-
 
     def _confirm_preview(self, tool_name, kwargs):
         """确认卡片的副标题：尽量给出"生成数量 + 预计 credits 花费"，
@@ -3940,7 +3737,6 @@ class Controller(
             pass
         if not stopped and hasattr(self, "_drain_next_queued"):
             self._drain_next_queued()
-
 
     # ---- markdown + code rendering of the final answer ----
 

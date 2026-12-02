@@ -9,10 +9,9 @@ Token 优化管理器
 - 费用计算 calculate_cost()
 """
 
-import json
 import re
-from typing import List, Dict, Any, Optional, Tuple
-from dataclasses import dataclass, field
+from typing import List, Dict, Any, Optional
+from dataclasses import dataclass
 from enum import Enum
 
 # ============================================================
@@ -249,19 +248,6 @@ def calculate_cost(
     return in_cost + out_cost
 
 
-def calculate_cost_from_stats(model: str, stats: dict) -> float:
-    """从聚合统计字典中计算费用"""
-    return calculate_cost(
-        model=model,
-        input_tokens=stats.get('input_tokens', stats.get('input', 0)),
-        output_tokens=stats.get('output_tokens', stats.get('output', 0)),
-        cache_hit=stats.get('cache_read', stats.get('cache_hit', stats.get('cache_hit_tokens', 0))),
-        cache_miss=stats.get('cache_miss', stats.get('cache_miss_tokens', 0)),
-        cache_write=stats.get('cache_write', stats.get('cache_write_tokens', 0)),
-        reasoning_tokens=stats.get('reasoning_tokens', stats.get('reasoning', 0)),
-    )
-
-
 # ============================================================
 # 压缩策略 & Token 预算
 # ============================================================
@@ -350,119 +336,6 @@ class TokenOptimizer:
             # 消息格式开销（role, 格式字符等）
             total += 4
         return total
-    
-    def compress_tool_result(self, result: Dict[str, Any], max_length: int = 200) -> str:
-        """压缩工具调用结果
-        
-        Args:
-            result: 工具执行结果
-            max_length: 最大字符数
-        
-        Returns:
-            压缩后的结果摘要
-        """
-        if not result:
-            return ""
-        
-        success = result.get('success', False)
-        if not success:
-            error = result.get('error', 'Unknown error')
-            return f"错误: {error[:max_length]}"
-        
-        result_text = result.get('result', '')
-        if not result_text:
-            return "成功"
-        
-        # 如果结果很短，直接返回
-        if len(result_text) <= max_length:
-            return f"{result_text}"
-        
-        # 提取关键信息
-        lines = [l.strip() for l in result_text.split('\n') if l.strip()]
-        
-        # 策略1: 提取第一行和最后一行
-        if len(lines) >= 2:
-            summary = f"{lines[0][:max_length//2]} ... {lines[-1][:max_length//2]}"
-        elif len(lines) == 1:
-            summary = f"{lines[0][:max_length]}"
-        else:
-            summary = f"{result_text[:max_length]}..."
-        
-        return summary
-    
-    def compress_messages(
-        self,
-        messages: List[Dict[str, Any]],
-        keep_recent: Optional[int] = None,
-        strategy: Optional[CompressionStrategy] = None
-    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-        """压缩消息列表
-        
-        Args:
-            messages: 原始消息列表
-            keep_recent: 保留最近 N 条消息（默认使用 budget 配置）
-            strategy: 压缩策略（默认使用 budget 配置）
-        
-        Returns:
-            (压缩后的消息列表, 压缩统计信息)
-        """
-        if not messages:
-            return [], {'compressed': 0, 'saved_tokens': 0}
-        
-        keep_recent = keep_recent or self.budget.keep_recent_messages
-        strategy = strategy or self.budget.strategy
-        
-        if len(messages) <= keep_recent:
-            return messages, {'compressed': 0, 'saved_tokens': 0}
-        
-        # 分离旧消息和新消息（先在原始角色上摘要，避免先强转 tool→assistant 导致工具统计死代码）
-        old_messages = messages[:-keep_recent] if len(messages) > keep_recent else []
-        recent_messages = list(messages[-keep_recent:]) if len(messages) >= keep_recent else list(messages)
-        # 确保保留的最近消息不以孤儿 tool 开头
-        while recent_messages and recent_messages[0].get('role') == 'tool':
-            old_messages.append(recent_messages.pop(0))
-
-        # 计算原始 token
-        original_tokens = self.calculate_message_tokens(messages)
-
-        # 根据策略压缩
-        compressed_messages = []
-        if old_messages:
-            if strategy == CompressionStrategy.AGGRESSIVE:
-                summary = self._generate_aggressive_summary(old_messages)
-            elif strategy == CompressionStrategy.CONSERVATIVE:
-                summary = self._generate_conservative_summary(old_messages)
-            else:  # BALANCED
-                summary = self._generate_balanced_summary(old_messages)
-
-            if summary:
-                compressed_messages.append({
-                    'role': 'user',
-                    'content': summary
-                })
-                if recent_messages and recent_messages[0].get('role') == 'user':
-                    compressed_messages.append({
-                        'role': 'assistant',
-                        'content': '已了解上述历史对话摘要，将继续协助你。'
-                    })
-
-        # 保留最近的消息
-        compressed_messages.extend(recent_messages)
-        
-        # 计算节省的 token
-        compressed_tokens = self.calculate_message_tokens(compressed_messages)
-        saved_tokens = original_tokens - compressed_tokens
-        
-        stats = {
-            'compressed': len(old_messages),
-            'kept': len(recent_messages),
-            'original_tokens': original_tokens,
-            'compressed_tokens': compressed_tokens,
-            'saved_tokens': saved_tokens,
-            'saved_percent': (saved_tokens / original_tokens * 100) if original_tokens > 0 else 0
-        }
-        
-        return compressed_messages, stats
     
     def _generate_balanced_summary(self, messages: List[Dict[str, Any]]) -> str:
         """生成平衡摘要（默认策略）"""
@@ -580,140 +453,6 @@ class TokenOptimizer:
         
         return "\n".join(parts)
     
-    def optimize_tool_results(
-        self,
-        tool_calls_history: List[Dict[str, Any]],
-        max_result_length: int = 150
-    ) -> List[Dict[str, Any]]:
-        """优化工具调用历史，压缩结果"""
-        optimized = []
-        
-        for call in tool_calls_history:
-            result = call.get('result', {})
-            
-            if isinstance(result, dict):
-                compressed_result = self.compress_tool_result(result, max_result_length)
-                optimized_call = call.copy()
-                optimized_call['result'] = {
-                    'success': result.get('success', False),
-                    'summary': compressed_result,
-                    'original_length': len(str(result.get('result', '')))
-                }
-                optimized.append(optimized_call)
-            else:
-                optimized.append(call)
-        
-        return optimized
-    
-    def should_compress(self, current_tokens: int, limit: Optional[int] = None) -> Tuple[bool, str]:
-        """判断是否应该压缩"""
-        limit = limit or self.budget.max_tokens
-        
-        if current_tokens >= limit * self.budget.emergency_threshold:
-            return True, f"紧急压缩: Token 使用 {current_tokens}/{limit} ({current_tokens/limit*100:.1f}%)"
-        
-        if current_tokens >= limit * self.budget.compression_threshold:
-            return True, f"建议压缩: Token 使用 {current_tokens}/{limit} ({current_tokens/limit*100:.1f}%)"
-        
-        if current_tokens >= limit * self.budget.warning_threshold:
-            return False, f"警告: Token 使用 {current_tokens}/{limit} ({current_tokens/limit*100:.1f}%)"
-        
-        return False, ""
-    
-    def optimize_system_prompt(self, prompt: str, max_length: int = 2000) -> str:
-        """优化系统提示，移除冗余内容"""
-        if len(prompt) <= max_length:
-            return prompt
-        
-        lines = [l for l in prompt.split('\n') if l.strip()]
-        
-        seen = set()
-        unique_lines = []
-        for line in lines:
-            key = line[:50].strip()
-            if key not in seen:
-                seen.add(key)
-                unique_lines.append(line)
-        
-        optimized = '\n'.join(unique_lines)
-        
-        if len(optimized) > max_length:
-            optimized = optimized[:max_length] + "...\n[系统提示已优化以节省 token]"
-        
-        return optimized
-    
-    def filter_redundant_messages(
-        self,
-        messages: List[Dict[str, Any]],
-        keep_patterns: Optional[List[str]] = None
-    ) -> List[Dict[str, Any]]:
-        """过滤冗余消息"""
-        if not keep_patterns:
-            keep_patterns = ['错误', 'error', '成功', '完成', '创建', '删除']
-        
-        filtered = []
-        
-        for msg in messages:
-            content = _content_to_text(msg.get('content', '')).lower()
-            role = msg.get('role', '')
-            
-            if role == 'system':
-                filtered.append(msg)
-                continue
-            
-            if role == 'tool':
-                tool_name = msg.get('name', 'unknown')
-                content = msg.get('content', '')
-                filtered.append({
-                    'role': 'assistant',
-                    'content': f"[工具结果] {tool_name}: {content}"
-                })
-                continue
-            
-            is_important = any(pattern.lower() in content for pattern in keep_patterns)
-            
-            if is_important or len(filtered) < 5:
-                filtered.append(msg)
-        
-        return filtered
-    
-    def get_optimization_report(
-        self,
-        messages: List[Dict[str, Any]],
-        current_tokens: int,
-        limit: Optional[int] = None
-    ) -> Dict[str, Any]:
-        """生成优化报告"""
-        limit = limit or self.budget.max_tokens
-        
-        report = {
-            'current_tokens': current_tokens,
-            'limit': limit,
-            'usage_percent': (current_tokens / limit * 100) if limit > 0 else 0,
-            'should_compress': False,
-            'compression_recommendation': '',
-            'estimated_savings': 0,
-            'suggestions': []
-        }
-        
-        should_compress, reason = self.should_compress(current_tokens, limit)
-        report['should_compress'] = should_compress
-        report['compression_recommendation'] = reason
-        
-        if should_compress:
-            compressed, stats = self.compress_messages(messages)
-            report['estimated_savings'] = stats.get('saved_tokens', 0)
-            report['suggestions'].append(f"压缩后可节省约 {stats.get('saved_percent', 0):.1f}% token")
-        
-        if current_tokens > limit * 0.5:
-            report['suggestions'].append("考虑使用缓存功能保存当前对话")
-        
-        tool_results = [m for m in messages if m.get('role') == 'tool']
-        if len(tool_results) > 10:
-            report['suggestions'].append(f"有 {len(tool_results)} 条工具结果，建议压缩")
-        
-        return report
-
 
 # ============================================================
 # LLM 驱动的对话摘要器
@@ -794,12 +533,6 @@ Conversation to compact:
         return '\n'.join(lines)
 
     @classmethod
-    def format_rounds_for_summary(cls, rounds: list, max_total_chars: int = 48000) -> str:
-        """将多轮对话格式化为可供摘要的纯文本。"""
-        flat = [m for r in rounds for m in r]
-        return cls.format_messages_for_summary(flat, max_total_chars=max_total_chars)
-
-    @classmethod
     def summarize_messages(cls, ai_client, messages: list,
                            model: str = 'deepseek-v4-flash',
                            provider: str = 'deepseek',
@@ -868,12 +601,3 @@ Conversation to compact:
             print(f"[LLMSummarizer] 摘要生成失败: {e}")
             return None
 
-    @classmethod
-    def summarize_rounds(cls, ai_client, rounds: list,
-                         model: str = 'deepseek-v4-flash',
-                         provider: str = 'deepseek') -> Optional[str]:
-        """兼容按轮次列表调用的摘要入口。"""
-        if not rounds:
-            return None
-        flat = [m for r in rounds for m in r]
-        return cls.summarize_messages(ai_client, flat, model=model, provider=provider)

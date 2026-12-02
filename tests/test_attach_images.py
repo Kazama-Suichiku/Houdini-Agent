@@ -10,7 +10,8 @@ pytest.importorskip("PySide6")
 
 @pytest.fixture
 def ctl(monkeypatch):
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     c = Controller(ChatModel())
     monkeypatch.setattr(c, "_current_model_supports_vision", lambda: True)
     return c

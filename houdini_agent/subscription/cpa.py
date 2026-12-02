@@ -952,10 +952,6 @@ class CPAManager:
             pass
         return True
 
-    def login_in_progress(self) -> bool:
-        with self._lock:
-            return self._login is not None
-
 
 def _detect_image_mime(raw: bytes) -> str:
     if raw.startswith(b"\x89PNG\r\n\x1a\n"):

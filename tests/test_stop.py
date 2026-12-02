@@ -82,7 +82,8 @@ def test_stop_before_first_byte():
 
 def test_controller_marks_running_things_stopped():
     from PySide6.QtWidgets import QApplication
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     QApplication.instance() or QApplication([])
     c = Controller(ChatModel())
     c._blocks = [
@@ -104,7 +105,8 @@ def test_tool_row_appears_while_arguments_stream():
     """对齐 Claude：模型写工具参数时过程组里就有这个工具的运行行；执行沿用同一行；
     参数写到一半就没下文的调用（被截断 / 停止）在回合结束时拿掉。不再出现参数 JSON 代码块。"""
     from PySide6.QtWidgets import QApplication
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     QApplication.instance() or QApplication([])
     c = Controller(ChatModel())
     c._blocks, c._exec_block, c._think_block = [], None, None

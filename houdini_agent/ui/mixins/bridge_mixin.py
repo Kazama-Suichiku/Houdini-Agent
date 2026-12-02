@@ -4,10 +4,10 @@
 import json
 import os
 import time
-import queue
 import threading
-import uuid
-from ..controller_shared import Slot, _BRIDGE_LOST_MSG
+from PySide6.QtCore import Slot
+
+from ..controller_shared import _BRIDGE_LOST_MSG
 from ...bridge.client import BridgeBusyError
 
 
@@ -125,31 +125,6 @@ class ControllerBridgeMixin:
         self.houdiniInstancesChanged.emit()
         self.toast.emit(self.tr("已切换到 ") + chosen_lbl)
         self.refreshContext()
-
-    def _houdini_connected(self):
-        """会话存在且 Bridge 仍可达。关闭 Houdini 后 _session 可能仍在、但 bridge 已断，
-        故用一次 ping 作为"是否真连着"的可靠信号。"""
-        s = self._session
-        if not s:
-            return False
-        b = getattr(s, "bridge", None)
-        if b is None:
-            return False
-        try:
-            return b.ping() is not None
-        except Exception:
-            return False
-
-    def _prompt_open_houdini(self, what):
-        """断开时引导用户打开 Houdini：说明情况 + 请求弹启动器（外部 exe 由协调器接住）。"""
-        try:
-            self.toast.emit(self.tr("Houdini 未连接，%s 需要先连接 Houdini，正在打开启动器…") % what)
-        except Exception:
-            pass
-        try:
-            self.requestOpenHoudini.emit()
-        except Exception:
-            pass
 
     @Slot(str)
     def focusNode(self, path):

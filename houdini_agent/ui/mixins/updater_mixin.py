@@ -18,7 +18,7 @@
 import json
 import sys
 import threading
-from ..controller_shared import QTimer, Slot
+from PySide6.QtCore import QTimer, Slot
 
 
 class ControllerUpdaterMixin:

@@ -4,10 +4,10 @@
 import json
 import os
 import re
-import time
-import uuid
 from pathlib import Path
-from ..controller_shared import Slot, _TPL_HOU, _TPL_MESHY
+from PySide6.QtCore import Slot
+
+from ..controller_shared import _TPL_HOU, _TPL_MESHY
 
 
 class ControllerManagementMixin:
@@ -47,20 +47,14 @@ class ControllerManagementMixin:
     @Slot(str, str, bool, result=str)
     def pickFile(self, title, name_filter, save):
         """title 对话框标题；name_filter 如 "JSON (*.json)"；save=True 为另存为。返回本机路径或空串。"""
-        try:
-            from PySide6.QtWidgets import QFileDialog
-        except ImportError:
-            from PySide2.QtWidgets import QFileDialog
+        from PySide6.QtWidgets import QFileDialog
         fn = QFileDialog.getSaveFileName if save else QFileDialog.getOpenFileName
         path, _ = fn(None, title or "", "", name_filter or "")
         return path or ""
 
     @Slot(str, result=str)
     def pickFolder(self, title):
-        try:
-            from PySide6.QtWidgets import QFileDialog
-        except ImportError:
-            from PySide2.QtWidgets import QFileDialog
+        from PySide6.QtWidgets import QFileDialog
         return QFileDialog.getExistingDirectory(None, title or "") or ""
 
     @Slot()

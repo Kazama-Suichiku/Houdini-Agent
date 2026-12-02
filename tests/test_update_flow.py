@@ -33,7 +33,8 @@ def test_failed_update_record(monkeypatch):
 @pytest.fixture
 def ctrl():
     from PySide6.QtWidgets import QApplication
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     QApplication.instance() or QApplication([])
     return Controller(ChatModel())
 

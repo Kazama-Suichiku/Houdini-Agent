@@ -189,47 +189,6 @@ class MeshyClient:
             body["image_url"] = image
         return self._post("image-to-3d", body)
 
-    def create_text_to_3d_preview(self, prompt, topology="triangle",
-                                  target_polycount=30000, ai_model="latest",
-                                  target_formats=None, model_type=None,
-                                  geometry_resolution=None, pose_mode=None):
-        body = {
-            "mode": "preview",
-            "prompt": prompt,
-            "topology": topology,
-            "target_polycount": int(target_polycount),
-            "ai_model": ai_model,
-            "target_formats": target_formats or ["glb"],
-        }
-        if model_type:
-            body["model_type"] = model_type
-            if model_type == "smart-topology":
-                body.pop("topology", None)   # smart-topology 仅接受 triangle，省略即可
-        if geometry_resolution in ("2k", "4k"):
-            body["geometry_resolution"] = geometry_resolution
-        if pose_mode in ("a-pose", "t-pose"):
-            body["pose_mode"] = pose_mode
-        return self._post("text-to-3d", body)
-
-    def create_text_to_3d_refine(self, preview_task_id, enable_pbr=True,
-                                 texture_prompt=None, texture_image_url=None,
-                                 ai_model="latest", target_formats=None,
-                                 texture_resolution=None):
-        body = {
-            "mode": "refine",
-            "preview_task_id": preview_task_id,
-            "enable_pbr": bool(enable_pbr),
-            "ai_model": ai_model,
-            "target_formats": target_formats or ["glb"],
-        }
-        if texture_prompt:
-            body["texture_prompt"] = texture_prompt
-        if texture_image_url:
-            body["texture_image_url"] = texture_image_url
-        if texture_resolution in ("2k", "4k", "8k"):
-            body["texture_resolution"] = texture_resolution
-        return self._post("text-to-3d", body)
-
     def create_multi_image_to_3d(self, image_urls, target_polycount=30000,
                                  ai_model="latest", topology="triangle",
                                  should_texture=True, enable_pbr=True,

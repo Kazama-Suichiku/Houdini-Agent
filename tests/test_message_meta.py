@@ -8,7 +8,8 @@ pytest.importorskip("PySide6")
 
 @pytest.fixture
 def ctl():
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     return Controller(ChatModel())
 
 

@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """核心现代化改造回归测试（Phase 1-4）。"""
-import json
 import threading
 
 import pytest
@@ -235,7 +234,8 @@ def test_modularized_controller_exposes_all_mixin_slots_and_local_dispatch():
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PySide6.QtCore import QCoreApplication
     _app = QCoreApplication.instance() or QCoreApplication([])
-    from houdini_agent.ui.controller import Controller, ChatModel
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
 
     ctl = Controller(ChatModel())
     mo = ctl.metaObject()

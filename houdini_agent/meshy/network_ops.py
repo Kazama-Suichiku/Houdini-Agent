@@ -744,7 +744,6 @@ def concepts_to_3d(concepts, enable_pbr=True, topology="triangle",
     client = MeshyClient()
     total = max(1, len(concepts))
     results = [None] * total
-    completed = [0]
     lock = threading.Lock()
 
     prog = [0] * total

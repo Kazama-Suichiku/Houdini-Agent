@@ -5,7 +5,6 @@
 - Session history back/forward navigation + pruning on delete
 - Direct toggle slots (confirmMode / memoryEnabled)
 - Right Inspector aggregated state (inspectorState)
-- In-conversation search (findInChat)
 """
 
 import os
@@ -17,7 +16,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 @pytest.fixture
 def ctrl(tmp_path):
     from PySide6.QtWidgets import QApplication
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
 
     app = QApplication.instance() or QApplication([])
     model = ChatModel()
@@ -62,7 +62,8 @@ def test_session_fork_rename_pin_and_persistence(ctrl):
     # Persist and restore into a fresh Controller.
     # _save_all 的会话写盘在后台线程（UI 不卡顿）；这里模拟"写完才关 App"的
     # 真实顺序：flush=True 同步等在途写完成，再由新 Controller restore。
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     ctrl._save_all(flush=True)
     c2 = Controller(ChatModel())
     c2._cache_dir = ctrl._cache_dir
@@ -136,28 +137,8 @@ def test_direct_toggles_and_inspector_state(ctrl):
     assert 0.0 <= st["ctxPct"] <= 1.0
 
 
-def test_find_in_chat(ctrl):
-    ctrl._model.load([
-        {"type": "user", "payload": {"text": "用 volume wrangle 雕刻河道", "images": []}},
-        {"type": "ai", "payload": {"blocks": [
-            {"kind": "prose", "text": "正在创建节点"},
-            {"kind": "code", "code": "@height -= fit(dist, 0, 5, 1, 0);"},
-        ]}},
-        {"type": "plan", "payload": {"title": "Terrain Plan", "steps": [{"title": "Run wrangle"}]}},
-    ])
-
-    hits = ctrl.findInChat("WRANGLE")
-    assert [h["row"] for h in hits] == [0, 2]
-
-    hits_code = ctrl.findInChat("@height")
-    assert [h["row"] for h in hits_code] == [1]
-
-    assert ctrl.findInChat("") == []
-    assert ctrl.findInChat("nonexistent_token_xyz") == []
-
-
 def test_react_chronological_thinking_and_nodeop_grouping(ctrl):
-    from houdini_agent.ui.controller import BlockModel
+    from houdini_agent.ui.controller_shared import BlockModel
 
     ctrl._bm = BlockModel()
     ctrl._model.load([{"type": "ai", "payload": {"bm": ctrl._bm}}])
@@ -219,7 +200,7 @@ def test_react_chronological_thinking_and_nodeop_grouping(ctrl):
 
 
 def test_message_actions_checkpoints_and_artifacts(ctrl):
-    from houdini_agent.ui.controller import BlockModel
+    from houdini_agent.ui.controller_shared import BlockModel
 
     bm1 = BlockModel([
         {"kind": "prose", "text": "Created box", "html": "<p>Created box</p>"},
@@ -324,8 +305,6 @@ def test_granular_permissions_queue_projects_bundle_watch_and_palette(ctrl, tmp_
     assert any(it["val"] == "open_artifacts" for it in res)
 
 
-
-
 def test_steer_read_mid_turn_lands_in_place(ctrl):
     """模型在迭代边界读到运行中消息：之前的工具组与正文固定在原位，气泡落在后面，之后的输出另起一段。"""
     ctrl._running = True
@@ -348,7 +327,6 @@ def test_steer_read_mid_turn_lands_in_place(ctrl):
     assert [b["kind"] for b in ctrl._blocks] == ["exec", "prose", "steer", "prose"]
     assert ctrl._take_steer_inject() == ""
     ctrl._running = False
-
 
 
 def test_text_and_tools_stay_in_chronological_order(ctrl):

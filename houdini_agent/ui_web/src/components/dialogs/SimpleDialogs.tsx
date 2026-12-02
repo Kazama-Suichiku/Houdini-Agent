@@ -5,8 +5,8 @@ import { Check, Copy, Eye, EyeOff, ExternalLink, Monitor, Plus, RefreshCw } from
 import { Button, IconButton, Spinner, cx } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
-import { Badge, Field, Modal, Segmented, TextInput, fmtK } from "./kit";
-import { openDialog, rpc, rpcSafe } from "./rpc";
+import { Badge, Field, Modal, TextInput, fmtK } from "./kit";
+import { rpc, rpcSafe } from "./rpc";
 
 /* ---------------- confirm ---------------- */
 
@@ -127,68 +127,6 @@ export function ApiKeyDialog({ provider, onClose }: { provider: string | null; o
             onClick={() => setShow((s) => !s)} />
         </div>
       </Field>
-    </Modal>
-  );
-}
-
-/* ---------------- custom provider (旧单一入口：openCustomProviderDialog) ---------------- */
-
-export interface CustomReq { url: string; key: string; model: string; anthropic: boolean; context: string; vision: boolean }
-
-export function CustomProviderDialog({ req, onClose }: { req: CustomReq | null; onClose: () => void }) {
-  const lang = useLang();
-  const [f, setF] = useState<CustomReq | null>(req);
-  const submitted = useRef(false);
-  useEffect(() => {
-    setF(req);
-    submitted.current = false;
-  }, [req]);
-  if (!req || !f) return null;
-  const close = () => {
-    if (!submitted.current) rpc("cancelCustomProvider").catch(() => {});
-    onClose();
-  };
-  const submit = async () => {
-    const ok = await rpcSafe<boolean>(false, "submitCustomProvider", f.url, f.key, f.model, f.anthropic, f.context, f.vision);
-    if (ok) {
-      submitted.current = true;
-      onClose();
-    }
-  };
-  const set = (p: Partial<CustomReq>) => setF((x) => (x ? { ...x, ...p } : x));
-  return (
-    <Modal open onClose={close} width={500} title={t(lang, "自定义 Provider", "Custom provider")}
-      subtitle={t(lang, "OpenAI 或 Anthropic 兼容的接口。要管理多个供应商，请到设置 › 模型与供应商。", "Any OpenAI- or Anthropic-compatible endpoint. Manage several providers in Settings › Models.")}
-      footer={(
-        <>
-          <div className="kit-foot-left">
-            <button className="kit-link" onClick={() => {
-              close();
-              openDialog("settings", { page: "models" });
-            }}>{t(lang, "打开供应商管理", "Open provider manager")}</button>
-          </div>
-          <Button variant="ghost" onClick={close}>{t(lang, "取消", "Cancel")}</Button>
-          <Button variant="primary" onClick={submit}>{t(lang, "提交", "Submit")}</Button>
-        </>
-      )}>
-      <div className="dlg-form">
-        <Field label="API URL"><TextInput mono value={f.url} placeholder="https://api.example.com/v1" onChange={(e) => set({ url: e.target.value })} /></Field>
-        <Field label="API Key"><TextInput mono type="password" value={f.key} placeholder="optional" onChange={(e) => set({ key: e.target.value })} /></Field>
-        <div className="dlg-form-2">
-          <Field label={t(lang, "模型", "Model")}><TextInput mono value={f.model} placeholder="model-name" onChange={(e) => set({ model: e.target.value })} /></Field>
-          <Field label={t(lang, "上下文窗口", "Context window")}><TextInput mono value={f.context} placeholder="128000" onChange={(e) => set({ context: e.target.value })} /></Field>
-        </div>
-        <div className="dlg-form-2">
-          <Field label={t(lang, "协议", "Protocol")}>
-            <Segmented value={f.anthropic ? "a" : "o"} onChange={(k) => set({ anthropic: k === "a" })}
-              options={[{ key: "o", label: "OpenAI" }, { key: "a", label: "Anthropic" }]} />
-          </Field>
-          <Field label={t(lang, "图片输入", "Image input")}>
-            <Segmented value={f.vision ? "y" : "n"} onChange={(k) => set({ vision: k === "y" })}
-              options={[{ key: "y", label: t(lang, "支持", "Yes") }, { key: "n", label: t(lang, "不支持", "No") }]} />
-          </Field>
-        </div>
-      </div>
     </Modal>
   );
 }

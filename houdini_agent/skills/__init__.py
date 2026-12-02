@@ -10,7 +10,6 @@ Skill 注册表 & 加载器（Agent Skills 开放标准：文件夹 + SKILL.md +
 """
 
 import os
-import traceback
 from typing import Dict, Any, Optional, List
 from pathlib import Path
 
@@ -256,7 +255,6 @@ def _load_skillmd_from_dir(skill_dir: Path, prefix: str = "", source: str = "bui
 
 def _run_skillmd(name, rec, resource=""):
     """执行 SKILL.md skill：返回指令正文或指定资源文件内容（渐进披露）。"""
-    import os
     base = rec.get("dir")
     if base is None:
         return {"error": "skill 目录丢失"}
@@ -299,7 +297,6 @@ def _run_skillmd(name, rec, resource=""):
         return {"success": False, "error": "读取失败: %s" % e}
 
 
-
 def _get_user_skill_dir() -> Optional[Path]:
     """从 config/houdini_ai.ini 读取用户自定义 Skill 目录"""
     try:
@@ -320,7 +317,6 @@ def _get_user_skill_dir() -> Optional[Path]:
     except Exception:
         pass
     return None
-
 
 
 def get_user_skill_root(create: bool = False) -> Path:
@@ -365,8 +361,6 @@ def _load_all():
     _loaded = True
     if _registry:
         print(f"[Skills] 已加载 {len(_registry)} 个 skill: {', '.join(_registry.keys())}")
-
-
 
 
 def list_skills() -> List[Dict[str, Any]]:

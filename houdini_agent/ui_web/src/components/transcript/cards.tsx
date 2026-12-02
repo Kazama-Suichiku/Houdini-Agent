@@ -10,17 +10,10 @@ import { t, useLang, useSignal } from "../../hooks";
 import { useCtl } from "../../store";
 import { Button, Spinner, Tooltip, cx, pushToast } from "../ui";
 import { Markdown } from "../markdown/Markdown";
-import { LegacyHtml } from "../markdown/LegacyHtml";
 import { fileUrl, focusNode } from "../markdown/links";
 import { openLightbox } from "./Lightbox";
 
 /* ---------------- 正文 / 提示条 ---------------- */
-
-function stripTags(s: string) {
-  const d = document.createElement("div");
-  d.innerHTML = s;
-  return d.textContent || "";
-}
 
 export const Notice = memo(function Notice({ tone, text, hint }: { tone: "stopped" | "error"; text: string; hint?: string }) {
   const L = useLang();
@@ -49,15 +42,6 @@ export const ProseBlock = memo(function ProseBlock({ block }: { block: Block }) 
     return <Notice tone={block.notice} text={String(block.md || block.text || "")} hint={block.hint ? String(block.hint) : undefined} />;
   }
   if (typeof block.md === "string") return <Markdown text={block.md} />;
-  const html = String(block.html || "");
-  // 旧会话的停止 / 错误收尾（彩色 span）
-  const legacy = /^<span style='color:#(8a867e|b0443c)'>/.exec(html);
-  if (legacy) {
-    if (legacy[1] === "8a867e") return <Notice tone="stopped" text={stripTags(html).replace(/^■\s*/, "")} />;
-    const [main, ...rest] = html.split("<br>");
-    return <Notice tone="error" text={stripTags(main)} hint={rest.length ? stripTags(rest.join(" ")) : undefined} />;
-  }
-  if (html) return <LegacyHtml html={html} />;
   if (block.text) return <Markdown text={String(block.text)} />;
   return null;
 });

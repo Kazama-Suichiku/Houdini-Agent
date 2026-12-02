@@ -152,38 +152,6 @@ class TestInstallerSources:
         assert [s["url"] for s in srcs] == [updater._STABLE_INSTALLER_URL]
 
 
-class TestDownloadInstaller:
-    def test_wrong_checksum_tries_next_source(self, env, tmp_path, monkeypatch):
-        good = os.urandom(2 * 1024 * 1024)
-        stale = os.urandom(2 * 1024 * 1024)
-        sha = hashlib.sha256(good).hexdigest()
-        m = manifest(sha=sha, size=len(good))
-        updater._save_etag_cache({"manifest": m})
-        monkeypatch.setattr(updater.tempfile, "gettempdir", lambda: str(tmp_path))
-        # 官网版本化链接挂了，稳定链接给的是旧包 → 都不行；没有其它来源时应失败
-        env({m["installer"]["url"]: ConnectionError("down"),
-             updater._STABLE_INSTALLER_URL: Resp(200, content=stale)})
-        r = updater.download_installer()
-        assert not r["success"] and "校验值不符" in r["error"]
-        assert not os.path.exists(os.path.join(str(tmp_path), "HoudiniAgent-Setup-Update.exe"))
-        # 稳定链接换成新包后成功
-        env({m["installer"]["url"]: ConnectionError("down"),
-             updater._STABLE_INSTALLER_URL: Resp(200, content=good)})
-        progress = []
-        r = updater.download_installer(progress_callback=progress.append)
-        assert r["success"] and open(r["path"], "rb").read() == good
-        assert progress[-1] == 100
-
-    def test_size_mismatch_rejected(self, env, tmp_path, monkeypatch):
-        data = os.urandom(2 * 1024 * 1024)
-        updater._save_etag_cache({"release_data": release(asset_size=len(data) + 1)})
-        monkeypatch.setattr(updater.tempfile, "gettempdir", lambda: str(tmp_path))
-        env({"https://github.com/dl/HoudiniAgent-Setup-2.0.17.exe": Resp(200, content=data),
-             updater._STABLE_INSTALLER_URL: Resp(404)})
-        r = updater.download_installer()
-        assert not r["success"] and "文件大小不符" in r["error"]
-
-
 # ---------------------------------------------------------------- bug-class guard
 def test_no_qtimer_singleshot_inside_thread_targets():
     """在 Python 后台线程里调 QTimer.singleShot，回调永远不会执行（线程没有事件循环）。

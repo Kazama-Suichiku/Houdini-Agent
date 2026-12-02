@@ -4,7 +4,10 @@
 import json
 import threading
 import time
-from ..controller_shared import CONTEXT_LIMITS, MODEL_MAP, PROVIDER_LABELS, Slot, VISION_MODELS, catalog
+from PySide6.QtCore import Slot
+
+from houdini_agent.utils import model_catalog as catalog
+from ..controller_shared import CONTEXT_LIMITS, MODEL_MAP, PROVIDER_LABELS, VISION_MODELS
 
 
 class ControllerSubscriptionMixin:

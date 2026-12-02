@@ -481,13 +481,3 @@ def start():
 
 # ---------------------------------------------------------------- 本地统计（可选给 UI 用）
 
-def local_pending_summary():
-    """返回本地尚未上传的事件汇总（条数 + credits 合计），供 UI 显示。"""
-    events, _ = _read_spool()
-    total = 0
-    for e in events:
-        try:
-            total += int(e.get("credits") or 0)
-        except Exception:
-            pass
-    return {"pending": len(events), "pending_credits": total}

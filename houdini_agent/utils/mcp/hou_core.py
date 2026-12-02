@@ -19,21 +19,6 @@ except Exception:
     hou = None  # type: ignore
 
 
-def hou_available() -> bool:
-    """检查 Houdini API 是否可用"""
-    return hou is not None
-
-
-def resolve_node(path: str) -> Optional[Any]:
-    """通过路径获取节点，失败返回 None"""
-    if hou is None:
-        return None
-    try:
-        return hou.node(path)
-    except Exception:
-        return None
-
-
 def create_node(parent_path: str, node_type: str, node_name: str = "") -> Tuple[bool, str, Optional[Any]]:
     """创建节点
     
@@ -111,22 +96,6 @@ def set_parameter(node_path: str, param_name: str, value: Any) -> Tuple[bool, st
         return False, f"设置失败: {e}"
 
 
-def get_node_info(node_path: str) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
-    """获取节点信息"""
-    if hou is None:
-        return False, "Houdini 环境不可用", None
-    node = hou.node(node_path)
-    if not node:
-        return False, f"节点 '{node_path}' 不存在", None
-    info = {
-        "type": node.type().name(),
-        "path": node.path(),
-        "inputs": [i.path() for i in node.inputs() if i],
-        "outputs": [o.path() for o in node.outputs() if o],
-    }
-    return True, "查询成功", info
-
-
 def set_display_flag(node_path: str) -> Tuple[bool, str]:
     """设置节点显示标志"""
     if hou is None:
@@ -161,20 +130,6 @@ def check_errors(node_path: Optional[str] = None) -> Tuple[bool, str, List[str]]
             except Exception:
                 continue
         return True, (f"发现 {len(error_nodes)} 个错误节点" if error_nodes else "无错误节点"), error_nodes
-
-
-def layout_children(parent_path: str) -> Tuple[bool, str]:
-    """自动布局子节点"""
-    if hou is None:
-        return False, "Houdini 环境不可用"
-    parent = hou.node(parent_path)
-    if not parent:
-        return False, f"节点 '{parent_path}' 不存在"
-    try:
-        parent.layoutChildren()
-        return True, f"已自动布局 {parent_path} 的子节点"
-    except Exception as e:
-        return False, f"布局失败: {e}"
 
 
 # ============================================================

@@ -2,7 +2,7 @@
 """统一权限规则表：python/shell 跨执行器一致的 deny 语义。"""
 
 from houdini_agent.core.permissions import (
-    DENY_PATTERNS, CONFIRM_PATTERNS, classify_python, classify_shell, risk_labels,
+    classify_python, classify_shell,
 )
 
 
@@ -49,8 +49,6 @@ def test_python_shell_parity():
     # python open(w) 硬拦不变；shell 重定向属于 confirm 级（不 deny 但有标注）
     assert classify_python("open('x', 'w')")
     assert classify_shell("echo hi > out.txt") is None  # 非确认模式放行
-    labels = risk_labels("execute_shell", {"command": "echo hi > out.txt"})
-    assert labels and any("写文件" in l for l in labels)
 
 
 def test_safe_calls_pass():
@@ -61,18 +59,9 @@ def test_safe_calls_pass():
     assert classify_shell("hython scene.hip") is None
 
 
-def test_risk_labels_both_tools():
-    assert risk_labels("get_scene_summary", {}) == []
-    assert any("subprocess" in l for l in
-               risk_labels("execute_python", {"code": "import subprocess"}))
-    assert any("安装包" in l for l in
-               risk_labels("execute_shell", {"command": "pip install numpy"}))
-
-
 def test_no_regression_existing_patterns_covered():
     """旧 client._DANGEROUS_PATTERNS / _SHELL_DANGEROUS_PATTERNS 的每条语义
     都被统一表覆盖（防止统一时静默丢规则）。"""
-    import re
     # 旧 python 表的每条 pattern 仍在统一表里能拦到对应样本
     old_py = [
         ("os.remove('x')",), ("os.rmdir('x')",), ("shutil.rmtree('d')",),

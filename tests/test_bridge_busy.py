@@ -108,7 +108,8 @@ class FakeBridge:
 
 
 def _ctl(monkeypatch, bridge):
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     c = Controller(ChatModel())
     c._session = type("S", (), {"bridge": bridge})()
     monkeypatch.setattr(c, "_heal_bridge", lambda: False)

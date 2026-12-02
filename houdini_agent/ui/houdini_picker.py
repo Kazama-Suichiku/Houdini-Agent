@@ -4,15 +4,11 @@
     sel = pick_houdini(installs, parent)   # 返回所选 install dict，取消返回 None
 """
 
-try:
-    from PySide6.QtCore import QObject, Signal, Slot, Property, Qt, QSettings
-    from PySide6.QtWidgets import QDialog, QVBoxLayout
-except ImportError:  # Houdini <= 20.5 (Qt5)
-    from PySide2.QtCore import QObject, Signal, Slot, Property, Qt, QSettings
-    from PySide2.QtWidgets import QDialog, QVBoxLayout
+from PySide6.QtCore import QObject, Signal, Slot, Property, Qt, QSettings
+from PySide6.QtWidgets import QDialog, QVBoxLayout
 
 from . import web_host
-from .controller import ChatModel
+from .controller_shared import ChatModel
 
 
 class _PickerBridge(QObject):

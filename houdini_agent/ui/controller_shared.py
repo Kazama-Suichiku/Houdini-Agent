@@ -12,30 +12,11 @@ If the backend can't be constructed (e.g. running the standalone preview without
 Houdini/API keys), Controller falls back to a simulated streamed reply.
 """
 
-import base64
 import copy
-import hashlib
-import json
-import os
-import re
-import queue
-import shutil
-import sys
-import threading
-import time
-import uuid
-from pathlib import Path
 
-try:
-    from PySide6.QtCore import (
-        QAbstractListModel, QModelIndex, QObject, Qt, Signal, Slot, Property, QTimer, QSettings
-    )
-    import random
-except ImportError:  # Houdini <= 20.5 (Qt5)
-    from PySide2.QtCore import (
-        QAbstractListModel, QModelIndex, QObject, Qt, Signal, Slot, Property, QTimer, QSettings
-    )
-    import random
+from PySide6.QtCore import (
+    QAbstractListModel, QModelIndex, Qt
+)
 
 from houdini_agent.utils import model_catalog as catalog
 
@@ -422,9 +403,6 @@ class ChatModel(QAbstractListModel):
     def clear(self):
         self.beginResetModel(); self._items = []; self.endResetModel()
 
-    def items_copy(self):
-        return copy.deepcopy(self._items)
-
 
 ROLE_BLOCK = Qt.UserRole + 1
 
@@ -500,17 +478,6 @@ class BlockModel(QAbstractListModel):
                 start = None
         if start is not None:
             self.dataChanged.emit(self.index(start, 0), self.index(p - 1, 0), [ROLE_BLOCK])
-
-
-def wrap_ai_rows(rows):
-    """Wrap any AI row's plain block list into a BlockModel (for mock/preview)."""
-    for it in rows:
-        if it.get("type") == "ai":
-            pay = it.get("payload", {}) or {}
-            if "bm" not in pay:
-                rest = {k: v for k, v in pay.items() if k != "blocks"}
-                it["payload"] = dict(rest, bm=BlockModel(pay.get("blocks", [])))
-    return rows
 
 
 # ============================================================

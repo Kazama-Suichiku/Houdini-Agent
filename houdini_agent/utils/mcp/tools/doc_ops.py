@@ -30,57 +30,6 @@ class DocOpsMixin:
     _doc_page_cache: Dict[str, str] = {}
     _DOC_PAGE_SIZE = 2500  # 每页字符数
 
-    def search_documentation(self, node_type: str, category: str = "sop") -> Tuple[bool, str]:
-        """查询节点文档"""
-        if requests is None:
-            return False, "requests 模块未安装"
-
-        import time
-
-        # category 归一化：LLM 可能传 "rop"/"SOP" 等变体；不归一化的 URL 必 404
-        cat_low = (category or "sop").strip().lower()
-        hou_cat = self._CATEGORY_MAP.get(cat_low)
-        doc_category = (hou_cat or category or "sop").strip().lower()
-
-        base_url = "https://www.sidefx.com/docs/houdini/nodes"
-        doc_node_type = node_type.replace("::", "--")
-        doc_url = f"{base_url}/{doc_category}/{doc_node_type}.html"
-
-        settings = read_settings()
-        tries = max(1, settings.request_retries + 1)
-
-        last_exc = None
-        for _ in range(tries):
-            try:
-                response = requests.get(doc_url, timeout=settings.request_timeout)
-                if response.status_code == 404:
-                    return False, (f"未找到文档: {doc_category}/{node_type}。"
-                                   "请用 search_node_types 确认类别与节点名。")
-                response.raise_for_status()
-
-                content = response.text
-                title_match = re.search(r'<title>(.*?)</title>', content, re.IGNORECASE)
-                title = title_match.group(1) if title_match else f"{node_type} node"
-
-                summary = ""
-                summary_match = re.search(r'<div[^>]*class="[^"]*summary[^"]*"[^>]*>(.*?)</div>', content, re.DOTALL | re.IGNORECASE)
-                if summary_match:
-                    summary = re.sub(r'<[^>]+>', '', summary_match.group(1)).strip()
-
-                result = f"## {title}\n\n**文档链接**: {doc_url}\n\n"
-                if summary:
-                    result += f"**描述**: {summary}\n"
-
-                return True, result
-            except Exception as e:
-                last_exc = e
-                # 只重试瞬时错误（超时/连接）；DNS/SSL/403 重试也没用
-                if not isinstance(e, (requests.Timeout, requests.ConnectionError)):
-                    break
-                time.sleep(settings.request_backoff)
-
-        return False, f"查询失败: {doc_url}（{type(last_exc).__name__}: {last_exc}）"
-
     def _get_houdini_local_doc(self, node_type: str, category: str = "sop", page: int = 1) -> Tuple[bool, str]:
         """获取节点文档（多重降级策略，支持分页）
 

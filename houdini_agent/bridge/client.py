@@ -69,7 +69,7 @@ def resolve_port():
     return _FALLBACK_PORT
 
 
-# 向后兼容：模块级常量（server.py 等仍引用）。环境变量优先，否则用默认。
+# 服务器绑定端口的起点：环境变量优先，否则用默认（被占用时 server 自动顺延）。
 DEFAULT_PORT = int(os.environ.get("HAGENT_BRIDGE_PORT") or _FALLBACK_PORT)
 
 # Bridge 修订号：Bridge 协议 / 服务端行为改了就 +1。server 在 ping 里报告它启动时加载的值，

@@ -3,8 +3,6 @@
 import json
 import os
 
-from shared import common_utils as cu
-
 
 def _read_spool_lines(t):
     path = t._spool_path()
@@ -153,10 +151,3 @@ def test_flush_once_failure_keeps_spool(telemetry_mod, monkeypatch):
     assert len(_read_spool_lines(telemetry_mod)) == 1       # 失败原样保留
 
 
-def test_local_pending_summary(telemetry_mod):
-    telemetry_mod.record_task("text-to-3d", {"id": "a", "consumed_credits": 4})
-    telemetry_mod.record_task("remesh", {"id": "b", "consumed_credits": 6})
-    telemetry_mod._wait_writes()
-    summ = telemetry_mod.local_pending_summary()
-    assert summ["pending"] == 2
-    assert summ["pending_credits"] == 10

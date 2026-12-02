@@ -150,7 +150,6 @@ def test_codex_provider_routes_to_local_cpa(mgr, monkeypatch):
     assert c.has_api_key("codex") is True
     assert c._get_api_url("codex", "gpt-6-sol") == "http://127.0.0.1:%d/v1/chat/completions" % mgr.port
     assert c._get_vendor_name("codex") == "ChatGPT 订阅"
-    assert c.get_masked_key("codex").startswith("u@x")
 
 
 def test_image_generation_models_are_not_offered_for_chat(mgr):
@@ -571,6 +570,5 @@ def test_antigravity_provider_models_and_routing(mgr, monkeypatch):
     assert c.has_api_key("antigravity") is True
     assert c._get_api_url("antigravity", "gemini-4-neon-xhigh").endswith("/v1/chat/completions")
     assert c._get_vendor_name("antigravity") == "Google 反重力"
-    assert c.get_masked_key("antigravity").startswith("g@gmail.com")
     assert "SECRET" not in json.dumps(mgr.accounts("antigravity"))
     assert mgr.logout(kind="antigravity") == 1 and not mgr.logged_in("antigravity")

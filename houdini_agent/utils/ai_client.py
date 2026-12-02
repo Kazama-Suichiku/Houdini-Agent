@@ -6,14 +6,8 @@ OpenAI-compatible API client with Function Calling, streaming, and web search.
 
 import os
 import sys
-import json
-import ssl
-import time
-import re
-from typing import List, Dict, Optional, Any, Callable, Generator, Tuple
-from urllib.parse import quote_plus
+from typing import Dict, Optional, Callable
 
-from shared.common_utils import load_config, save_config
 
 # 强制使用本地 lib 目录中的依赖库
 _lib_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'lib')
@@ -33,7 +27,7 @@ except ImportError:
 
 
 # ============================================================
-# 联网搜索功能（从 web_searcher 模块导入，保持向后兼容）
+# 联网搜索（web_searcher 模块）
 # ============================================================
 
 from .web_searcher import WebSearcher
@@ -934,7 +928,6 @@ HOUDINI_TOOLS = [
 ]
 
 
-
 # ============================================================
 # Mixin 导入
 # ============================================================
@@ -961,7 +954,6 @@ class AIClient(AIClientContextMixin, AIClientProvidersMixin, AIClientStreamingMi
             'openrouter': self._read_api_key('openrouter'),
             'custom': self._read_api_key('custom'),
         }
-        self._ssl_context = self._create_ssl_context()
         self._web_searcher = WebSearcher()
         self._tool_executor: Optional[Callable[[str, dict], dict]] = None
         self._batch_tool_executor: Optional[Callable[[list], list]] = None
@@ -1000,14 +992,4 @@ class AIClient(AIClientContextMixin, AIClientProvidersMixin, AIClientStreamingMi
         """
         self._tool_executor = executor
 
-    def set_batch_tool_executor(self, executor: Callable[[list], list]):
-        """设置批量工具执行器（用于只读工具并行批处理）
 
-        executor 签名: (batch: [(tool_name, kwargs), ...]) -> [result_dict, ...]
-        如果未设置，批量执行会退化为逐个调用 _tool_executor。
-        """
-        self._batch_tool_executor = executor
-
-
-# 兼容旧代码
-OpenAIClient = AIClient

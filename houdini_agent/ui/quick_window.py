@@ -1,17 +1,12 @@
 # -*- coding: utf-8 -*-
 """全局快速指令窗（Ctrl+Shift+Space 唤起的悬浮输入条，Web 前端 #quick 路由）。"""
 
-try:
-    from PySide6.QtCore import QObject, Signal, Slot, Qt
-    from PySide6.QtGui import QGuiApplication
-    from PySide6.QtWidgets import QWidget, QVBoxLayout
-except ImportError:
-    from PySide2.QtCore import QObject, Signal, Slot, Qt
-    from PySide2.QtGui import QGuiApplication
-    from PySide2.QtWidgets import QWidget, QVBoxLayout
+from PySide6.QtCore import QObject, Signal, Slot, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QWidget, QVBoxLayout
 
 from . import web_host
-from .controller import ChatModel
+from .controller_shared import ChatModel
 
 
 class _QuickBridge(QObject):

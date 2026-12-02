@@ -33,7 +33,8 @@ def _tool(name):
 def test_breakdown_categories(monkeypatch):
     from houdini_agent.core import system_prompt as sp
     from houdini_agent.skills import _load_all, _registry
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     _load_all()
     skills_text = sp._routes_text() + "\n" + sp._other_skills_text()
     c = Controller(ChatModel())
@@ -41,7 +42,6 @@ def test_breakdown_categories(monkeypatch):
     monkeypatch.setattr(c, "_active_tools_for_context",
                         lambda: [_tool("create_node"), _tool("run_skill"), _tool("mcp__github__search")])
     monkeypatch.setattr(c, "_estimate_ctx", lambda: 0)
-    monkeypatch.setattr(c, "_latest_user_text", lambda: "hi")
     bd = c._estimate_breakdown()
     assert bd["n_system_tools"] == 2 and bd["n_mcp_tools"] == 1
     assert bd["system_tools"] > bd["mcp_tools"] > 0

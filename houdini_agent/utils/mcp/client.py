@@ -7,10 +7,9 @@ from __future__ import annotations
 
 import os
 import sys
-import re
 import time
 import json
-from typing import Any, Optional, Dict, List, Tuple
+from typing import Any, Optional, Dict, List
 from pathlib import Path
 
 try:
@@ -37,7 +36,6 @@ try:
 except ImportError:
     requests = None  # type: ignore
 
-from .settings import read_settings
 
 # 导入 RAG 检索系统
 try:
@@ -571,8 +569,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
     # ========================================
     # 系统 Shell 沙盒执行
     # ========================================
-
-
 
     # Shell 命令黑名单已统一到 houdini_agent/core/permissions.py（单一事实源）：
     # python 与 shell 的 deny 语义跨执行器一致，两份检查共享同一张表。
@@ -1251,7 +1247,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         # 视口截图
         "capture_viewport": "_tool_capture_viewport",
     }
-
 
     # 代码黑名单已统一到 houdini_agent/core/permissions.py（单一事实源）
     def _check_code_security(self, code: str) -> Optional[str]:

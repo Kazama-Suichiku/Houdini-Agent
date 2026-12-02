@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 import re
-from typing import Iterable, List, Optional
+from typing import Iterable, Optional
 
 MAX_TRUNCATION_RECOVERIES = 3
 MAX_STOP_HOOK_BLOCKS = 3

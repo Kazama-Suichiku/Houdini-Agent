@@ -83,8 +83,6 @@ class ExecOpsMixin:
 
         import io
         import sys
-        import traceback
-        import threading
 
         start_time = time.time()
         _stop_event = self._stop_event  # 缓存引用

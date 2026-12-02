@@ -743,22 +743,6 @@ class HoudiniDocIndex:
     # 查询 API
     # ==========================================================
 
-    def lookup_node(self, node_type: str) -> Optional[NodeDoc]:
-        """精确查找节点"""
-        doc = self.node_index.get(node_type)
-        if doc:
-            return doc
-        alias = self._node_aliases.get(node_type.lower().replace(" ", ""))
-        return self.node_index.get(alias) if alias else None
-
-    def lookup_vex(self, func_name: str) -> Optional[VexDoc]:
-        """精确查找 VEX 函数"""
-        return self.vex_index.get(func_name) or self.vex_index.get(func_name.lower())
-
-    def lookup_hom(self, name: str) -> Optional[HomDoc]:
-        """精确查找 HOM 类/方法"""
-        return self.hom_index.get(name)
-
     _QUERY_STOP = frozenset({"the", "a", "an", "to", "on", "of", "in", "for", "with", "and", "or",
                              "by", "from", "into", "at", "node", "nodes", "sop", "houdini", "how", "use"})
 

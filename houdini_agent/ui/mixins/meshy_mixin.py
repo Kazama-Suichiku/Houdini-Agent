@@ -3,10 +3,10 @@
 
 import json
 import os
-import queue
 import threading
-import time
-from ..controller_shared import BlockModel, MESHY_LABELS, Slot, _MESHY_URLS, _MESHY_UTM, _meshy
+from PySide6.QtCore import Slot
+
+from ..controller_shared import MESHY_LABELS, _MESHY_URLS, _MESHY_UTM, _meshy
 
 
 class ControllerMeshyMixin:
@@ -18,16 +18,6 @@ class ControllerMeshyMixin:
             return
         sep = "&" if "?" in base else "?"
         self._open_browser(base + sep + _MESHY_UTM)
-
-    @Slot(str, result=str)
-    def imageModelDisplayName(self, spec=""):
-        """生图模型短显示名（画廊按钮 / 提示用）。"""
-        s = str(spec or "").strip() or self._effective_default_image_model()
-        if s.startswith("codex:"):
-            return "Codex · " + s[6:]
-        if s.startswith("meshy:"):
-            return s[6:]
-        return s
 
     @Slot(result="QVariantList")
     def meshyImageModelOptions(self):
@@ -114,28 +104,6 @@ class ControllerMeshyMixin:
             self.toast.emit(self.tr("Codex 生图模型已更新") + suffix)
         else:
             self.toast.emit(self.tr("同步 Codex 生图模型失败：") + str(d.get("error") or ""))
-
-    @Slot(str, result="QVariantList")
-    def imageModelItems(self, current=""):
-        """生图模型下拉项（画廊里"弹窗选模型"用）。已登录 Codex 时同时列出 Codex 与 Meshy 模型。"""
-        cur = str(current or "").strip() or self._effective_default_image_model()
-        meshy_models = [(val, self.tr(lbl)) for val, lbl in self._MESHY_IMAGE_CHOICES]
-        show_codex = self._codex_logged_in() or cur.startswith("codex:")
-        if not show_codex:
-            return [{"label": lbl, "val": val, "checked": (val == cur)}
-                    for val, lbl in meshy_models]
-        cmodels = self._codex_image_models()
-        if cur.startswith("codex:"):
-            cm = cur[6:]
-            if cm and cm not in cmodels:
-                cmodels.append(cm)
-        items = [{"label": "Codex · " + m, "val": "codex:" + m, "checked": ("codex:" + m == cur)}
-                 for m in cmodels]
-        if items:
-            items.append({"sep": True})
-        items.extend({"label": "Meshy · " + lbl, "val": val, "checked": (val == cur)}
-                     for val, lbl in meshy_models)
-        return items
 
     @Slot(str)
     def composePrefill(self, text):
@@ -381,7 +349,6 @@ class ControllerMeshyMixin:
             prompt_list = [prompt] * cnt
         else:
             return {"success": False, "error": "缺少 prompt 或 prompts"}
-        card_prompt = prompt or prompt_list[0]
         raw_model = str(kwargs.get("ai_model") or "").strip()
         ai_model = raw_model if raw_model else self._effective_default_image_model()
         aspect_ratio = kwargs.get("aspect_ratio", "1:1")
@@ -546,14 +513,13 @@ class ControllerMeshyMixin:
         """Parallel multi-generation for a batch-capable Meshy tool (count>1):
         generate N variants concurrently, fill gallery slots as each finishes,
         then show the result thumbnails. Returns all GLBs for the agent to import.
-        Non-interactive (no pick step) — reuses the gallery card via _sigConcept.
+        Non-interactive (no pick step).
         可「转入后台」：长时间的 count>1 批量生成不再独占 agent 线程。"""
         count = max(1, min(int(count or 1), getattr(_meshy, "MAX_PARALLEL", 4)))
         self._int_seq += 1
         token = "batch%d" % self._int_seq
         labels = {"meshy_image_to_3d": "图生3D", "meshy_retexture": "重打材质",
                   "meshy_remesh": "重拓扑"}
-        title = "%s ×%d" % (labels.get(tool_name, tool_name), count)
         label = labels.get(tool_name, tool_name)
 
         bg_evt = threading.Event()
@@ -732,12 +698,6 @@ class ControllerMeshyMixin:
         except Exception:
             pass
 
-    @Slot(str)
-    def _ui_concept(self, js):
-        # 【画廊已移除】保留 slot 以防残留信号连接；直接忽略。
-        return
-
-    @Slot(str, str)
     @Slot()
     def toggleLibrary(self):
         self.setLibraryOpen(not self._library_open)

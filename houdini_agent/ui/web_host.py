@@ -10,20 +10,14 @@
 import os
 from pathlib import Path
 
-try:
-    from PySide6.QtCore import QUrl, QFile, QIODevice, Qt
-    from PySide6.QtWebChannel import QWebChannel
-    from PySide6.QtWebEngineCore import QWebEngineScript, QWebEngineSettings, QWebEnginePage
-    from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtGui import QColor, QDesktopServices
-except ImportError:  # Houdini <= 20.5 (Qt5)
-    from PySide2.QtCore import QUrl, QFile, QIODevice, Qt
-    from PySide2.QtWebChannel import QWebChannel
-    from PySide2.QtWebEngineWidgets import (QWebEngineView, QWebEngineScript,
-                                            QWebEngineSettings, QWebEnginePage)
-    from PySide2.QtGui import QColor, QDesktopServices
+from PySide6.QtCore import QUrl, QFile, QIODevice, Qt
+from PySide6.QtWebChannel import QWebChannel
+from PySide6.QtWebEngineCore import QWebEngineScript, QWebEngineSettings, QWebEnginePage
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtGui import QColor, QDesktopServices
 
-from .controller import ChatModel, Controller
+from .controller import Controller
+from .controller_shared import ChatModel
 from .web_bridge import WebBridge
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "ui_web"

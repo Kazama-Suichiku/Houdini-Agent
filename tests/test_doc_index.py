@@ -23,15 +23,6 @@ def test_parse_metadata_before_title():
     assert d["title"] == "Nice Title" and d["internal"] == "x" and d["tags"] == "a, b" and d["description"] == "Desc."
 
 
-def test_hom_functions_and_return_types_are_indexed(idx):
-    g = idx.lookup_hom("hou.undos.group")
-    assert g is not None and "UndosGroup" in g.signature and not g.description.startswith("#")
-    assert idx.lookup_hom("hou.GeometryViewport.useDefaultCamera") is not None
-    methods = [v for v in idx.hom_index.values() if v.doc_type == "method"]
-    assert len(methods) > 5000
-    assert not any(v.description.startswith("#cppname") for v in idx.hom_index.values())
-
-
 def test_natural_language_ranking(idx):
     names = [r["name"] for r in idx.search("scatter points on surface", 3)]
     assert "scatter" in names

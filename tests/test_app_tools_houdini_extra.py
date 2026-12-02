@@ -78,7 +78,6 @@ def test_module_registered_and_sets():
     assert hx.READONLY == {"capture_houdini_window"}
     for n in ("save_as_hda", "set_node_flags", "rename_node", "set_parm_expression", "set_keyframes"):
         assert n in hx.CONFIRM
-    app_tools.reload_modules()
     assert "run_rop" in app_tools.names(app_tools.all_schemas())
     assert "list_checkpoints" in app_tools.readonly_names()
     assert hx.handle(None, "not_mine", {}) is None

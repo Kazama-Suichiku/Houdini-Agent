@@ -324,7 +324,6 @@ class ChatTrainingExporter:
         content = self._extract_text_content(msg.get("content", ""))
         content = _strip_injected_guidance(content)
         tool_call_id = msg.get("tool_call_id")
-        name = msg.get("name", "")
 
         if not content:
             return None

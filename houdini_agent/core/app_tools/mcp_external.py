@@ -20,7 +20,6 @@
 from __future__ import annotations
 
 import atexit
-import base64
 import hashlib
 import itertools
 import json
@@ -35,7 +34,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, wait as _fwait
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 PROTOCOL_VERSION = "2025-06-18"
 INIT_TIMEOUT = 20.0

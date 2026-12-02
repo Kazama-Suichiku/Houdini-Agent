@@ -5,8 +5,6 @@ import time
 import re
 from typing import List, Dict, Optional, Any, Callable
 
-from .web_searcher import WebSearcher
-
 
 def _get_default_tools():
     """Lazy import to avoid circular dependency with ai_client.py"""
@@ -504,7 +502,6 @@ class AIClientAgentMixin:
         _compaction_disabled = False
 
         # 防止死循环：检测重复工具调用
-        recent_tool_signatures = []  # 最近的工具调用签名
         max_tool_calls = 999  # 不限制总调用次数（仅保留连续重复检测）
         total_tool_calls = 0
         consecutive_same_calls = 0  # 连续相同调用计数
@@ -914,7 +911,7 @@ class AIClientAgentMixin:
                                 try:
                                     json.loads(_candidate)
                                     _fixed = _candidate
-                                except:
+                                except Exception:
                                     pass
                                 break
                     _tc['function']['arguments'] = _fixed if _fixed else '{}'
@@ -942,7 +939,7 @@ class AIClientAgentMixin:
                 args_str = function.get('arguments', '{}')
                 try:
                     arguments = json.loads(args_str)
-                except:
+                except Exception:
                     arguments = {}
                 parsed_calls.append((tool_id, tool_name, arguments, tool_call))
 
@@ -968,8 +965,6 @@ class AIClientAgentMixin:
 
             # 分离可并行工具（web + shell）和 Houdini 工具（需主线程串行）
             _ASYNC_TOOL_NAMES = frozenset({'web_search', 'fetch_webpage', 'execute_shell'})
-            async_calls = [(i, pc) for i, pc in enumerate(parsed_calls) if pc[1] in _ASYNC_TOOL_NAMES]
-            houdini_calls = [(i, pc) for i, pc in enumerate(parsed_calls) if pc[1] not in _ASYNC_TOOL_NAMES]
 
             # 结果槽位：保持原始顺序
             results_ordered = [None] * len(parsed_calls)
@@ -1423,11 +1418,6 @@ class AIClientAgentMixin:
         else:
             return {"success": False, "error": result.get('error', '获取失败')}
 
-    # 保持兼容性
-    def agent_loop(self, *args, **kwargs):
-        """兼容旧接口"""
-        return self.agent_loop_stream(*args, **kwargs)
-
     # ============================================================
     # JSON 解析模式（用于不支持 Function Calling 的模型）
     # ============================================================
@@ -1584,6 +1574,7 @@ class AIClientAgentMixin:
                               on_tool_result: Optional[Callable[[str, dict, dict], None]] = None,
                               on_tool_args_delta: Optional[Callable[[str, str, str], None]] = None,
                               on_iteration_start: Optional[Callable[[int], None]] = None,
+                              on_steer: Optional[Callable[[], Any]] = None,
                               on_turn_end: Optional[Callable[[str], Optional[str]]] = None,
                               on_compaction: Optional[Callable[[dict], None]] = None,
                               on_notice: Optional[Callable[[str], None]] = None,
@@ -1618,6 +1609,7 @@ class AIClientAgentMixin:
 
         if not system_found:
             working_messages.insert(0, {'role': 'system', 'content': json_system_prompt})
+        initial_msg_count = len(working_messages)  # 停止时据此提取本轮新增的消息链
 
         # ── 预处理：非视觉模型剥离所有 image_url 内容 ──
         if not supports_vision:
@@ -1629,7 +1621,6 @@ class AIClientAgentMixin:
         call_records = []  # 每次 API 调用的详细记录（对齐 Cursor）
         full_content = ""
         iteration = 0
-        self._json_thinking_buffer = ""  # 初始化思考缓冲区
 
         # 累积 usage 统计（用于 cache 命中率统计）
         total_usage = {

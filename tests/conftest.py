@@ -7,7 +7,6 @@
   - 不依赖 Houdini 的 hou 模块（提供桩）
   - 不发任何真实网络请求
 """
-import os
 import sys
 import types
 from pathlib import Path

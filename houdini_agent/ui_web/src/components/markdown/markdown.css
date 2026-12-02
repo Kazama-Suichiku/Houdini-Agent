@@ -68,7 +68,6 @@
 .md .katex-display { margin: 0.6em 0 1em; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 
 /* 旧富文本中 Qt 渲染的公式 / 小字号 */
-.md-legacy h3, .md-legacy h4, .md-legacy h5 { margin-top: 1em; }
 
 /* ---------- 代码卡 ---------- */
 .md-code {

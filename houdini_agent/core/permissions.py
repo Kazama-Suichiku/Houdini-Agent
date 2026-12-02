@@ -112,24 +112,4 @@ def classify_shell(command: str) -> Optional[str]:
     return None
 
 
-def audit_note(kind: str, text: str) -> Optional[str]:
-    """confirm 级别的审计标注（写文件/装包等），返回给人看的一句话；
-    不拦截，只保证"模型知道、日志里有"。"""
-    return "（权限标注: %s — %s）" % (kind, text)
 
-
-def risk_labels(tool_name: str, args: dict) -> list:
-    """给定工具+参数，返回命中的风险标签列表（审计/观测用）。
-    execute_python / execute_shell 之外的工具返回空。"""
-    labels = []
-    text = ""
-    if tool_name == "execute_python":
-        text = str(args.get("code") or "")
-    elif tool_name == "execute_shell":
-        text = str(args.get("command") or "")
-    else:
-        return labels
-    for pattern, msg in DENY_PATTERNS + CONFIRM_PATTERNS:
-        if re.search(pattern, text, re.IGNORECASE):
-            labels.append(msg)
-    return labels

@@ -17,10 +17,7 @@
 import json
 import traceback
 
-try:
-    from PySide6.QtCore import QObject, Signal, Slot, QTimer, QMetaMethod
-except ImportError:  # Houdini <= 20.5
-    from PySide2.QtCore import QObject, Signal, Slot, QTimer, QMetaMethod
+from PySide6.QtCore import QObject, Signal, Slot, QTimer, QMetaMethod
 
 
 def _jsonable(o):
@@ -225,7 +222,3 @@ class WebBridge(QObject):
             traceback.print_exc()
             return _dumps({"ok": False, "error": "%s: %s" % (type(e).__name__, e)})
 
-    @Slot(str, result=str)
-    def readProps(self, target):
-        ref = self._targets.get(target)
-        return _dumps(ref.read() if ref and ref.obj else {})

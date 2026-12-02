@@ -44,7 +44,8 @@ def _fake_hou(ed, nodes):
 
 
 def _run(path, nodes):
-    from houdini_agent.ui.controller import ChatModel, Controller
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     c = Controller(ChatModel())
     ed = _Ed()
     toasts = []

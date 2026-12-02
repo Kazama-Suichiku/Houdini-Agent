@@ -4,7 +4,7 @@
 import copy
 import json
 import queue
-from ..controller_shared import Slot
+from PySide6.QtCore import Slot
 
 
 class ControllerPlanMixin:

@@ -49,7 +49,8 @@ def test_controller_state_summary_includes_ledger(qtbot=None):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
-    from houdini_agent.ui.controller import Controller, ChatModel
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
     ctl = Controller(ChatModel())
     ctl._houdini_instances = [{"active": True, "hip_path": _HIP}]
     task_ledger.record(_HIP, {

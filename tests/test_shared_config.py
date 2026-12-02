@@ -34,7 +34,3 @@ def test_config_dir_is_isolated(tmp_path):
     assert "repo" in d and str(tmp_path) in d
 
 
-def test_history_roundtrip():
-    assert cu.add_to_history("chat", "hello", dcc_type="houdini")
-    rows = cu.load_history("chat", dcc_type="houdini")
-    assert rows and rows[0][0] == "hello"

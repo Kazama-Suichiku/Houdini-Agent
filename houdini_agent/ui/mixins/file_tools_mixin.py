@@ -7,7 +7,6 @@
 - list_directory: 目录列表（类型标注 + 可选深度）
 """
 
-import json
 import os
 
 # 支持的图片格式（Qt/浏览器常见格式；exr/hdr 通过转换通道，见 read_image）

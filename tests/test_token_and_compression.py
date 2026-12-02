@@ -9,10 +9,7 @@ from houdini_agent.utils.ai_client_providers import AIClientProvidersMixin
 from houdini_agent.utils.ai_client_context import AIClientContextMixin
 from houdini_agent.utils.ai_client_agent import AIClientAgentMixin
 from houdini_agent.utils.token_optimizer import (
-    TokenOptimizer,
-    CompressionStrategy,
     calculate_cost,
-    calculate_cost_from_stats,
     _match_pricing,
     _DEFAULT_PRICING,
 )
@@ -117,12 +114,6 @@ def test_calculate_cost_bills_anthropic_cache_write_at_creation_rate():
     )
     expected = (500_000 * 0.80 + 300_000 * 10.00 + 200_000 * 8.00) / 1_000_000
     assert abs(cost - expected) < 1e-6
-
-    stats_cost = calculate_cost_from_stats('claude-fable-5-2', {
-        'input': 1_000_000, 'output': 0,
-        'cache_read': 500_000, 'cache_write': 300_000, 'cache_miss': 200_000,
-    })
-    assert abs(stats_cost - expected) < 1e-6
 
 
 def test_newest_models_match_pricing():
@@ -313,23 +304,6 @@ def test_manual_compress_history_handles_short_but_heavy_history():
     assert stats['after_tokens'] < stats['before_tokens']
     assert all(m['role'] != 'system' for m in new_hist)
     assert any('[Compacted Context Summary]' in str(m.get('content', '')) for m in new_hist)
-
-
-def test_token_optimizer_compress_messages_handles_multimodal_and_tools():
-    opt = TokenOptimizer()
-    msgs = [
-        {'role': 'user', 'content': [{'type': 'text', 'text': 'hello'}, {'type': 'image_url', 'image_url': {'url': 'data:x'}}]},
-        {'role': 'assistant', 'content': '', 'tool_calls': [{'id': 'a1', 'type': 'function', 'function': {'name': 'f', 'arguments': '{}'}}]},
-        {'role': 'tool', 'tool_call_id': 'a1', 'name': 'f', 'content': 'ok'},
-        {'role': 'assistant', 'content': 'done 1'},
-        {'role': 'user', 'content': 'next'},
-        {'role': 'assistant', 'content': 'done 2'},
-    ]
-    out, stats = opt.compress_messages(msgs, strategy=CompressionStrategy.BALANCED, keep_recent=2)
-    assert stats['compressed'] == 4
-    assert stats['kept'] == 2
-    assert len(out) <= len(msgs)
-    assert all(m['role'] != 'system' for m in out)
 
 
 # ── 6. Agent loop iteration-1 proactive compress + history write-back ───────

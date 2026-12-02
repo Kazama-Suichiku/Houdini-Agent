@@ -1,10 +1,8 @@
 # -*- coding: utf-8 -*-
 import os
 import sys
-import ssl
-import json
 import re
-from typing import List, Dict, Optional, Any
+from typing import Optional
 
 from shared.common_utils import load_config, save_config
 
@@ -48,19 +46,6 @@ class AIClientProvidersMixin:
     _CUSTOM_ANTHROPIC_PROTOCOL: bool = False
 
     _usage_keys_logged = False  # 类变量：只打印一次原始 usage 完整结构
-
-    def _create_ssl_context(self):
-        """创建 SSL 上下文。验证失败时回退到未验证模式（带警告）。"""
-        try:
-            context = ssl.create_default_context()
-            context.minimum_version = ssl.TLSVersion.TLSv1_2
-            return context
-        except Exception as e:
-            print(f"[AI Client] ⚠️ SSL 证书验证失败 ({e})，回退到未验证模式。这可能存在安全风险。")
-            try:
-                return ssl._create_unverified_context()
-            except Exception:
-                return None
 
     def _read_api_key(self, provider: str) -> Optional[str]:
         provider = (provider or 'openai').lower()
@@ -131,39 +116,6 @@ class AIClientProvidersMixin:
             ok, _ = save_config('ai', cfg, dcc_type='houdini')
             return ok
         return True
-
-    def get_masked_key(self, provider: str = 'openai') -> str:
-        provider = (provider or 'openai').lower()
-        # Custom: 显示 URL 缩略
-        if self._sub_kind(provider):
-            try:
-                from houdini_agent.subscription import manager
-                accs = manager.accounts(self._sub_kind(provider))
-            except Exception:
-                accs = []
-            if not accs:
-                return 'Not Set'
-            fallback_who = {'claude_sub': 'Claude', 'antigravity': 'Google Antigravity'}.get(provider, 'ChatGPT')
-            who = accs[0].get('email') or fallback_who
-            return who[:16] + ('...' if len(who) > 16 else '')
-        if provider == 'custom':
-            if self._CUSTOM_API_URL:
-                url = self._CUSTOM_API_URL
-                # 提取域名部分作为显示
-                try:
-                    from urllib.parse import urlparse
-                    parsed = urlparse(url)
-                    host = parsed.hostname or url[:20]
-                    return host[:16] + ('...' if len(host) > 16 else '')
-                except Exception:
-                    return url[:16] + '...'
-            return 'Not Set'
-        key = self._get_api_key(provider)
-        if not key:
-            return ''
-        if len(key) <= 10:
-            return '*' * len(key)
-        return key[:5] + '...' + key[-4:]
 
     def _is_anthropic_protocol(self, provider: str, model: str) -> bool:
         """判断是否应使用 Anthropic Messages 协议（而非 OpenAI 协议）"""
@@ -284,76 +236,6 @@ class AIClientProvidersMixin:
         self._CUSTOM_ANTHROPIC_PROTOCOL = bool(anthropic_protocol)
         if api_key:
             self._api_keys['custom'] = api_key.strip()
-
-    def get_custom_models(self, api_url: str, api_key: str = '') -> List[str]:
-        """获取 Custom Provider 可用的模型列表（通过 OpenAI 兼容的 /v1/models 端点）
-
-        Args:
-            api_url: 用户配置的 API URL（可以是基础 URL 或完整 chat/completions URL）
-            api_key: API Key（可为空）
-
-        Returns:
-            模型 ID 列表，失败时返回空列表
-        """
-        if not HAS_REQUESTS:
-            return []
-
-        base = api_url.rstrip('/')
-        if base.endswith('/chat/completions'):
-            base = base[:-len('/chat/completions')]
-        models_url = base + '/models'
-
-        headers = {'Content-Type': 'application/json'}
-        if api_key:
-            headers['Authorization'] = f'Bearer {api_key}'
-
-        try:
-            resp = self._http_session.get(models_url, headers=headers, timeout=15)
-            if resp.status_code == 200:
-                data = resp.json()
-                return [m.get('id', '') for m in data.get('data', []) if m.get('id')]
-        except Exception:
-            pass
-
-        return []
-
-    def test_connection(self, provider: str = 'deepseek') -> Dict[str, Any]:
-        """测试连接"""
-        provider = (provider or 'deepseek').lower()
-
-        api_key = self._get_api_key(provider)
-        # Custom provider 允许无 API Key（本地服务等）
-        if not api_key and provider != 'custom':
-            return {'ok': False, 'error': f'缺少 API Key'}
-
-        try:
-            if HAS_REQUESTS:
-                headers = {'Content-Type': 'application/json'}
-                if api_key:
-                    headers['Authorization'] = f'Bearer {api_key}'
-                response = self._http_session.post(
-                    self._get_api_url(provider),
-                    json={'model': self._get_default_model(provider), 'messages': [{'role': 'user', 'content': 'hi'}], 'max_tokens': 1},
-                    headers=headers,
-                    timeout=15,
-                    proxies={'http': None, 'https': None}
-                )
-                return {'ok': True, 'url': self._get_api_url(provider), 'status': response.status_code}
-        except Exception as e:
-            return {'ok': False, 'error': str(e)}
-
-    def _get_default_model(self, provider: str) -> str:
-        defaults = {
-            'openai': 'gpt-5.6-sol',
-            'deepseek': 'deepseek-v4-flash',
-            'glm': 'glm-4.7',
-            'duojie': 'claude-opus-5-5',
-            'openrouter': 'anthropic/claude-sonnet-5.5',
-            'codex': 'gpt-6.2-sol',
-            'claude_sub': 'claude-opus-5-5',
-            'antigravity': 'gemini-4-neon-xhigh',
-        }
-        return defaults.get(provider, 'gpt-5.6-sol')
 
     @staticmethod
     def is_reasoning_model(model: str) -> bool:

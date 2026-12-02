@@ -5,8 +5,8 @@ import { onEvent } from "../../bridge";
 import { useSignal } from "../../hooks";
 import { SettingsDialog, normalizePage, type SettingsPage } from "../settings/SettingsDialog";
 import {
-  ApiKeyDialog, ConfirmDialog, CustomProviderDialog, FontDialog, HoudiniPickerDialog, InfoDialog, TokenDialog,
-  type ConfirmReq, type CustomReq,
+  ApiKeyDialog, ConfirmDialog, FontDialog, HoudiniPickerDialog, InfoDialog, TokenDialog,
+  type ConfirmReq,
 } from "./SimpleDialogs";
 import { SubscriptionDialog } from "./SubscriptionDialog";
 import { ProjectDialog } from "./ProjectDialog";
@@ -23,7 +23,6 @@ export function DialogsHost() {
   const [confirms, setConfirms] = useState<ConfirmReq[]>([]);
   const [info, setInfo] = useState<{ title: string; body: string } | null>(null);
   const [apiKey, setApiKey] = useState<string | null>(null);
-  const [custom, setCustom] = useState<CustomReq | null>(null);
 
   const show = (k: Simple) => setSimple((s) => ({ ...s, [k]: true }));
   const hide = (k: Simple) => setSimple((s) => ({ ...s, [k]: false }));
@@ -40,8 +39,6 @@ export function DialogsHost() {
   useSignal("openInfoDialog", (title: string, body: string) => setInfo({ title: String(title || ""), body: String(body || "") }));
   useSignal("openConfirmDialog", (title: string, body: string, token: string) =>
     setConfirms((q) => [...q, { title: String(title || ""), body: String(body || ""), token: String(token || "") }]));
-  useSignal("openCustomProviderDialog", (url: string, key: string, model: string, anthropic: boolean, ctx: string | number, vision: boolean) =>
-    setCustom({ url: url || "", key: key || "", model: model || "", anthropic: !!anthropic, context: String(ctx || "128000"), vision: !!vision }));
 
   /* ---- 本地事件（其他区域打开弹窗） ---- */
   useEffect(() => onEvent((ev) => {
@@ -61,10 +58,7 @@ export function DialogsHost() {
         break;
       case "api-key": case "apikey": setApiKey(String(d.provider || "")); break;
       case "meshy-key": setApiKey("meshy"); break;
-      case "custom-provider":
-        if (d.url !== undefined) setCustom({ url: d.url || "", key: d.key || "", model: d.model || "", anthropic: !!d.anthropic, context: String(d.context || "128000"), vision: !!d.vision });
-        else openSettings("models");
-        break;
+      case "custom-provider": openSettings("models"); break;
       case "token": case "tokens": case "context": show("token"); break;
       case "font": show("font"); break;
       case "project": case "projects": show("project"); break;
@@ -84,7 +78,6 @@ export function DialogsHost() {
       <HoudiniPickerDialog open={simple["houdini-picker"]} onClose={() => hide("houdini-picker")} />
       <SubscriptionDialog open={simple.subscription} onClose={() => hide("subscription")} />
       <ApiKeyDialog provider={apiKey} onClose={() => setApiKey(null)} />
-      <CustomProviderDialog req={custom} onClose={() => setCustom(null)} />
       <InfoDialog req={info} onClose={() => setInfo(null)} />
       <ConfirmDialog req={confirms[0] || null} onDone={() => setConfirms((q) => q.slice(1))} />
     </>

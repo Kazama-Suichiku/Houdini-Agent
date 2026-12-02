@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import json
-import time
 from typing import Any, Optional, Dict, List, Tuple
 
 try:
@@ -492,9 +491,6 @@ class NetworkInspectMixin:
             category = node_type.category().name() if node_type else "Unknown"
             type_name = node_type.name() if node_type else "unknown"
             type_key = f"{category.lower()}/{type_name}"
-
-            # 第一步：构建ATS（节点类型的抽象信息）
-            ats_data = self._build_ats(node_type)
 
             # 第二步：读取节点特定上下文（只读取部分信息）
             # 基本信息

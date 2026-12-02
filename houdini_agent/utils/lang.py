@@ -5,10 +5,7 @@ _current = None
 
 
 def _settings():
-    try:
-        from PySide6.QtCore import QSettings
-    except ImportError:  # Houdini <= 20.5
-        from PySide2.QtCore import QSettings
+    from PySide6.QtCore import QSettings
     return QSettings("HoudiniAgent", "Settings")
 
 

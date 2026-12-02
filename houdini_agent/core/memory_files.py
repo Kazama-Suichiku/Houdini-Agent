@@ -162,11 +162,6 @@ class Memory:
             "%Y-%m-%dT%H:%M:%S", time.localtime(path.stat().st_mtime))
         self.body = body.strip()
 
-    def to_dict(self) -> dict:
-        return {"name": self.name, "description": self.description, "type": self.type,
-                "modified": self.modified, "scope": self.scope, "path": str(self.path),
-                "body": self.body}
-
 
 def list_memories(hip: str = "") -> List[Memory]:
     out: List[Memory] = []

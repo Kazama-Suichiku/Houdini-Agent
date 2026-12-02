@@ -5,8 +5,6 @@ core/app_tools/__init__.py 文档里约定的 ctx.app_* 成员都在这里实现
 功能模块只依赖这些方法，不直接摸 Controller 的私有状态。
 """
 
-import json
-import time
 from pathlib import Path
 
 
@@ -95,6 +93,3 @@ class ControllerAppToolsMixin:
         except Exception:
             return False
 
-    @staticmethod
-    def _app_dump(obj):
-        return json.dumps(obj, ensure_ascii=False, default=str)

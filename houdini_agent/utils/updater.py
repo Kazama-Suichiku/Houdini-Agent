@@ -106,30 +106,10 @@ def _parse_version(v: str) -> Tuple[int, ...]:
     return tuple(parts)
 
 
-def _is_legacy_internal_version(v: str) -> bool:
-    """检测旧的内部版本号（major >= 5，如 7.0.1, 6.8.3 等）
-    
-    项目历史中 v1.0.0 之前使用了内部版本号 v5.0~v7.0.1，
-    这些数值大于正式 Release 版本号（1.x.x），会导致更新器
-    误判本地版本更新，需要特殊处理强制更新。
-    """
-    parts = _parse_version(v)
-    return len(parts) > 0 and parts[0] >= 5
-
-
 def _version_gt(remote: str, local: str) -> bool:
-    """remote > local ?
-    
-    特殊处理: 如果本地是旧内部版本号（major >= 5），
-    而远程是正式 Release 版本号（major < 5），强制视为有更新。
-    """
+    """remote > local ?"""
     local_parts = _parse_version(local)
     remote_parts = _parse_version(remote)
-    
-    # 旧内部版本号 → 正式版本号: 强制更新
-    if _is_legacy_internal_version(local) and not _is_legacy_internal_version(remote):
-        return True
-    
     return remote_parts > local_parts
 
 
@@ -481,19 +461,6 @@ def clear_update_failed() -> None:
 _STABLE_INSTALLER_URL = "https://houdini-agent.com/download/HoudiniAgent-Setup.exe"
 
 
-def get_installer_url(release_data=None) -> str:
-    """从 release 数据里取 Windows 安装包资产直链；取不到退回官网稳定链接。
-    release_data=None 时读 check_update 留下的 ETag 缓存（含完整 release JSON）。"""
-    data = release_data if release_data is not None else _load_etag_cache().get("release_data", {})
-    for a in (data.get("assets") or []):
-        name = str(a.get("name") or "")
-        if name.startswith("HoudiniAgent-Setup") and name.endswith(".exe"):
-            url = a.get("browser_download_url")
-            if url:
-                return str(url)
-    return _STABLE_INSTALLER_URL
-
-
 def installer_sources(cache=None) -> list:
     """按优先级列出可下载的安装包来源 [{'url','size','sha256','label'}]，只包含"最新已知版本"的来源：
     官网清单（带 sha256）→ GitHub 资产（带 size）→ 官网稳定链接（用清单的 sha256 校验，
@@ -621,39 +588,6 @@ def _download_one(requests, src, target, _p, min_size=1024 * 1024, max_retries=3
             return last_err
 
     return last_err or "下载失败"
-
-
-def download_installer(progress_callback=None, url=None) -> dict:
-    """把新版安装包下载到 %TEMP% 并校验。progress_callback(percent: int)。
-    url=None 时按 installer_sources() 依次尝试，前一个失败或校验不通过就换下一个。
-    Returns: {'success': bool, 'path': str, 'error': str}"""
-    requests = _requests()
-
-    def _p(pct):
-        if progress_callback:
-            try:
-                progress_callback(int(pct))
-            except Exception:
-                pass
-
-    sources = [{"url": url, "size": 0, "sha256": "", "label": url}] if url else installer_sources()
-    target = os.path.join(tempfile.gettempdir(), "HoudiniAgent-Setup-Update.exe")
-    errors = []
-    for src in sources:
-        _p(0)
-        try:
-            err = _download_one(requests, src, target, _p)
-        except Exception as e:
-            err = str(e) or type(e).__name__
-        if not err:
-            _p(100)
-            return {'success': True, 'path': target, 'error': ''}
-        errors.append("%s：%s" % (src.get("label") or src["url"], err))
-        try:
-            os.remove(target)
-        except Exception:
-            pass
-    return {'success': False, 'path': '', 'error': "；".join(errors) or "没有可用的下载地址"}
 
 
 def _updates_dir() -> Path:

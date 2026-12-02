@@ -66,12 +66,6 @@ def _load() -> List[Any]:
     return mods
 
 
-def reload_modules() -> None:
-    """测试/热重载用。"""
-    global _modules
-    _modules = None
-
-
 def modules() -> List[Any]:
     return list(_load())
 

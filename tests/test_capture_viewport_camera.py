@@ -3,7 +3,6 @@
 
 import types
 
-import pytest
 
 from houdini_agent.utils.mcp import client as mcp_client
 

@@ -32,7 +32,6 @@ def _find_texture(texture_dir, key):
 
 
 def _unique_name(parent, base):
-    import hou
     name = base
     i = 1
     while parent.node(name) is not None:

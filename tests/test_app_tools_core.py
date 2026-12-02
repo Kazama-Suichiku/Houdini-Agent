@@ -6,7 +6,6 @@ import os
 import sys
 import time
 
-import pytest
 
 from houdini_agent.core import app_tools
 from houdini_agent.core.app_tools import file_ops, bg_jobs, tool_search

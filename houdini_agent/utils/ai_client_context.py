@@ -11,8 +11,7 @@
 
 import copy
 import json
-import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 
 class AIClientContextMixin:
@@ -35,22 +34,6 @@ class AIClientContextMixin:
     # ------------------------------------------------------------------
     # 工具输出入口防爆上限（现代大上下文窗口不再微裁剪，只防极端大输出）
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def _paginate_result(text: str, max_lines: int = 200) -> str:
-        """按行上限截断超长文本，未超限原样返回。"""
-        if not text:
-            return text
-        lines = text.split('\n')
-        total = len(lines)
-        if total <= max_lines:
-            return text
-        page = '\n'.join(lines[:max_lines])
-        return (
-            f"{page}\n\n"
-            f"[输出截断] 显示前 {max_lines} 行，共 {total} 行。"
-            f"如需更多内容请使用更精确的过滤/分页参数。"
-        )
 
     @staticmethod
     def _cap_text(text: str, max_chars: int = 20000) -> str:
@@ -91,13 +74,6 @@ class AIClientContextMixin:
 
         error = str(result.get('error', '未知错误') or '未知错误')
         return self._cap_text(error, max_chars=4000)
-
-    @classmethod
-    def _summarize_tool_content(cls, content: str, max_len: int = 200) -> str:
-        """兼容旧 QtWidgets 路径的轻量文本截断辅助。"""
-        if not content or len(content) <= max_len:
-            return content
-        return content[:max_len] + '...[摘要]'
 
     # ------------------------------------------------------------------
     # 消息清洗：确保 tool_calls / tool 配对合法
@@ -507,7 +483,6 @@ class AIClientContextMixin:
             self._strip_image_content(head_keep, keep_recent_user=0)
             self._strip_image_content(kept_tail, keep_recent_user=0)
 
-        used_llm = False
         summary_text = None
         summary_usage: Dict[str, Any] = {}
         s_model, s_prov = self._pick_summary_model(model, provider)
@@ -522,8 +497,6 @@ class AIClientContextMixin:
                     provider=s_prov,
                     usage_out=summary_usage,
                 )
-                if summary_text:
-                    used_llm = True
             except Exception as e:
                 print(f"[AI Client] LLM 压缩摘要失败，回退干净裁剪: {e}")
 

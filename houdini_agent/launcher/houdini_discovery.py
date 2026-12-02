@@ -196,11 +196,6 @@ def user_pref_dirs(major_minor):
     return uniq
 
 
-def user_pref_dir(major_minor):
-    """向后兼容：返回首选候选（env 覆盖 > 注册表 Documents > USERPROFILE）。"""
-    return user_pref_dirs(major_minor)[0]
-
-
 def known_pref_versions():
     """扫描所有候选 Documents 下已存在的 houdiniX.Y 用户目录 → 版本号集合。
     覆盖「运行中的 Houdini 不在安装扫描结果里」（Steam 版/自定义安装/网络盘）的情况：
@@ -264,11 +259,6 @@ def install_package_for_version(repo_root, major_minor):
     return written
 
 
-def install_package(repo_root, install):
-    """向后兼容入口：按安装记录装包（现在会写全部候选目录）。返回首个文件路径。"""
-    return install_package_for_version(repo_root, install["major_minor"])[0]
-
-
 def install_all_packages(repo_root, installs=None):
     """给本机所有相关 Houdini 版本装集成包：已发现安装的版本 ∪ 用户目录里出现过的
     版本（Steam 版/自定义安装即使扫不到安装目录，跑过就会留下 houdiniX.Y）。
@@ -286,7 +276,7 @@ def install_all_packages(repo_root, installs=None):
 
 
 def launch_houdini(repo_root, install):
-    install_package(repo_root, install)
+    install_package_for_version(repo_root, install["major_minor"])
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
     # 清除本进程因 adopt_port 写入的端口固定值，让新开的 Houdini 从默认端口段自动分配空闲槽位
     env.pop("HAGENT_BRIDGE_PORT", None)

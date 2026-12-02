@@ -7,14 +7,9 @@ import traceback
 from pathlib import Path
 
 
-try:
-    from PySide6.QtCore import QSettings, QTimer, QObject, Signal, Slot, Property, Qt, QEvent, QCoreApplication
-    from PySide6.QtGui import QGuiApplication
-    from PySide6.QtWidgets import QApplication, QMainWindow, QSystemTrayIcon, QMenu
-except ImportError:
-    from PySide2.QtCore import QSettings, QTimer, QObject, Signal, Slot, Property, Qt, QEvent, QCoreApplication
-    from PySide2.QtGui import QGuiApplication
-    from PySide2.QtWidgets import QApplication, QMainWindow, QSystemTrayIcon, QMenu
+from PySide6.QtCore import QSettings, QTimer, QObject, Signal, Slot, Property, Qt, QEvent, QCoreApplication
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication, QMainWindow, QSystemTrayIcon, QMenu
 
 from houdini_agent.bridge.client import BridgeClient
 from houdini_agent.launcher.houdini_discovery import (
@@ -22,7 +17,8 @@ from houdini_agent.launcher.houdini_discovery import (
 )
 from houdini_agent.ui import web_host as host
 from houdini_agent.ui.bridge_session import BridgeAgentSession
-from houdini_agent.ui.controller import ChatModel, Controller
+from houdini_agent.ui.controller import Controller
+from houdini_agent.ui.controller_shared import ChatModel
 from houdini_agent.ui.houdini_picker import pick_houdini
 
 

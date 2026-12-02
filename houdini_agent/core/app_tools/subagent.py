@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 MAX_PARALLEL = 4
 MAX_ITER = {"explore": 40, "general": 80}

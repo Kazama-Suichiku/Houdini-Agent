@@ -804,7 +804,7 @@ class AIClientStreamingMixin:
                         try:
                             err = response.json()
                             err_msg = err.get('error', {}).get('message', response.text)
-                        except:
+                        except Exception:
                             err_msg = response.text
                         print(f"[AI Client] Error: {err_msg}")
 
@@ -962,7 +962,7 @@ class AIClientStreamingMixin:
                                                         try:
                                                             json.loads(part)
                                                             split_parts.append(part)
-                                                        except:
+                                                        except Exception:
                                                             pass
                                                         start = -1
                                             if split_parts:
@@ -1058,7 +1058,7 @@ class AIClientStreamingMixin:
                                                 try:
                                                     json.loads(part2)
                                                     split_parts2.append(part2)
-                                                except:
+                                                except Exception:
                                                     pass
                                                 start2 = -1
                                     if split_parts2:
@@ -1123,7 +1123,7 @@ class AIClientStreamingMixin:
              tools: Optional[List[dict]] = None,
              tool_choice: str = 'auto',
              response_format: Optional[dict] = None) -> Dict[str, Any]:
-        """非流式 Chat（兼容旧接口）"""
+        """非流式 Chat（上下文压缩时生成摘要用）"""
 
         if not HAS_REQUESTS:
             return {'ok': False, 'error': '需要安装 requests 库'}

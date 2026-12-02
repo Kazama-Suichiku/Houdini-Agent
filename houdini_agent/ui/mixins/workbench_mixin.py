@@ -15,16 +15,12 @@ Workbench Mixin — Claude-Desktop / Claude-Code parity capabilities for Control
 
 import copy
 import json
-import os
 import sys
 import time
 import uuid
 from pathlib import Path
 
-from houdini_agent.qt_compat import QtCore
-
-Slot = QtCore.Slot
-QTimer = QtCore.QTimer
+from PySide6.QtCore import QTimer, Slot
 
 
 class ControllerWorkbenchMixin:
@@ -81,7 +77,7 @@ class ControllerWorkbenchMixin:
                 k = b.get("kind")
                 if k == "prose":
                     # md 为原文；更早保存的会话只有 html，剥标签还原成文本
-                    raw = b.get("md") or b.get("text") or b.get("html") or ""
+                    raw = b.get("md") or b.get("text") or ""
                     if "<" in raw and ">" in raw:
                         import re as _re
                         raw = _re.sub(r"<br\s*/?>", "\n", raw)
@@ -596,13 +592,6 @@ class ControllerWorkbenchMixin:
             "instructions": p.get("instructions") or "",
             "active": (p.get("id") == act_id),
         } for p in self._projects]
-
-    @Slot(result="QVariantMap")
-    def activeProject(self):
-        prj = self._active_project_obj()
-        if not prj:
-            return {"id": "", "name": "", "root_dir": "", "instructions": ""}
-        return dict(prj)
 
     @Slot(str, str, str, str)
     def saveProject(self, pid, name, root_dir, instructions):

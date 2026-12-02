@@ -656,7 +656,6 @@ class NodeOpsMixin:
             snapshot = self._snapshot_node(node)
 
             full_path = node.path()
-            name = node.name()
             parent = node.parent()
             parent_path = parent.path() if parent else ""
 

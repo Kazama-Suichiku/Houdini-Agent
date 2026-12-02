@@ -334,10 +334,8 @@ Houdini-Agent/
 ├── trainData/                   # 导出的训练数据格式对话（JSONL）
 ├── tools/make_app_icon.py       # 生成 assets/houdini-agent.ico
 ├── website/                     # 官网主页与下载页
-├── design-preview/              # 界面设计稿与参考渲染图
 ├── deploy/                      # 站点部署、安装包上传（服务器 / COS）、latest.json 版本清单、埋点服务端
 └── houdini_agent/
-    ├── qt_compat.py             # PySide2 / PySide6 兼容层
     ├── bridge/                  # server.py（运行在 Houdini 中）、client.py、doctor.py（诊断 / 修复 / 多实例工具）、app_exec.py
     ├── houdini_package/         # Houdini 加载集成包时启动 Bridge 的 pythonrc.py
     ├── launcher/                # houdini_discovery.py：查找 Houdini 安装、安装集成包、启动 Houdini
