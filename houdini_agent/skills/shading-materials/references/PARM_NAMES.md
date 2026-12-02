@@ -10,7 +10,7 @@ Houdini versions, probe candidates rather than hard-coding.
 |---|---|
 | Base Color | `basecolor` (+ `basecolor_useTexture`, `basecolor_texture`, `basecolor_usePointColor`) |
 | Use Point Color | `basecolor_usePointColor`, `basecolor_usePackedColor` |
-| Shade Both Sides As Front | (toggle in Basic) |
+| Shade Both Sides As Front | `frontface` |
 
 ## Specular / reflection
 
@@ -18,24 +18,25 @@ Houdini versions, probe candidates rather than hard-coding.
 |---|---|
 | IOR | `ior` |
 | Roughness | `rough` (+ `rough_useTexture`, `rough_texture`) |
-| Anisotropy | `aniso`, `aniso_dir` (+ texture slots) |
+| Anisotropy | `aniso`, `anisodir` (+ texture slots) |
 | Metallic | `metallic` (+ texture slots) |
 | Reflectivity | `reflect` |
-| Reflect Tint | `reflect_tint` (toggle `reflect_tint_enable`) |
-| Coat | `coat`, `coat_rough` |
+| Reflect Tint | `reflecttint` |
+| Coat | `coat`, `coatrough` |
 
 ## Transparency / SSS / sheen / emission
 
 | UI | Internal parm |
 |---|---|
-| Transparency | `transparency` (+ slots), `transmission_color`? probe `transmit` family |
-| At Distance | `transmit_dist`-family (probe) |
-| Dispersion | `dispersion`-family (probe) |
-| Subsurface | `subsurface`, `sss_mode`-family, `sss_distance`, `sss_color`, `sss_phase` (probe suffixes) |
-| Sheen | `sheen`, `sheen_tint` |
-| Emission | `emit_color`-family: `emission_color`/`emitcolor`, `emission_int`/`emitint`, `emission_enable` family — probe |
+| Transparency | `transparency` (+ slots), Transmission Color `transcolor` |
+| At Distance | `transdist` |
+| Dispersion | `dispersion` |
+| Surface Priority | `priority` |
+| Subsurface | `sss`, `sssmodel` (`pbrsss` / `pbrsingles` / `pbrrwalksss`), `sssdist`, `ssscolor`, `sssphase` |
+| Sheen | `sheen`, `sheentint` |
+| Emission | `emitcolor`, `emitint`, `emitillum` (Illuminates Objects) |
 
-⚠ Several emission/SSS ids vary between majors — the reliable pattern is:
+⚠ Names above are verified on H21; if ids differ in another major, probe:
 
 ```python
 def find_parm(shader, hints):
@@ -44,17 +45,18 @@ def find_parm(shader, hints):
             return h
     return None
 
-hints = ["emission_color", "emitcolor", "emit_color"]
+hints = ["emitcolor"]
 ```
 
 ## Texture slot family (per surface param `<p>`)
 
 - `<p>_useTexture` (toggle, 0/1)
 - `<p>_texture` (string path; supports UDIM `map_<UDIM>.rat`)
-- `<p>_textureColorSpace` / `<p>_colorspace` — set `"Raw"` for data maps
-  (rough/metal/normal/height), leave sRGB for color maps
-- `<p>_textureFilter` / `<p>_textureFilterWidth` (`box gauss bartlett sinc
-  hanning blackman blackmanharris catrom mitchell point`)
+- `<p>_textureColorSpace` — set `"raw"` for data maps
+  (rough/metal/normal/height), leave `auto`/sRGB for color maps
+- `<p>_monoChannel` (scalar maps) / `<p>_textureIntensity` (color maps)
+- shared filter: `surface_textureFilter` / `surface_textureFilterWidth` (`box gauss
+  bartlett sinc hanning blackman catrom mitchell`)
 - `<p>_textureWrap` (`repeat streak decal`)
 
 ## Bump & normals
@@ -63,31 +65,31 @@ hints = ["emission_color", "emitcolor", "emit_color"]
 |---|---|
 | Enable | `baseBumpAndNormal_enable` |
 | Type | `baseBumpAndNormal_type` (`bump` / `normal`) |
-| Texture | `baseNormal_texture` (+ Color Space / Wrap / Filter family) |
-| Normal Space | `baseNormal_space` (`0 to 1` / `-1 to 1`) |
-| Vector Space | `baseNormal_vectorSpace` (`uvtangent` / `object`) |
-| Flip X / Y | `baseNormal_flipx` / `baseNormal_flipy` |
-| Offset / Effect Scale | `baseBumpAndNormal_offset` / `baseBumpAndNormal_scale` |
-| Channel | `baseBumpAndNormal_channel` (`lum` / `r` / `g` / `b`) |
-| Separate Coat Normals | `coatBumpAndNormal_enable` family (`coat…`) |
-| Round Edge Radius | `roundedge_enable` / `roundedge_radius` |
+| Texture | `baseNormal_texture` / `baseBump_bumpTexture` (+ `baseNormal_colorspace` / `baseNormal_wrap` / `baseNormal_filter`) |
+| Normal Space | `baseNormal_space` (0 = `0 to 1`, 1 = `-1 to 1`) |
+| Vector Space | `baseNormal_vectorSpace` (`uvtangent` / `object` / `world`) |
+| Flip X / Y | `baseNormal_flipX` / `baseNormal_flipY` |
+| Effect Scale | `baseNormal_scale` (normal) / `baseBump_bumpScale` (bump) |
+| Channel (bump) | `baseBump_channel` (0 Luminance / 1 Red / 2 Green / 3 Blue) |
+| Separate Coat Normals | `separateCoatNormals`, then `coatBumpAndNormal_enable` / `coatNormal_*` / `coatBump_*` |
+| Round Edge Radius | `roundedEdge_enable` / `roundedEdge_radius` |
 
 ## Displacement
 
 | UI | Internal parm |
 |---|---|
-| Enable | `baseDisplace_enable`-family (probe) |
-| Texture Type | `baseDisplace_type`-family (`displacealongnormal` / `vectordisplacement`) |
-| Texture | `baseDisplace_texture`-family |
-| Vector Space | `baseDisplace_vectorSpace`-family |
-| Offset / Effect Scale | `…_offset` / `…_scale` |
-| True Displacement | `trueDisplacement`-family (render-time geometry edit) |
-| Displacement Bound | `displacement_bound`-family (camera-space max) |
+| Enable | `dispTex_enable` |
+| Texture Type | `dispTex_type` (`disp` = along normal / `vectordisp`) |
+| Texture | `dispTex_texture` (+ `dispTex_colorSpace`) |
+| Vector Space | `dispTex_vectorSpace` |
+| Offset / Effect Scale | `dispTex_offset` / `dispTex_scale` |
+| True Displacement | `vm_truedisplace` (render-time geometry edit) |
+| Displacement Bound | `vm_displacebound` (camera-space max) |
 
 ## Opacity / alpha (glTF modes)
 
-`opacity_scale`, `opacity_color`-family, `opacity_usePointAlpha`,
-`alpha_mode`-family (`blend` / `mask` / `opaque`), `alpha_cutoff`.
+`opac` (Opacity Scale), `opaccolor`, `opacpointalpha`,
+`alphablendmode` (`blend` / `mask` / `opaque`), `alphacutoff`.
 
 ## Assignment paths (scripting)
 

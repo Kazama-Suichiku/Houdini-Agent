@@ -17,29 +17,31 @@ conventions: `P` position (point), `Cd` color, `N` normal, `uv` UVs
 (vertex), `name`/`piece` (prim/point — assembly/instancing keys), `id`
 (particles), `pscale`/`orient` (instancing — see run_skill("sop-scatter-copy")).
 
-## attribcreate
+## attribcreate (type `attribcreate::2.0`, multiparm `numattr`)
 
-- `name` + `class` (point/prim/vert/detail) + `type` (float/int/string/
-  vector/vector2/vector4/matrix/matrix3/dict) + `size` (components).
-- Value sources: constant (`value`/`vector_value`…), expression, VEX snippet
-  (`local_variable`-style), ramp for floats.
-- `write_values` toggle (create-without-write for declarations),
-  `add_attribute`-style existence toggles per component.
+- Per entry `#`: `name#` + `class#` (detail/primitive/point/vertex) + `type#`
+  (float/int/vector/index = string/floatarray/intarray/stringarray/dict/dictarray)
+  + `size#` (components; vector2/vector4/matrix = float with size 2/4/9/16 +
+  `typeinfo#` qualifier) + `precision#`.
+- Values: `value#v1..4` (numeric), `string#` (string), `default#v…`;
+  `uselocal#` allows local-variable expressions (`createvarmap#` + `varname#`).
+- `writevalues#` toggle (create-without-write for declarations),
+  `existing#` (error/warn/replace/better) when the attribute already exists.
 
 ## attribpromote — the combine-rule minefield
 
-Promotes/demotes between classes. Two decisions per promote:
+Promotes/demotes between classes (`inname` attribute). Two decisions per promote:
 
-1. **Original class → New class** (e.g. point→prim).
-2. **Combine Method** — how multiple source elements collapse into one
+1. **Original class → New class** (`inclass` → `outclass`, e.g. point→primitive).
+2. **Promotion Method** (`method`) — how multiple source elements collapse into one
    target element (prim has 4 points → which value wins?):
-   - `First` / `Last` (element order dependent — fragile)
-   - `Min` / `Max` / `Mean` (Average) / `Median` / `Sum`
-   - `Root Mean Square` / `Variance` / `Standard Deviation`
-   - `Mode` (most common — strings)
-   - `And` / `Or` (int/bool)
-   - `Array` (no collapse — target stores ALL values as an array attr)
-3. `overwrite_existing_attribs` toggle; demote side has per-element
+   - `first` / `last` (element order dependent — fragile)
+   - `min` / `max` / `mean` (Average) / `median` / `sum`
+   - `sumsquare` / `rms` (Root Mean Square)
+   - `mode` (most common — strings)
+   - `array` (no collapse — target stores ALL values as an array attr)
+3. `deletein` (Delete Original) toggle, `useoutname` + `outname` to rename,
+   `usepieceattrib` + `pieceattrib` to promote per piece; demote side has per-element
    sampling (e.g. detail→point replicates the value to every point).
 
 Common failures: promoting `name`/`piece` string attrs with Mean (nonsense
@@ -49,32 +51,36 @@ smooths values (use Min/Max for sharp features).
 ## attribtransfer / attribtransferbyuv / attribmirror
 
 - `attribtransfer`: transfer point/prim/vert attrs from reference geometry
-  (input 2) onto the working geo via proximity. Params: `attribs` pattern,
-  transfer **classes** (point/prim) + `distance`-based sampling
-  (`max_search_distance`), `blend_factor` (0-1), condition
-  (`cutoff`-distance falloff kernel).
+  (input 2) onto the working geo via proximity. Params: per-class toggles +
+  patterns (`pointattribs`/`pointattriblist`, `primitiveattribs`/`primattriblist`,
+  `vertexattribs`/`vertexattriblist`, `detailattribs`/`detailattriblist`),
+  `srcgroups`/`dstgroups`, distance cutoff (`threshold` + `thresholddist`),
+  `blendwidth`, falloff `kernel` + `kernelradius` + `maxsamplecount`.
 - `attribtransferbyuv` — transfers via matching UVs (texture workflows).
 - `attribmirror` — copies+flips attrs across a mirror plane.
 
 ## The VEX family (attribute writing)
 
 - `attribwrangle` — VEX snippet per point/prim/vertex/detail (binding
-  syntax → run_skill("vex-language")). `run_over` selects the class.
+  syntax → run_skill("vex-language")). `class` (Run Over) selects the class; code in `snippet`.
 - `attribvop` — same, VOP network instead of snippet.
 - `attribexpression` — legacy simple VEX expressions per attribute.
 
 ## attribnoise / attribrandomize / attribremap / attribblur / attribdelete / attribcast
 
-- `attribnoise`: noise types + element-space (point/prim) or texture-space;
-  writes into any attr; amplitude/frequency/offset, `element_size` analog.
-- `attribrandomize`: distributions (uniform / gaussian / disk / ball /
-  isosurface styles) with dimension control; `max/min` via magnitude.
-- `attribremap`: source range → target range (clamped), per component.
-- `attribblur`: smooths values across connectivity (`strength`,
-  iterations, `condition`-mask support).
-- `attribdelete`: name patterns (`^keep_this` style), classes.
-- `attribcast`: change storage type/precision (float→half → smaller
-  caches; int→float for math).
+- `attribnoise` (`attribnoise::2.0`): `attribs` + `class`, noise `basis`,
+  `operation` (set/add/…); `amplitude`, `elementsize`, `offset`, `fractal`/`oct`, `animated`.
+- `attribrandomize`: `name` + `class`, `distribution` (constant / uniform /
+  uniformorient / uniformball / normal / exponential / lognormal / …) with `dimensions`;
+  `min`/`max` (uniform), `seed`.
+- `attribremap`: `inname`, `inputmin`/`inputmax` → `outputmin`/`outputmax`
+  (`clamptype`), optional `useramp` + `remap` ramp.
+- `attribblur`: smooths values across connectivity (`attributes`, `iterations`,
+  `mode`, `stepsize`, `weightattrib` mask).
+- `attribdelete`: name patterns per class (`ptdel`/`primdel`/`vtxdel`/`dtldel`;
+  `^keep_this` style), `negate` = delete non-selected.
+- `attribcast`: change storage precision (multiparm `class#`/`attribs#`/`precision#`,
+  e.g. fpreal32→fpreal16 → smaller caches).
 - `attribsort` (order elements by attr), `attribswap` (move/copy/swap),
   `attribreorient` (recompute from target shape), `attribstringedit`
   (regex/string ops), `attribcombine` (multi-attr → new attr via
@@ -89,8 +95,8 @@ smooths values (use Min/Max for sharp features).
 
 ## Group ↔ attribute interplay
 
-- `groupbyattribute` / `groupexpression` / `groupbyrange` — build groups
-  from attr values (the read side of attribute work).
+- `groupexpression` (e.g. `@foo > 0.5`) / `groupsfromname` / `partition` /
+  `grouprange` — build groups from attr values or index ranges (the read side of attribute work).
 - `@group_<name>` VEX binding reads/writes membership (run_skill("vex-language")).
 - Groups and prims/points: a "group" is NOT an attribute — it's a named
   selection stored separately; promote-from-group counts need

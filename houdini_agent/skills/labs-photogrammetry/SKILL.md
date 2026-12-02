@@ -1,6 +1,6 @@
 ---
 name: "labs-photogrammetry"
-description: "SideFX Labs 摄影测量/现实捕捉工具集：av_photogrammetry 一键 Alicevision 全流程、av_initialize/structure_from_motion/analyze_images/depth_map/meshing/texturing 分步执行、delight（去光照/去阴影，含 gsplats 版）。从照片序列重建 3D 模型、处理扫描贴图去光照时先加载本 skill。"
+description: "SideFX Labs 摄影测量/现实捕捉工具集：av_photogrammetry 一键 Alicevision 全流程、av_initialize/structure_from_motion/analyze_images/depth_map/meshing/texturing 分步执行、delight（去光照/去阴影）。从照片序列重建 3D 模型、处理扫描贴图去光照时先加载本 skill。"
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -35,7 +35,7 @@ metadata:
 ## 去光照 / 贴图清洗
 
 - `labs::delight` — 去除摄影测量贴图里烘焙进去的光照/阴影（PBR 化前的关键步）
-- `labs::delight_gsplats` — Gaussian Splats 版的去光照
+- Delight GSplats（Gaussian Splats 版去光照）为 Houdini 22 Labs 节点，H21 无
 
 ## 实务提示
 

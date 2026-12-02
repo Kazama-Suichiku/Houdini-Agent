@@ -11,7 +11,7 @@ compatibility: SOP/ROP export nodes; glTF SOP since H18
 
 # Export Reference (SideFX official)
 
-## glTF / GLB — `gltf` SOP (and `rop_gltf` ROP)
+## glTF / GLB — `rop_gltf` SOP / `gltf` ROP (export); `gltf` SOP (import)
 
 - Reads/writes `.gltf` (JSON + external buffers) and `.glb` (binary).
 - **Axis/units: glTF spec is right-handed Y-up METERS — identical to
@@ -24,24 +24,24 @@ compatibility: SOP/ROP export nodes; glTF SOP since H18
 - Alpha modes follow glTF (`blend` / `mask` + cutoff / `opaque`) — matches
   principledshader Alpha Mode (see run_skill("shading-materials")).
 
-## FBX — `rop_fbx` (File ▸ Export ▸ Filmbox FBX) / FBX SOP variants
+## FBX — `filmboxfbx` ROP (File ▸ Export ▸ Filmbox FBX) / `rop_fbx` SOP
 
-- Z-up ↔ Y-up conversion handled by an **Axis Of Conversion**-style setting;
-  unit scale parameter (default converts Houdini meters → FBX cm).
+- Z-up ↔ Y-up conversion via `axissystem` / `convertaxis`; unit conversion
+  via `convertunits` (default converts Houdini meters → FBX cm).
 - Exports deformers (skin/blendshapes), cameras, lights, constraint rigs
   (KineFX ready); Game Saving options strip non-essential DAG nodes for
   engines.
 - Common failure: engine shows wrong size = cm/m mismatch — check the unit
   conversion parm, not the geometry.
 
-## Alembic — `rop_alembic` / `alembic` SOP
+## Alembic — `alembic` ROP / `rop_alembic` SOP / `alembic` SOP (import)
 
 - `.abc` scene archive; preserves hierarchy via `.abc` object paths;
   packed-prims round-trip; facesets; arbitrary attrs (via
   `abc`-supported types); Ogawa backend.
 - Xforms as baked or preserved; ambient scale in meters.
 
-## USD — Solaris (`sopimport` LOP, `usd` ROP family)
+## USD — Solaris (`sopimport` LOP, `usd` / `usd_rop` ROP family)
 
 - `.usda` (text) / `.usdc` (crate binary) / `.usd` (either).
 - Houdini → USD: SOP Geometry import LOP per-object with purpose/proxy
@@ -65,8 +65,8 @@ compatibility: SOP/ROP export nodes; glTF SOP since H18
 
 - `heightfield_output` — exports `height`/`mask` layers as images
   (RAW/EXR/etc.), one image per layer.
-- `heightfield_tile` — splits HF into rows×columns tiles for streaming;
-  `heightfield_convert` then per-tile meshes if mesh tiles are needed.
+- `heightfield_tilesplit` — splits HF into rows×columns tiles for streaming;
+  `convertheightfield` then per-tile meshes if mesh tiles are needed.
 - Unreal/Unity landscape import typically wants 16-bit grayscale RAW with
   power-of-two resolutions (see run_skill("terrain-heightfield")).
 
@@ -74,11 +74,11 @@ compatibility: SOP/ROP export nodes; glTF SOP since H18
 
 | Target | First choice | Notes |
 |---|---|---|
-| Unreal / Unity static mesh | `gltf` GLB or FBX | GLB preferred: Y-up m, PBR metal-rough, no unit surprise |
+| Unreal / Unity static mesh | `rop_gltf` GLB or FBX | GLB preferred: Y-up m, PBR metal-rough, no unit surprise |
 | Blender | GLB / Alembic | GLB native round-trip |
 | Sketchfab / web viewers | GLB | binary single file |
 | Render farm / archival | Alembic / USD | hierarchy + animation robust |
-| Engine terrain | heightfield_output / tile | images → engine landscape |
+| Engine terrain | heightfield_output / tilesplit | images → engine landscape |
 | Volumes (VDB consumers) | `.vdb` | only when all prims are VDB |
 | In-project re-import | `.bgeo.sc` | full fidelity, compressed |
 

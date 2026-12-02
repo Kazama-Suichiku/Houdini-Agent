@@ -24,8 +24,9 @@ Official signature:
 createDigitalAsset(name=None, hda_file_name=None, description=None,
                    min_num_inputs=0, max_num_inputs=0, compress_contents=False,
                    comment=None, version=None, save_as_embedded=False,
-                   ignore_external_references=False, change_node_type=True,
-                   create_backup=True, install_path=None) -> Node
+                   ignore_external_references=False, compile_asset=False,
+                   change_node_type=True, create_backup=True,
+                   install_path=None) -> Node
 ```
 
 - Call on the (sub)network node whose children become the contents.
@@ -76,9 +77,9 @@ definition = node.type().definition()
 
 ```python
 ptg = definition.parmTemplateGroup()          # hou.ParmTemplateGroup
-ptg.addTemplate(hou.FloatParmTemplate("freq", "Frequency", 1,
-                                      default_value=(2.0,),
-                                      min_value=0.0, max_value=20.0))
+ptg.append(hou.FloatParmTemplate("freq", "Frequency", 1,
+                                 default_value=(2.0,),
+                                 min=0.0, max=20.0))
 definition.setParmTemplateGroup(ptg, rename_conflicting_parms=True)
 ```
 
@@ -91,9 +92,9 @@ definition.setParmTemplateGroup(ptg, rename_conflicting_parms=True)
   `StringParmTemplate`, `ToggleParmTemplate`, `MenuParmTemplate`,
   `RampParmTemplate`, `SeparatorParmTemplate`, `LabelParmTemplate`,
   `FolderParmTemplate`, `DataParmTemplate`.
-- `hou.ParmTemplateGroup` ops: `addTemplate`, `addTemplateAfter`,
-  `appendToFolder`, `insertAfter`, `remove`, `replace`, `findFolder`,
-  `find`, `entries`, `parmTemplates`.
+- `hou.ParmTemplateGroup` ops: `append`, `addParmTemplate`,
+  `appendToFolder`, `insertBefore`, `insertAfter`, `remove`, `replace`,
+  `findFolder`, `find`, `entries`, `parmTemplates`.
 - Instance-only visibility: `hou.ParmTuple.hide(bool)` (doesn't touch the
   definition).
 
@@ -143,7 +144,7 @@ inner.parm("freq").setExpression('ch("../freq")')
 | `uninstallFile(path)` / `uninstallFile("Embedded")` | Uninstall (file on disk untouched); instances keep parms as spares + warn |
 | `reloadFile(path)` / `reloadFiles(paths)` / `reloadAllFiles(rescan=True)` | Pick up external edits |
 | `loadedFiles()` | All currently loaded `.hda` paths |
-| `hdaDefinition(category, name, library_path)` | Look up one definition |
+| `hou.hdaDefinition(category, name, lib_path)` (top-level `hou`, not `hou.hda`) | Look up one definition |
 | `componentsFromFullNodeTypeName("ns::name::1.0")` → `("scope", "ns", "name", "ver")` / `fullNodeTypeNameFromComponents(...)` | Namespaced-name math |
 | `expandToDirectory(file, dir)` / `collapseFromDirectory(file, dir)` | Unpack/repack for external editing |
 | `safeguardHDAs()` / `setSafeguardHDAs(bool)` | Global read-only switch for definitions |

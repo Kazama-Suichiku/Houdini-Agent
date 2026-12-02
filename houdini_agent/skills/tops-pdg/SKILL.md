@@ -22,7 +22,7 @@ graph, schedules cooks (local machine or farm), tracks outputs on disk.
 | Generator | Creates work items (ropfetch, hdaprocessor, wedges, range-style) |
 | Processor | Transforms items (attribwrap-style TOPs, partitioners) |
 | Partitioner | Groups items (by attribute/index/combination) — upstream of batch ops |
-| Scheduler | WHERE items run: `localscheduler` (default, in-proc) / `deadline` / `hqueue` / `tracischeduler` etc. |
+| Scheduler | WHERE items run: `localscheduler` (default) / `deadlinescheduler` / `hqueuescheduler` / `tractorscheduler` / `pythonscheduler` etc. |
 | Cook state | Waiting → Cooking → Cooked/Failed/Canceled; dirty-tracking on param changes |
 
 ## Key node families
@@ -32,19 +32,19 @@ graph, schedules cooks (local machine or farm), tracks outputs on disk.
   versioning/wedging).
 - **HDA batch**: `hdaprocessor` — cooks an HDA in hython per work item with
   parameter values from item attrs (Object/SOP/COP2/LOP assets).
-- **Caching**: `labs::topfilecache` / `labs::filecache` + filter/partitioner
+- **Caching**: `labs::topfilecache` (TOP) / `labs::filecache` (SOP) + filter/partitioner
   trio (filecachefilter, filecachepartitioner) — the Labs sim-cache-on-TOPs
   workflow.
 - **Wedges**: `wedge`-family (parameter sets across items — variation
   studies; wedge attributes drive downstream nodes).
-- **Data**: `attribcreate`-TOP family, `attribprompt` (batch parameter
-  override), `filterbyvalue`, `labs::filter_by_value`,
+- **Data**: `attributecreate` / `attributefromparameters` / `attributecopy`
+  TOPs, `filterbyexpression` / `filterbyattribute` / `filterbyrange`, `labs::filter_by_value`,
   `labs::cut_geometry_to_partitions`, `labs::data_diff`,
   `labs::concatenate_text`, `labs::extract_image_metadata`,
   `labs::generate_from_imageplanes`, `labs::archive_project` (collect+archive
   HIP dependencies).
-- **Control**: `switch`-TOP, `feedback`-begin (iteration), `repeat`-family,
-  `compile`-style batch nodes, remote-execution nodes (ssh-based).
+- **Control**: `switch` TOP, `feedbackbegin` / `feedbackend` (iteration),
+  `waitforall`, `pythonscript` / `pythonprocessor`, remote graphs (`remotegraph`).
 
 ## Schedulers & farms
 
@@ -52,7 +52,7 @@ graph, schedules cooks (local machine or farm), tracks outputs on disk.
   scheduler nodes + plugin config (Deadline/HQueue/Tractor).
 - Work item **outputs** must be deterministic paths (`@pdg_output` style
   tokens in paths) — farm workers need shared mounts or
-  transfer/`copyinputs`-style handling.
+  transfer/`filecopy` TOP handling.
 - `HUD`/reporting: PDG graph UI shows per-item state; failures re-queue by
   marking dirty; `Retry` semantics per scheduler.
 

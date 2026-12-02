@@ -22,11 +22,11 @@ layer is `mask`. Layers are referenced by primitive (volume) name.
 |---|---|---|
 | `height` | heightfield, noise, distort, … | Elevation (the terrain surface) |
 | `mask` | mask nodes, paint | Default restriction layer; second-input convention |
-| `water` | heightfield_erode | Water elevation during erosion sim |
-| `sediment` | heightfield_erode | Suspended sediment |
-| `debris` | heightfield_erode | Deposited debris elevation |
-| `flow` / `flowdirection` | erode, flowfield | Flow amount / direction |
-| `bedrock` | erode (auto) | Reference layer = original height; erosion stops at it |
+| `water` | heightfield_erode_precipitation (erode 2.0 stack) | Water elevation during erosion sim |
+| `sediment` | heightfield_erode (`sedimentlayer`) | Suspended sediment |
+| `debris` | heightfield_erode (`debrislayer`) | Deposited debris elevation |
+| `flow` / `flowdir` | erode, flowfield | Flow amount / direction |
+| `bedrock` | erode 2.0 / slump (`bedrocklayer`) | Reference layer = original height; erosion stops at it |
 | `mesa` / `cliffs` | heightfield_terrace | Where terrain was leveled / clipped borders |
 | custom | any (Layer Bindings) | Auxiliary named layers are new primitives |
 
@@ -42,28 +42,25 @@ named mask layers can coexist in one stream.
 ### Base / shaping
 
 - **heightfield** — Generates the initial flat HF volume in ZX. Params: `size`
-  (meters, default 1000×1000), `grid_spacing` (voxel size, default 2 → 500×500
-  voxels), Division Mode (`By Size` / `By Axis` for exact voxel counts).
-- **heightfield_noise** — Adds vertical noise. `amplitude` is a displacement
-  scale factor, NOT meters (default 500 is arbitrary). `element_size` = inverse
-  noise frequency (small → spiky detail; large → smooth). `roughness` is
-  sensitive — adjust in ±0.05. `lacunarity` ups fine detail. `combine_mode`:
-  `add` (default) / `maximum` (clips <0 → sea level + islands) / `minimum`
-  (canyon cuts) / `multiply` / `exclude` / `overlay`. `scale` stretches the
+  (meters, default 1000×1000), `gridspacing` (voxel size, default 2 → 500×500
+  voxels), `divisionmode` (`size` / `maxaxis` for exact voxel counts via `gridsamples`).
+- **heightfield_noise** — Adds vertical noise. `amp` (Amplitude) is a displacement
+  scale factor, NOT meters (default 500 is arbitrary). `elementsize` = inverse
+  noise frequency (small → spiky detail; large → smooth). `rough` (Roughness) is
+  sensitive — adjust in ±0.05. `lac` (Lacunarity) ups fine detail. `combine`:
+  `add` (default) / `max` (clips <0 → sea level + islands) / `min`
+  (canyon cuts) / `multiply` / `replace` / `subtract` / `diff` / `blend`. `elementscale` stretches the
   pattern per-axis (height axis excluded — that's amplitude).
-- **heightfield_distortbymask** — Displaces height by the value of another
+- **heightfield_distortbylayer** — Displaces height by the value of another
   layer/mask (domain warping; breaks up noise patterns).
-- **heightfield_warp** — Warps the HF by geometry.
 - **heightfield_terrace** — Steps the terrain; outputs `mesa` (leveled areas)
   and `cliffs` (clip borders) mask layers for downstream effects.
 - **heightfield_project** — Projects 3D geometry onto the grid (vertical faces
   stretch along Y — inherent 2.5D limitation).
-- **heightfield_reproject** — Re-lays the HF after transforms so vertical
-  structure re-settles onto the grid.
 - **heightfield_resample** — Changes grid resolution (voxel size). Step up
   gradually rather than jumping to max.
-- **heightfield_masknoise** — Noise **into the mask layer** (same noise param
-  family as heightfield_noise; amplitude multiplies mask values).
+- **heightfield_noise** with `layer` = `mask` — Noise **into the mask layer** (same
+  noise params; `amp` multiplies mask values).
 
 ### Mask construction
 
@@ -72,62 +69,60 @@ named mask layers can coexist in one stream.
   Typical: snow zones, vegetation zones, peak isolation.
 - **heightfield_maskbyocclusion** — Mask where terrain is hollow/depressed
   (riverbeds, valleys) via occlusion pass.
-- **heightfield_maskbygeometry** — Mask from other geometry (object footprint,
+- **heightfield_maskbyobject** — Mask from other geometry (object footprint,
   custom curves) projected onto the grid.
-- **heightfield_maskbyheight** / **heightfield_maskbyslope** — Threshold
-  masks from layer values / slope.
-- **heightfield_maskbylight** — Mask from sunlit areas (sun direction).
+- Height / slope threshold masks: use **heightfield_maskbyfeature** criteria.
+- **heightfield_maskbyconcavity** — Mask where terrain is hollow/depressed.
+- **heightfield_maskbyshadow** — Mask of areas shadowed from a light direction.
 - **heightfield_drawmask** — Drawable mask (curve/lasso based).
 - **heightfield_paint** — Paint directly into a mask layer in the viewport.
 - **heightfield_isolatelayer** — Copies any layer over `mask`; optionally
   flattens `height` to inspect the layer alone.
-- **heightfield_restrict** — Combines masks (intersect / subtract).
+- Combine masks: **heightfield_layer** on the `mask` layer with `mode` =
+  `min` (intersect) / `max` (union) / `subtract`.
 
 ### Erosion / natural effects
 
-- **heightfield_erode** — Hydro + thermal erosion, frame-simulated. Inputs:
-  1 = HF to erode, 2 = optional masks (bind per-parameter, e.g. rainfall mask
-  scales `amount`; erodibility mask: 0 = granite, 1 = loose dirt). Params:
-  `amount` (rain per frame — huge values flood, less visible erosion),
-  `density` (drop spacing; small → many fine channels, large → wider cracks).
-  Layer Bindings tab binds named layers; auxiliary outputs are new named
-  primitives; `Reset Simulation` between parameter iterations. Writes
-  `water`, `sediment`, `debris`, `flow`, `flowdirection`; keeps a `bedrock`
-  reference (= original height if absent). Has an **OpenCL** option — enable
-  at large resolutions.
-- **heightfield_sliponflowfield** — Slumps material along the computed flow
-  (rockslides at erosion start; angle-of-repose style motion).
-- **heightfield_flowfield** — Computes `flow` / `flowdirection` from height.
+- **heightfield_erode** (H21 default = `heightfield_erode::3.0`) — Hydro +
+  thermal erosion, frame-simulated. Inputs: 1 = HF to erode, 2 = optional masks
+  (per-parameter `<parm>maskmode` + `<parm>masklayer`, e.g. `coveragemasklayer`
+  for rainfall, `erodabilitymasklayer`: 0 = granite, 1 = loose dirt). Params:
+  `erosionscale` (feature size), `coverage` (rainfall coverage), `erodability`,
+  `erosion` / `deposition` / `evaporation` rates, `flow` (flow force),
+  `cutangle` / `reposeangle` (thermal), `iterations` (per frame).
+  Layer params `heightlayer` / `debrislayer` / `sedimentlayer` / `flowlayer` /
+  `flowdirlayer`; `resimulate` (Reset Simulation) between parameter
+  iterations. Writes `sediment`, `debris`, `flow`, `flowdir`.
+- **heightfield_slump** — Slides loose material down inclines, piling at the
+  bottom (`repose_angle`, `materiallayer`).
+- **heightfield_flowfield** — Computes `flow` / `flowdir` from height.
 - Shallow Water Solver (separate SOP family) — flooding / water-over-rocks;
   beyond plain erode.
 
 ### Layers / compositing
 
-- **heightfield_layer** — Composites layers of two HF inputs. `layers` param =
+- **heightfield_layer** — Composites layers of two HF inputs. `layer` param =
   space-separated layer names (empty = all). Third input = optional mask;
   unmasked areas keep input-1 values. Handles non-axis-aligned volumes (uses
   base input's grid).
 - **heightfield_layerclear** — Sets a layer to a constant value.
-- **heightfield_layerproperties** — Border voxel policy / compression per layer.
-- **heightfield_copylayer** / **heightfield_copylayerproperties** — Duplicate a
-  layer / its metadata under a new name.
-- **heightfield_cutout** / **heightfield_patch** — Extract / re-insert regions
+- **heightfield_layerproperty** — Border voxel policy / compression per layer.
+- **heightfield_copylayer** — Duplicate a layer under a new name.
+- **heightfield_cutoutbyobject** / **heightfield_patch** — Cut out by geometry / re-insert regions
   (assemble terrains from patches).
-- **heightfield_clone** / **heightfield_clonelayer** — Snapshot layers for
-  later merge.
 
 ### Output / conversion
 
-- **heightfield_convert** — HF → polygon mesh. Do this last; before converting
+- **convertheightfield** — HF → polygon mesh. Do this last; before converting
   you can bake layers into attributes for texturing. Houdini auto-converts on
   Solaris import, but manual conversion keeps control (LOD, baked colors).
 - **heightfield_output** — Exports height/mask layers as image files.
-- **heightfield_tile** — Splits into row/column tiles (game engines).
+- **heightfield_tilesplit** — Splits into row/column tiles (game engines).
 - **heightfield_visualize** — Viewport-only: elevation color ramp + up to 9
   mask layers as tints (Layer 9 over 8 over 7…). Doesn't affect data.
-- **heightfield_trimsurf** — Trims surface to mask region.
-- **heightfield_transform** — HF-specific scale/offset (respects voxel grid).
-- **heightfield_offsets** — Per-layer vertical offset/scale.
+- **heightfield_crop** — Extracts a sub-square / resizes the HF bounds.
+- **heightfield_xform** — HF-specific scale/offset (respects voxel grid).
+- **heightfield_remap** — Remaps layer values (range/ramp).
 
 ## VEX on heightfields
 

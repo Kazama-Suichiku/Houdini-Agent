@@ -1,6 +1,6 @@
 ---
 name: "labs-uv-texturing"
-description: "SideFX Labs UV 展开与贴图烘焙工具集：autouv 自动 UV、remove_uv_distortion、simple_baker/maps_baker（曲率/AO/位置烘焙）、impostor_baker、export_uv_wireframe、normal_map 系列（COP2）。做 UV 展开、UV 失真修复、贴图烘焙（AO/曲率/法线/位置）、为外部 DCC 出 UV 线框图时先加载本 skill——Labs 很可能已有现成节点。"
+description: "SideFX Labs UV 展开与贴图烘焙工具集：autouv 自动 UV、remove_uv_distortion、simple_baker/maps_baker（曲率/AO/位置烘焙）、impostor_texture、export_uv_wireframe、normal_map 系列（COP2）。做 UV 展开、UV 失真修复、贴图烘焙（AO/曲率/法线/位置）、为外部 DCC 出 UV 线框图时先加载本 skill——Labs 很可能已有现成节点。"
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -33,7 +33,7 @@ metadata:
 
 - `labs::simple_baker` / `labs::maps_baker` — SOP 烘焙（curvature/AO/position，
   hi→lo 近交互式； AO/曲率遮罩做旧先想到这两个）
-- `labs::impostor_baker` — impostor 贴图集（远景代理）
+- `labs::impostor_texture`（ROP）+ `labs::impostor_camera_rig`（OBJ）— impostor 贴图集（远景代理）
 - `labs::attribute_import` — 几何属性经 UV 转图片（属性→贴图通道）
 - `labs::color_blend` — 网格间颜色属性混合
 

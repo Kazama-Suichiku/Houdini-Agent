@@ -47,16 +47,16 @@ operation failed and why.
 - `parmTuple.set(value)` requires a **list/tuple of exactly len(parmTuple)
   values**; scalars must be broadcast explicitly. `parm.set(None)` raises
   OperationFailed — validate values first.
-- `parm.isAtDefault()` compares values; use
-  `parm.isAtDefault(compare_expressions=True)` to also flag expression-driven
-  parms whose evaluated value equals the default.
+- `parm.isAtDefault(compare_temporary_defaults=True, compare_expressions=True)`
+  compares against the default; with `compare_expressions=True` (default) a
+  parm with a default expression is compared by expression text.
 - `parm.parmTemplate().defaultValue()` returns the TEMPLATE default (may be a
   tuple) — do NOT compare it against `parm.eval()` (scalar) for
   changed-detection; use `isAtDefault()`.
 - Expressions: `parm.setExpression(expr, lang)` with
   `hou.exprLanguage.Hscript` / `.Python`; read via `parm.expression()`
   (raises OperationFailed when there is none — guard with
-  `parm.keyframes()`/`parm.expressions()` checks in bulk scans).
+  `parm.keyframes()` checks in bulk scans).
 - Keyframes: `parm.keyframes()` returns list; `parm.isTimeDependent()`
   means expression-driven ($F etc.), NOT "has keyframes" — the two are
   independent.
@@ -66,7 +66,7 @@ operation failed and why.
 1. `node.geometry()` — read-mostly Geometry object (raises
    `hou.InvalidGeometry` if cook failed). **Triggers a cook if dirty** — see
    cook protection below.
-2. `node.geometry().iterPrims()/points()/verts()` — object-level HOM
+2. `node.geometry().iterPrims()/points()/prims()` — object-level HOM
    iteration (slow: Python round-trip per element).
 3. Bulk arrays — `geo.pointFloatAttribValues("P")`,
    `primIntAttribValues("class")`, etc. — orders of magnitude faster; prefer
@@ -132,7 +132,7 @@ marshaled queue). Background threads must not touch hou directly.
 - `node.setPosition(hou.Vector2(x, y))`; `moveToGoodPosition()` for auto
   placement; `setCurrent()`/`setDisplayFlag`/`setRenderFlag`.
 - Inputs: `node.setInput(idx, upstream_node, output_idx=0)`;
-  `node.setInputs(idx_list, [nodes])`; `node.inputAncestors()`.
+  `node.setFirstInput(n)` / `node.setNextInput(n)`; `node.inputAncestors()`.
 
 ## Cross-references
 

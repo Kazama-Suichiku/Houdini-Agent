@@ -55,11 +55,11 @@ def test_builtin_terrain_skillmd_loaded():
     assert "references/NODES.md" in res
     r = run_skill("terrain-heightfield", {})
     assert r.get("success")
-    assert "heightfield_convert" in r["result"]      # 管线终点
+    assert "convertheightfield" in r["result"]      # 管线终点
     assert "OpenCL" in r["result"]                    # 性能段
     assert "`mask`" in r["result"]                    # 层语义
     r2 = run_skill("terrain-heightfield", {"resource": "references/NODES.md"})
-    assert r2.get("success") and "thermal_amount" in r2["result"]   # erode 参数组细节
+    assert r2.get("success") and "heightfield_erode::3.0" in r2["result"]   # erode 参数组细节（H21 的 3.0 参数名）
 
 
 def test_builtin_vex_skillmd_loaded():

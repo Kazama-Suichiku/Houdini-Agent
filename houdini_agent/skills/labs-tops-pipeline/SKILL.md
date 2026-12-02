@@ -1,6 +1,6 @@
 ---
 name: "labs-tops-pipeline"
-description: "SideFX Labs TOPs/PDG 流水线工具集：labs::filecache(top)/topfilecache/filecachefilter/filecachepartitioner（分布式文件缓存）、archive_project（工程归档）、concatenate_text、data_diff、cut_geometry_to_partitions、extract_image_metadata、filter_by_value、generate_from_imageplanes、ZibraVDB 压缩体积族。做批量处理图、 wedging、文件缓存分区、工程打包时先加载本 skill。"
+description: "SideFX Labs TOPs/PDG 流水线工具集：labs::filecache/topfilecache/filecachefilter/filecachepartitioner（分布式文件缓存）、archive_project（工程归档）、concatenate_text、data_diff、cut_geometry_to_partitions、extract_image_metadata、filter_by_value、generate_from_imageplanes、ZibraVDB 压缩体积族。做批量处理图、 wedging、文件缓存分区、工程打包时先加载本 skill。"
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -18,7 +18,7 @@ metadata:
 
 ## 文件缓存族（TOPs）
 
-- `labs::filecache`（TOP 版）/ `labs::topfilecache` — TOPs 文件缓存
+- `labs::filecache`（SOP）/ `labs::topfilecache`（TOP 版）— 文件缓存
 - `labs::filecachefilter` — 缓存过滤
 - `labs::filecachepartitioner` — 缓存分区（大批量切分）
 
@@ -34,8 +34,9 @@ metadata:
 
 ## ZibraVDB 压缩体积
 
-- `labs::zibravdb_filecache` / `zibravdb_import` / `zibravdb_decompress` /
-  `zibravdb_compress` / `labs::rop_zibravdb_compress` — .cvdb 压缩体积序列
+- `labs::zibravdb_filecache` / `zibravdb_decompress`（SOP）/
+  `zibravdb_compress`（ROP）/ `labs::rop_zibravdb_compress`（SOP）— .cvdb 压缩体积序列
+  （ZibraVDB Import LOP：较新 Labs 构建才有，21.0.440 自带 Labs 未含，先 search_node_types 确认）
   （大体积缓存大幅省盘）
 
 ## 协作

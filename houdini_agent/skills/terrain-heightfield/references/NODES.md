@@ -17,17 +17,18 @@ Companion to SKILL.md. Everything here is from sidefx.com/docs/houdini (H22).
 
 ## heightfield_erode — key parameter groups (official)
 
-- **Hydro / rainfall**: `amount` (rain per frame; extreme values flood the
-  terrain → less visible erosion), `density` (drop packing: low = many fine
-  gullies, high = fewer wider cracks), `evaporation`, `initial water level`,
-  `flow accumulation` (smooths flow before channeling).
-- **Thermal**: `thermal_amount` (talus slumping), `thermal_depth`,
-  `angle of repose` (slope threshold beyond which material slides).
-- **Deposition / debris**: sediment drop-out controls; debris layer thickness.
-- **Bindings (Layer Bindings tab)**: `height`, `water`, `bedrock`, `sediment`,
-  `debris`, `flow`, `flowdirection`, `hardness`/erodibility mask — each can be
-  renamed; auxiliary outputs create new primitives with chosen names.
-- **Performance**: OpenCL toggle; sim `substeps`; resolution dominates cost —
+(H21 `heightfield_erode::3.0` parm names.)
+- **Hydro / rainfall**: `coverage` (rainfall coverage), `erosionscale`
+  (feature size), `flow` (flow force), `erosion` / `evaporation` rates,
+  `slopeinfluence`, `spreaditers`.
+- **Thermal**: `weathering` (weathering force), `cutangle`, `reposeangle`
+  (slope threshold beyond which material slides).
+- **Deposition / debris**: `deposition`, `removal` rates; `adddebris` /
+  `addsediment` add layers to final height.
+- **Layer params**: `heightlayer`, `debrislayer`, `sedimentlayer`, `flowlayer`,
+  `flowdirlayer` (defaults `height`/`debris`/`sediment`/`flow`/`flowdir`) — each
+  can be renamed; per-parm masks via `<parm>maskmode` + `<parm>masklayer`.
+- **Performance**: `iterations` (per frame); resolution dominates cost —
   erode at moderate res, `heightfield_resample` up, refine.
 
 ## heightfield_noise — noise types (official)
@@ -36,8 +37,8 @@ Perlin / Perlin Flow / Simplex / Sparse Convolution / Alligator / Chebyshev
 Cellular F1 / Cellular F2-F1 / Manhattan / Quadrature / …
 - Cellular & Alligator: primary structure (ridged/rocky plates).
 - Perlin/Simplex/Sparse: detail refinement on top of structure.
-- `element_size` small → high frequency (spikes); large → broad forms.
-- Amplitude × Combine Mode interplay: `maximum` clips negatives → water level.
+- `elementsize` small → high frequency (spikes); large → broad forms.
+- Amplitude × `combine` interplay: `max` clips negatives → water level.
 
 ## Mask by Feature — criteria set (official)
 
@@ -49,8 +50,8 @@ intersect. Output is a mask layer (default `mask`, rename freely).
 
 - SOP path: HF → `heightfield_scatter` (uses `mask` to restrict; `pscale`/
   `orientation` attributes; outputs points for copy-to-points).
-- Point removal: `heightfield_scatterptremove`-style workflows via groups by
-  overlap/slope.
+- Point removal: `heightfield_scatter` 2.0 relax options
+  (`relax_pointremovalmethod`, `relax_avoidtag`) or group + `blast` by overlap/slope.
 - Solaris path: import HF to USD (auto-convert), scatter with LOP nodes,
   render in Karma — HF renders directly but conversion gives texture control.
 

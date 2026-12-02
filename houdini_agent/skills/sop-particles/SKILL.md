@@ -13,11 +13,11 @@ compatibility: POPs in DOP networks; SOP-level particle fluids
 
 ## Where particles live
 
-- **POP networks** (DOP context): `popnet`-style DOP network with POP nodes
+- **POP networks** (DOP context): `dopnet` (DOP Network) with `popobject` + `popsolver` and POP nodes
   (emitter/forces/steering) — the full-featured path. Import to SOPs via
   DOP Import.
-- **SOP-level**: `particlefluid`-family (particle fluid sims as SOP
-  wrappers), `trail` (velocities from positions), and points-as-particles
+- **SOP-level**: `particlefluidsurface` / `vdbfromparticles` (surface particle
+  fluid caches), `trail` (velocities from positions), and points-as-particles
   workflows via POP-imported caches.
 
 ## Particle attributes (the POP contract)
@@ -41,11 +41,11 @@ via bound variables is the exception in specific nodes).
 
 | Family | Nodes / semantics |
 |---|---|
-| Emitters | `popsource` (from geometry/points; `impulse` birth rate vs `stream` continuous), location/velocity-based emission |
-| Forces | `popforce` (generic), `popwind` (noise + drag), `popattract`/`popreplicate`-style, `popaxisforce`-family, curl-noise forces, gravity presets, `popvop`-driven custom forces |
-| Behavior | `popsplit`-style (groups), `popcollision` (collide against geometry; `behavior` kill/slide/bounce; `stickycollision` variants), `poplocallimit`-speed clamps |
-| Life | `popkill` (by age/id/expr; `respawn` toggles), `popspeedlimit`, `popreap`-family |
-| Steering | `popsteerforce`-family (crowd-adjacent steering, see run_skill("crowds")) |
+| Emitters | `popsource` (`popsource::2.0`; `emittype` from points/surface; `impulserate` per-frame burst vs `constantrate` per-second birth rate; `life`/`lifevar`), `poplocation` (emit from a point in space) |
+| Forces | `popforce` (generic), `popwind` (noise + drag), `popattract`/`popreplicate`, `popaxisforce`, `popcurveforce`, curl-noise forces, gravity presets, `popvop`-driven custom forces |
+| Behavior | `popgroup` (groups), `popcollisiondetect` (collide against geometry; `response` none/die/stopped/stuck/slide) + `popcollisionbehavior`, `poplimit`/`popsoftlimit` bounds |
+| Life | `popkill` (`enablerule` + `rulecode` VEX rule / `enablebounding` / `enablerandom`), `popspeedlimit` |
+| Steering | `popsteerseek`/`popsteeravoid`/`popsteerpath`… (crowd-adjacent steering, see run_skill("crowds")) |
 | Misc | `popadvectbyvolumes`-style (advect through pyro fields), `popproperty` (declare custom attrs), `popwrangle` (VEX) |
 
 ## Solver-side (see run_skill("dop-simulation") for caching)
@@ -60,7 +60,7 @@ via bound variables is the exception in specific nodes).
 
 - `trail` — generates `v` (and motion-blur info) from animated positions —
   often used to SEED POPs or create motion data.
-- `particlefluidsurface`-family — particle fluid → surface mesh (particle
+- `particlefluidsurface` — particle fluid → surface mesh (particle
   fluid sim post-step).
 - `attribfrommap`/texture-driven emission setups.
 

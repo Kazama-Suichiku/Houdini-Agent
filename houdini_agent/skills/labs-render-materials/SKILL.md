@@ -1,6 +1,6 @@
 ---
 name: "labs-render-materials"
-description: "SideFX Labs 渲染与材质工具集：quickmaterial（快速 PBR 材质）、labs_shader/labs_pbr（视口 PBR）、karma 渲染 LOP（缓存/wedge/TOPs）、ropkarma、rendergeo、flowmap SOP/VOP 族、motionvector_shader、karma_aovs_for_prman_denoiser、sketchfab/marmoset/goz 导出。做材质预设、视口着色、Karma 渲染缓存、流程图/运动矢量着色时先加载本 skill。"
+description: "SideFX Labs 渲染与材质工具集：quickmaterial（快速 PBR 材质）、labs_shader（视口 PBR）、karma 渲染 LOP（缓存/wedge/TOPs）、ropkarma、rendergeo、flowmap SOP/VOP 族、motionvector_shader、karma_aovs_for_prman_denoiser、sketchfab/marmoset/goz 导出。做材质预设、视口着色、Karma 渲染缓存、流程图/运动矢量着色时先加载本 skill。"
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -19,7 +19,7 @@ metadata:
 ## 材质 / 着色器
 
 - `labs::quickmaterial` — 快速 PBR 材质搭建（贴图 → Principled 一键）
-- `labs::labs_shader` / `labs_pbr` — Labs 视口 PBR 着色器
+- `labs::labs_shader`（VOP）— Labs 视口 PBR 着色器
 - `labs::motionvector_shader` — 运动矢量着色
 - `labs::flowmap_shader` + flowmap SOP 族（`flowmap` / `flowmap_guide` /
   `flowmap_obstacle` / `flowmap_visualize` / `flowmap_to_color` /

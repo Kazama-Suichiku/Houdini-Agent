@@ -31,9 +31,10 @@ Converts polygon soup/meshes to VDB fields:
   cook cost scale ~(1/voxelsize)³ — halving voxel size = ~8× cost. Start
   coarse, iterate, refine at the end (or use `heightfield`-style adaptive
   workflows / LOD strategies).
-- `name` of the SDF (typically `surface`) + optional `surfacesecondary`
-  attrs.
-- `force_compile`-style recompilation toggles; conversion produces
+- `builddistance` + `distancename` (SDF grid name, typically `surface`),
+  `buildfog` + `fogname` (fog grid), `exteriorbandvoxels`/`interiorbandvoxels`,
+  `fillinterior`, `numattrib` (surface attributes → extra VDBs).
+- Conversion produces
   **signed distance fields** (distance to surface, negative inside) —
   ready for boolean/offset/smooth operations.
 - Input SHOULD be a closed, reasonably clean mesh (polywinding correct).
@@ -42,10 +43,10 @@ Converts polygon soup/meshes to VDB fields:
 ## SDF vs fog semantics
 
 - **SDF (`surface`)** — signed distance; iso-zero = the surface; operations
-  like boolean (VDB combine), `vdbreshape`-style offsets, `sdffromparam`-style
-  functions make sense.
+  like boolean (VDB combine), `vdbreshapesdf` dilate/erode offsets
+  make sense.
 - **Fog** — density field (0..1+), for rendering smoke/clouds. Created via
-  `fogvdbfrompolygon`-style nodes (fills interior with density), `cloud`
+  `vdbfrompolygons` with `buildfog` (fills interior with density), `isooffset`, `cloud`
   SOP family (sphere-based clouds — cloudbillowynoise etc.), or pyro
   imports.
 - Converting fog↔SDF requires iso-surface steps (`convertvdb`-style) —
@@ -56,16 +57,16 @@ Converts polygon soup/meshes to VDB fields:
 | SOP | Purpose |
 |---|---|
 | `vdbfrompolygons` | mesh → SDF VDB (voxelsize!) |
-| `vdbcombine` | VDB boolean/unions/CSG — union / intersect / subtract / smooth union… per op multi-parm |
-| `vdbsmooth`-family (`smooth` SDF, dilate/erode) | Level-set smoothing / grow / shrink |
-| `vdbactivate` / `vdbactivategeo`-family | Activate/deactivate sparse regions (box / around geometry) — memory control |
-| `vdbreshape`-family | Expand/contract the active voxel box |
-| `convertvdb` | VDB↔native volume / points↔VDB conversions |
-| `vdbanalysis`-family (gradient/curvature/laplacian) | Field math outputs |
-| `vdbvectorfromsdf`-family / `vdbadvect`-style | Vector fields from SDFs; advection (sim-adjacent) |
-| `vdbvisualizetree`-style / `vdbprobe`-family | Inspection/activation debug |
-| `volume` SOP family: `volumemix`, `volumevop`, `volumewrangle`, `volumeindex...`, `volumemerge` | Native dense volume math (also works on HF layers) |
-| `isovolume`-style / `convertvolume`-style | SDF iso → polygon mesh; fog → mesh shells |
+| `vdbcombine` | VDB boolean/CSG — `operation` (`sdfunion` / SDF intersection / SDF difference, plus add/subtract/maximum/minimum…), `agroup`/`bgroup` |
+| `vdbsmoothsdf` (SDF) / `vdbsmooth` (fog) | Level-set smoothing (`operation`, `iterations`) |
+| `vdbreshapesdf` | Grow / shrink SDF (`operation` dilate/erode/open/close) |
+| `vdbactivate` / `vdbactivatesdf` | Activate/deactivate sparse regions (`operation` union/intersect/subtract; box / around geometry) — memory control |
+| `convertvdb` | VDB↔native volume / VDB→polygons (`conversion` volume/vdb/poly/polysoup) |
+| `vdbanalysis` (`operator` gradient/curvature/laplacian/closestpoint/divergence/curl…) | Field math outputs (gradient = vector field from SDF) |
+| `vdbadvectsdf` / `vdbadvectpoints` | Advection through velocity VDBs (sim-adjacent) |
+| `vdbvisualizetree` / `vdbdiagnostics` | Inspection/activation debug |
+| `volume` SOP family: `volumemix`, `volumevop`, `volumewrangle`, `volumemerge` | Native dense volume math (also works on HF layers) |
+| `convertvolume` / `convertvdb` (poly) / `isooffset` | SDF/fog iso → polygon mesh (`iso` / `isovalue`); `isooffset` = mesh → volume |
 | `volumevisualization` / `volumetrail`-family | Viewport display tuning |
 
 ## Volume wrangle / VOP

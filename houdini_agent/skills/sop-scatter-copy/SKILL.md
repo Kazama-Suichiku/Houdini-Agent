@@ -20,7 +20,7 @@ instancing attribute semantics):
 | Attribute (point) | Type | Effect |
 |---|---|---|
 | `P` | vector | Position (mandatory) |
-| `pscale` | float | Uniform scale (default 0.1 if absent! — Houdini's default pscale) |
+| `pscale` | float | Uniform scale (treated as 1 if absent) |
 | `scale` | vector | Non-uniform scale (applied after pscale) |
 | `orient` | quaternion (vector4) | FULL orientation — overrides N/up entirely |
 | `N` + `up` | vectors | Orientation from normal + up (if no orient) |
@@ -37,28 +37,29 @@ instancing attribute semantics):
 
 Common failures:
 - Copies all at origin scale-1 → target points missing (check input 2).
-- Everything tiny → `pscale` absent (default 0.1) — write
+- Everything tiny → `pscale` too small (e.g. written by scatter `useoutputradiusattrib`) — write
   `f@pscale = 1.0;` explicitly.
 - Copies all pointing +Z → no orient/N attrs — add `v@N` from surface
   (`normal` SOP) or compute quaternions.
 - Random orientations: `orient` via quaternions
   (`quaternion(radians, axis)` in VEX — see run_skill("vex-language")).
 
-Key node params: `use_rotation_attribs`-style toggles (legacy N+up vs
-modern orient handling), `piece_attrib`-based **variant selection** (point
-attr naming which source piece), target-group/source-group filters,
-`accum`-style transforms. Stamping per-point values: point attrs on the
+Key node params (`copytopoints::2.0`): `transform` (Transform Using Target Point
+Orientations) + `useimplicitn`, `useidattrib` + `idattrib` (Piece Attribute) **variant
+selection** (point attr naming which source piece), `sourcegroup`/`targetgroup` filters,
+`pack` (Pack and Instance) + `pivot`, `targetattribs` multiparm (copy/apply target attrs).
+Stamping per-point values: point attrs on the
 TARGET automatically vary each copy (no explicit "stamp" needed — every
 source prim sees target point attrs through the bindings above when
-"Transform Using Attribute Values"-style toggles are on; else use For-Each
+`transform` is on; else use For-Each
 loops).
 
 ## Scatter (`scatter`)
 
-Scatters points on surfaces: `force_total_count` (exact count) vs
-`density`-style, `area`/`volume`-based modes, `use_edge_density`-style,
-density ATTRIBUTES (`density` attr scales local density; paintable),
-`seed` (deterministic), `prim_attrib`-dependent outputs:
+Scatters points on surfaces/volumes (`scatter::2.0`): `forcetotal` + `npts` (exact count) vs
+`densityscale`, `generateby` (bydensity/countperprimitive/texturespace),
+density ATTRIBUTES (`usedensityattrib` + `densityattrib`; `density` attr scales local density; paintable),
+`seed` (deterministic), `relaxpoints`; outputs via `useprimnumattrib`/`useprimuvwattrib`:
 `sourceprim`/`sourceprimuv` attrs on scattered points (used to copy UVs /
 sample textures back).
 
@@ -67,17 +68,17 @@ sample textures back).
 - `pack` — turns geo into ONE packed prim (retain proxy/render reprs,
   `pivot` placement, name). Packed = cheap transforms, memory-shared.
 - `unpack` — reverse (into real geometry).
-- `packonpoint`-family — pack directly ONTO points of another geo
+- `copytopoints` with `pack` ON — pack directly ONTO points of another geo
   (instancing-like, but real packed prims).
-- `packededit`-style edits, `unpackwithrefs`-style
+- `packededit` (Packed Properties) edits
 - Packed prims keep `name`/`instancefile` intrinsics; `instancefile`
   points to external geometry files (delayed-load instancing — see
   run_skill("game-engine-export") for engine parity).
 
 ## For-each loops (Block Begin / End)
 
-- `block_begin` (with metadata modes: `fetch` input geo per iteration,
-  `feedback` accumulate across iterations, `extract`-style piece loops)
+- `block_begin` (`method`: `input` fetch input geo per iteration,
+  `feedback` accumulate across iterations, `piece` piece loops, `metadata`)
   + `block_end` — wraps the looped sub-network.
 - Auto-detects piece attributes (`iterate` over pieces via `piece`/`name`
   attrs) or explicit `Num Iterations`/attribute-per-iteration modes.
@@ -90,24 +91,24 @@ sample textures back).
 
 ## Connectivity / piece workflows
 
-- `connectivity` — assigns `class` attr per connected island (by point or
-  prim adjacency); `connectivity_type` (point/prim), optional
-  `connectivity_uv`/`adjacency` modes.
+- `connectivity` — assigns `class` attr (`attribname`) per connected island (by point or
+  prim adjacency); `connecttype` (point/prim), optional
+  `byuv` + `uvattrib` UV-island mode.
 - `assemble` — after boolean-fracture/blast: cleans pieces, creates `name`
   attr per piece, builds groups (connectivity-based) — the standard
   "make pieces addressable" step.
 - `attribfrompieces` — assigns per-point piece-picking attrs (random /
   by rules) for copy workflows.
-- `sort` (by attr/adjacency), `enumeration`-family — renames piece ids.
+- `sort` (by attr/adjacency), `enumerate` — renumbers piece ids.
 
 ## Placement / instance helpers
 
 - `instance` SOP — node-level instancing via points (older path; copytopoints
   + packed preferred today).
-- `objectmergesop`-style `objectmerge` — pull other objects' SOP geometry
-  into this network (stamped per object).
+- `object_merge` — pull other objects' SOP geometry
+  into this network (multiparm `objpath#`, `xformtype`).
 - `matchsize`/`xform`-placement for static layout (see run_skill("sop-modeling")).
-- `labs::copy_points`-family and scatter helpers — run_skill("labs-nodes").
+- Labs instance/scatter helpers — run_skill("labs-nodes").
 
 ## Common chains (project-verified)
 

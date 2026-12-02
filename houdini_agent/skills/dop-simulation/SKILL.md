@@ -16,7 +16,7 @@ compatibility: Houdini 19+ (File Cache 2.0, SOP-level solvers)
 | Form | Nodes | Notes |
 |---|---|---|
 | DOP network | dopnet OBJ + solvers | Traditional; cross-context. Cache tab: `Cache Simulation` (needed by most solvers), `Cache Memory (MB)`, `Allow Caching To Disk` (writes `.sim` spill files when RAM cap is exceeded), `Cache Substep Data` (keep internal subsampling — useful for accurate display/debugging). |
-| SOP-level solver | `pyrosolver`, `vellumsolver`, `rbd`-family | Officially recommended (Simple FX shelf uses Pyro Solver SOP): single context, exposed solver params, built-in post nodes. Adequate for most scenarios. |
+| SOP-level solver | `pyrosolver`, `vellumsolver`, `rbdbulletsolver` | Officially recommended (Simple FX shelf uses Pyro Solver SOP): single context, exposed solver params, built-in post nodes. Adequate for most scenarios. |
 | SOP Solver node | `solver` SOP | Generic iterative SOP network (feedback loop). `Sub Steps` param; `Cache Simulation` optional (pure SOP sims don't need it, useful for scrubbing). |
 
 DOP net simulation params: `Timestep` (smaller = accurate/stable/slower),
@@ -79,8 +79,8 @@ constraints needed to RESTART a sim, geometry-only is cheaper).
 
 ## RBD / destruction
 
-- SOP-level RBD workflow: `bullit`-family (`rbdbulletfromedges` etc.) →
-  `rbdio` for caching (constraints/proxy/collision inputs in one node).
+- SOP-level RBD workflow: `rbdmaterialfracture` → `rbdconstraintsfromrules` /
+  `rbdconstraintproperties` → `rbdbulletsolver` → `rbdio` for caching (constraints/proxy/collision inputs in one node).
 - Classic DOP: RBD/Bullet solvers in dopnet; import via DOP Import.
 
 ## Reset & time semantics (common pitfalls)

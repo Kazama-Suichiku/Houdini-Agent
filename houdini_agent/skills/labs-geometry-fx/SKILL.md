@@ -1,6 +1,6 @@
 ---
 name: "labs-geometry-fx"
-description: "SideFX Labs 几何处理与 FX 工具集：boxcutter/polyscalpel 硬表面切割、fast_remesh/quadrangulate/repair 网格修复重建、connectivity_and_segmentation 分段、edge_damage 做旧、align_and_distribute 排布、rbd_edge_strip/destruction_cleanup 破坏收尾、simple_rope_wrap/sine_wave/path_deform 变形、make_loop 循环动画、procedural_smoke 免模拟烟雾、vertex_animation_textures/Niagara 点缓存。硬表面建模、网格清理、程序化损伤、变形 FX、引擎点缓存任务先加载本 skill。"
+description: "SideFX Labs 几何处理与 FX 工具集：boxcutter/polyslice 硬表面切割、fast_remesh/quadrangulate/repair 网格修复重建、connectivity_and_segmentation 分段、edge_damage 做旧、align_and_distribute 排布、rbd_edge_strip/destruction_cleanup 破坏收尾、simple_rope_wrap/sine_wave/path_deform 变形、make_loop 循环动画、procedural_smoke 免模拟烟雾、vertex_animation_textures/Niagara 点缓存。硬表面建模、网格清理、程序化损伤、变形 FX、引擎点缓存任务先加载本 skill。"
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -20,8 +20,8 @@ metadata:
 ## 硬表面建模 / 切割
 
 - `labs::boxcutter` — 视口交互式布尔开洞（硬表面首选）
-- `labs::polyslice` / `labs::cut_hole` / `labs::box_clip` — 切片/开洞/盒裁剪
-- `labs::polyscalpel` — 次级输入切新边/点到主输入
+- `labs::polyslice` / `labs::box_clip` — 切片/盒裁剪（Cut Hole 开洞为 Houdini 22 Labs 节点）
+- PolyScalpel（次级输入切新边/点到主输入）— 较新 Labs 构建才有，21.0.440 自带 Labs 未含，先 search_node_types 确认
 - `labs::mesh_tiler` — 平面几何做成可平铺
 - `labs::scifi_panels` — 科幻面板程序化生成
 
@@ -36,7 +36,7 @@ metadata:
 - `labs::calculate_thickness` — 内向射线测厚
 - `labs::multi_bounding_box` / `fast_gaussian_curvature` / `measure_curvature` /
   `physical_ambient_occlusion`（AO+脏迹+峰谷）— 几何分析族
-- `labs::dissolve_flat_edges` / `edge_smooth` / `mesh_sharpen` / `radial_sort`
+- `labs::dissolve_flat_edges` / `edge_smooth` / `mesh_sharpen`（Radial Sort 为较新 Labs 构建节点，21.0.440 自带 Labs 未含，先 search_node_types 确认）
 
 ## 程序化做旧 / 选择
 
@@ -48,7 +48,7 @@ metadata:
 
 - `labs::align_and_distribute` — 按 bbox/名字/连通性线性/网格排布
 - 生成器族：`cylinder_generator`（带 UV 管）、`disc_generator`、`capsule`、
-  `quad_sphere_generator`、`hexagon_grid`、`points_grid`、`simple_shapes`、
+  `quad_sphere_generator`、`hexagon_grid`、`simple_shapes`、
   `chaotic_shapes`、`mandelbulb_generator`、`lot_subdivision`、
   `building_generator`(+`_utility`/`building_from_patterns`)、`osm_buildings`、
   `lightning`、`quick_basic_tree`、`curve_branches`（可链递归生长）

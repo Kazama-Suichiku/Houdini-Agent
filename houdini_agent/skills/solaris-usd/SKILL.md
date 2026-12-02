@@ -30,29 +30,31 @@ living in `/stage` as **LOP networks**. LOPs generate/modify USD stage data.
 ## LOP node families (the working vocabulary)
 
 - **Import**: `sopimport` (SOP geo → prims; geometry/setup/primvars tabs),
-  `reference` (external usd), `sublayer` (stack layers), `payload`,
-  `instancearchive`-style helpers, `usdimport`-family (hip→stage shapes).
+  `reference` (external usd; Reference Type = payload for deferred loads),
+  `sublayer` (stack layers), `instancer`, `sceneimport` (OBJ scene → stage).
 - **Scene assembly**: `xform` (transform prims by pattern), `edit`-family
-  (`editprops`, `editgeometry`, `editmaterialbindings` — direct edits via
-  "configuration" ops), `duplicate` / `copyto`-family, `split`/`group`-
-  related prims, `collection` (named prim lists), `assemble`-LOP for SOP
-  packed-name hierarchies.
-- **Materials**: `material` (bind MaterialX/principledshader networks to
-  prim patterns), `materialx`-family nodes, `collect`-LOP for mat libraries;
-  lookdev in the Material Xpanel or via `materialbuilder` LOP network.
-- **Lighting**: `dome_light`, `distant_light`, `disk`/`sphere`/`rect`/`cylinder`
-  lights, `geo light`-style geometry lights, `lightfilter`-family.
+  (`edit`, `editproperties`, `configureprimitive` — direct edits via
+  "configuration" ops), `duplicate` / `instancer`, `splitprimitive` /
+  `graftbranches` / `restructurescenegraph` for hierarchy changes,
+  `collection` (named prim lists).
+- **Materials**: `materiallibrary` (author MaterialX/principledshader
+  networks), `assignmaterial` (bind to prim patterns), `editmaterial`,
+  `materiallinker`, `materialvariation`; MaterialX VOPs (`mtlx*`) live
+  inside `materiallibrary`.
+- **Lighting**: `domelight`, `distantlight`, `light` (type menu: disk/sphere/
+  rectangle/cylinder…), `geometrylight`, `portallight`, `lightfilterlibrary`,
+  `lightlinker`.
 - **Cameras**: `camera` LOP (focal/exposure/transforms), constrained via
-  `constraint`-family LOPs.
+  `lookatconstraint` / `parentconstraint` / `followpathconstraint`.
 - **Rendering**: `karmarenderproperties` (render settings as prims),
-  `rendergallery`-driven live renders, `husk`-based ROP renders
+  Render Gallery live renders, `husk`-based ROP renders
   (`karma` ROP), render products/varieties via `renderproduct`.
-- **Utilities**: `prune` (deactivate), `visibility`-family, `isolate`-style,
-  `stagemanager` (shot/asset workflow), `componentbuilder` (SOP-based USD
-  model with materials/variants/payloads — the official asset-authoring
-  flow), `configurelayer` (layer metadata/save info), `netslice`-family,
-  `switch`/`setvariant`-family, `attribfrompromote`-style, `usdedit` (raw
-  usda in text editor), `treewipe`-style deletes.
+- **Utilities**: `prune` (deactivate), `configureprimitive` (visibility/
+  purpose), `isolatescene`, `stagemanager` (shot/asset workflow), Component
+  Builder (`componentgeometry` → `componentmaterial` → `componentoutput`:
+  SOP-based USD model with materials/variants/payloads — the official
+  asset-authoring flow), `configurelayer` (layer metadata/save info),
+  `switch`/`setvariant`/`addvariant`, `inlineusd` (raw usda text).
 
 Exact node names vary slightly per Houdini version — call
 `search_node_types` in the Lop category before createNode, or read the node
@@ -80,8 +82,8 @@ Used by material bindings, xform/edit targets, collections, prune:
   default toggle; N → normals.
 - Types/UVs/normals preserved; subd via `UsdGeomSet`-style scheme (mesh
   subdivisionScheme param on import).
-- Purpose handling: SOPs can emit `usdpost`-purpose-tagged branches (proxy
-  geometry imports tagged `proxy` for cheap viewport).
+- Purpose handling: set purpose (`proxy`/`render`/`guide`) on imported
+  branches with `configureprimitive` (proxy geometry for cheap viewport).
 - Big scenes: pack first, import as instance sources, payloads for deferred
   loads, prune unused.
 
@@ -111,10 +113,9 @@ Used by material bindings, xform/edit targets, collections, prune:
 
 - /stage work uses the same bridge tools (create_node in Lop context via
   full paths `/stage/...`); `get_network_structure` works on LOP networks.
-- USD text inspection: `usdedit`-style LOP or `execute_python` with
-  `hou.node(...)`; stage iteration via `hou.LopNode.stage()` where needed
-  (verify method availability per version — HOM USD API is `hou.usdModule`-based
-  in newer builds).
+- USD text inspection: `execute_python` with `hou.node(...)`; stage
+  iteration via `hou.LopNode.stage()` (returns a read-only `pxr.Usd.Stage`;
+  use the `pxr` Python API on it).
 - Karma renders are long-running; prefer background render + per-frame
   verification (see run_skill("dop-simulation") for background discipline, and
   run_skill("agent-runtime") for output-size etiquette).

@@ -113,6 +113,6 @@ for pure generation.
   pages under nodes/sop/.
 - OpenCL for VEX users: vex/ocl.html (for heavy per-element work).
 - Project trap notes (learned from failures): no `place()` function exists in
-  VEX (use `set()`/component assignment); `lerp()` is `(a, b, float)` only —
-  blend vectors component-wise; `_bound_ptnum`-style names are not accessible
+  VEX (use `set()`/component assignment); `lerp()` takes float or vector
+  a/b (vector amount blends per component); `_bound_ptnum`-style names are not accessible
   (correct binding is `@ptnum`).

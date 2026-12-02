@@ -75,9 +75,9 @@ Color data must be interpreted as sRGB; **data maps must be Raw**:
 Wrong space on data maps is the #1 cause of "renders look flat / highlight
 behavior wrong": gamma-compressed roughness mis-shapes speculars. In
 `principledshader::2.0` set each texture's **Texture Color Space** accordingly
-(parm `*_colorspace` on the texture slots); when scripting unknown versions,
-probe candidate parm names (`*_colorspace`, `*_colorSpace`) instead of
-hard-coding.
+(parm `<p>_textureColorSpace` on the texture slots, e.g. `rough_textureColorSpace`
+= `raw`; normal map: `baseNormal_colorspace`); when scripting unknown versions,
+probe candidate parm names instead of hard-coding.
 
 ## Material assignment paths
 
@@ -85,8 +85,8 @@ hard-coding.
 |---|---|
 | Object level (SOP geo) | geo node parm `shop_materialpath` (or `materialpath` on some contexts) → /mat node path |
 | SOP level | `material` SOP (bind by primitive group; supports multiple materials via Material Stylesheets) |
-| LOP/USD | `material` LOP binding (MaterialX `principledshader` maps to USD previewsurface / MaterialX nodes) |
-| Override per primitive | attributes: `usdvop`/material bindings or stylesheets — prefer stylesheets in USD |
+| LOP/USD | `assignmaterial` LOP binding (materials authored in `materiallibrary`; `principledshader` maps to USD previewsurface / MaterialX nodes) |
+| Override per primitive | `shop_materialpath` primitive attribute or stylesheets (SOP); in USD prefer `assignmaterial` bindings |
 
 The classic failure: shader built in `/mat` but `shop_materialpath` left
 empty (renders all default gray) — always set AND verify the assignment.

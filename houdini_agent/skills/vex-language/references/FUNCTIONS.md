@@ -9,23 +9,23 @@ page per function for overloads.
 |---|---|
 | `point(geohandle, "attrib", ptnum)` | float/vector point attr |
 | `pointattrib(geo, "attrib", ptnum, &success)` | typed attr |
-| `prim(geo, "attrib", primnum, u)` | float/vector prim attr at u |
+| `prim(geo, "attrib", primnum)` | prim attr |
 | `primuv(geo, "attrib", primnum, uv{u,v})` | attr at parametric uv |
 | `detail(geo, "attrib", 0)` | detail attr |
-| `vertex(geo, "attrib", linenum, vertexindex)` | vertex attr |
+| `vertex(geo, "attrib", primnum, vertexindex)` / `vertex(geo, "attrib", linear_vtx)` | vertex attr |
 | `attribtype`/`attribsize`/`attribclass` | introspection |
-| `npoints(geo)` / `nprims(geo)` / `nvertices(geo)` / `nprimitives(geo)` | counts |
+| `npoints(geo)` / `nprimitives(geo)` / `nvertices(geo)` | counts |
 | `neighbours(geo, ptnum)` → int[] | adjacent points |
 | `pointprims(geo, pt)` / `primpoints(geo, prim)` | adjacency int[] |
 | `vertexpoint(geo, vtx)` / `pointvertex(geo, pt)` | topology |
 | `vertexprim(geo, vtx)` / `vertexprimindex(geo, vtx)` / `primvertexcount(geo, prim)` | vertex↔prim math |
-| `primintrinsics(geo, prim)` / `primintrinsic(geo, prim, "name")` | intrinsics (e.g. `transform`, `measuredarea`) |
-| `bbox(geo)` / `bbox_center` / `bbox_size` | bounds (aliases accept prim group) |
-| `minpos(geo, "group")` / `maxpos` | extreme positions |
-| `xyzdist(geo, pt_or_pos, &prim, &uv[, &uv])` | distance to surface |
+| `primintrinsic(geo, "name", prim)` | intrinsics (e.g. `transform`, `measuredarea`) |
+| `getbbox(geo, &min, &max)` / `getbbox_center(geo)` / `getbbox_size(geo)` | bounds (overloads accept prim group) |
+| `minpos(geo, pos)` | closest surface position to `pos` |
+| `xyzdist(geo, pos, &prim, &uv[, maxdist])` | distance to surface |
 | `primuv` + `xyzdist` combo | closest-point queries |
-| `intersect(geo, orig, dir, &p, &uv, &prim)` | ray hit |
-| `spline()` / `luv`-style curve evals | curve evaluation |
+| `intersect(geo, orig, dir, &p, &uvw)` → prim num (-1 = miss) | ray hit |
+| `spline()` / `primuv()` on curves | curve evaluation |
 
 ## Write attributes / create (output geometry — copy 3)
 
@@ -37,36 +37,35 @@ page per function for overloads.
 | `addpoint(geo, {x,y,z})` or `(geo, ptnum_to_copy)` | returns new pt |
 | `addprim(geo, "poly"/"polyline"/"tet"...[, pts])` | wire vertices after, or pass pts[] |
 | `addvertex(geo, prim, pt)` | required after empty "poly" |
-| `removepoint(geo, pt)` / `removeprim(geo, prim, keep_points=False)` | deletion |
+| `removepoint(geo, pt)` / `removeprim(geo, prim, andpoints)` | deletion |
 | `setpointgroup(geo, "grp", pt, on_off)` / `setprimgroup` | membership |
-| `setprimintrinsic(geo, prim, "transform", matrix)` | packed/sphere transforms |
-| `addvariadicprim` | n-gon style flexible prims |
+| `setprimintrinsic(geo, "transform", prim, matrix)` | packed/sphere transforms |
 
 ## Noise / randomness (vex/random.html)
 
 | Function | Character |
 |---|---|
-| `noise(pos)` / `noise(pos, filt, radius)` | gradient-ish flow noise, −1..1 |
-| `curlnoise` flavors: `curlnoise`, `curlnoise2`, `curlnoise3`, `curlgxnoise`… | divergence-free (velocities) |
-| `anoise` / `snoise` / `vnoise` / `mnoise` | periodic/alibi variants |
+| `noise(pos)` / `noise(x, y)` | Perlin noise (≈0..1) |
+| `curlnoise` flavors: `curlnoise`, `curlnoise2d`, `curlxnoise`, `curlgxnoise`… | divergence-free (velocities) |
+| `anoise` / `snoise` / `vnoise` / `pnoise` (periodic) | noise variants |
 | `wnoise` (worley) / `anoise` cellular | cellular structure |
 | `rand(seed)` or `rand(seed, offset)` | 0..1 hash; vector seed → vector result (cast float!) |
-| `random_f`/`random_r`-style helpers via `rand` | — |
+| `random`, `random_fhash`/`random_ihash`, `nrandom` | other hashes / random sources |
 | `pscale`-independent patterns: multiply by `@pscale` explicitly | — |
 
-Noise functions return −1..1 (except `rand`). Amplitude-scaled manually.
+Ranges differ per noise function (check its page); remap with `fit`. Amplitude-scaled manually.
 
 ## Math / vectors
 
 `set()`, `float()`, `int()`, `cross(a,b)`, `dot(a,b)`, `normalize(v)`,
-`length(v)`, `distance(a,b)`, `abs`, `floor`, `ceil`, `round`, `frac`,
+`length(v)`, `distance(a,b)`, `abs`, `floor`, `ceil`, `rint`, `frac`,
 `clamp(x,lo,hi)`, `fit01(x, newmin, newmax)` / `fit` / `fit11`,
-`lerp(a, b, f)` (2 values + float ONLY — no vector blend variant),
-`invert(m)`, `qconvert`, `quaternion(axis, angle)` style constructors via
+`lerp(a, b, f)` (float or vector a/b; amount float or per-component vector),
+`invert(m)`, `qconvert`, `quaternion(angle, axis)` style constructors via
 `quaternion()` / `qmultiply` / `qrotate`, `radians()`, `degrees()`,
 `pow`, `sqrt`, `exp`, `log`, `sin/cos/tan` (radians), `atan2(y, x)`,
-`chr`/`ord`/`sprintf`/`split`/`concat`/`strcmp` (strings),
-`arraysize`, `append`, `insert`, `removeindex`, `slice`, `sort`, `argsort`,
+`chr`/`ord`/`sprintf`/`split`/`concat`/`strlen` (strings),
+`len`, `append`, `insert`, `removeindex`, `slice`, `sort`, `argsort`,
 `find` (array/string).
 
 ## String / dict

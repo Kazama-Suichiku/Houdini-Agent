@@ -29,11 +29,11 @@ volume grids on the GPU — near-realtime iteration, resolution-independent.
 - **Generators**: solid/ramp/noise/grid/checker/cellular/graph-paper
   generators, pattern nodes (bricker/checkered-style), blackbody ramps.
 - **Filters**: blur/sharpen, convolve, remap/levels/curves, hue/sat,
-  colorcorrect-style, channel math (`layermath`-style), mix/merge/comp ops
+  `colorcorrect`, channel ops (`channelsplit`/`channeljoin`/`channelextract`), `blend`/comp ops
   (over/under/atop masks), resample/resize, warp (UV/mesh-displacement
   driven), morphology (dilate/erode), gradient/edges, glitches/stylize
   families.
-- **VDB/volume ops**: `vdb import/convert/compress`-style nodes (also
+- **VDB/volume ops**: `layerfromvdb` / `vdbfromlayer` / `vdbreshape`-style nodes (also
   Labs ZibraVDB interop — see run_skill("labs-nodes") TOPs section), volume
   math, fog/volume visualization.
 - **HF terrain integration** (pairs with run_skill("terrain-heightfield")):
