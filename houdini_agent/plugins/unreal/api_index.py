@@ -17,7 +17,7 @@ CATEGORIES = [
                                   r"MeshLODToolset|MeshDescription|StaticMeshDescription|SkeletalMeshDescription|StaticMeshEditor|"
                                   r"ProceduralMeshComponent|CustomMeshComponent|InteractiveToolsFramework|EditorInteractiveToolsFramework|"
                                   r"UVEditor|SkeletalMeshModelingTools|GeometryCache|DynamicMesh)"),
-    ("landscape", "地形、植被、水体与环境", r"^(Landscape|Foliage|Water|Landmass|ProceduralVegetation|DynamicWind|Volumetrics)"),
+    ("landscape", "地形、植被、水体与环境", r"^(Landscape|Foliage|Water|Landmass|ProceduralVegetation|DynamicWind|Volumetrics|HoudiniAgentLandscape)"),
     ("world", "世界分区、关卡与图层", r"^(WorldPartition|DataLayer|LevelInstance|WorldBookmark|ActorLayerUtilities)"),
     ("import", "资产导入导出", r"^(Interchange|Datasmith|Alembic|GLTF|SpeedTree|Fab|Megascans|USD|Usd|PaperSpriteSheet|PaperTiled)"),
     ("anim", "动画、绑定与角色", r"^(Anim|IKRig|ControlRig|RigVM|RigLogic|PoseSearch|Persona|SkeletalMesh|FullBodyIK|PBIK|ACL|Optimus|"

@@ -133,7 +133,9 @@ TOOLS = [
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
         "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
         "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片），"
-        "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。",
+        "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。"
+        "新建地形、添加绘制层、从文件导入高度 / 权重是 UE Python 本身做不到的，用 Houdini Agent 辅助插件 "
+        "unreal.HoudiniAgentLandscapeLibrary（用法见 ue-landscape；ue_status 显示它是否已加载）。",
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
 ]
 
@@ -185,7 +187,10 @@ def _status() -> Dict[str, Any]:
         act = next((b for b in bridges if b.get("active")), bridges[0])
         advice.append("已连接：%s（UE %s，端口 %s）。" % (act.get("project_name") or act.get("project") or "UE",
                                                        act.get("engine", ""), act.get("port")))
-        if not act.get("helper_plugin"):
+        if act.get("helper_plugin"):
+            advice.append("Houdini Agent 辅助插件已加载：可用 unreal.HoudiniAgentLandscapeLibrary 新建地形、添加绘制层、"
+                          "导入高度 / 权重（用法见 run_skill('ue-landscape')）。")
+        else:
             advice.append("这个 UE 没有加载 Houdini Agent 辅助插件（不是由 Agent 启动的），新建地形 / 绘制层 / 导入高度和权重用不了；"
                           "需要时先征得用户同意，再用 ue_setup(action='install_helper') 装到工程里并重启 UE，"
                           "或者由 Agent 用 ue_setup(action='launch') 重新打开这个工程（会自动带上）。")

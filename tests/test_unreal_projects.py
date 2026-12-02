@@ -168,7 +168,10 @@ def test_status_advises_helper_when_missing(monkeypatch):
     monkeypatch.setattr(client, "discover", lambda: [{"port": 45300, "active": True, "project": "D:/p/P.uproject", "helper_plugin": ""}])
     assert "install_helper" in agent_tools.handle(None, "ue_status", {})["result"]["advice"]
     monkeypatch.setattr(client, "discover", lambda: [{"port": 45300, "active": True, "project": "D:/p/P.uproject", "helper_plugin": "1.0"}])
-    assert "install_helper" not in agent_tools.handle(None, "ue_status", {})["result"]["advice"]
+    adv = agent_tools.handle(None, "ue_status", {})["result"]["advice"]
+    assert "install_helper" not in adv and "HoudiniAgentLandscapeLibrary" in adv and "ue-landscape" in adv
+    desc = next(t for t in agent_tools.TOOLS if t["function"]["name"] == "ue_execute_python")["function"]["description"]
+    assert "HoudiniAgentLandscapeLibrary" in desc
 
 
 def test_built_helper_binaries_present():
