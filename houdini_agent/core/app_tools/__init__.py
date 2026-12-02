@@ -40,6 +40,7 @@ _MODULE_NAMES = (
     "checkpoints",     # scene checkpoint（list/restore）
     "skill_tools",     # create_skill
     "schedule_tools",  # schedule_task / list / cancel
+    "unreal_tools",    # ue_*（Unreal Engine 编辑器，经本机 UE Bridge）
     "tool_search",     # tool_search（延迟加载）
 )
 

@@ -238,6 +238,16 @@ The `houdini_agent/meshy/` package wraps the [Meshy](https://meshy.ai) API. API 
 
 Each generation shows a progress card; a running generation can be **moved to the background**, and its result is delivered to the agent as a new message when it finishes. Text and image generation use the default image model from Settings › General: Meshy, or Codex image models (`gpt-image-*`) when signed in to a ChatGPT subscription.
 
+### Unreal Engine
+
+The agent can drive a running Unreal Editor the same way it drives Houdini. Tested with UE 5.7; source builds are detected too.
+
+- **How UE loads it** — at startup UE runs every `init_unreal.py` found in the folders listed in `UE_PYTHONPATH`. Ours (`houdini_agent/unreal/ue_boot/`) starts a localhost bridge on ports 45300+. Nothing is written into your projects. It does not start in commandlets (`-run=…`) or `-game`; `HAGENT_UE_BRIDGE=0` turns it off.
+- **Connecting** — ask the agent; it calls `ue_status` and then `ue_setup`: `launch` opens a project with the matching engine (by its `EngineAssociation`) and loads the bridge for that process only; `install_env` adds the bridge folder to your user `UE_PYTHONPATH` so any UE you open loads it (restart an already open Epic launcher first); `select` picks one of several open editors.
+- **Tools** (`ue_*`, loaded on demand through `tool_search`): editor state; list / inspect / spawn / modify / delete / select actors (properties not on the actor go to its root component); list / inspect assets; import FBX / OBJ / glTF / textures; open and save levels; console commands; viewport screenshot (the model sees it); Python in the editor with a timeout. Each change is one editor transaction, so Ctrl+Z in UE undoes it. Changes need confirmation in confirm mode, like the Houdini tools.
+- **Busy vs. gone** — tools run on UE's game thread, one at a time. Pings are answered off that thread, so an editor compiling shaders or importing shows as busy, not disconnected. Stop also interrupts Python running in UE.
+- Units are centimetres, Z up. To bring Houdini results over, export from Houdini and `ue_import_files` the written files.
+
 ## Permissions & Safety
 
 - **Confirm before run** — toggled in the composer or in Settings › Sessions (off by default). When on, these tools wait for approval: `create_node`, `create_nodes_batch`, `create_wrangle_node`, `delete_node`, `set_node_parameter`, `batch_set_parameters`, `connect_nodes`, `copy_node`, `execute_python`, `execute_shell`, `save_hip`, `run_skill`, `repair_houdini_connection`, `transfer_nodes_between_instances`, `write_file`, `edit_file`, `stop_background_job`, `run_rop`, `save_as_hda`, `set_node_flags`, `rename_node`, `set_parm_expression`, `set_keyframes`, `edit_node_code`, `restore_checkpoint`, `create_skill`, `update_skill`, `schedule_task` and every external MCP tool. Writes inside the memory folders are not gated. "Always allow this session" adds a tool to a per-session allow list.

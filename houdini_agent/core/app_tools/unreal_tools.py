@@ -1,0 +1,172 @@
+# -*- coding: utf-8 -*-
+"""Unreal Engine 工具（ue_*）：经本机 UE Bridge 像操作 Houdini 一样操作 UE 编辑器。
+
+全部延迟加载（tool_search 里只露名字），不用 UE 的会话不占提示词。
+坐标单位是 UE 的厘米，Z 轴朝上；rotation 为 [pitch, yaw, roll]（度）。
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict
+
+
+def _fn(name, desc, props=None, required=()):
+    return {"type": "function", "function": {
+        "name": name, "description": desc,
+        "parameters": {"type": "object", "properties": props or {}, "required": list(required)}}}
+
+
+_ACTORS = {"type": "array", "items": {"type": "string"},
+           "description": "actor 的 label（大纲里显示的名字）、内部名或完整路径"}
+_VEC = {"type": "array", "items": {"type": "number"}, "description": "[x, y, z]，单位厘米（UE 是 Z 轴朝上）"}
+_ROT = {"type": "array", "items": {"type": "number"}, "description": "[pitch, yaw, roll]，单位度"}
+
+TOOLS = [
+    _fn("ue_status", "UE 接入状态：本机装了哪些 UE、哪些编辑器正在运行、哪些已连上 Houdini Agent Bridge、"
+        "UE_PYTHONPATH 是否已配置。连不上 UE 时先调它，按 advice 用 ue_setup。"),
+    _fn("ue_setup", "让 UE 接入 Houdini Agent。action=launch：用合适的引擎打开工程（只给这个进程加载 Bridge）；"
+        "action=install_env：把 Bridge 写进当前用户的 UE_PYTHONPATH，之后从 Epic 启动器或双击工程打开的 UE 都会自动加载"
+        "（已开的启动器要重开一次）；action=select：多个 UE 编辑器时指定要操作哪一个（port 见 ue_status）。",
+        {"action": {"type": "string", "enum": ["launch", "install_env", "select"]},
+         "project": {"type": "string", "description": "launch 时的 .uproject 完整路径；省略则只打开引擎"},
+         "engine_version": {"type": "string", "description": "launch 时指定引擎版本（如 5.7），默认按工程的 EngineAssociation"},
+         "port": {"type": "integer", "description": "select 时的实例端口"}}, ["action"]),
+    _fn("ue_get_editor_state", "UE 编辑器当前状态：引擎版本、工程、当前关卡、actor 数、选中的 actor、是否在 PIE、视口相机、未保存的包。"),
+    _fn("ue_list_actors", "列出当前关卡的 actor（label、类、位置、大纲文件夹），可按类名 / 名字 / 文件夹过滤。",
+        {"class_filter": {"type": "string", "description": "类名包含此文本，如 StaticMeshActor、Light"},
+         "name_filter": {"type": "string"}, "folder": {"type": "string", "description": "大纲文件夹前缀"},
+         "selected_only": {"type": "boolean"}, "limit": {"type": "integer", "description": "默认 200，最多 500"}}),
+    _fn("ue_get_actor", "一个 actor 的详情：变换、包围盒、组件（静态网格与材质），以及 properties 里点名的属性值。",
+        {"actor": {"type": "string"}, "properties": {"type": "array", "items": {"type": "string"},
+                                                      "description": "要读的属性名（snake_case，如 mobility、intensity）"}},
+        ["actor"]),
+    _fn("ue_spawn_actor", "在当前关卡生成 actor：给 asset_path（静态网格 / 蓝图等资产）或 class_name（如 PointLight、"
+        "DirectionalLight、CameraActor、/Game/BP/BP_X.BP_X_C）。可设位置、旋转、缩放、label、大纲文件夹和属性。",
+        {"asset_path": {"type": "string", "description": "如 /Game/Props/SM_Rock.SM_Rock"},
+         "class_name": {"type": "string"}, "location": _VEC, "rotation": _ROT,
+         "scale": {"description": "统一缩放（数字）或 [x, y, z]"}, "label": {"type": "string"},
+         "folder": {"type": "string"}, "properties": {"type": "object", "description": "属性名 → 值；actor 上没有的会设到根组件"}}),
+    _fn("ue_modify_actors", "修改一个或多个 actor：location / offset（相对移动）/ rotation / scale / label / folder / hidden，"
+        "properties 设 actor（或根组件）属性，component_properties 按组件名设组件属性（组件名见 ue_get_actor）。"
+        "单个属性失败不影响其它，失败的在 property_errors 里。",
+        {"actors": _ACTORS, "location": _VEC, "offset": _VEC, "rotation": _ROT,
+         "scale": {"description": "统一缩放（数字）或 [x, y, z]"}, "label": {"type": "string"},
+         "folder": {"type": "string"}, "hidden": {"type": "boolean"},
+         "properties": {"type": "object"}, "component_properties": {"type": "object",
+                                                                       "description": "{组件名: {属性: 值}}"}},
+        ["actors"]),
+    _fn("ue_delete_actors", "删除 actor（可在 UE 里 Ctrl+Z 撤销）。", {"actors": _ACTORS}, ["actors"]),
+    _fn("ue_select_actors", "在编辑器里选中 actor，focus=true（默认）时视口对准它们。",
+        {"actors": _ACTORS, "focus": {"type": "boolean"}}, ["actors"]),
+    _fn("ue_list_assets", "列出内容浏览器里的资产（路径与类），可按类名 / 名字过滤。",
+        {"path": {"type": "string", "description": "默认 /Game"}, "class_filter": {"type": "string"},
+         "name_filter": {"type": "string"}, "recursive": {"type": "boolean"}, "limit": {"type": "integer"}}),
+    _fn("ue_get_asset", "资产详情：静态网格（LOD、三角形数、包围盒、材质槽、Nanite）、贴图（尺寸、sRGB、压缩）、"
+        "材质实例（父材质与参数），以及 properties 点名的属性。",
+        {"asset_path": {"type": "string"}, "properties": {"type": "array", "items": {"type": "string"}}},
+        ["asset_path"]),
+    _fn("ue_import_files", "把本机文件导入 UE（FBX / OBJ / glTF / 贴图等），自动导入不弹对话框。"
+        "Houdini 导出的文件直接给完整路径。",
+        {"files": {"type": "array", "items": {"type": "string"}},
+         "destination": {"type": "string", "description": "内容浏览器路径，默认 /Game/Imported"},
+         "replace": {"type": "boolean", "description": "覆盖同名资产，默认 true"},
+         "save": {"type": "boolean", "description": "导入后保存资产，默认 true"}}, ["files"]),
+    _fn("ue_open_level", "打开关卡（如 /Game/Maps/Forest）。", {"level_path": {"type": "string"}}, ["level_path"]),
+    _fn("ue_save", "保存：默认保存全部未保存的关卡与资产；current_level_only=true 只存当前关卡。",
+        {"current_level_only": {"type": "boolean"}}),
+    _fn("ue_run_console_command", "执行 UE 控制台命令（如 stat fps、r.ScreenPercentage 50）。",
+        {"command": {"type": "string"}}, ["command"]),
+    _fn("ue_capture_viewport", "截取 UE 关卡视口并作为图片返回，用来检查结果。编辑器窗口最小化时可能截不到。",
+        {"width": {"type": "integer"}, "height": {"type": "integer"}}),
+    _fn("ue_execute_python", "在 UE 编辑器里执行 Python（已 import unreal），print 输出与 _result 变量的值会返回。"
+        "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。其它 ue_* 工具做不到时再用它。",
+        {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
+]
+
+_UE_NAMES = {t["function"]["name"] for t in TOOLS}
+READONLY = {"ue_status", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
+            "ue_list_assets", "ue_get_asset", "ue_capture_viewport"}
+CONFIRM = _UE_NAMES - READONLY
+DEFERRED = set(_UE_NAMES)
+
+_NOT_CONNECTED = ("没有连上 UE 编辑器（没有带 Houdini Agent Bridge 的 UE 在运行）。先调用 ue_status 看情况，"
+                  "再用 ue_setup：action=launch 打开工程，或 action=install_env 后让用户重新打开 UE。")
+
+
+def _status() -> Dict[str, Any]:
+    from houdini_agent.unreal import client, setup
+    engines = setup.find_engines()
+    bridges = client.discover()
+    running = setup.running_editors()
+    env_ok = setup.env_installed()
+    advice = []
+    if bridges:
+        act = next((b for b in bridges if b.get("active")), bridges[0])
+        advice.append("已连接：%s（UE %s，端口 %s）。" % (act.get("project_name") or act.get("project") or "UE",
+                                                       act.get("engine", ""), act.get("port")))
+        if len(bridges) > 1:
+            advice.append("有 %d 个 UE 编辑器在线，要换目标用 ue_setup(action='select', port=…)。" % len(bridges))
+    elif running:
+        advice.append("有 UE 编辑器在运行，但没有加载 Bridge（它启动时没有 UE_PYTHONPATH）。"
+                      "用 ue_setup(action='install_env') 后请用户重开这个编辑器（从启动器打开的话先重开启动器），"
+                      "或者用 ue_setup(action='launch', project=…) 另开一个。")
+    else:
+        advice.append("没有 UE 编辑器在运行。用 ue_setup(action='launch', project='…/X.uproject') 打开工程。")
+    if not engines:
+        advice.append("没找到 UE 5.x 安装。")
+    return {"success": True, "result": {
+        "connected": bridges, "running_editor_pids": running,
+        "engines": [{k: e[k] for k in ("version", "path", "source")} for e in engines],
+        "ue_pythonpath_installed": env_ok, "bridge_dir": str(setup.boot_dir()), "advice": " ".join(advice)}}
+
+
+def _setup(kw) -> Dict[str, Any]:
+    from houdini_agent.unreal import client, setup
+    action = str(kw.get("action") or "")
+    if action == "install_env":
+        value = setup.install_env()
+        return {"success": True, "result": "已写入当前用户的 UE_PYTHONPATH：%s。之后新打开的 UE 编辑器会自动加载 Bridge；"
+                                           "已经开着的编辑器和 Epic 启动器要重开一次。" % value}
+    if action == "select":
+        port = int(kw.get("port") or 0)
+        if not any(b["port"] == port for b in client.discover()):
+            return {"success": False, "error": "端口 %s 上没有在线的 UE（用 ue_status 查看）" % port}
+        client.select(port)
+        return {"success": True, "result": "之后的 ue_* 工具操作端口 %d 上的 UE。" % port}
+    if action == "launch":
+        project = str(kw.get("project") or "").strip()
+        engine = None
+        if kw.get("engine_version"):
+            engine = next((e for e in setup.find_engines() if e["version"].startswith(str(kw["engine_version"]))), None)
+            if engine is None:
+                return {"success": False, "error": "没有找到 UE %s" % kw["engine_version"]}
+        try:
+            used = setup.launch(project, engine)
+        except Exception as e:
+            return {"success": False, "error": "启动 UE 失败：%s" % e}
+        return {"success": True, "result": "正在用 UE %s 打开%s。编辑器启动需要一段时间（首次打开工程要编译着色器），"
+                                           "稍后用 ue_status 确认已连接。" % (used["version"], (" " + project) if project else "")}
+    return {"success": False, "error": "未知 action：%s（launch / install_env / select）" % action}
+
+
+def handle(ctx, name: str, kw: dict):
+    if name not in _UE_NAMES:
+        return None
+    if name == "ue_status":
+        return _status()
+    if name == "ue_setup":
+        return _setup(kw or {})
+    from houdini_agent.unreal import client
+    try:
+        res = client.call(name[3:], kw or {})
+    except LookupError:
+        return {"success": False, "error": _NOT_CONNECTED}
+    except client.BridgeBusyError as e:
+        return {"success": False, "busy": True, "error": str(e)}
+    except client.BridgeNoReplyError:
+        return {"success": False, "busy": True,
+                "error": "UE 编辑器暂时没有回应（游戏线程可能在编译着色器、导入资产或有弹窗）。调用可能仍在执行，"
+                         "稍后先用 ue_get_editor_state 等只读工具确认，不要重复发起。"}
+    except Exception as e:
+        return {"success": False, "error": "UE 连接出错：%s" % e}
+    return res

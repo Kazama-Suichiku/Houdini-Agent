@@ -1,0 +1,576 @@
+# -*- coding: utf-8 -*-
+"""UE 侧工具实现（在游戏线程执行，只依赖标准库 + unreal）。
+
+dispatch(name, args, stop_event) -> {"success": bool, "result" | "error", ...}
+会改动场景的工具包在 ScopedEditorTransaction 里，编辑器里一次 Ctrl+Z 撤销。
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import sys
+import tempfile
+import time
+import traceback
+from contextlib import redirect_stderr, redirect_stdout
+
+import unreal
+
+MAX_LIST = 500
+
+
+# ─────────────────────────── 工具函数 ───────────────────────────
+
+def _ok(result, **extra):
+    out = {"success": True, "result": result}
+    out.update(extra)
+    return out
+
+
+def _err(msg):
+    return {"success": False, "error": msg}
+
+
+def _actor_sub():
+    return unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+
+
+def _level_sub():
+    return unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+
+
+def _world():
+    return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+
+
+def _js(v, depth=0):
+    """unreal 值 → JSON 可序列化。"""
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    if depth > 3:
+        return str(v)
+    if isinstance(v, unreal.Vector):
+        return [round(v.x, 4), round(v.y, 4), round(v.z, 4)]
+    if isinstance(v, unreal.Rotator):
+        return {"pitch": round(v.pitch, 4), "yaw": round(v.yaw, 4), "roll": round(v.roll, 4)}
+    if isinstance(v, (unreal.LinearColor,)):
+        return [v.r, v.g, v.b, v.a]
+    if isinstance(v, unreal.Color):
+        return [v.r, v.g, v.b, v.a]
+    if isinstance(v, unreal.Name) or isinstance(v, unreal.Text):
+        return str(v)
+    if isinstance(v, unreal.EnumBase):
+        return getattr(v, "name", str(v))
+    if isinstance(v, unreal.Object):
+        try:
+            return v.get_path_name()
+        except Exception:
+            return str(v)
+    if isinstance(v, (list, tuple, unreal.Array)):
+        return [_js(x, depth + 1) for x in list(v)[:200]]
+    if isinstance(v, (dict, unreal.Map)):
+        return {str(_js(k, depth + 1)): _js(x, depth + 1) for k, x in list(dict(v).items())[:200]}
+    if isinstance(v, unreal.StructBase):
+        out = {}
+        for k in dir(v):
+            if k.startswith("_"):
+                continue
+            try:
+                x = getattr(v, k)
+            except Exception:
+                continue
+            if callable(x):
+                continue
+            out[k] = _js(x, depth + 1)
+        return out or str(v)
+    return str(v)
+
+
+def _vec(v, default=None):
+    if v is None:
+        return default
+    if isinstance(v, dict):
+        return unreal.Vector(float(v.get("x", 0)), float(v.get("y", 0)), float(v.get("z", 0)))
+    x, y, z = (list(v) + [0, 0, 0])[:3]
+    return unreal.Vector(float(x), float(y), float(z))
+
+
+def _rot(v, default=None):
+    """[pitch, yaw, roll] 或 {"pitch","yaw","roll"}。"""
+    if v is None:
+        return default
+    if isinstance(v, dict):
+        return unreal.Rotator(pitch=float(v.get("pitch", 0)), yaw=float(v.get("yaw", 0)), roll=float(v.get("roll", 0)))
+    p, y, r = (list(v) + [0, 0, 0])[:3]
+    return unreal.Rotator(pitch=float(p), yaw=float(y), roll=float(r))
+
+
+def _coerce(current, value):
+    """按属性当前值的类型转换 JSON 值。"""
+    if isinstance(current, unreal.Vector):
+        return _vec(value)
+    if isinstance(current, unreal.Rotator):
+        return _rot(value)
+    if isinstance(current, unreal.LinearColor) and isinstance(value, (list, tuple)):
+        c = (list(value) + [1, 1, 1, 1])[:4]
+        return unreal.LinearColor(*[float(x) for x in c])
+    if isinstance(current, unreal.EnumBase) and isinstance(value, str):
+        return getattr(type(current), value.upper(), getattr(type(current), value, value))
+    if isinstance(value, str) and value.startswith("/") and (current is None or isinstance(current, unreal.Object)):
+        obj = unreal.load_asset(value) or unreal.load_object(None, value)
+        if obj is None:
+            raise ValueError("找不到资产 %s" % value)
+        return obj
+    return value
+
+
+def _get_prop(obj, name):
+    """读属性；actor 上没有的去根组件上读（intensity、mobility 等在组件上）。"""
+    try:
+        return _js(obj.get_editor_property(name))
+    except Exception as e:
+        root = getattr(obj, "root_component", None) if isinstance(obj, unreal.Actor) else None
+        if root is not None:
+            try:
+                return _js(root.get_editor_property(name))
+            except Exception:
+                pass
+        return "<读取失败: %s>" % e
+
+
+def _set_props(obj, props):
+    """逐个设置属性；actor 上没有的属性落到它的根组件（mobility 等在组件上）。
+    返回 (设置成功的, {属性: 错误})——一个失败不影响其它。"""
+    done, errors = [], {}
+    for k, v in (props or {}).items():
+        targets = [obj]
+        if isinstance(obj, unreal.Actor) and obj.root_component is not None:
+            targets.append(obj.root_component)
+        last = None
+        for tgt in targets:
+            try:
+                cur = tgt.get_editor_property(k)
+            except Exception as e:
+                last = e
+                continue
+            try:
+                tgt.set_editor_property(k, _coerce(cur, v))
+                done.append(k if tgt is obj else "%s.%s" % (tgt.get_name(), k))
+                last = None
+            except Exception as e:
+                last = e
+            break
+        if last is not None:
+            errors[k] = str(last)
+    return done, errors
+
+
+def _actor_brief(a):
+    try:
+        loc = a.get_actor_location()
+    except Exception:
+        loc = None
+    folder = str(a.get_folder_path() or "")
+    return {"label": a.get_actor_label(), "name": a.get_name(), "class": a.get_class().get_name(),
+            "location": _js(loc), "folder": "" if folder == "None" else folder}
+
+
+def _all_actors():
+    return list(_actor_sub().get_all_level_actors() or [])
+
+
+def _find_actors(ids):
+    """按 label / 名字 / 完整路径找 actor；返回 (找到的, 没找到的 id)。"""
+    ids = [str(x) for x in (ids or []) if str(x).strip()]
+    actors = _all_actors()
+    found, missing = [], []
+    for i in ids:
+        hit = [a for a in actors if a.get_actor_label() == i or a.get_name() == i or a.get_path_name() == i]
+        if hit:
+            found.extend(x for x in hit if x not in found)
+        else:
+            missing.append(i)
+    return found, missing
+
+
+def _load_class(name):
+    name = str(name or "").strip()
+    if not name:
+        return None
+    if name.startswith("/"):
+        cls = unreal.load_class(None, name)
+        if cls is None:
+            bp = unreal.load_asset(name)
+            cls = getattr(bp, "generated_class", lambda: None)() if bp else None
+        return cls
+    cls = getattr(unreal, name, None)
+    if cls is not None and hasattr(cls, "static_class"):
+        return cls.static_class()
+    return unreal.load_class(None, "/Script/Engine.%s" % name)
+
+
+# ─────────────────────────── 工具 ───────────────────────────
+
+def get_editor_state(args, stop):
+    sel = list(_actor_sub().get_selected_level_actors() or [])
+    world = _world()
+    try:
+        pie = bool(_level_sub().is_in_play_in_editor())
+    except Exception:
+        pie = None
+    cam = None
+    try:
+        loc, rot = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_level_viewport_camera_info()
+        cam = {"location": _js(loc), "rotation": _js(rot)}
+    except Exception:
+        pass
+    dirty = []
+    try:
+        dirty = [p.get_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages()][:50] + \
+                [p.get_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages()][:20]
+    except Exception:
+        pass
+    return _ok({
+        "engine": unreal.SystemLibrary.get_engine_version(),
+        "project": unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path()),
+        "level": world.get_path_name() if world else "",
+        "actor_count": len(_all_actors()),
+        "selected": [_actor_brief(a) for a in sel[:50]],
+        "play_in_editor": pie,
+        "viewport_camera": cam,
+        "unsaved_packages": dirty,
+    })
+
+
+def list_actors(args, stop):
+    cls = str(args.get("class_filter") or "").lower()
+    name = str(args.get("name_filter") or "").lower()
+    folder = str(args.get("folder") or "")
+    limit = min(int(args.get("limit") or 200), MAX_LIST)
+    src = _actor_sub().get_selected_level_actors() if args.get("selected_only") else _all_actors()
+    out = []
+    for a in src or []:
+        b = _actor_brief(a)
+        if cls and cls not in b["class"].lower():
+            continue
+        if name and name not in b["label"].lower() and name not in b["name"].lower():
+            continue
+        if folder and not b["folder"].startswith(folder):
+            continue
+        out.append(b)
+    return _ok({"count": len(out), "actors": out[:limit], "truncated": len(out) > limit})
+
+
+def get_actor(args, stop):
+    found, missing = _find_actors([args.get("actor")])
+    if not found:
+        return _err("找不到 actor %s（用 ue_list_actors 查 label）" % args.get("actor"))
+    a = found[0]
+    d = _actor_brief(a)
+    d.update({"path": a.get_path_name(), "rotation": _js(a.get_actor_rotation()), "scale": _js(a.get_actor_scale3d()),
+              "hidden_in_editor": a.is_temporarily_hidden_in_editor()})
+    try:
+        origin, extent = a.get_actor_bounds(False)
+        d["bounds"] = {"origin": _js(origin), "extent": _js(extent)}
+    except Exception:
+        pass
+    comps = []
+    for c in list(a.get_components_by_class(unreal.ActorComponent) or [])[:40]:
+        cd = {"name": c.get_name(), "class": c.get_class().get_name()}
+        if isinstance(c, unreal.StaticMeshComponent):
+            cd["static_mesh"] = _js(c.static_mesh)
+            try:
+                cd["materials"] = [_js(m) for m in c.get_materials()]
+            except Exception:
+                pass
+        comps.append(cd)
+    d["components"] = comps
+    props = {p: _get_prop(a, p) for p in args.get("properties") or []}
+    if props:
+        d["properties"] = props
+    return _ok(d)
+
+
+def spawn_actor(args, stop):
+    loc = _vec(args.get("location"), unreal.Vector(0, 0, 0))
+    rot = _rot(args.get("rotation"), unreal.Rotator(0, 0, 0))
+    sub = _actor_sub()
+    with unreal.ScopedEditorTransaction("Houdini Agent: spawn actor"):
+        if args.get("asset_path"):
+            asset = unreal.load_asset(args["asset_path"])
+            if asset is None:
+                return _err("找不到资产 %s" % args["asset_path"])
+            actor = sub.spawn_actor_from_object(asset, loc, rot)
+        else:
+            cls = _load_class(args.get("class_name"))
+            if cls is None:
+                return _err("找不到类 %s（如 PointLight、StaticMeshActor、/Game/BP/BP_X.BP_X_C）" % args.get("class_name"))
+            actor = sub.spawn_actor_from_class(cls, loc, rot)
+        if actor is None:
+            return _err("生成失败")
+        if args.get("scale") is not None:
+            s = args["scale"]
+            actor.set_actor_scale3d(_vec([s, s, s] if isinstance(s, (int, float)) else s))
+        if args.get("label"):
+            actor.set_actor_label(str(args["label"]))
+        if args.get("folder"):
+            actor.set_folder_path(str(args["folder"]))
+        set_, errs = _set_props(actor, args.get("properties"))
+    res = {"spawned": _actor_brief(actor), "properties_set": set_}
+    if errs:
+        res["property_errors"] = errs
+    return _ok(res)
+
+
+def modify_actors(args, stop):
+    found, missing = _find_actors(args.get("actors"))
+    if not found:
+        return _err("找不到 actor：%s" % ", ".join(missing))
+    changed, errors = [], {}
+    with unreal.ScopedEditorTransaction("Houdini Agent: modify actors"):
+        for a in found:
+            # 变换类调用不会自己登记撤销：先 modify()，这次修改才进得了事务
+            a.modify()
+            if a.root_component is not None:
+                a.root_component.modify()
+            if args.get("location") is not None:
+                a.set_actor_location(_vec(args["location"]), False, True)
+            if args.get("offset") is not None:
+                a.set_actor_location(a.get_actor_location() + _vec(args["offset"]), False, True)
+            if args.get("rotation") is not None:
+                a.set_actor_rotation(_rot(args["rotation"]), True)
+            if args.get("scale") is not None:
+                s = args["scale"]
+                a.set_actor_scale3d(_vec([s, s, s] if isinstance(s, (int, float)) else s))
+            if args.get("label"):
+                a.set_actor_label(str(args["label"]))
+            if args.get("folder") is not None:
+                a.set_folder_path(str(args["folder"]))
+            if args.get("hidden") is not None:
+                a.set_is_temporarily_hidden_in_editor(bool(args["hidden"]))
+            label = a.get_actor_label()
+            if args.get("properties"):
+                _, errs = _set_props(a, args["properties"])
+                errors.update({"%s.%s" % (label, k): e for k, e in errs.items()})
+            for comp_name, props in (args.get("component_properties") or {}).items():
+                comps = [c for c in a.get_components_by_class(unreal.ActorComponent) if c.get_name() == comp_name]
+                if not comps:
+                    errors["%s.%s" % (label, comp_name)] = "没有这个组件（用 ue_get_actor 看组件名）"
+                    continue
+                _, errs = _set_props(comps[0], props)
+                errors.update({"%s.%s.%s" % (label, comp_name, k): e for k, e in errs.items()})
+            changed.append(_actor_brief(a))
+    res = {"modified": changed, "not_found": missing}
+    if errors:
+        res["property_errors"] = errors
+    return _ok(res)
+
+
+def delete_actors(args, stop):
+    found, missing = _find_actors(args.get("actors"))
+    if not found:
+        return _err("找不到 actor：%s" % ", ".join(missing))
+    labels = [a.get_actor_label() for a in found]
+    with unreal.ScopedEditorTransaction("Houdini Agent: delete actors"):
+        _actor_sub().destroy_actors(found)
+    return _ok({"deleted": labels, "not_found": missing})
+
+
+def select_actors(args, stop):
+    found, missing = _find_actors(args.get("actors"))
+    _actor_sub().set_selected_level_actors(found)
+    if found and args.get("focus", True):
+        try:
+            unreal.SystemLibrary.execute_console_command(_world(), "CAMERA ALIGN ACTIVEVIEWPORTONLY")
+        except Exception:
+            pass
+    return _ok({"selected": [a.get_actor_label() for a in found], "not_found": missing})
+
+
+def list_assets(args, stop):
+    path = str(args.get("path") or "/Game")
+    cls = str(args.get("class_filter") or "").lower()
+    name = str(args.get("name_filter") or "").lower()
+    limit = min(int(args.get("limit") or 200), MAX_LIST)
+    reg = unreal.AssetRegistryHelpers.get_asset_registry()
+    datas = reg.get_assets_by_path(path, recursive=bool(args.get("recursive", True)))
+    out = []
+    for d in datas or []:
+        c = str(d.asset_class_path.asset_name) if hasattr(d, "asset_class_path") else str(d.asset_class)
+        n = str(d.asset_name)
+        if cls and cls not in c.lower():
+            continue
+        if name and name not in n.lower():
+            continue
+        out.append({"path": str(d.package_name) + "." + n, "class": c})
+    out.sort(key=lambda x: x["path"])
+    return _ok({"count": len(out), "assets": out[:limit], "truncated": len(out) > limit})
+
+
+def get_asset(args, stop):
+    path = str(args.get("asset_path") or "")
+    asset = unreal.load_asset(path)
+    if asset is None:
+        return _err("找不到资产 %s" % path)
+    d = {"path": asset.get_path_name(), "class": asset.get_class().get_name()}
+    if isinstance(asset, unreal.StaticMesh):
+        try:
+            d["lods"] = asset.get_num_lods()
+            d["triangles_lod0"] = asset.get_num_triangles(0)
+        except Exception:
+            pass
+        try:
+            bb = asset.get_bounding_box()
+            d["bounds_min"], d["bounds_max"] = _js(bb.min), _js(bb.max)
+        except Exception:
+            pass
+        try:
+            d["materials"] = [_js(m.material_interface) for m in asset.static_materials]
+        except Exception:
+            pass
+        try:
+            d["nanite"] = bool(asset.get_editor_property("nanite_settings").enabled)
+        except Exception:
+            pass
+    elif isinstance(asset, unreal.Texture2D):
+        d["size"] = [asset.blueprint_get_size_x(), asset.blueprint_get_size_y()]
+        d["srgb"] = asset.get_editor_property("srgb")
+        d["compression"] = _js(asset.get_editor_property("compression_settings"))
+    elif isinstance(asset, unreal.MaterialInstance):
+        d["parent"] = _js(asset.get_editor_property("parent"))
+        try:
+            d["scalar_parameters"] = {str(p.parameter_info.name): p.parameter_value for p in asset.scalar_parameter_values}
+            d["texture_parameters"] = {str(p.parameter_info.name): _js(p.parameter_value) for p in asset.texture_parameter_values}
+            d["vector_parameters"] = {str(p.parameter_info.name): _js(p.parameter_value) for p in asset.vector_parameter_values}
+        except Exception:
+            pass
+    for p in args.get("properties") or []:
+        try:
+            d.setdefault("properties", {})[p] = _js(asset.get_editor_property(p))
+        except Exception as e:
+            d.setdefault("properties", {})[p] = "<读取失败: %s>" % e
+    return _ok(d)
+
+
+def import_files(args, stop):
+    files = [str(f) for f in (args.get("files") or [])]
+    if not files:
+        return _err("需要 files")
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        return _err("文件不存在：%s" % ", ".join(missing))
+    dest = str(args.get("destination") or "/Game/Imported")
+    tasks = []
+    for f in files:
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", f)
+        t.set_editor_property("destination_path", dest)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("replace_existing", bool(args.get("replace", True)))
+        t.set_editor_property("save", bool(args.get("save", True)))
+        tasks.append(t)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    out = []
+    for f, t in zip(files, tasks):
+        out.append({"file": f, "imported": [str(p) for p in (t.get_editor_property("imported_object_paths") or [])]})
+    failed = [o["file"] for o in out if not o["imported"]]
+    res = _ok({"destination": dest, "results": out})
+    if failed:
+        res["result"]["failed"] = failed
+    return res
+
+
+def open_level(args, stop):
+    path = str(args.get("level_path") or "")
+    if not _level_sub().load_level(path):
+        return _err("打开关卡失败：%s" % path)
+    return _ok({"level": _world().get_path_name()})
+
+
+def save(args, stop):
+    if args.get("current_level_only"):
+        ok = _level_sub().save_current_level()
+    else:
+        ok = unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    return _ok({"saved": bool(ok)}) if ok else _err("保存失败（可能有只读文件或被取消）")
+
+
+def run_console_command(args, stop):
+    cmd = str(args.get("command") or "").strip()
+    if not cmd:
+        return _err("需要 command")
+    unreal.SystemLibrary.execute_console_command(_world(), cmd)
+    return _ok({"executed": cmd})
+
+
+def capture_viewport(args, stop):
+    w = int(args.get("width") or 1280)
+    h = int(args.get("height") or 720)
+    path = os.path.join(tempfile.gettempdir(), "hagent_ue_shot_%d.png" % int(time.time() * 1000))
+    if not unreal.AutomationLibrary.take_high_res_screenshot(w, h, path):
+        return _err("截图请求失败")
+    return {"success": True, "result": "当前关卡视口截图（%dx%d）" % (w, h), "_await_file": path,
+            "_image_note": "[UE viewport screenshot attached — check the current level visually]"}
+
+
+def execute_python(args, stop):
+    code = str(args.get("code") or "")
+    if not code.strip():
+        return _err("代码为空")
+    timeout = max(5.0, float(args.get("timeout") or 60))
+    deadline = time.time() + timeout
+    last = [0.0]
+
+    class _Interrupt(Exception):
+        pass
+
+    def tracer(frame, event, arg):
+        now = time.time()
+        if now - last[0] < 0.25:
+            return tracer
+        last[0] = now
+        if now > deadline:
+            raise _Interrupt("代码执行超时（%.0fs），已中断。需要更久请加大 timeout。" % timeout)
+        if stop.is_set():
+            raise _Interrupt("用户已停止执行")
+        return tracer
+
+    buf = io.StringIO()
+    g = {"unreal": unreal, "__name__": "__hagent__"}
+    old = sys.gettrace()
+    t0 = time.time()
+    try:
+        with unreal.ScopedEditorTransaction("Houdini Agent: execute_python"):
+            with redirect_stdout(buf), redirect_stderr(buf):
+                sys.settrace(tracer)
+                try:
+                    exec(compile(code, "<ue_execute_python>", "exec"), g)
+                finally:
+                    sys.settrace(old)
+    except _Interrupt as e:
+        return {"success": False, "error": str(e), "output": buf.getvalue()[-20000:]}
+    except Exception:
+        tb = traceback.format_exc()
+        return {"success": False, "error": tb[-4000:], "output": buf.getvalue()[-20000:]}
+    res = {"output": buf.getvalue()[-20000:], "execution_time": round(time.time() - t0, 2)}
+    if "_result" in g:
+        res["value"] = _js(g["_result"])
+    return _ok(res)
+
+
+TOOLS = {
+    "get_editor_state": get_editor_state, "list_actors": list_actors, "get_actor": get_actor,
+    "spawn_actor": spawn_actor, "modify_actors": modify_actors, "delete_actors": delete_actors,
+    "select_actors": select_actors, "list_assets": list_assets, "get_asset": get_asset,
+    "import_files": import_files, "open_level": open_level, "save": save,
+    "run_console_command": run_console_command, "capture_viewport": capture_viewport,
+    "execute_python": execute_python,
+}
+
+
+def dispatch(name, args, stop):
+    fn = TOOLS.get(name)
+    if fn is None:
+        return _err("UE 侧没有工具 %s" % name)
+    return fn(args or {}, stop)

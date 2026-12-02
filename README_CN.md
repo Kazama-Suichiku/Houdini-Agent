@@ -238,6 +238,16 @@
 
 每次生成都有进度卡片；运行中的生成可以**转入后台**，完成后结果会作为新消息发给 Agent。文生图和图生图使用 设置 › 常规 中的默认生图模型：Meshy，或登录 ChatGPT 订阅后使用 Codex 生图模型（`gpt-image-*`）。
 
+### Unreal Engine
+
+Agent 可以像操作 Houdini 一样操作正在运行的 Unreal 编辑器。已在 UE 5.7 上测试；源码编译版引擎也能识别。
+
+- **UE 怎么加载** — UE 启动时会执行 `UE_PYTHONPATH` 里每个目录下的 `init_unreal.py`。我们的（`houdini_agent/unreal/ue_boot/`）在本机 45300 起的端口启动 Bridge，不往你的工程里写任何东西。命令行 commandlet（`-run=…`）和 `-game` 不启动；`HAGENT_UE_BRIDGE=0` 可关闭。
+- **接入** — 直接跟 Agent 说；它会先调 `ue_status`，再用 `ue_setup`：`launch` 按工程的 `EngineAssociation` 选引擎打开工程，只给这个进程加载 Bridge；`install_env` 把 Bridge 目录加进当前用户的 `UE_PYTHONPATH`，之后打开的 UE 都会加载（已开着的 Epic 启动器先重开一次）；`select` 在多个编辑器之间选目标。
+- **工具**（`ue_*`，经 `tool_search` 按需加载）：编辑器状态；actor 的列出 / 查看 / 生成 / 修改 / 删除 / 选中（actor 上没有的属性落到根组件）；资产列出 / 查看；导入 FBX / OBJ / glTF / 贴图；打开与保存关卡；控制台命令；视口截图（模型能看到）；在编辑器里执行 Python（带超时）。每次改动是一个编辑器事务，在 UE 里 Ctrl+Z 一次撤销。确认模式下改动类工具需要确认，与 Houdini 工具一致。
+- **忙与断开** — 工具在 UE 游戏线程上逐个执行；ping 不经过游戏线程，所以编译着色器、导入资产时显示为忙而不是断开。「停止」同样会中断 UE 里正在执行的 Python。
+- 单位是厘米，Z 轴朝上。把 Houdini 的结果带过去：在 Houdini 里导出，再用 `ue_import_files` 导入写出的文件。
+
 ## 权限与安全
 
 - **执行前确认** — 在输入框或 设置 › 会话 中切换（默认关闭）。开启后以下工具需要批准：`create_node`、`create_nodes_batch`、`create_wrangle_node`、`delete_node`、`set_node_parameter`、`batch_set_parameters`、`connect_nodes`、`copy_node`、`execute_python`、`execute_shell`、`save_hip`、`run_skill`、`repair_houdini_connection`、`transfer_nodes_between_instances`、`write_file`、`edit_file`、`stop_background_job`、`run_rop`、`save_as_hda`、`set_node_flags`、`rename_node`、`set_parm_expression`、`set_keyframes`、`edit_node_code`、`restore_checkpoint`、`create_skill`、`update_skill`、`schedule_task` 和所有外部 MCP 工具。记忆目录内的写入不需要确认。「本会话始终允许」会把该工具加入本会话白名单。
