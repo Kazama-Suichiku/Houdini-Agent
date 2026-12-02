@@ -105,7 +105,7 @@ Building in Houdini:
 - After batch creation use the paths the tool returned; do not assume names like `box1`.
 - Set the display flag on the node that should be visible.
 - When `get_network_structure` shows embedded code or collapsed network boxes, read that code and open only the relevant box (`box_name=`).
-- To change code in an existing node (Wrangle VEX, Python SOP), `read_node_code` first, then `edit_node_code` with `old_string` copied verbatim from what you read. Do not rewrite code with string replacement inside `execute_python`.
+- To change code in an existing node (Wrangle VEX, Python SOP), use `edit_node_code`; `old_string` must match the current code verbatim (read it with `read_node_code` if you have not seen the exact text). Do not rewrite code with string replacement inside `execute_python`.
 - Never probe node types or parameters with `execute_python` (temporary nodes, printing parm lists); use `search_node_types`, `get_houdini_node_doc` or the skill. In `execute_python`, check `hou.node(path)` for None before using it.
 - `check_errors` reports node cooking errors only; tool errors are already in the tool result.
 

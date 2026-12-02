@@ -2,12 +2,11 @@
 """节点代码的读与改（对齐 Claude Code 的 Read / Edit）。
 
 - read_node_code : 原样读出 Wrangle 的 VEX、Python SOP 等代码参数，带行号，不去空白、不截断。
-- edit_node_code : 精确字符串替换。必须先 read_node_code 且读后代码未被改动；
-                   old_string 要逐字一致且唯一（或 replace_all）。匹配不上时返回最接近的原文行，
-                   标出空白差异，模型照抄即可，不用凭记忆重拼。
+- edit_node_code : 精确字符串替换，不要求先读：old_string 必须与当前原文逐字一致且唯一（或 replace_all），
+                   对不上就不改，并返回最接近的原文行（标出空白差异）、提示用 read_node_code 查看原文。
 
 代码在 Houdini 主线程经 ctx.app_houdini_python 读写，模型给的字符串一律经 args_prelude 注入。
-写回时校验读到的内容哈希，读后代码被别人改过就拒绝，避免覆盖。整个修改是一个撤销组。
+写回时校验代码在本次读取与写入之间没被改过，避免覆盖。整个修改是一个撤销组。
 """
 
 from __future__ import annotations
@@ -15,18 +14,12 @@ from __future__ import annotations
 import difflib
 import hashlib
 import re
-import threading
-from typing import Dict, Optional, Tuple
+from typing import Optional, Tuple
 
 from .checkpoints import args_prelude
 
 # 依次尝试的代码参数名（Wrangle / Python SOP / Python 脚本类节点 / VOP 内联代码）
 CODE_PARMS = ("snippet", "python", "code", "script", "vexsrc", "pythoncode")
-
-# 读状态：参数路径 → 读到的代码哈希（edit 前必须读过，且读后未被改动）
-_READ: Dict[str, str] = {}
-_LOCK = threading.Lock()
-
 
 def _digest(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
@@ -36,7 +29,7 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "read_node_code",
         "description": "原样读取节点里的代码（Wrangle 的 VEX、Python SOP 的 Python 等），带行号、保留全部空白。"
-                       "修改代码前必须先用它读；要改局部用 edit_node_code，不要用 execute_python 自己做字符串替换。",
+                       "要改局部用 edit_node_code，不要用 execute_python 自己做字符串替换。",
         "parameters": {"type": "object", "properties": {
             "node_path": {"type": "string", "description": "节点路径，如 /obj/geo1/attribwrangle1"},
             "parm_name": {"type": "string", "description": "代码参数名；省略时自动识别（snippet / python / code …）"},
@@ -45,8 +38,8 @@ TOOLS = [
         }, "required": ["node_path"]}}},
     {"type": "function", "function": {
         "name": "edit_node_code",
-        "description": "精确替换节点代码里的一段文本：把 old_string 换成 new_string。必须先 read_node_code 读过；"
-                       "old_string 要与原文逐字一致（含缩进与空格，不带行号前缀）且唯一，否则带更多上下文或用 replace_all=true。"
+        "description": "精确替换节点代码里的一段文本：把 old_string 换成 new_string。不用先读，但 old_string 必须与当前原文"
+                       "逐字一致（含缩进与空格，不带行号前缀）且唯一，否则不改并返回最接近的原文行；不唯一时带更多上下文或用 replace_all=true。"
                        "节点在锁定的 HDA 内部时需要 allow_hda_edit=true（会解锁该 HDA 实例）。可用 Ctrl+Z 一次撤销。",
         "parameters": {"type": "object", "properties": {
             "node_path": {"type": "string", "description": "节点路径"},
@@ -229,8 +222,6 @@ def read_node_code(ctx, kw: dict) -> dict:
         return {"success": False, "error": _first_err(res)}
     v = res.get("value") or {}
     code = str(v.get("code") or "").replace("\r\n", "\n")
-    with _LOCK:
-        _READ[v.get("parm") or a["node_path"]] = _digest(code)
     total = len(code.split("\n")) if code else 0
     if not code:
         body = "（代码为空）"
@@ -258,22 +249,17 @@ def edit_node_code(ctx, kw: dict) -> dict:
     if a is None or old is None or new is None:
         return {"success": False, "error": "需要 node_path、old_string、new_string"}
     old, new = str(old).replace("\r\n", "\n"), str(new).replace("\r\n", "\n")
-    # 先读当前代码（不登记读状态），确认读过且读后未变
+    # 读当前代码，在它上面做替换（old_string 对不上就不改）
     res = _hpy(ctx, args_prelude(a) + _READ_CODE)
     if not res.get("success"):
         return {"success": False, "error": _first_err(res)}
     v = res.get("value") or {}
     parm = v.get("parm") or a["node_path"]
     code = str(v.get("code") or "").replace("\r\n", "\n")
-    with _LOCK:
-        seen = _READ.get(parm)
-    if seen is None:
-        return {"success": False, "error": "还没读过 %s。请先 read_node_code 拿到原文，再照原文写 old_string。" % parm}
-    if seen != _digest(code):
-        return {"success": False, "error": "%s 的代码在你读取之后被改过。请重新 read_node_code 再改。" % parm}
     out, msg, line_no = apply_edit(code, old, new, bool(kw.get("replace_all")))
     if out is None:
-        return {"success": False, "error": msg}
+        return {"success": False, "error": "%s 没有改：%s\n需要看完整原文时用 read_node_code(node_path=%r)。"
+                                           % (parm, msg, a["node_path"])}
     wa = dict(a, expect=_digest(code), new_code=out, allow_hda_edit=bool(kw.get("allow_hda_edit")))
     w = _hpy(ctx, args_prelude(wa) + _WRITE_CODE, undo_label="Houdini Agent: edit_node_code")
     if not w.get("success"):
@@ -285,9 +271,7 @@ def edit_node_code(ctx, kw: dict) -> dict:
         return {"success": False, "error": err}
     wv = w.get("value") or {}
     if wv.get("stale"):
-        return {"success": False, "error": "%s 的代码刚被改过。请重新 read_node_code 再改。" % parm}
-    with _LOCK:
-        _READ[parm] = _digest(out)
+        return {"success": False, "error": "%s 的代码刚被改过，这次没有改。请重新 read_node_code 再改。" % parm}
     # 回显改动附近几行（新代码的行号），省一次再读
     new_lines = new.count("\n") + 1
     ctx_text, _, _ = numbered(out, max(1, line_no - 3), new_lines + 6)

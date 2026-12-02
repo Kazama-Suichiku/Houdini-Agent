@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
-"""read_node_code / edit_node_code：先读后改、精确匹配、找不到时给出原文，以及 execute_python 的报错定位。"""
+"""read_node_code / edit_node_code：不强制先读、精确匹配、找不到时给出原文，以及 execute_python 的报错定位。"""
 
 import hashlib
 import json
 import re
 
-import pytest
 
 from houdini_agent.core.app_tools import node_code as nc
 
@@ -44,13 +43,6 @@ class FakeHou:
                                            "unlocked": self.locked_hda if a["allow_hda_edit"] else None}}
 
 
-@pytest.fixture(autouse=True)
-def _clear_reads():
-    nc._READ.clear()
-    yield
-    nc._READ.clear()
-
-
 def test_read_is_verbatim_with_line_numbers():
     h = FakeHou(VEX)
     r = nc.handle(h, "read_node_code", {"node_path": "/obj/geo1/w"})
@@ -59,11 +51,11 @@ def test_read_is_verbatim_with_line_numbers():
     assert "     3\t\tf@w = 1;" in r["result"]
 
 
-def test_edit_requires_read_first():
+def test_edit_works_without_reading_first():
     h = FakeHou(VEX)
     r = nc.handle(h, "edit_node_code", {"node_path": "/obj/geo1/w", "old_string": "f@w = 1;", "new_string": "f@w = 2;"})
-    assert not r["success"] and "read_node_code" in r["error"]
-    assert h.code == VEX
+    assert r["success"], r
+    assert h.code == VEX.replace("f@w = 1;", "f@w = 2;")
 
 
 def test_edit_replaces_and_is_one_undo_group():
@@ -79,13 +71,15 @@ def test_edit_replaces_and_is_one_undo_group():
     assert r2["success"]
 
 
-def test_edit_rejects_code_changed_after_read():
+def test_edit_applies_to_current_code_and_mismatch_points_to_read():
     h = FakeHou(VEX)
-    nc.handle(h, "read_node_code", {"node_path": "/obj/geo1/w"})
-    h.code = VEX + "// user edit\n"
+    h.code = VEX + "// user edit\n"                 # 别人改过：在当前原文上替换，不覆盖别人的改动
     r = nc.handle(h, "edit_node_code", {"node_path": "/obj/geo1/w", "old_string": "f@w = 1;", "new_string": "f@w = 2;"})
-    assert not r["success"] and "被改过" in r["error"]
-    assert h.code.endswith("// user edit\n")
+    assert r["success"] and h.code.endswith("// user edit\n") and "f@w = 2;" in h.code
+    before = h.code
+    r = nc.handle(h, "edit_node_code", {"node_path": "/obj/geo1/w", "old_string": "f@w = 9;", "new_string": "x"})
+    assert not r["success"] and "没有改" in r["error"] and "read_node_code" in r["error"]
+    assert h.code == before
 
 
 def test_whitespace_mismatch_shows_original_lines():
