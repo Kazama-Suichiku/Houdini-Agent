@@ -13,6 +13,7 @@ metadata:
 Use the dedicated `ue_*` tools first (list/get/spawn/modify/delete actors, assets, import, save, screenshot). Use `ue_execute_python` for anything else, with these recipes. Unsure whether a class or method exists in this engine? `ue_api_search` / `ue_api_describe` query the running editor. Domain skills: `ue-import`, `ue-mesh`, `ue-geometry-script`, `ue-materials`, `ue-landscape`, `ue-pcg`, `ue-world`, `ue-lighting-render`, `ue-sequencer`.
 
 ## Rules
+- UE's bundled Python has only the standard library and `unreal` — no numpy, PIL or other third-party packages (5.7). Do array / image work in Houdini (it has numpy), write files, and import or read them in UE (`struct` / `array` for binary data).
 - Code runs on UE's game thread: the editor freezes while it runs. Split very long work into several calls, and show progress (`ScopedSlowTask`, below).
 - `ue_execute_python` wraps the whole call in one editor transaction (one Ctrl+Z). Inside your own code, call `obj.modify()` before changing an actor or component; transform setters (`set_actor_location` / `_rotation` / `_scale3d`) are NOT recorded for undo otherwise.
 - Units: centimetres, Z up, left-handed. `unreal.Rotator(pitch=, yaw=, roll=)` — always use keywords (positional order is roll, pitch, yaw). Houdini is Y-up metres: position (x, y, z) m → UE (x*100, z*100, y*100) cm for direct transfers (FBX/glTF importers do the conversion themselves — see `ue-import`).
