@@ -11,9 +11,10 @@ import { copyText, fileUrl } from "../markdown/links";
 import { ProcessSection } from "./Process";
 import {
   AskCard, CodePreview, CompactionDivider, ConceptCard, ConfirmCard, FallbackBlock, ImageCard, MeshyCard,
-  NodeOpCard, NodeOpGroupCard, ProseBlock, QueuedCard, TodoCard,
+  NodeOpCard, NodeOpGroupCard, ProseBlock, TodoCard,
 } from "./cards";
 import { PlanCard, PlanStreamCard } from "./Plan";
+import { SteerBubble } from "./Steer";
 import { openLightbox } from "./Lightbox";
 import { absTime, fmtTokens, relTime, sameJson, segmentBlocks } from "./util";
 
@@ -134,7 +135,9 @@ function renderBlock(b: Block): ReactNode {
     case "confirm": return <ConfirmCard block={b} />;
     case "askq": return <AskCard block={b} />;
     case "compaction": return <CompactionDivider block={b} />;
-    case "queued": return <QueuedCard block={b} />;
+    case "steer": return <SteerBubble block={b} />;
+    // 旧会话里的插队记录：已被模型读到的（pos 0）照常显示为用户气泡，其余不显示
+    case "queued": return Number(b.pos) === 0 ? <SteerBubble block={b} /> : null;
     case "planstream": return <PlanStreamCard block={b} />;
     default: return <FallbackBlock block={b || { kind: "unknown" }} />;
   }

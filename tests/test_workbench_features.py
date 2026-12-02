@@ -269,16 +269,35 @@ def test_granular_permissions_queue_projects_bundle_watch_and_palette(ctrl, tmp_
     ctrl.clearSessionAllowedTools()
     assert ctrl.sessionAllowedTools() == []
 
-    # 2. Prompt Queue while running（OpenCode 语义：send=steer，显式排队用 enqueuePrompt）
+    # 2. 运行中发消息（Claude 桌面端语义）
+    prefilled = []
+    ctrl.prefillComposer.connect(prefilled.append)
     ctrl._running = True
+    # Enter：等模型下一步读取，不进对话流，也不进排队
     assert ctrl.send("steered mid-run") is True
-    assert ctrl._steer_queue == ["steered mid-run"]
-    ctrl._steer_queue = []
-    assert ctrl.enqueuePrompt("queued step 1") is None
-    assert ctrl.enqueuePrompt("queued step 2") is None
-    assert ctrl.queuedPrompts() == ["queued step 1", "queued step 2"]
-    ctrl.removeQueuedPrompt(0)
-    assert ctrl.queuedPrompts() == ["queued step 2"]
+    assert [m["text"] for m in ctrl.pendingSteers()] == ["steered mid-run"]
+    assert not any(b.get("kind") in ("steer", "queued") for b in ctrl._blocks)
+    # 收回：放回输入框
+    ctrl.recallSteer(ctrl.pendingSteers()[0]["id"])
+    assert ctrl.pendingSteers() == [] and prefilled[-1] == "steered mid-run"
+    # Ctrl+Enter：排队托盘，可排序 / 编辑 / 移出 / 立即发送
+    for t in ("q1", "q2", "q3"):
+        ctrl.enqueuePrompt(t)
+    ids = {m["text"]: m["id"] for m in ctrl.queuedPrompts()}
+    ctrl.moveQueuedPrompt(ids["q3"], 0)
+    assert [m["text"] for m in ctrl.queuedPrompts()] == ["q3", "q1", "q2"]
+    ctrl.editQueuedPrompt(ids["q1"])
+    assert prefilled[-1] == "q1" and [m["text"] for m in ctrl.queuedPrompts()] == ["q3", "q2"]
+    ctrl.sendQueuedNow(ids["q2"])          # 运行中 → 转为下一步读取
+    assert [m["text"] for m in ctrl.pendingSteers()] == ["q2"]
+    # 第一次 Stop 先收回未读消息，不停止
+    ctrl.stop()
+    assert ctrl.pendingSteers() == [] and prefilled[-1] == "q2" and not ctrl._stopping
+    ctrl.removeQueuedPrompt(ids["q3"])
+    assert ctrl.queuedPrompts() == []
+    ctrl.enqueuePrompt("x")
+    ctrl.clearQueuedPrompts()
+    assert ctrl.queuedPrompts() == []
     ctrl._running = False
 
     # 3. Projects / .hip Workspace binding & auto-injection
@@ -310,3 +329,26 @@ def test_granular_permissions_queue_projects_bundle_watch_and_palette(ctrl, tmp_
     assert any(it["val"] == "open_artifacts" for it in res)
 
 
+
+
+def test_steer_read_mid_turn_lands_in_place(ctrl):
+    """模型在迭代边界读到运行中消息：之前的工具组与正文固定在原位，气泡落在后面，之后的输出另起一段。"""
+    ctrl._running = True
+    ctrl._think_block = None
+    ex = {"kind": "exec", "label": "已运行 1 个工具", "tools": [{"state": "ok", "name": "create_node"}], "shells": []}
+    ctrl._blocks = [ex]
+    ctrl._exec_block = ex
+    ctrl._answer_blocks = []
+    ctrl._answer_parse_cache = None
+    ctrl._prose_text = "已经建好地形。"
+    ctrl._answer_dirty = True
+    ctrl.send("顺便加点雾")
+    assert ctrl._take_steer_inject() == "顺便加点雾"     # 同线程下信号直连，_ui_steered 已执行
+    kinds = [b["kind"] for b in ctrl._blocks]
+    assert kinds == ["exec", "prose", "steer"]
+    assert ctrl._exec_block is None and ctrl._prose_text == "" and ctrl.pendingSteers() == []
+    ctrl._prose_text = "雾已添加。"
+    ctrl._recompute_answer()
+    assert [b["kind"] for b in ctrl._blocks] == ["exec", "prose", "steer", "prose"]
+    assert ctrl._take_steer_inject() == ""
+    ctrl._running = False

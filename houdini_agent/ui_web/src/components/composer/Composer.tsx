@@ -1,10 +1,10 @@
 // 输入框（Claude 式圆角卡片）：图片缩略图、自增高文本框、底栏 [+][模式][Think][权限] …… [麦克风][模型][上下文][发送/停止]。
-// 运行中：Enter = steer（下一迭代边界注入），Ctrl+Enter = 排队为下一轮；排队项显示在卡片上方，可插队 / 撤回。
+// 运行中（对齐 Claude 桌面端）：Enter 发送，模型下一步读到；Ctrl+Enter 排到之后（输入框顶部的排队托盘）；Esc 停止。
 // `/` 斜杠命令与 `@` 节点路径补全；prefillComposer 信号填充输入框。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp, BookTemplate, Brain, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
-  Slash, Square, AtSign, X, Trash2, CornerDownLeft,
+  Slash, Square, AtSign, X, Trash2,
 } from "lucide-react";
 import { useCtl } from "../../store";
 import { t, useLang, useSignal } from "../../hooks";
@@ -13,6 +13,7 @@ import { act, openDialog, query, useLocalEvent, useQuery } from "../sidebar/rpc"
 import { ContextIndicator } from "../header/ContextUsage";
 import { ModelPicker } from "./ModelPicker";
 import { useComposer, type Mode } from "./store";
+import { QueueBand, type QueuedMsg } from "./QueueBand";
 import "./composer.css";
 
 type Lang = "zh" | "en";
@@ -27,7 +28,7 @@ function modeHint(lang: Lang, m: Mode) {
 }
 
 function placeholder(lang: Lang, m: Mode, running: boolean) {
-  if (running) return t(lang, "补充指示，Enter 插入当前任务 · Ctrl+Enter 排到下一轮", "Steer with Enter · Ctrl+Enter to queue next turn");
+  if (running) return t(lang, "Enter 发送 · Ctrl+Enter 排到之后", "Enter to send, Ctrl+Enter to queue for later");
   return m === "Ask" ? t(lang, "问一个关于场景的问题…（只读模式）", "Ask about the scene… (read-only)")
     : m === "Plan" ? t(lang, "描述目标，先生成可确认的执行计划…", "Describe the goal; a plan comes first…")
     : t(lang, "描述你想在场景里做的事…", "Describe what you want to do in the scene…");
@@ -67,7 +68,7 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   const [imgs] = useQuery<string[]>("pendingImageUris", [], {
     initial: [], deps: [imageCount], map: (r) => (Array.isArray(r) ? r : []),
   });
-  const [queued] = useQuery<string[]>("queuedPrompts", [], {
+  const [queued] = useQuery<QueuedMsg[]>("queuedPrompts", [], {
     initial: [], deps: [running], signals: ["queueChanged"], map: (r) => (Array.isArray(r) ? r : []),
   });
 
@@ -215,6 +216,12 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
         return;
       }
     }
+    if (e.key === "Escape" && running && !stopping) {
+      // Claude 语义：有未读消息时先收回到输入框，再按一次才停止（后端 stop 处理）
+      e.preventDefault();
+      act("stop");
+      return;
+    }
     if (e.key === "Enter") {
       if (e.shiftKey) return;
       e.preventDefault();
@@ -278,27 +285,10 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
       <div className="cp-col">
         {variant === "dock" && <UpdateBanner lang={lang} />}
         {variant === "dock" && <PendingBar lang={lang} />}
-        {queued.length > 0 && (
-          <div className="cp-queue">
-            {queued.map((q, i) => (
-              <div key={i + q} className="cp-qchip">
-                <span className="cp-qchip-n">{t(lang, "排队", "Queued")} #{i + 1}</span>
-                <span className="cp-qchip-text" title={q}>{q}</span>
-                <Tooltip label={t(lang, "插队：下一次迭代时注入当前任务", "Steer now: inject at the next step")}>
-                  <button className="cp-qchip-btn" onClick={() => act("steerQueuedPrompt", i)}>
-                    <CornerDownLeft /> {t(lang, "插队", "Steer")}
-                  </button>
-                </Tooltip>
-                <Tooltip label={t(lang, "撤回", "Withdraw")}>
-                  <button className="cp-qchip-x" aria-label={t(lang, "撤回", "Withdraw")} onClick={() => act("removeQueuedPrompt", i)}><X /></button>
-                </Tooltip>
-              </div>
-            ))}
-          </div>
-        )}
         {variant === "dock" && <StatusLine lang={lang} />}
+        <QueueBand lang={lang} items={queued} running={running} />
 
-        <div className={cx("cp-card", dragOver && "is-drag")}
+        <div className={cx("cp-card", dragOver && "is-drag", queued.length > 0 && "has-band")}
           onDragOver={(e) => {
             if (Array.from(e.dataTransfer.types).includes("Files") || Array.from(e.dataTransfer.types).includes("text/uri-list")) {
               e.preventDefault();
@@ -370,7 +360,7 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
         {variant === "dock" && (
           <div className="cp-foot">
             {running
-              ? t(lang, "Enter 插入当前任务 · Ctrl+Enter 排到下一轮 · Shift+Enter 换行", "Enter steers · Ctrl+Enter queues · Shift+Enter newline")
+              ? t(lang, "Enter 发送，模型下一步读到 · Ctrl+Enter 排到之后 · Esc 停止", "Enter sends (read at the next step) · Ctrl+Enter queues · Esc stops")
               : t(lang, "Agent 可能会出错，修改场景前请留意确认。", "The agent can make mistakes. Review scene changes.")}
           </div>
         )}
@@ -443,11 +433,11 @@ function SendButton({ lang, running, stopping, canSend, onSend, onStop }: {
     return (
       <div className="cp-send-group">
         {canSend && (
-          <Tooltip label={t(lang, "插入当前任务（Enter）", "Steer current run (Enter)")} shortcut="Enter">
-            <button className="cp-send is-steer" aria-label={t(lang, "插入当前任务", "Steer")} onClick={onSend}><ArrowUp /></button>
+          <Tooltip label={t(lang, "发送：模型下一步读到", "Send: read at the next step")} shortcut="Enter">
+            <button className="cp-send is-steer" aria-label={t(lang, "发送", "Send")} onClick={onSend}><ArrowUp /></button>
           </Tooltip>
         )}
-        <Tooltip label={stopping ? t(lang, "正在停止…", "Stopping…") : t(lang, "停止", "Stop")}>
+        <Tooltip label={stopping ? t(lang, "正在停止…", "Stopping…") : t(lang, "停止", "Stop")} shortcut={stopping ? undefined : "Esc"}>
           <button className={cx("cp-send", "is-stop", stopping && "is-stopping")} disabled={stopping}
             aria-label={t(lang, "停止", "Stop")} onClick={onStop}>
             {stopping ? <Spinner size={14} /> : <Square />}

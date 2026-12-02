@@ -310,18 +310,19 @@
 .tr-compaction-line { flex: 1; height: 1px; background: var(--border); }
 .tr-compaction-label { white-space: nowrap; }
 
-/* ---------------- 插队消息 ---------------- */
-.tr-queued {
-  border-left: 2px solid var(--border-strong); padding: 4px 0 4px 12px; font-family: var(--font-ui);
+/* ---------------- 运行中发出的消息 ---------------- */
+/* 已读：助手回复里的用户气泡，后续输出接在下面 */
+.msg-seg.is-steer { margin: 10px 0; }
+.msg-user.is-steer .msg-actions { opacity: 0; }
+.msg-user.is-steer:hover .msg-actions, .msg-user.is-steer .msg-actions:focus-within { opacity: 1; }
+/* 未读：钉在对话末尾，带"已发送"回执 */
+.tr-pending { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
+.msg-user.is-pending .msg-user-bubble { opacity: 0.72; }
+.msg-receipt {
+  display: flex; align-items: center; gap: 2px; min-height: 28px; margin-right: -4px;
+  font-size: var(--fs-xs); color: var(--text-faint); animation: ui-fade var(--dur) var(--ease);
 }
-.tr-queued.is-pending { border-left-color: var(--warn); }
-.tr-queued.is-injected { border-left-color: var(--ok); }
-.tr-queued.is-withdrawn { opacity: 0.55; }
-.tr-queued-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-muted); }
-.tr-queued.is-pending .tr-queued-head { color: var(--warn); }
-.tr-queued-head .tr-link-btn { margin-left: auto; }
-.tr-queued-text { margin-top: 3px; font-size: var(--fs-sm); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.tr-queued.is-withdrawn .tr-queued-text { text-decoration: line-through; }
+.msg-receipt > span { padding: 0 4px; }
 
 /* ---------------- 提示条（停止 / 错误） ---------------- */
 .tr-notice { display: flex; gap: 8px; font-family: var(--font-ui); font-size: var(--fs-sm); }

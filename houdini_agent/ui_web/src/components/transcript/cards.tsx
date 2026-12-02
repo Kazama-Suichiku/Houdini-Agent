@@ -1,8 +1,8 @@
-// 回复内的各类卡片：节点变更、清单、图片、Meshy、确认、提问、压缩分隔、插队消息、实时代码、提示条、兜底。
+// 回复内的各类卡片：节点变更、清单、图片、Meshy、确认、提问、压缩分隔、实时代码、提示条、兜底。
 import { memo, useCallback, useMemo, useState } from "react";
 import {
-  AlertCircle, ArrowRight, Check, ChevronRight, CircleDashed, CircleDot, CornerUpLeft, Hand, Image as ImageIcon,
-  ListChecks, Loader2, MessageCircleQuestion, ShieldQuestion, Sparkles, Square, X,
+  AlertCircle, ArrowRight, Check, ChevronRight, CircleDashed, CircleDot, CornerUpLeft, Image as ImageIcon,
+  ListChecks, MessageCircleQuestion, ShieldQuestion, Sparkles, Square, X,
 } from "lucide-react";
 import type { Block } from "../../types";
 import { call, mockMode } from "../../bridge";
@@ -503,26 +503,6 @@ export const CompactionDivider = memo(function CompactionDivider({ block }: { bl
         {block.label ? <span className="tr-mono"> · {block.label}</span> : null}
       </span>
       <span className="tr-compaction-line" />
-    </div>
-  );
-});
-
-/* ---------------- 插队（steer）消息 ---------------- */
-
-export const QueuedCard = memo(function QueuedCard({ block }: { block: Block }) {
-  const L = useLang();
-  const pos = Number(block.pos ?? -1);
-  const label = pos === -2 ? t(L, "已撤回", "Withdrawn") : pos === -1 ? t(L, "待注入 · 下一次迭代边界生效", "Queued · delivered at the next step") : t(L, "已注入 · 模型已看到", "Delivered");
-  return (
-    <div className={cx("tr-queued", pos === -2 ? "is-withdrawn" : pos === -1 ? "is-pending" : "is-injected")}>
-      <div className="tr-queued-head">
-        {pos === -1 ? <Loader2 size={12} className="tr-spin" /> : pos === -2 ? <X size={12} /> : <Hand size={12} />}
-        <span>{label}</span>
-        {pos === -1 && (
-          <button className="tr-link-btn" onClick={() => call("recallSteer", block.text).catch(() => undefined)}>{t(L, "撤回", "Withdraw")}</button>
-        )}
-      </div>
-      <div className="tr-queued-text">{block.text}</div>
     </div>
   );
 });

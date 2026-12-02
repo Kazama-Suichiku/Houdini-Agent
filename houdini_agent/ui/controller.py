@@ -106,6 +106,7 @@ class Controller(
     # worker -> main thread (queued)
     _sigThink = Signal(str)
     _sigContent = Signal(str)
+    _sigSteered = Signal(list)   # 模型读到的运行中消息（文本列表）
     _sigToolCall = Signal(str, str)
     _sigToolResult = Signal(str, bool, str)
     _sigDone = Signal(str, bool)
@@ -301,6 +302,7 @@ class Controller(
         # streaming UI updates (queued onto main thread)
         self._sigThink.connect(self._ui_think)
         self._sigContent.connect(self._ui_content)
+        self._sigSteered.connect(self._ui_steered)
         self._sigToolCall.connect(self._ui_tool_call)
         self._sigToolResult.connect(self._ui_tool_result)
         self._sigDone.connect(self._ui_done)
@@ -2687,24 +2689,16 @@ class Controller(
 
     @Slot()
     def stop(self):
+        """Claude 桌面端语义：有模型还没读到的消息时，第一次 Stop 先把它们收回输入框，
+        不停止；再按一次才停止。排队消息留在队列里，停止后不自动发送。"""
+        if self._running and self._recall_all_steers():
+            self.toast.emit(self.tr("未读消息已收回输入框；再按一次停止"))
+            return
         if self._session:
             self._session.stop()
-        # 停止时【不丢弃】用户排队的消息（Codex 语义）：回填到输入框让用户决定
-        # （此前"全停清空"会销毁用户打的字；自动发下一条又违背停止意图——回填
-        # 是两边的平衡：消息不丢，也不擅自执行）。
-        leftover = list(self._queued_prompts) + list(getattr(self, "_steer_queue", []))
-        self._queued_prompts = []
-        self._steer_queue = []
-        self._steer_pending = ""
-        self._steer_inject = ""
-        self.queueChanged.emit()
         self._stopping = True
         self.stoppingChanged.emit()
-        if leftover:
-            self.prefillComposer.emit("\n".join(leftover))
-            self.toast.emit("正在停止…（%d 条未处理消息已回到输入框）" % len(leftover))
-        else:
-            self.toast.emit("正在停止…当前工具完成/超时后停下")
+        self.toast.emit(self.tr("正在停止…当前工具完成/超时后停下"))
 
     @Slot(str, result=bool)
     def send(self, text):
@@ -2712,15 +2706,10 @@ class Controller(
         if not text:
             return False
         if self._running:
-            # OpenCode 语义：运行中发送默认【steer】——消息在下一次迭代边界注入
-            # 当前轮，模型立即看到并调整方向（不打断工具）。排队（等本轮完全结束
-            # 再执行）是显式操作 composer.enqueuePrompt（Ctrl+Enter / 卡片按钮）。
-            # 回显卡片在发送时以"待注入"状态出现，注入时原地更新为"已注入"——
-            # 同一块 dict 引用更新（不 append 第二张）。
-            self._steer_queue.append(text)
+            # 运行中 Enter：模型在下一步读到（不打断当前工具）；显示在对话末尾直到被读取。
+            # Ctrl+Enter 排到之后走 enqueuePrompt。
+            self._steer_queue.append(self._new_msg(text))
             self.queueChanged.emit()
-            self._blocks.append({"kind": "queued", "text": text, "pos": -1})   # -1=待注入
-            self._flush()
             return True
         if self._sub_kind() and self._session and not self._sub_logged_in():
             self.toast.emit(self.tr("请先登录 %s" % PROVIDER_LABELS.get(self._provider, "")))
@@ -4021,9 +4010,8 @@ class Controller(
         self._calibrate_ctx()
         self._refresh_tokens()
         if stopped:
-            # 停止不是错误：中性提示条，且【不】继续派发队列——用户按停止 = 全停
-            #（队列与待插队消息已在 stop() 里清空）
-            self._blocks.append({"kind": "prose", "notice": "stopped", "md": "已停止（队列已清空）"})
+            # 停止不是错误：中性提示条；排队消息留在队列里，不自动发送
+            self._blocks.append({"kind": "prose", "notice": "stopped", "md": "已停止"})
         elif err:
             self._log_chat("ERROR", err)
             self._plan_revision_mode = False

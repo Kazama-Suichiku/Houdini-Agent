@@ -44,6 +44,10 @@ class AIClientAgentMixin:
         '不是Houdini节点cooking错误，无需调用check_errors。'
         '请直接根据错误信息修正参数后重新调用该工具。]'
     )
+    # 运行中用户发来的消息：在迭代边界作为 user 消息交给模型
+    _STEER_PREFIX = ("[The user sent this message while you were working. Take it into account "
+                     "as you continue this turn; work already done stands.]\n")
+
     _GUIDANCE_THINK = (
         '\n\n[重要：你的下一条回复必须以 <think> 标签开头。'
         '在标签内分析以上执行结果和当前进度，'
@@ -477,10 +481,8 @@ class AIClientAgentMixin:
             iteration += 1
             _call_start = time.time()  # 记录本次 API 调用起始时间（对齐 Cursor 延迟统计）
 
-            # ★ Steer（运行中插队，Claude Code 语义）：迭代边界查询是否有插入消息。
-            # 与 stop 的区别：不打断当前轮——消息作为 user 消息注入下一次 API 请求，
-            # 模型在下一次迭代就看到并调整方向；正在执行的工具不作废。
-            # （聊天流里的"[插队]"回显由 controller 的 _take_steer_inject 统一负责。）
+            # 运行中发来的消息（Claude Code 语义）：迭代边界取出，作为 user 消息进入下一次请求；
+            # 不打断当前轮，已执行的工具不作废。聊天流里的显示由 controller 负责。
             if on_steer is not None:
                 try:
                     steer_text = on_steer() or ""
@@ -489,8 +491,7 @@ class AIClientAgentMixin:
                 if steer_text.strip():
                     working_messages.append({
                         'role': 'user',
-                        'content': "[用户插队消息——立即调整方向处理这条指令，"
-                                   "已完成的工作保留，不需要重做] " + steer_text.strip(),
+                        'content': self._STEER_PREFIX + steer_text.strip(),
                     })
                     _needs_sanitize = True
 
@@ -1653,8 +1654,7 @@ class AIClientAgentMixin:
                 if steer_text.strip():
                     working_messages.append({
                         'role': 'user',
-                        'content': "[用户插队消息——立即调整方向处理这条指令，"
-                                   "已完成的工作保留，不需要重做] " + steer_text.strip(),
+                        'content': self._STEER_PREFIX + steer_text.strip(),
                     })
                     _needs_sanitize = True
 

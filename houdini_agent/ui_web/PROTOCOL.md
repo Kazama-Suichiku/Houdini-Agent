@@ -35,7 +35,7 @@ Row: `{index, type: "user"|"ai"|"plan", payload, blocks}`. For `ai` rows the
 per-message BlockModel is flattened into `blocks`; each block is the dict the
 Controller builds (`kind` = thinking, thinking_group, exec, prose, code,
 codepreview, todo, nodeop, nodeop_group, image, concept, meshy, confirm, askq,
-compaction, queued, …). Renderers live in `src/components/transcript/`;
+compaction, steer, …). Renderers live in `src/components/transcript/`;
 the Python that builds each kind is in `houdini_agent/ui/controller.py` and `mixins/`.
 
 ## Front-end conventions

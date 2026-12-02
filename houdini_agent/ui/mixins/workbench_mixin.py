@@ -32,11 +32,11 @@ class ControllerWorkbenchMixin:
 
     def _init_workbench(self):
         self._session_allowed_tools = set()
-        self._queued_prompts = []         # list[str]（显式排队：本轮完全结束后逐条执行）
-        self._steer_queue = []            # 运行中 Enter 注入的 steer（下一次迭代边界全量投递）
-        self._steer_pending = ""          # 旧机制残留（stop 后补发）；已退役，保留兼容读零
-        self._steer_inject = ""           # 兼容字段：= _steer_queue[-1]（最后一条）
-        self._steered_rows = []           # 本轮已注入的插队消息（聊天流里标记显示）
+        # 运行中的消息（对齐 Claude 桌面端）：
+        #   _steer_queue    Enter 发出、等模型下一步读取的消息 [{"id","text"}]，显示在对话末尾
+        #   _queued_prompts Ctrl+Enter 排到之后的消息 [{"id","text"}]，显示在输入框上方，本轮结束后逐条发送
+        self._queued_prompts = []
+        self._steer_queue = []
         self._active_artifact = None      # {"id", "title", "lang", "code"}
         self._projects = []               # [{"id", "name", "root_dir", "instructions"}]
         self._active_project_id = ""
@@ -376,106 +376,148 @@ class ControllerWorkbenchMixin:
         self.toast.emit(self.tr("已重置本会话工具白名单"))
 
     # =========================================================================
-    # 4. Prompt Queue While Running + Steer
+    # 4. Messages sent while the agent is running (Claude desktop semantics)
     # =========================================================================
+    def _new_msg(self, text):
+        import uuid
+        return {"id": uuid.uuid4().hex[:10], "text": text}
+
+    def _queue_index(self, mid):
+        for i, m in enumerate(self._queued_prompts):
+            if m["id"] == mid:
+                return i
+        return -1
+
     @Slot(str)
     def enqueuePrompt(self, text):
+        """Ctrl+Enter：排到之后。本轮结束后作为新一轮依次发送。"""
         t = (text or "").strip()
-        if not t:
-            return
-        self._queued_prompts.append(t)
-        self.queueChanged.emit()
-        # 聊天流里可见的排队回显（此前只有一条易被忽略的 toast——用户不知道
-        # 发出去的消息去哪了、什么时候会执行）
-        self._blocks.append({"kind": "queued", "text": t,
-                             "pos": len(self._queued_prompts)})
-        self._flush()
-        self.toast.emit(self.tr("已加入发送队列（共 %d 条）——本轮结束后自动执行") % len(self._queued_prompts))
+        if t:
+            self._queued_prompts.append(self._new_msg(t))
+            self.queueChanged.emit()
 
     @Slot(result="QVariantList")
     def queuedPrompts(self):
-        return list(self._queued_prompts)
+        return [dict(m) for m in self._queued_prompts]
 
-    @Slot(int)
-    def removeQueuedPrompt(self, idx):
-        if 0 <= idx < len(self._queued_prompts):
-            del self._queued_prompts[idx]
-            self.queueChanged.emit()
-
-    @Slot(int)
-    def steerQueuedPrompt(self, idx):
-        """把显式排队的一条转为 steer（OpenCode 的 update-delivery）：从 queue
-        移入 steer 队列，下一次迭代边界注入当前轮（不打断工具）。"""
-        if idx < 0 or idx >= len(self._queued_prompts):
-            return
-        text = self._queued_prompts.pop(idx)
-        self.queueChanged.emit()
-        if self._running:
-            self._steer_queue.append(text)
-            self._blocks.append({"kind": "queued", "text": text, "pos": -1})   # 待注入
-            self._flush()
-            self.toast.emit(self.tr("已转为插队：模型将在下一次迭代边界看到（不打断当前工具）"))
-        else:
-            self.send(text)
+    @Slot(result="QVariantList")
+    def pendingSteers(self):
+        return [dict(m) for m in self._steer_queue]
 
     @Slot(str)
-    def recallSteer(self, text):
-        """撤回一条还没注入的 steer（迭代边界还没到）：从 steer 队列移除并把
-        对应"待注入"卡片标记为已撤回。已注入（pos=0）的无法撤回——模型已看到。"""
-        try:
-            self._steer_queue.remove(text)
-        except ValueError:
+    def removeQueuedPrompt(self, mid):
+        i = self._queue_index(mid)
+        if i >= 0:
+            del self._queued_prompts[i]
+            self.queueChanged.emit()
+
+    @Slot()
+    def clearQueuedPrompts(self):
+        if self._queued_prompts:
+            self._queued_prompts = []
+            self.queueChanged.emit()
+
+    @Slot(str, int)
+    def moveQueuedPrompt(self, mid, to):
+        i = self._queue_index(mid)
+        if i < 0:
             return
+        m = self._queued_prompts.pop(i)
+        to = max(0, min(int(to), len(self._queued_prompts)))
+        self._queued_prompts.insert(to, m)
         self.queueChanged.emit()
-        for b in reversed(self._blocks):
-            if b.get("kind") == "queued" and b.get("pos") == -1 and b.get("text") == text:
-                b["pos"] = -2   # -2=已撤回
-                break
-        self._flush()
-        self.toast.emit(self.tr("已撤回（模型尚未看到这条消息）"))
+
+    @Slot(str)
+    def editQueuedPrompt(self, mid):
+        """在输入框中编辑：移出队列，文字放回输入框。"""
+        i = self._queue_index(mid)
+        if i < 0:
+            return
+        m = self._queued_prompts.pop(i)
+        self.queueChanged.emit()
+        self.prefillComposer.emit(m["text"])
+
+    @Slot(str)
+    def sendQueuedNow(self, mid):
+        """立即发送：运行中 → 模型下一步读取；空闲 → 作为新一轮发出。"""
+        i = self._queue_index(mid)
+        if i < 0:
+            return
+        m = self._queued_prompts.pop(i)
+        self.queueChanged.emit()
+        if self._running:
+            self._steer_queue.append(m)
+            self.queueChanged.emit()
+        else:
+            self.send(m["text"])
+
+    @Slot(str)
+    def recallSteer(self, mid):
+        """收回一条模型还没读到的消息，文字放回输入框。"""
+        for i, m in enumerate(self._steer_queue):
+            if m["id"] == mid:
+                del self._steer_queue[i]
+                self.queueChanged.emit()
+                self.prefillComposer.emit(m["text"])
+                return
+
+    def _recall_all_steers(self):
+        """Stop / Esc 先收回所有未读消息（放回输入框），返回是否收回了内容。"""
+        if not self._steer_queue:
+            return False
+        text = "\n".join(m["text"] for m in self._steer_queue)
+        self._steer_queue = []
+        self.queueChanged.emit()
+        self.prefillComposer.emit(text)
+        return True
 
     def _take_steer_inject(self):
-        """agent loop 迭代边界调用（worker 线程）：原子取走全部待注入 steer（OpenCode
-        语义：一次全投，按到达顺序合并为一条 user 消息）。发送时已建的"待注入"卡片
-        （pos=-1）在此原地升级为"已注入"——不重复 append。"""
-        msgs = list(getattr(self, "_steer_queue", []) or [])
+        """agent loop 迭代边界调用（worker 线程）：取走全部未读消息，在对话里此刻的位置
+        落成用户消息块，并合并为一条 user 消息交给模型。"""
+        msgs = list(self._steer_queue)
         self._steer_queue = []
-        self._steer_inject = ""
         if not msgs:
             return ""
-        for t in msgs:
-            self._steered_rows.append(t)
-        # 升级对应的"待注入"卡片（从后往前找，逐条标已注入）
-        try:
-            remaining = list(msgs)
-            for b in reversed(self._blocks):
-                if b.get("kind") == "queued" and b.get("pos") == -1 and b.get("text") in remaining:
-                    b["pos"] = 0
-                    remaining.remove(b.get("text"))
-                    if not remaining:
-                        break
-            self._flush()
-        except Exception:
-            pass
+        # 落块在主线程做；与之后的流式输出同走排队信号，顺序不乱
+        self._sigSteered.emit([m["text"] for m in msgs])
         if len(msgs) == 1:
-            return msgs[0]
-        return "\n".join("- %s" % m for m in msgs)
+            return msgs[0]["text"]
+        return "\n".join("- %s" % m["text"] for m in msgs)
+
+    def _ui_steered(self, texts):
+        """模型读到运行中消息（迭代边界，主线程）：此前的思考/工具组与正文固定在原位，
+        消息作为用户气泡落在这里，之后的输出接在它下面。"""
+        self._close_think()
+        if self._answer_dirty:
+            self._recompute_answer()
+            self._answer_dirty = False
+        if self._prose_text.strip():
+            self._log_chat("ASSISTANT", self._prose_text)
+        self._prose_text = ""
+        self._answer_blocks = []
+        self._answer_parse_cache = None
+        self._exec_block = None
+        self._nodeop_group = None
+        for t in texts:
+            self._blocks.append({"kind": "steer", "text": t})
+            self._log_chat("USER", t)
+        self._flush()
+        self.queueChanged.emit()
 
     def _drain_next_queued(self):
+        """一轮正常结束后：模型没来得及读的消息先发，然后是排队消息，一次一条。"""
         if self._running:
             return
-        # steer 队列只在运行中有意义（迭代边界注入）；空闲时若有残留（如停止竞态），
-        # 并入正常队列按 turn 逐条执行，绝不丢消息。
-        if getattr(self, "_steer_queue", None):
-            self._queued_prompts = list(self._steer_queue) + list(self._queued_prompts)
-            self._steer_queue = []
-            self.queueChanged.emit()
-        self._steer_pending = ""
-        self._steer_inject = ""
-        if self._queued_prompts:
-            nxt = self._queued_prompts.pop(0)
-            self.queueChanged.emit()
-            QTimer.singleShot(80, lambda t=nxt: self.send(t))
+        pending = self._steer_queue + self._queued_prompts
+        if not pending:
+            return
+        nxt = pending[0]
+        if self._steer_queue:
+            self._steer_queue.pop(0)
+        else:
+            self._queued_prompts.pop(0)
+        self.queueChanged.emit()
+        QTimer.singleShot(80, lambda t=nxt["text"]: self.send(t))
 
     # =========================================================================
     # 5. Projects / .hip Workspace Binding

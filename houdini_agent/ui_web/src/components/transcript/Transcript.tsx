@@ -12,6 +12,7 @@ import { LightboxHost } from "./Lightbox";
 import { readPrefs } from "../dialogs/rpc";
 import { FindBar } from "./FindBar";
 import "./transcript.css";
+import { PendingSteers } from "./Steer";
 
 const NEAR = 48;
 
@@ -74,6 +75,8 @@ export function Transcript() {
       }
     });
     ro.observe(el);
+    // 可视区变矮（输入框变高、排队托盘展开）时同样保持贴底
+    if (scroller.current) ro.observe(scroller.current);
     return () => ro.disconnect();
   }, [toBottom]);
 
@@ -139,6 +142,7 @@ export function Transcript() {
             <RowView key={r.index} row={r} running={running} live={running && i === lastAi}
               highlighted={highlight === r.index} lazy={i < rows.length - 4} />
           ))}
+          <PendingSteers />
           <div className="tr-tail" />
         </div>
       </div>

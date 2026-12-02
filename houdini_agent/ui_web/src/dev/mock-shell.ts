@@ -19,7 +19,12 @@ let sessions = [
   { id: "g8", title: "VEX 曲线等距重采样", updated: now() - 40 * D, pinned: false, parent_id: "" },
 ];
 let active = 0;
-let queued: string[] = [];
+let queued: { id: string; text: string }[] = [
+  { id: "q1", text: "完成后把雪线 mask 导出成 EXR" },
+  { id: "q2", text: "再给松树加一点随机旋转和缩放" },
+];
+let steers: { id: string; text: string }[] = [{ id: "s1", text: "相机再往东南挪一点" }];
+const mid = () => Math.random().toString(36).slice(2, 10);
 
 function rel(ts: number) {
   const d = Math.max(0, now() - ts);
@@ -168,11 +173,37 @@ const handlers: Record<string, (args: any[]) => any> = {
     { sep: true }, { label: "API Key 设置", val: "apikey" }, { label: "API 文档", val: "docs" },
   ],
   queuedPrompts: () => [...queued],
-  enqueuePrompt: ([t]) => { queued.push(t); sig("queueChanged"); toast(`已加入发送队列（共 ${queued.length} 条）`); },
-  removeQueuedPrompt: ([i]) => { queued.splice(i, 1); sig("queueChanged"); },
-  steerQueuedPrompt: ([i]) => { queued.splice(i, 1); sig("queueChanged"); toast("已转为插队"); },
+  pendingSteers: () => [...steers],
+  enqueuePrompt: ([t]) => { queued.push({ id: mid(), text: String(t) }); sig("queueChanged"); },
+  removeQueuedPrompt: ([id]) => { queued = queued.filter((m) => m.id !== id); sig("queueChanged"); },
+  clearQueuedPrompts: () => { queued = []; sig("queueChanged"); },
+  moveQueuedPrompt: ([id, to]) => {
+    const i = queued.findIndex((m) => m.id === id);
+    if (i < 0) return;
+    const [m] = queued.splice(i, 1);
+    queued.splice(Number(to), 0, m);
+    sig("queueChanged");
+  },
+  editQueuedPrompt: ([id]) => {
+    const m = queued.find((x) => x.id === id);
+    queued = queued.filter((x) => x.id !== id);
+    sig("queueChanged");
+    if (m) sig("prefillComposer", m.text);
+  },
+  sendQueuedNow: ([id]) => {
+    const m = queued.find((x) => x.id === id);
+    queued = queued.filter((x) => x.id !== id);
+    if (m && ctl().running) steers.push(m);
+    sig("queueChanged");
+  },
+  recallSteer: ([id]) => {
+    const m = steers.find((x) => x.id === id);
+    steers = steers.filter((x) => x.id !== id);
+    sig("queueChanged");
+    if (m) sig("prefillComposer", m.text);
+  },
   send: ([t]) => {
-    if (ctl().running) { toast("（mock）已插队：" + t); return true; }
+    if (ctl().running) { steers.push({ id: mid(), text: String(t) }); sig("queueChanged"); return true; }
     toast("（mock）发送：" + String(t).slice(0, 30));
     return true;
   },
