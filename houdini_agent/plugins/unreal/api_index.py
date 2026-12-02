@@ -50,8 +50,9 @@ CATEGORIES = [
 LABELS = {k: label for k, label, _ in CATEGORIES}
 # 领域 → 对应的 UE skill（run_skill 加载）；没有的领域直接用 ue_api_search / ue_api_describe
 SKILLS = {"editor": "ue-editor-core", "actor": "ue-editor-core", "python": "ue-editor-core",
-          "import": "ue-import", "mesh": "ue-mesh", "geometry": "ue-mesh", "material": "ue-materials",
-          "landscape": "ue-landscape", "pcg": "ue-pcg", "world": "ue-world"}
+          "import": "ue-import", "mesh": "ue-mesh", "geometry": "ue-geometry-script", "material": "ue-materials",
+          "landscape": "ue-landscape", "pcg": "ue-pcg", "world": "ue-world",
+          "light": "ue-lighting-render", "render": "ue-lighting-render", "sequencer": "ue-sequencer"}
 LABELS.update({"actor": "Actor 与组件（关卡里的对象）", "mesh": "静态 / 骨骼网格资产", "light": "灯光、相机与后期",
                "engine": "引擎通用（其它）", "python": "Python 入口函数与工具类型", "delegate": "事件 / 委托签名类型",
                "other": "其它"})

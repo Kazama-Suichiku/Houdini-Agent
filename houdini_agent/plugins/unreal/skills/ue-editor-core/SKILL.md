@@ -10,7 +10,7 @@ metadata:
 
 # UE Editor Python — core conventions
 
-Use the dedicated `ue_*` tools first (list/get/spawn/modify/delete actors, assets, import, save, screenshot). Use `ue_execute_python` for anything else, with these recipes. Unsure whether a class or method exists in this engine? `ue_api_search` / `ue_api_describe` query the running editor. Domain skills: `ue-import`, `ue-mesh`, `ue-materials`, `ue-landscape`, `ue-pcg`, `ue-world`.
+Use the dedicated `ue_*` tools first (list/get/spawn/modify/delete actors, assets, import, save, screenshot). Use `ue_execute_python` for anything else, with these recipes. Unsure whether a class or method exists in this engine? `ue_api_search` / `ue_api_describe` query the running editor. Domain skills: `ue-import`, `ue-mesh`, `ue-geometry-script`, `ue-materials`, `ue-landscape`, `ue-pcg`, `ue-world`, `ue-lighting-render`, `ue-sequencer`.
 
 ## Rules
 - Code runs on UE's game thread: the editor freezes while it runs. Split very long work into several calls, and show progress (`ScopedSlowTask`, below).

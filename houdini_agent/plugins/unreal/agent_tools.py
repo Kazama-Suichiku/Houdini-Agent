@@ -107,7 +107,8 @@ TOOLS = [
     _fn("ue_execute_python", "在 UE 编辑器里执行 Python（已 import unreal），print 输出与 _result 变量的值会返回。"
         "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。其它 ue_* 工具做不到时再用它；"
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
-        "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区），"
+        "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
+        "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片），"
         "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。",
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
 ]
