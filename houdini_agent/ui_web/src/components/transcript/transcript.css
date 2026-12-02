@@ -74,10 +74,12 @@
   display: flex; align-items: center; gap: 2px; min-height: 28px;
   opacity: 0; transition: opacity var(--dur) var(--ease);
 }
-.tr-row:hover .msg-actions, .msg-actions:focus-within, .msg-actions.has-rating { opacity: 1; }
+/* 对齐 Claude：最新一条回复的操作条常驻；更早的消息悬停时才出现 */
+.tr-row:hover .msg-actions, .tr-row.is-latest .msg-actions, .msg-actions:focus-within, .msg-actions.has-rating { opacity: 1; }
 .msg-actions.has-rating .ui-icon-btn:not(.is-rated) { opacity: 0; transition: opacity var(--dur) var(--ease); }
 .msg-actions.has-rating .msg-meta { opacity: 0; transition: opacity var(--dur) var(--ease); }
-.tr-row:hover .msg-actions.has-rating .ui-icon-btn, .tr-row:hover .msg-actions.has-rating .msg-meta, .msg-actions.has-rating:focus-within .ui-icon-btn { opacity: 1; }
+.tr-row:hover .msg-actions.has-rating .ui-icon-btn, .tr-row:hover .msg-actions.has-rating .msg-meta, .msg-actions.has-rating:focus-within .ui-icon-btn,
+.tr-row.is-latest .msg-actions.has-rating .ui-icon-btn, .tr-row.is-latest .msg-actions.has-rating .msg-meta { opacity: 1; }
 .msg-actions .is-rated { color: var(--text); }
 .msg-actions.is-user { margin-right: -4px; }
 .msg-actions.is-ai { margin-left: -6px; margin-top: -6px; }

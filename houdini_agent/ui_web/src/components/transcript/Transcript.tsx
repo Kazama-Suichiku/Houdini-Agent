@@ -16,11 +16,11 @@ import { PendingSteers } from "./Steer";
 
 const NEAR = 48;
 
-const RowView = memo(function RowView({ row, live, running, highlighted, lazy }: {
-  row: Row; live: boolean; running: boolean; highlighted: boolean; lazy: boolean;
+const RowView = memo(function RowView({ row, live, latest, running, highlighted, lazy }: {
+  row: Row; live: boolean; latest: boolean; running: boolean; highlighted: boolean; lazy: boolean;
 }) {
   return (
-    <div className={cx("tr-row", `is-${row.type}`, highlighted && "is-highlighted", lazy && "is-lazy")} data-row={row.index}>
+    <div className={cx("tr-row", `is-${row.type}`, latest && "is-latest", highlighted && "is-highlighted", lazy && "is-lazy")} data-row={row.index}>
       {row.type === "user" ? <UserMessage row={row} running={running} /> :
         row.type === "ai" ? <AiMessage row={row} live={live} running={running} /> :
         row.type === "plan" ? <PlanRow row={row} /> : <UnknownRow row={row} />}
@@ -139,7 +139,7 @@ export function Transcript() {
         onKeyDown={(e) => { if (["PageUp", "ArrowUp", "Home"].includes(e.key)) stick.current = false; }}>
         <div className="tr-column" ref={content}>
           {rows.map((r, i) => r && (
-            <RowView key={r.index} row={r} running={running} live={running && i === lastAi}
+            <RowView key={r.index} row={r} running={running} live={running && i === lastAi} latest={!running && i === lastAi}
               highlighted={highlight === r.index} lazy={i < rows.length - 4} />
           ))}
           <PendingSteers />
