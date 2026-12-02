@@ -24,7 +24,8 @@ _ROT = {"type": "array", "items": {"type": "number"}, "description": "[pitch, ya
 
 TOOLS = [
     _fn("ue_status", "UE 接入状态：本机装了哪些 UE、哪些编辑器正在运行、哪些已连上 Houdini Agent Bridge、"
-        "UE_PYTHONPATH 是否已配置。连不上 UE 时先调它，按 advice 用 ue_setup。"),
+        "UE_PYTHONPATH 是否已配置。连不上 UE 时先调它，按 advice 用 ue_setup。"
+        "做 UE 里的任务前先 run_skill('ue-editor-core')（UE Python 的基础约定与已弃用接口）。"),
     _fn("ue_setup", "让 UE 接入 Houdini Agent。action=launch：用合适的引擎打开工程（只给这个进程加载 Bridge）；"
         "action=install_env：把 Bridge 写进当前用户的 UE_PYTHONPATH，之后从 Epic 启动器或双击工程打开的 UE 都会自动加载"
         "（已开的启动器要重开一次）；action=select：多个 UE 编辑器时指定要操作哪一个（port 见 ue_status）。",
@@ -105,7 +106,9 @@ TOOLS = [
          "limit": {"type": "integer", "description": "方法 / 属性各最多返回多少个，默认 80"}}, ["name"]),
     _fn("ue_execute_python", "在 UE 编辑器里执行 Python（已 import unreal），print 输出与 _result 变量的值会返回。"
         "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。其它 ue_* 工具做不到时再用它；"
-        "用到的类和方法先用 ue_api_search / ue_api_describe 在当前引擎里确认。",
+        "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
+        "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区），"
+        "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。",
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
 ]
 

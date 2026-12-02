@@ -48,6 +48,10 @@ CATEGORIES = [
     ("core", "核心类型（CoreUObject）", r"^(CoreUObject|FieldNotification|LocalizableMessage|UniversalObjectLocator)$"),
 ]
 LABELS = {k: label for k, label, _ in CATEGORIES}
+# 领域 → 对应的 UE skill（run_skill 加载）；没有的领域直接用 ue_api_search / ue_api_describe
+SKILLS = {"editor": "ue-editor-core", "actor": "ue-editor-core", "python": "ue-editor-core",
+          "import": "ue-import", "mesh": "ue-mesh", "geometry": "ue-mesh", "material": "ue-materials",
+          "landscape": "ue-landscape", "pcg": "ue-pcg", "world": "ue-world"}
 LABELS.update({"actor": "Actor 与组件（关卡里的对象）", "mesh": "静态 / 骨骼网格资产", "light": "灯光、相机与后期",
                "engine": "引擎通用（其它）", "python": "Python 入口函数与工具类型", "delegate": "事件 / 委托签名类型",
                "other": "其它"})
@@ -218,6 +222,7 @@ def search(unreal, query, category="", kind="", limit=25):
     return {"total": len(out), "results": [
         dict({"name": it["name"], "kind": it["kind"], "category": it["category"], "module": it["module"],
               "doc": it["doc"], "matching_members": hits},
+             **({"skill": SKILLS[it["category"]]} if it["category"] in SKILLS else {}),
              **({"deprecated": "大部分成员已弃用，优先用同领域的 Subsystem"} if it.get("deprecated") else {}))
         for _, it, hits in out[:max(1, min(int(limit or 25), 100))]]}
 
@@ -239,6 +244,8 @@ def categories(unreal):
     for it in items:
         st = stats.setdefault(it["category"], {"label": LABELS.get(it["category"], it["category"]), "count": 0,
                                                "entry_points": []})
+        if it["category"] in SKILLS:
+            st["skill"] = SKILLS[it["category"]]
         st["count"] += 1
         if _is_entry(it):
             st["entry_points"].append((len(it["members"]), it["name"]))
