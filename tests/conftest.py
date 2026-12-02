@@ -32,6 +32,11 @@ def isolated_paths(tmp_path, monkeypatch):
     (root / "config").mkdir(parents=True, exist_ok=True)
     (root / "cache").mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cu, "get_repo_root", lambda *a, **k: str(root))
+    # 用户数据目录（chat.log、会话、更新状态、检查点…）同样落到临时目录
+    for var in ("LOCALAPPDATA", "APPDATA"):
+        d = tmp_path / var.lower()
+        d.mkdir(exist_ok=True)
+        monkeypatch.setenv(var, str(d))
     return root
 
 

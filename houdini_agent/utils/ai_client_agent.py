@@ -133,6 +133,15 @@ class AIClientAgentMixin:
         return out
 
     @staticmethod
+    def _notice(on_notice, text):
+        """重试等过程提示：交给界面状态栏，不写进回复正文。"""
+        if on_notice:
+            try:
+                on_notice(text)
+            except Exception:
+                pass
+
+    @staticmethod
     def _classify_stream_error(error_msg: str, iteration: int) -> Dict[str, bool]:
         """统一分类流式 API 错误，供 native 与 JSON 两种 Agent Loop 共用。"""
         err = str(error_msg or '')
@@ -370,6 +379,7 @@ class AIClientAgentMixin:
                           on_turn_end: Optional[Callable[[str], Optional[str]]] = None,
                           on_steer: Optional[Callable[[], Optional[str]]] = None,
                           on_compaction: Optional[Callable[[dict], None]] = None,
+                          on_notice: Optional[Callable[[str], None]] = None,
                           context_limit: int = 128000,
                           initial_actual_tokens: int = 0,
                           state_context: str = '',
@@ -694,8 +704,6 @@ class AIClientAgentMixin:
                         # 超过最大重试次数 → 停止
                         if server_error_retries > max_server_retries:
                             print(f"[AI Client] 错误已重试 {max_server_retries} 次，放弃")
-                            if on_content:
-                                on_content(f"\n[连续出错 {max_server_retries} 次，已停止重试。请稍后再试。]\n")
                             should_abort = True
                             abort_error = f"连续出错 {max_server_retries} 次: {error_msg}"
                             break
@@ -704,16 +712,14 @@ class AIClientAgentMixin:
 
                         if is_image_schema_error:
                             print("[AI Client] 模型/API 不接受图片内容，剥离图片后重试")
-                            if on_content:
-                                on_content("\n[当前模型/API 不支持图片输入，已移除图片后重试...]\n")
+                            self._notice(on_notice, "当前模型不支持图片输入，已移除图片后重试…")
                             supports_vision = False
                             cleanup_count = self._strip_image_content(working_messages, keep_recent_user=0)
 
                         elif is_context_exceeded:
                             # ---- 真正的上下文超限：渐进式裁剪 ----
                             print(f"[AI Client] 上下文超限，进行渐进式裁剪 (第{server_error_retries}次)")
-                            if on_content:
-                                on_content(f"\n[上下文超限，正在智能裁剪后重试 ({server_error_retries}/{max_server_retries})...]\n")
+                            self._notice(on_notice, "上下文超限，裁剪后重试（%d/%d）…" % (server_error_retries, max_server_retries))
                             old_len = len(working_messages)
                             working_messages = self._progressive_trim(
                                 working_messages, tool_calls_history,
@@ -730,8 +736,7 @@ class AIClientAgentMixin:
                         elif is_server_transient or is_compress_fail:
                             # ---- 临时服务器错误：先等待重试，不急着裁剪 ----
                             wait_seconds = 5 * server_error_retries
-                            if on_content:
-                                on_content(f"\n[服务端暂时不可用，{wait_seconds}秒后重试 ({server_error_retries}/{max_server_retries})...]\n")
+                            self._notice(on_notice, "服务端暂时不可用，%d 秒后重试（%d/%d）…" % (wait_seconds, server_error_retries, max_server_retries))
                             time.sleep(wait_seconds)
 
                             # 只在第2次及以后重试时才裁剪（第1次纯等待重试，给服务器恢复机会）
@@ -1147,6 +1152,7 @@ class AIClientAgentMixin:
 
             # --- 统一处理结果（保持原始顺序） ---
             should_break_tool_limit = False
+            _round_images = []
             for i, (tool_id, tool_name, arguments, _tc) in enumerate(parsed_calls):
                 result = results_ordered[i]
 
@@ -1246,18 +1252,23 @@ class AIClientAgentMixin:
                         _imgs = [(result['_viewport_image'],
                                   result.get('_image_media_type', 'image/jpeg'))]
                 if _imgs:
-                    _img_b64, _img_mt = _imgs[0]
-                    _img_note = result.get('_image_note') or (
-                        "[viewport snapshot attached — please analyze the current viewport state, check for visual issues or confirm the result is correct]")
-                    _use_anth = self._is_anthropic_protocol(provider, model)
-                    _parts = [{"type": "text", "text": _img_note}]
+                    _round_images.append((result.get('_image_note') or (
+                        "[viewport snapshot attached — please analyze the current viewport state, "
+                        "check for visual issues or confirm the result is correct]"), _imgs))
+
+            # 工具返回的图片：整轮所有 tool 结果之后统一作为一条 user 消息附上。
+            # 不能插在 tool 结果中间——多个并行工具时，转换成 Anthropic 格式后文字/图片会排到
+            # tool_result 前面，API 直接 400（tool_use 后面必须紧跟全部 tool_result）。
+            if _round_images:
+                _use_anth = self._is_anthropic_protocol(provider, model)
+                _parts = []
+                for _note, _imgs in _round_images:
+                    _parts.append({"type": "text", "text": _note})
                     for _b, _m in _imgs:
                         _parts.append(self._build_image_block(_b, _m, _use_anth))
-                    working_messages.append({
-                        'role': 'user',
-                        'content': _parts
-                    })
-                    print(f"[AI Client] 📸 图片注入 x{len(_imgs)} ({len(_img_b64)//1024}KB, {'anthropic' if _use_anth else 'openai'} format)")
+                working_messages.append({'role': 'user', 'content': _parts})
+                print(f"[AI Client] 图片注入 x{sum(len(i) for _, i in _round_images)} "
+                      f"({'anthropic' if _use_anth else 'openai'} format)")
 
             if should_break_tool_limit:
                 return {
@@ -1561,6 +1572,7 @@ class AIClientAgentMixin:
                               on_iteration_start: Optional[Callable[[int], None]] = None,
                               on_turn_end: Optional[Callable[[str], Optional[str]]] = None,
                               on_compaction: Optional[Callable[[dict], None]] = None,
+                              on_notice: Optional[Callable[[str], None]] = None,
                               context_limit: int = 128000,
                               initial_actual_tokens: int = 0,
                               state_context: str = '',
@@ -1743,8 +1755,6 @@ class AIClientAgentMixin:
                     if is_context_exceeded or is_server_transient or is_image_schema_error:
                         server_error_retries += 1
                         if server_error_retries > max_server_retries:
-                            if on_content:
-                                on_content(f"\n[连续出错 {max_server_retries} 次，已停止重试。]\n")
                             return {
                                 'ok': False, 'error': f"连续出错: {err_msg}",
                                 'content': full_content, 'tool_calls_history': tool_calls_history,
@@ -1753,14 +1763,12 @@ class AIClientAgentMixin:
                             }
 
                         if is_image_schema_error:
-                            if on_content:
-                                on_content("\n[当前模型/API 不支持图片输入，已移除图片后重试...]\n")
+                            self._notice(on_notice, "当前模型不支持图片输入，已移除图片后重试…")
                             supports_vision = False
                             self._strip_image_content(working_messages, keep_recent_user=0)
                         elif is_context_exceeded:
                             # 上下文超限：立即裁剪
-                            if on_content:
-                                on_content(f"\n[上下文超限，智能裁剪后重试 ({server_error_retries}/{max_server_retries})...]\n")
+                            self._notice(on_notice, "上下文超限，裁剪后重试（%d/%d）…" % (server_error_retries, max_server_retries))
                             working_messages = self._progressive_trim(
                                 working_messages, tool_calls_history,
                                 trim_level=server_error_retries,
@@ -1773,8 +1781,7 @@ class AIClientAgentMixin:
                         else:
                             # 临时服务器错误：等待，第2次开始才裁剪
                             wait_seconds = 5 * server_error_retries
-                            if on_content:
-                                on_content(f"\n[服务端暂时不可用，{wait_seconds}秒后重试 ({server_error_retries}/{max_server_retries})...]\n")
+                            self._notice(on_notice, "服务端暂时不可用，%d 秒后重试（%d/%d）…" % (wait_seconds, server_error_retries, max_server_retries))
                             time.sleep(wait_seconds)
                             if server_error_retries >= 2:
                                 working_messages = self._progressive_trim(

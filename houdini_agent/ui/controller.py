@@ -2960,6 +2960,8 @@ class Controller(
                  "on_tool_args_delta": cb_args_delta,
                  "on_iteration_start": lambda i: self._sigStatus.emit("generating"),
                  "on_compaction": cb_compaction,
+                 # 重试等过程提示只进状态栏，不进回复正文
+                 "on_notice": lambda text: self._sigStatus.emit(str(text)),
                  # 真 steer：迭代边界被 agent loop 调用，原子取出待注入消息（注入后清空）
                  "on_steer": self._take_steer_inject,
                  # 回合结束检查：Stop hook / 计划或 Todo 未完成 / 只宣布不执行 → 注入提醒继续
@@ -4006,7 +4008,9 @@ class Controller(
         self._clear_preview()
         self._close_think()
         # re-render the final answer as markdown + highlighted code blocks
-        self._finalize_answer()
+        # 正文最终解析（节点链接以最新场景为准），在原位定稿；停止 / 出错提示条再接在它后面
+        self._recompute_answer()
+        self._answer_dirty = False
         self._calibrate_ctx()
         self._refresh_tokens()
         if stopped:
@@ -4050,10 +4054,6 @@ class Controller(
 
 
     # ---- markdown + code rendering of the final answer ----
-    def _finalize_answer(self):
-        # 最终渲染重新解析节点链接（流式期间缓存的解析结果可能早于新建节点）
-        self._answer_dirty = True
-
 
     # ---- fallback reply (backend not ready) ----
     def _simulate(self, text):

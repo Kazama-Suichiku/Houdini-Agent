@@ -105,13 +105,34 @@ class AIClientContextMixin:
             tc['function'] = fn
         return tool_calls
 
+    @staticmethod
+    def _group_tool_results(messages: list) -> list:
+        """assistant(tool_calls) 之后到下一条 assistant 之前：先放全部 tool 结果，其它消息按原顺序排在后面。"""
+        out = []
+        i, n = 0, len(messages)
+        while i < n:
+            msg = messages[i]
+            out.append(msg)
+            i += 1
+            if not (msg.get('role') == 'assistant' and msg.get('tool_calls')):
+                continue
+            tools, others = [], []
+            while i < n and messages[i].get('role') != 'assistant':
+                (tools if messages[i].get('role') == 'tool' else others).append(messages[i])
+                i += 1
+            out.extend(tools)
+            out.extend(others)
+        return out
+
     def _sanitize_working_messages(self, messages: list) -> list:
         """发送前双向清洗消息列表，修复 tool_calls / tool 配对问题。
 
         1. 补齐缺失的 tool_call id
         2. 移除孤儿 role:tool 消息（前面没有对应的 assistant tool_call）
         3. 清理悬挂的 assistant.tool_calls（后面没有对应的 role:tool 响应，避免 API 400）
+        4. tool 结果紧跟在它的 assistant 之后：夹在中间的其它消息（图片、提示）挪到这批结果之后
         """
+        messages = self._group_tool_results(messages)
         responded_tc_ids = set()
         for msg in messages:
             if msg.get('role') == 'assistant' and msg.get('tool_calls'):

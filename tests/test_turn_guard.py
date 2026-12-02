@@ -158,3 +158,65 @@ def test_denial_says_not_run_and_points_to_alternative():
     assert "execute_shell" in m
     m = classify_python("hou.hipFile.save('x')")
     assert "save_hip" in m
+
+
+# ---------------- 工具返回图片：消息顺序 ----------------
+
+class _ImageAgent(_ScriptedAgent):
+    """read_image 之类返回图片的工具。"""
+
+    def _exec(self, tool_name, **kwargs):
+        self.executed.append((tool_name, kwargs))
+        return {"success": True, "result": "image", "_viewport_image": "QUJD", "_image_media_type": "image/png"}
+
+    def _is_anthropic_protocol(self, provider, model):
+        return True
+
+    def _build_image_block(self, b64, mt, anth):
+        return {"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}}
+
+
+def test_parallel_image_tools_keep_tool_results_adjacent():
+    """3 个并行工具各返回一张图：tool 结果必须紧跟 assistant，图片统一放在所有结果之后。
+    （插在中间会被 API 以 "tool_use ids were found without tool_result blocks" 拒绝。）"""
+    calls = [{"id": "c%d" % i, "type": "function",
+              "function": {"name": "read_image", "arguments": '{"path": "t%d.png"}' % i}} for i in range(3)]
+    a = _ImageAgent([{"tools": calls}, {"text": "看完了"}])
+    a.agent_loop_stream(
+        messages=[{"role": "system", "content": "s"}, {"role": "user", "content": "看贴图"}],
+        model="m", provider="claude_sub", max_iterations=4, enable_thinking=False,
+        supports_vision=True, tools_override=[])
+    second = a.requests[1]
+    i = next(k for k, m in enumerate(second) if m.get("tool_calls"))
+    assert [m.get("role") for m in second[i + 1:i + 4]] == ["tool", "tool", "tool"]
+    img_msg = second[i + 4]
+    assert img_msg["role"] == "user"
+    assert sum(1 for p in img_msg["content"] if p.get("type") == "image") == 3
+
+
+def test_sanitizer_moves_interleaved_messages_after_tool_results():
+    from houdini_agent.utils.ai_client_context import AIClientContextMixin
+    tc = [{"id": x, "type": "function", "function": {"name": "f", "arguments": "{}"}} for x in "abc"]
+    msgs = [
+        {"role": "user", "content": "q"},
+        {"role": "assistant", "content": "", "tool_calls": tc},
+        {"role": "tool", "tool_call_id": "a", "content": "1"},
+        {"role": "user", "content": [{"type": "text", "text": "img a"}]},
+        {"role": "tool", "tool_call_id": "b", "content": "2"},
+        {"role": "user", "content": "steer"},
+        {"role": "tool", "tool_call_id": "c", "content": "3"},
+        {"role": "assistant", "content": "done"},
+    ]
+    out = AIClientContextMixin._group_tool_results(msgs)
+    assert [m["role"] for m in out] == ["user", "assistant", "tool", "tool", "tool", "user", "user", "assistant"]
+    assert [m.get("tool_call_id") for m in out[2:5]] == ["a", "b", "c"]
+    assert out[5]["content"][0]["text"] == "img a" and out[6]["content"] == "steer"
+
+
+def test_retry_notices_go_to_status_not_answer():
+    """重试 / 失败提示不写进回复正文。"""
+    import inspect
+    from houdini_agent.utils.ai_client_agent import AIClientAgentMixin as M
+    src = inspect.getsource(M)
+    assert "on_content(f\"\n[连续出错" not in src and "on_content(\"\n[当前模型" not in src
+    assert "on_content(f\"\n[服务端暂时不可用" not in src and "on_content(f\"\n[上下文超限" not in src
