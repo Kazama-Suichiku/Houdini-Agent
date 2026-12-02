@@ -1,6 +1,6 @@
 ---
 name: ue-landscape
-description: Unreal Editor Python for terrain work — creating landscapes, paint layers and importing height / weight files (Houdini Agent helper plugin; template level as fallback), reading heights, landscape material parameters, Houdini heightfield sizing/height-scale mapping, foliage instances and foliage types, procedural foliage, and Water plugin bodies (river/lake/ocean splines, widths, depths); load before scripting landscape, foliage or water from ue_execute_python. Verified on UE 5.7.
+description: Unreal Editor Python for terrain work — creating landscapes, paint layers, importing height / weight files and landscape splines (roads, paths; Houdini Agent helper plugin; template level as fallback), layered landscape materials (LandscapeLayerBlend), reading heights, landscape material parameters, Houdini heightfield sizing/height-scale mapping, foliage instances and foliage types, procedural foliage, and Water plugin bodies (river/lake/ocean splines, widths, depths); load before scripting landscape, foliage or water from ue_execute_python. Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -13,7 +13,8 @@ metadata:
 ## When to use / prerequisites
 - Terrain, foliage or water tasks in the open editor via `ue_execute_python`. Load `ue-editor-core` first.
 - Plugins: Landscape + Foliage are built in; Water (and Landmass, which Water brushes use) must be enabled.
-- **UE's Python API cannot create a landscape, add paint layers or import height / weight data from a file.**
+- **UE's Python API cannot create a landscape, add paint layers, import height / weight data from a file or add
+  landscape splines.**
   The Houdini Agent helper plugin does (`unreal.HoudiniAgentLandscapeLibrary`). It is loaded automatically when the
   agent opens UE (`ue_setup` launch / create_project); `ue_status` says when it is missing (UE opened by the user) —
   then `ue_setup(action='install_helper')` after asking the user, or use the template level (recipe 1, fallback).
@@ -26,6 +27,8 @@ metadata:
 |---|---|
 | Landscape actors | `unreal.Landscape` (parent, no components in World Partition) + `unreal.LandscapeStreamingProxy` (the tiles); both are `LandscapeProxy` |
 | Create landscape, paint layers, height / weight files | helper: `unreal.HoudiniAgentLandscapeLibrary` — `create_landscape`, `add_paint_layer`, `import_heightmap`, `import_weightmap`, `get_last_error` |
+| Landscape splines (roads, paths) | helper: `add_spline_path`, `get_spline_control_points`, `get_spline_segments`, `update_splines` |
+| Layered material | `MaterialExpressionLandscapeLayerBlend` + `unreal.LayerBlendInput` (recipe 3b) |
 | New level with a landscape (no helper) | `LevelEditorSubsystem.new_level_from_template(path, '/Engine/Maps/Templates/OpenWorld')` |
 | Material | `landscape_material` property; `set_landscape_material_scalar/vector/texture_parameter_value` (per proxy!) |
 | Read heights | `SystemLibrary.line_trace_single` against `LandscapeHeightfieldCollisionComponent` |
@@ -145,7 +148,7 @@ assert land2 and info['verts_x'] == 2017 and info['components'] == 256
 ### 1b. Paint layers, weights and new heights (helper)
 `add_paint_layer(landscape, name)` creates the layer info asset (saved with the level as
 `<Level>_sharedassets/<Name>_LayerInfo`) and the target layer; the landscape material needs a layer of the same name
-(`LandscapeLayerBlend` / `LandscapeLayerSample`) to show it. `import_weightmap(landscape, name, file)` writes a raw
+(`LandscapeLayerBlend` / `LandscapeLayerSample`, recipe 3b) to show it. `import_weightmap(landscape, name, file)` writes a raw
 `.r8` (or `.r16`) weightmap over the whole landscape; `import_heightmap(landscape, file)` replaces the heights.
 Both go into the first edit layer and are undoable. Read the results back in a later call.
 
@@ -213,6 +216,76 @@ if ls_rendering_available():
     assert abs(sum(ls_z_range(land)) / 2 - 4000 / 128 * 100) < 150
 else:
     print('headless editor: edit layers are not merged, nothing to read back')
+-->
+
+### 1d. Landscape splines: roads, paths, riverbeds (helper)
+UE Python cannot add landscape spline control points or segments. The helper does what the Splines tool does:
+`add_spline_path(landscape, world_points, width, side_falloff, end_falloff, paint_layer, raise_terrain,
+lower_terrain, closed, mesh)` — one control point per point (world cm, e.g. a Houdini curve), joined in order,
+rotations and tangents automatic. `width` / falloffs in cm (width is the half-width the Splines tool shows).
+`paint_layer` (an added paint layer, or `''`) is painted under the spline; `raise_terrain` / `lower_terrain` flatten
+the landscape to the spline; `mesh` (a StaticMesh or None) is deformed along every segment (road pieces).
+- The terrain change goes into a `Splines` edit layer that it adds when missing; read results in a later call.
+- In World Partition levels each path gets its own `LandscapeSplineActor` (like the Splines tool).
+
+```python
+def ls_add_spline(landscape, points, width=500.0, side_falloff=300.0, end_falloff=300.0, paint_layer='',
+                  raise_terrain=True, lower_terrain=True, closed=False, mesh=None):
+    """points: [(x, y, z), ...] world cm. Returns the new control points."""
+    lib = ls_helper()
+    cps = lib.add_spline_path(landscape, [unreal.Vector(*p) for p in points], width, side_falloff, end_falloff,
+                              paint_layer or 'None', raise_terrain, lower_terrain, closed, mesh)
+    if not cps:
+        raise RuntimeError('add_spline_path: ' + lib.get_last_error())
+    return cps
+```
+<!-- ue-check:
+unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).new_level('/Game/SkillTest/ue-landscape/Maps/LS_Splines', False)
+land = ls_create_landscape('', 253, 253, (0, 0, 0), (100, 100, 100), 1, 63, None, 'SplineTerrain')
+ls_add_paint_layers(land, ['Road'])
+cps = ls_add_spline(land, [(2000, 11000, 1000), (11000, 8000, 1000), (23000, 11000, 1000)], 600, 400, 300, 'Road')
+print('control points', len(cps), 'segments', len(ls_helper().get_spline_segments(land)))
+assert len(cps) == 3 and len(ls_helper().get_spline_segments(land)) == 2
+bad = ls_helper().add_spline_path(land, [unreal.Vector(0, 0, 0)], 1, 1, 1, 'None', True, True, False, None)
+print('one point ->', len(bad), ls_helper().get_last_error())
+assert not bad and 'at least 2' in ls_helper().get_last_error()
+-->
+<!-- ue-wait: 5 -->
+
+### 1e. Edit existing splines (helper)
+`get_spline_control_points(landscape)` / `get_spline_segments(landscape)` return every spline of the landscape (the
+Python API cannot reach them). Change control points (`location` — local to the spline owner, world when the
+landscape sits at the origin unrotated —, `width`, `side_falloff`, `end_falloff`, `layer_name`, `raise_terrain`,
+`lower_terrain`) or segments (`layer_name`, `spline_meshes`, `raise_terrain`, `lower_terrain`) with
+`set_editor_property`, then `update_splines(landscape)` rebuilds them and re-applies the terrain change.
+
+```python
+def ls_spline_points(landscape):
+    return list(ls_helper().get_spline_control_points(landscape))
+
+
+def ls_update_splines(landscape):
+    """Re-apply all splines after changing control point / segment properties; returns the control point count."""
+    return ls_helper().update_splines(landscape)
+```
+<!-- ue-check:
+def _z(x, y):
+    t = unreal.SystemLibrary.line_trace_single(ls_world(), unreal.Vector(x, y, 1e6), unreal.Vector(x, y, -1e6),
+        unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], unreal.DrawDebugTrace.NONE, True).to_tuple()
+    return round(t[4].z) if t[0] else None
+land = ls_find_landscape()
+if ls_rendering_available():
+    print('on spline', _z(7000, 9300), 'off spline', _z(7000, 20000), 'road weight', ls_rock_weight(land, 7000, 9300, 'Road'))
+    assert abs(_z(7000, 9300) - 1000) < 30 and abs(_z(7000, 20000)) < 30 and ls_rock_weight(land, 7000, 9300, 'Road') > 0.9
+else:
+    print('headless editor: edit layers are not merged, nothing to read back')
+pts = ls_spline_points(land)
+for cp in pts:
+    loc = cp.get_editor_property('location')
+    cp.set_editor_property('location', unreal.Vector(loc.x, loc.y, 500))
+    cp.set_editor_property('width', 300.0)
+print('points', len(pts), 'updated', ls_update_splines(land), [round(p.get_editor_property('location').z) for p in pts])
+assert len(pts) == 3 and ls_update_splines(land) == 3
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level('/Game/SkillTest/ue-landscape/Maps/LS_SkillTest')
 -->
 <!-- ue-wait: 5 -->
@@ -294,6 +367,47 @@ ls_set_material_scalar('Tiling', 4.0)
 v = ls_read_material_scalar('Tiling')
 print('Tiling on component MID =', v)
 assert abs(v - 4.0) < 1e-4
+-->
+
+### 3b. Layered landscape material (paint layers → LandscapeLayerBlend)
+Paint layers show only when the landscape material has a layer of the same name. Python can build that material:
+a `MaterialExpressionLandscapeLayerBlend` whose `layers` is a list of `unreal.LayerBlendInput` (`layer_name`,
+`blend_type`); each layer becomes an input pin `Layer <name>`. Feed each pin a color / texture sample, then use the
+blend as base color (repeat with a second blend for normals / roughness when needed).
+
+```python
+def ls_make_layer_material(folder, name, layers):
+    """layers: {layer name: (r, g, b) color or a Texture2D}. Returns the material (base color from the blend)."""
+    mel = unreal.MaterialEditingLibrary
+    m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
+    lb = mel.create_material_expression(m, unreal.MaterialExpressionLandscapeLayerBlend, -300, 0)
+    inputs = []
+    for n in layers:
+        li = unreal.LayerBlendInput()
+        li.set_editor_property('layer_name', n)
+        li.set_editor_property('blend_type', unreal.LandscapeLayerBlendType.LB_WEIGHT_BLEND)
+        inputs.append(li)
+    lb.set_editor_property('layers', inputs)
+    for i, (n, src) in enumerate(layers.items()):
+        if isinstance(src, unreal.Texture):
+            e = mel.create_material_expression(m, unreal.MaterialExpressionTextureSample, -700, i * 250)
+            e.set_editor_property('texture', src)
+        else:
+            e = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -700, i * 250)
+            e.set_editor_property('constant', unreal.LinearColor(*src, 1.0))
+        mel.connect_material_expressions(e, '', lb, 'Layer %s' % n)
+    mel.connect_material_property(lb, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.recompile_material(m)
+    return m
+```
+<!-- ue-check:
+m = ls_make_layer_material('/Game/SkillTest/ue-landscape', 'M_SkillLayers', {'Grass': (0.1, 0.5, 0.1), 'Rock': (0.4, 0.4, 0.4)})
+mel = unreal.MaterialEditingLibrary
+lb = mel.get_material_property_input_node(m, unreal.MaterialProperty.MP_BASE_COLOR)
+names = [str(x) for x in mel.get_material_expression_input_names(lb)]
+fed = [e.get_class().get_name() for e in mel.get_inputs_for_material_expression(m, lb) if e]
+print(lb.get_class().get_name(), names, fed)
+assert names == ['Layer Grass', 'Layer Rock'] and fed == ['MaterialExpressionConstant3Vector'] * 2
 -->
 
 ### 4. Houdini heightfield → UE landscape (sizing and scale)
@@ -444,8 +558,10 @@ assert ls_find_landscape() is None
 -->
 
 ## Pitfalls & limits
-- UE Python itself has no create-landscape, add-paint-layer or heightmap-from-file call (`Landscape.target_layers`
-  and `LandscapeLayerInfoObject.layer_name` are read-only) — that is what the helper plugin is for. No sculpt API.
+- UE Python itself has no create-landscape, add-paint-layer, heightmap-from-file or add-spline call
+  (`Landscape.target_layers` and `LandscapeLayerInfoObject.layer_name` are read-only, spline control points can't be
+  created or listed) — that is what the helper plugin is for. No sculpt API.
+- Spline control point `location` is local to the spline owner (the landscape, or the LandscapeSplineActor in WP).
 - `landscape_export_heightmap_to_render_target` **crashes** a headless editor; RT-based imports need a GPU — use the
   helper's file imports instead.
 - `editor_apply_spline` with the default `edit_layer_name=None` fails on edit-layer landscapes (all 5.7

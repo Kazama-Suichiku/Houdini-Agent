@@ -72,6 +72,8 @@ def test_categorize_rules():
     assert ai.categorize("MaterialInstanceConstant", "Engine", []) == "material"
     assert ai.categorize("X", "", ["MulticastDelegateBase"]) == "delegate"
     assert ai.categorize("load_asset", "", []) == "python"
+    assert ai.categorize("HoudiniAgentLandscapeLibrary", "HoudiniAgentUE", []) == "landscape"
+    assert ai.categorize("HoudiniAgentEditorLibrary", "HoudiniAgentUE", []) == "editor"
 
 
 def test_search_ranks_entry_points_and_hides_deprecated(ue):

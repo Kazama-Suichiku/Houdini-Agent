@@ -1,26 +1,32 @@
 #include "HoudiniAgentLandscapeLibrary.h"
 
 #include "Editor.h"
+#include "Engine/StaticMesh.h"
 #include "Landscape.h"
 #include "LandscapeEdit.h"
+#include "LandscapeEditLayer.h"
 #include "LandscapeInfo.h"
 #include "LandscapeLayerInfoObject.h"
 #include "LandscapeProxy.h"
+#include "LandscapeSplineActor.h"
+#include "LandscapeSplineControlPoint.h"
+#include "LandscapeSplineSegment.h"
+#include "LandscapeSplinesComponent.h"
 #include "LandscapeSubsystem.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Runtime/Launch/Resources/Version.h"
 #include "ScopedTransaction.h"
-#if ENGINE_MINOR_VERSION >= 6
-#include "LandscapeEditLayer.h"
-#endif
+
+#include "HoudiniAgentError.h"
 
 #define LOCTEXT_NAMESPACE "HoudiniAgentLandscape"
 
+FString HoudiniAgent::GLastError;
+using HoudiniAgent::GLastError;
+
 namespace
 {
-	FString GLastError;
-
 	UWorld* EditorWorld()
 	{
 		return GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
@@ -82,6 +88,62 @@ namespace
 #endif
 	}
 
+	/** Spline changes reach the terrain through the Splines edit layer (what the Splines tool sets up). */
+	void EnsureSplinesLayer(ALandscape* Landscape)
+	{
+		if (!Landscape->HasLayersContent())
+		{
+			return;
+		}
+#if ENGINE_MINOR_VERSION >= 6
+		const bool bHasLayer = Landscape->FindEditLayerOfTypeConst(ULandscapeEditLayerSplines::StaticClass()) != nullptr;
+#else
+		const bool bHasLayer = Landscape->FindLayerOfType(ULandscapeEditLayerSplines::StaticClass()) != nullptr;
+#endif
+		if (!bHasLayer)
+		{
+			Landscape->CreateLayer(FName(TEXT("Splines")), ULandscapeEditLayerSplines::StaticClass());
+		}
+	}
+
+	void ApplySplineChange(ALandscape* Landscape)
+	{
+		if (Landscape->HasLayersContent())
+		{
+			Landscape->RequestSplineLayerUpdate();
+		}
+		else if (ULandscapeInfo* Info = Landscape->GetLandscapeInfo())
+		{
+#if ENGINE_MINOR_VERSION >= 7
+			Info->ApplySplines();
+#else
+			Info->ApplySplines(false);
+#endif
+		}
+	}
+
+	/** Splines components of every spline owner of the landscape (the landscape itself, LandscapeSplineActors). */
+	TArray<ULandscapeSplinesComponent*> SplinesComponents(ALandscape* Landscape)
+	{
+		TArray<ULandscapeSplinesComponent*> Out;
+		if (ULandscapeSplinesComponent* Own = Landscape->GetSplinesComponent())
+		{
+			Out.AddUnique(Own);
+		}
+		if (ULandscapeInfo* Info = Landscape->GetLandscapeInfo())
+		{
+			for (const TScriptInterface<ILandscapeSplineInterface>& Owner : Info->GetSplineActors())
+			{
+				ULandscapeSplinesComponent* Component = Owner.GetInterface() ? Owner->GetSplinesComponent() : nullptr;
+				if (Component)
+				{
+					Out.AddUnique(Component);
+				}
+			}
+		}
+		return Out;
+	}
+
 	bool Extent(ALandscape* Landscape, int32& MinX, int32& MinY, int32& MaxX, int32& MaxY, FString& Error)
 	{
 		ULandscapeInfo* Info = Landscape ? Landscape->GetLandscapeInfo() : nullptr;
@@ -96,7 +158,7 @@ namespace
 
 FString UHoudiniAgentLandscapeLibrary::GetVersion()
 {
-	return TEXT("1.0");
+	return TEXT("1.1");
 }
 
 FString UHoudiniAgentLandscapeLibrary::GetLastError()
@@ -262,6 +324,185 @@ bool UHoudiniAgentLandscapeLibrary::ImportWeightmap(ALandscape* Landscape, FName
 #endif
 	Accessor.SetData(MinX, MinY, MaxX, MaxY, Weights.GetData(), ELandscapeLayerPaintingRestriction::None);
 	return true;
+}
+
+TArray<ULandscapeSplineControlPoint*> UHoudiniAgentLandscapeLibrary::AddSplinePath(ALandscape* Landscape,
+	const TArray<FVector>& WorldPoints, float Width, float SideFalloff, float EndFalloff, FName PaintLayer, bool bRaiseTerrain,
+	bool bLowerTerrain, bool bClosed, UStaticMesh* Mesh)
+{
+	FString& Error = GLastError;
+	Error.Reset();
+	TArray<ULandscapeSplineControlPoint*> Points;
+	ULandscapeInfo* Info = Landscape ? Landscape->GetLandscapeInfo() : nullptr;
+	UWorld* World = Landscape ? Landscape->GetWorld() : nullptr;
+	if (!Info || !World)
+	{
+		Error = TEXT("not a valid landscape");
+		return Points;
+	}
+	if (WorldPoints.Num() < 2 || (bClosed && WorldPoints.Num() < 3))
+	{
+		Error = TEXT("need at least 2 points (3 for a closed loop)");
+		return Points;
+	}
+
+	FScopedTransaction Transaction(LOCTEXT("AddSplinePath", "Houdini Agent: Add Landscape Spline"));
+	Landscape->Modify();
+	EnsureSplinesLayer(Landscape);
+
+	// Like the Splines tool: World Partition levels keep splines in their own LandscapeSplineActor, others in the landscape.
+	ILandscapeSplineInterface* Owner = nullptr;
+	ULandscapeSubsystem* Subsystem = World->GetSubsystem<ULandscapeSubsystem>();
+	if (Subsystem && Subsystem->IsGridBased())
+	{
+		Owner = Info->CreateSplineActor(WorldPoints[0]);
+	}
+	else
+	{
+		Owner = Landscape;
+	}
+	ULandscapeSplinesComponent* Component = Owner ? Owner->GetSplinesComponent() : nullptr;
+	if (Owner && !Component)
+	{
+		Owner->CreateSplineComponent();
+		Component = Owner->GetSplinesComponent();
+	}
+	if (!Component)
+	{
+		Error = TEXT("could not create a landscape splines component");
+		return Points;
+	}
+	Component->Modify();
+
+	const FTransform& ToWorld = Component->GetComponentTransform();
+	const int32 Num = WorldPoints.Num();
+	for (int32 i = 0; i < Num; ++i)
+	{
+		ULandscapeSplineControlPoint* Point = NewObject<ULandscapeSplineControlPoint>(Component, NAME_None, RF_Transactional);
+		Component->GetControlPoints().Add(Point);
+		Point->Location = ToWorld.InverseTransformPosition(WorldPoints[i]);
+		const FVector Prev = WorldPoints[bClosed ? (i + Num - 1) % Num : FMath::Max(i - 1, 0)];
+		const FVector Next = WorldPoints[bClosed ? (i + 1) % Num : FMath::Min(i + 1, Num - 1)];
+		Point->Rotation = ToWorld.InverseTransformVector(Next - Prev).Rotation();
+		Point->Width = Width;
+		Point->SideFalloff = SideFalloff;
+		Point->EndFalloff = EndFalloff;
+		Point->LayerName = PaintLayer;
+		Point->bRaiseTerrain = bRaiseTerrain;
+		Point->bLowerTerrain = bLowerTerrain;
+		Points.Add(Point);
+	}
+
+	const int32 NumSegments = bClosed ? Num : Num - 1;
+	for (int32 i = 0; i < NumSegments; ++i)
+	{
+		ULandscapeSplineControlPoint* Start = Points[i];
+		ULandscapeSplineControlPoint* End = Points[(i + 1) % Num];
+		ULandscapeSplineSegment* Segment = NewObject<ULandscapeSplineSegment>(Component, NAME_None, RF_Transactional);
+		Component->GetSegments().Add(Segment);
+		Segment->Connections[0].ControlPoint = Start;
+		Segment->Connections[1].ControlPoint = End;
+		Segment->Connections[0].SocketName = Start->GetBestConnectionTo(End->Location);
+		Segment->Connections[1].SocketName = End->GetBestConnectionTo(Start->Location);
+		FVector StartLocation, EndLocation;
+		FRotator StartRotation, EndRotation;
+		Start->GetConnectionLocationAndRotation(Segment->Connections[0].SocketName, StartLocation, StartRotation);
+		End->GetConnectionLocationAndRotation(Segment->Connections[1].SocketName, EndLocation, EndRotation);
+		Segment->Connections[0].TangentLen = static_cast<float>((EndLocation - StartLocation).Size());
+		Segment->Connections[1].TangentLen = Segment->Connections[0].TangentLen;
+		Segment->AutoFlipTangents();
+		Segment->LayerName = PaintLayer;
+		Segment->bRaiseTerrain = bRaiseTerrain;
+		Segment->bLowerTerrain = bLowerTerrain;
+		if (Mesh)
+		{
+			FLandscapeSplineMeshEntry Entry;
+			Entry.Mesh = Mesh;
+			Segment->SplineMeshes.Add(Entry);
+		}
+		Start->ConnectedSegments.Add(FLandscapeSplineConnection(Segment, 0));
+		End->ConnectedSegments.Add(FLandscapeSplineConnection(Segment, 1));
+	}
+	for (ULandscapeSplineControlPoint* Point : Points)
+	{
+		Point->AutoCalcRotation(false);
+		Point->UpdateSplinePoints();      // also rebuilds the attached segments
+	}
+	ApplySplineChange(Landscape);
+	return Points;
+}
+
+int32 UHoudiniAgentLandscapeLibrary::UpdateSplines(ALandscape* Landscape)
+{
+	FString& Error = GLastError;
+	Error.Reset();
+	if (!Landscape || !Landscape->GetLandscapeInfo())
+	{
+		Error = TEXT("not a valid landscape");
+		return 0;
+	}
+	FScopedTransaction Transaction(LOCTEXT("UpdateSplines", "Houdini Agent: Update Landscape Splines"));
+	EnsureSplinesLayer(Landscape);
+	int32 Count = 0;
+	for (ULandscapeSplinesComponent* Component : SplinesComponents(Landscape))
+	{
+		Component->Modify();
+		for (ULandscapeSplineControlPoint* Point : Component->GetControlPoints())
+		{
+			if (Point)
+			{
+				Point->Modify();
+				Point->UpdateSplinePoints();
+				++Count;
+			}
+		}
+	}
+	ApplySplineChange(Landscape);
+	return Count;
+}
+
+TArray<ULandscapeSplineSegment*> UHoudiniAgentLandscapeLibrary::GetSplineSegments(ALandscape* Landscape)
+{
+	GLastError.Reset();
+	TArray<ULandscapeSplineSegment*> Segments;
+	if (!Landscape)
+	{
+		GLastError = TEXT("not a valid landscape");
+		return Segments;
+	}
+	for (ULandscapeSplinesComponent* Component : SplinesComponents(Landscape))
+	{
+		for (ULandscapeSplineSegment* Segment : Component->GetSegments())
+		{
+			if (Segment)
+			{
+				Segments.Add(Segment);
+			}
+		}
+	}
+	return Segments;
+}
+
+TArray<ULandscapeSplineControlPoint*> UHoudiniAgentLandscapeLibrary::GetSplineControlPoints(ALandscape* Landscape)
+{
+	GLastError.Reset();
+	TArray<ULandscapeSplineControlPoint*> Points;
+	if (!Landscape)
+	{
+		GLastError = TEXT("not a valid landscape");
+		return Points;
+	}
+	for (ULandscapeSplinesComponent* Component : SplinesComponents(Landscape))
+	{
+		for (ULandscapeSplineControlPoint* Point : Component->GetControlPoints())
+		{
+			if (Point)
+			{
+				Points.Add(Point);
+			}
+		}
+	}
+	return Points;
 }
 
 #undef LOCTEXT_NAMESPACE

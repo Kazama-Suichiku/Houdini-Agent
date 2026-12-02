@@ -1,6 +1,6 @@
 ---
 name: ue-lighting-render
-description: UE lighting and look from Python — outdoor sky rig (sun DirectionalLight, SkyAtmosphere, real-time SkyLight, height fog, volumetric clouds) built idempotently, sun angle / time of day, point / spot / rect lights with physical units, a global unbound PostProcessVolume (exposure, Lumen GI and reflections, bloom, grading), CineCamera placement with look-at and focus, framing actors in the viewport, screenshots from the viewport or a camera, and render console variables. Verified on UE 5.7.
+description: UE lighting and look from Python — outdoor sky rig (sun DirectionalLight, SkyAtmosphere, real-time SkyLight, height fog, volumetric clouds) built idempotently, sun angle / time of day, point / spot / rect lights with physical units, a global unbound PostProcessVolume (exposure, Lumen GI and reflections, bloom, grading), CineCamera placement with look-at and focus, framing actors in the viewport, screenshots from the viewport or a camera, render console variables, and frame / GPU / draw-call stats (helper plugin). Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -229,6 +229,7 @@ if rendering_available():
     screenshot(shot, 640, 360)
 print("requested", rendering_available())
 -->
+<!-- ue-wait: 3 -->
 ## Render quality console variables
 
 ```python
@@ -248,6 +249,38 @@ print(set_cvar("r.ScreenPercentage", 75), set_cvar("r.ScreenPercentage", 100))
 -->
 
 Useful: `r.ScreenPercentage`, `r.Lumen.HardwareRayTracing 1`, `r.Shadow.Virtual.Enable 1`, `r.MotionBlurQuality 0`, `ShowFlag.Fog 0` (viewport show flags; read ints with `get_console_variable_int_value`).
+
+## Performance stats (helper)
+Python cannot read `stat unit` / `stat rhi`. The Houdini Agent helper plugin can:
+`unreal.HoudiniAgentEditorLibrary.get_frame_stats()` returns frame / game / render / RHI-thread / GPU times (ms),
+average FPS, draw calls and primitives drawn of the frames the editor has already rendered. The editor's own work
+counts too, so compare before / after a change in the same editor (e.g. a Nanite switch, a light count, a
+`r.ScreenPercentage` change): change it in one call, read the stats in a later call.
+- Thread times, GPU time and draw counts are updated when the level viewport draws. A non-realtime viewport only
+  redraws when something changes, so switch it to realtime first (`frame_stats(realtime=True)`; a view setting, the
+  user can switch it back in the viewport menu). An editor without a visible viewport (`-RenderOffscreen` /
+  `-nullrhi`) keeps the values of its last drawn frame; GPU time is 0 headless.
+
+```python
+def frame_stats(realtime=False):
+    """{'frame_ms', 'fps', 'game_ms', 'render_ms', 'rhi_ms', 'gpu_ms', 'draw_calls', 'primitives'} (helper plugin).
+    realtime=True turns the level viewport to realtime so later calls see fresh numbers."""
+    E = getattr(unreal, 'HoudiniAgentEditorLibrary', None)
+    if E is None:
+        raise RuntimeError('Houdini Agent helper plugin not loaded: reopen UE with ue_setup(action="launch")')
+    if realtime:
+        unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_set_viewport_realtime(True)
+    s = E.get_frame_stats()
+    return {'frame_ms': round(s.frame_ms, 2), 'fps': round(s.average_fps, 1), 'game_ms': round(s.game_thread_ms, 2),
+            'render_ms': round(s.render_thread_ms, 2), 'rhi_ms': round(s.rhi_thread_ms, 2), 'gpu_ms': round(s.gpu_ms, 2),
+            'draw_calls': s.draw_calls, 'primitives': s.primitives_drawn}
+```
+<!-- ue-check:
+if getattr(unreal, 'HoudiniAgentEditorLibrary', None):
+    st = frame_stats(realtime=True)
+    print(st)
+    assert st['frame_ms'] > 0 and st['fps'] > 0 and set(st) == {'frame_ms', 'fps', 'game_ms', 'render_ms', 'rhi_ms', 'gpu_ms', 'draw_calls', 'primitives'}
+-->
 
 ## Pitfalls
 - Auto exposure adapts over several frames: screenshots right after a lighting change can be too bright or dark. Set a manual exposure (`global_post_process(exposure_ev=...)`) for consistent previews.

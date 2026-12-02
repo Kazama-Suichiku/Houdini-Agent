@@ -22,6 +22,10 @@ _ACTORS = {"type": "array", "items": {"type": "string"},
            "description": "actor 的 label（大纲里显示的名字）、内部名或完整路径"}
 _VEC = {"type": "array", "items": {"type": "number"}, "description": "[x, y, z]，单位厘米（UE 是 Z 轴朝上）"}
 _ROT = {"type": "array", "items": {"type": "number"}, "description": "[pitch, yaw, roll]，单位度"}
+# Houdini Agent 辅助插件（C++，launch 时自动带上）补的、UE Python 做不到的操作，及各自的 skill
+_HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制层、导入高度 / 权重文件、地形样条（道路、小径）"
+                    "（ue-landscape）；unreal.HoudiniAgentEditorLibrary 把 actor 做成 Level Instance / Packed Level Actor"
+                    "（ue-world）、读帧时间 / GPU / draw call 统计（ue-lighting-render）、给 PCG 图加用户参数（ue-pcg）。")
 
 TOOLS = [
     _fn("ue_status", "UE 接入状态：本机装了哪些 UE、哪些编辑器正在运行、哪些已连上 Houdini Agent Bridge、"
@@ -134,8 +138,7 @@ TOOLS = [
         "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
         "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片），"
         "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。"
-        "新建地形、添加绘制层、从文件导入高度 / 权重是 UE Python 本身做不到的，用 Houdini Agent 辅助插件 "
-        "unreal.HoudiniAgentLandscapeLibrary（用法见 ue-landscape；ue_status 显示它是否已加载）。",
+        "UE Python 本身做不到的操作用 Houdini Agent 辅助插件（ue_status 显示它是否已加载）：" + _HELPER_FEATURES,
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
 ]
 
@@ -187,11 +190,15 @@ def _status() -> Dict[str, Any]:
         act = next((b for b in bridges if b.get("active")), bridges[0])
         advice.append("已连接：%s（UE %s，端口 %s）。" % (act.get("project_name") or act.get("project") or "UE",
                                                        act.get("engine", ""), act.get("port")))
-        if act.get("helper_plugin"):
-            advice.append("Houdini Agent 辅助插件已加载：可用 unreal.HoudiniAgentLandscapeLibrary 新建地形、添加绘制层、"
-                          "导入高度 / 权重（用法见 run_skill('ue-landscape')）。")
+        loaded = str(act.get("helper_plugin") or "")
+        bundled = setup.bundled_helper_version(str(act.get("engine") or "").split("-")[0])
+        if loaded:
+            advice.append("Houdini Agent 辅助插件已加载（%s），补上 UE Python 做不到的操作：" % loaded + _HELPER_FEATURES)
+            if bundled and loaded != bundled:
+                advice.append("但这是旧版辅助插件（Agent 带的是 %s），较新的函数可能没有；需要时先征得用户同意，"
+                              "再用 ue_setup(action='install_helper') 覆盖并重启 UE，或用 ue_setup(action='launch') 重新打开工程。" % bundled)
         else:
-            advice.append("这个 UE 没有加载 Houdini Agent 辅助插件（不是由 Agent 启动的），新建地形 / 绘制层 / 导入高度和权重用不了；"
+            advice.append("这个 UE 没有加载 Houdini Agent 辅助插件（不是由 Agent 启动的），这些操作用不了：" + _HELPER_FEATURES +
                           "需要时先征得用户同意，再用 ue_setup(action='install_helper') 装到工程里并重启 UE，"
                           "或者由 Agent 用 ue_setup(action='launch') 重新打开这个工程（会自动带上）。")
         if len(bridges) > 1:

@@ -1,6 +1,6 @@
 ---
 name: ue-pcg
-description: Unreal PCG (Procedural Content Generation) from editor Python —create PCGGraph assets, add nodes by settings class, real pin labels and add_edge, node settings (incl. static mesh spawner meshes), graph user parameters and per-component overrides, PCGVolume/PCGComponent generate/cleanup, reading generated points and spawned instances, feeding external points (Houdini JSON) and inspecting existing graphs; load before any PCG work through ue_execute_python. Verified on UE 5.7.
+description: Unreal PCG (Procedural Content Generation) from editor Python —create PCGGraph assets, add nodes by settings class, real pin labels and add_edge, node settings (incl. static mesh spawner meshes), graph user parameters (adding them needs the helper plugin) and per-component overrides, PCGVolume/PCGComponent generate/cleanup, reading generated points and spawned instances, feeding external points (Houdini JSON) and inspecting existing graphs; load before any PCG work through ue_execute_python. Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -269,12 +269,29 @@ attributes), `PCGLoadAlembicSettings` (PCGExternalDataInterop plugin; Houdini Al
 (a `PCGDataAsset`). For huge point sets prefer a data table/alembic over `points_to_create` (stored in the graph).
 
 ### 5. Graph user parameters and per-component overrides
-Python **cannot add** user parameters (`user_parameters` is an `InstancedPropertyBag`; no add API). Author them in
-the graph editor, or duplicate a graph/template that has them (`/PCG/GraphTemplates/TPL_*`). Then get/set by name.
-Unknown names do NOT raise —getters return 0/None, so check `pcg_param_names` first.
+The UE Python API has no way to add user parameters (`user_parameters` is an `InstancedPropertyBag`). The Houdini Agent
+helper plugin adds them: `unreal.HoudiniAgentEditorLibrary.add_pcg_graph_parameter(graph, name, type, default)` —
+type `bool / int32 / int64 / float / double / string / name / text / vector / vector2d / rotator / transform / color /
+object / soft_object / class / soft_class`, object types may name a class (`'soft_object:/Script/Engine.StaticMesh'`);
+default is UE text form (`'0.5'`, `'(X=1,Y=2,Z=3)'`, `'/Game/M/SM_Rock.SM_Rock'`, `''` = type default). Returns
+False on failure (`unreal.HoudiniAgentLandscapeLibrary.get_last_error()` says why, e.g. the name exists).
+Without the helper: author them in the graph editor or duplicate a graph/template that has them
+(`/PCG/GraphTemplates/TPL_*`). Then get/set by name. Unknown names do NOT raise —getters return 0/None, so check
+`pcg_param_names` first.
 On a component, `comp.graph_instance` (`PCGGraphInstance`) holds overrides; setting on it leaves the asset alone.
 
 ```python
+def pcg_add_param(graph, name, type_name, default=''):
+    """Add a graph user parameter (helper plugin). type_name e.g. 'float', 'vector', 'soft_object:/Script/Engine.StaticMesh'."""
+    E = getattr(unreal, 'HoudiniAgentEditorLibrary', None)
+    if E is None:
+        raise RuntimeError('Houdini Agent helper plugin not loaded: reopen UE with ue_setup(action="launch"), '
+                           'or use a template graph that already has the parameter')
+    if not E.add_pcg_graph_parameter(graph, name, type_name, str(default)):
+        raise RuntimeError('add_pcg_graph_parameter %s: %s' % (name, unreal.HoudiniAgentLandscapeLibrary.get_last_error()))
+
+
+
 def pcg_param_names(graph):
     """User parameter names of a graph (parsed from the property bag text)."""
     txt = graph.get_editor_property('user_parameters').export_text()
@@ -333,6 +350,19 @@ inst = comp.get_editor_property('graph_instance')
 pcg_set_param(inst, 'Distance', 999.0)
 print('asset', H.get_double_parameter(g, 'Distance'), 'component override', H.get_double_parameter(inst, 'Distance'))
 assert 'Distance' in pcg_param_names(g) and H.get_double_parameter(g, 'Distance') == 350.0 and H.get_double_parameter(inst, 'Distance') == 999.0
+if getattr(unreal, 'HoudiniAgentEditorLibrary', None):
+    g2 = pcg_new_graph('/Game/SkillTest/ue-pcg', 'PCG_NewParams')
+    pcg_add_param(g2, 'Density', 'float', 0.25)
+    pcg_add_param(g2, 'Offset', 'vector', '(X=1,Y=2,Z=3)')
+    pcg_add_param(g2, 'Mesh', 'soft_object:/Script/Engine.StaticMesh', '/Engine/BasicShapes/Cube.Cube')
+    try:
+        pcg_add_param(g2, 'Density', 'float')
+        raise AssertionError('duplicate name accepted')
+    except RuntimeError as e:
+        print('duplicate ->', e)
+    print('new params', pcg_param_names(g2), H.get_float_parameter(g2, 'Density'), H.get_vector_parameter(g2, 'Offset'))
+    assert pcg_param_names(g2) == ['Density', 'Offset', 'Mesh'] and abs(H.get_float_parameter(g2, 'Density') - 0.25) < 1e-6
+    assert H.get_vector_parameter(g2, 'Offset').z == 3
 -->
 
 ### 6. Read the generated output
@@ -409,7 +439,8 @@ assert s['instances'] == 0 and not s['generated'] and h['instances'] == 25
 - `mesh_selector_parameters` is read-only as a property but the returned selector object is editable.
 - Output point data is `PCGPointArrayData` in 5.7 (`PCGPointData.get_points()` style access may not apply) —use
   `PCGBasePointData` getters.
-- User parameters can't be created from Python; unknown parameter names are silently ignored/return 0.
+- User parameters are added only through the helper plugin (`pcg_add_param`); unknown parameter names are silently
+  ignored/return 0.
 - `PCGEdge` endpoints are protected —derive edges from pins (recipe 2).
 - Deprecated, avoid: `PCGDataFunctionLibrary.get_inputs_by_pin / get_params_by_pin / get_tagged_inputs /
   get_tagged_params` (use `*_by_pin_label`, `*_by_tag`), `PCGBasePointData.copy_points_from / bp_copy_points_from`

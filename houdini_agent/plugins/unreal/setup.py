@@ -184,6 +184,17 @@ def helper_plugin(engine: dict) -> Optional[Path]:
     return p if p.is_file() else None
 
 
+def bundled_helper_version(engine_version: str) -> str:
+    """随 Agent 带的辅助插件版本（.uplugin 的 VersionName，与 C++ GetVersion 一致）；没有这个引擎的编译版时为空。"""
+    p = helper_plugin({"version": engine_version})
+    if p is None:
+        return ""
+    try:
+        return str(json.loads(p.read_text(encoding="utf-8")).get("VersionName", ""))
+    except (OSError, ValueError):
+        return ""
+
+
 def helper_versions() -> List[str]:
     """已编译的辅助插件版本（ue_plugin_bin 下的 主.次 目录）。"""
     d = Path(__file__).resolve().parent / "ue_plugin_bin"

@@ -1,6 +1,6 @@
 ---
 name: ue-world
-description: Large worlds in UE from Python — World Partition levels (create, query actor descriptors without loading, load / unload regions, spatial loading, runtime grids), Data Layers (create, assign actors, editor visibility / loading, runtime state), HLOD layers, Level Instances (reusable level "prefabs"), classic layers and streaming sublevels for non-partitioned levels. Verified on UE 5.7.
+description: Large worlds in UE from Python — World Partition levels (create, query actor descriptors without loading, load / unload regions, spatial loading, runtime grids), Data Layers (create, assign actors, editor visibility / loading, runtime state), HLOD layers, Level Instances (reusable level "prefabs"; creating one / a Packed Level Actor from placed actors needs the helper plugin), classic layers and streaming sublevels for non-partitioned levels. Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -171,7 +171,61 @@ lis = [place_level_instance("/Game/SkillTest/ue-world/L_Prefab", (i * 1000, 0, 0
 print([(l.get_actor_label(), l.get_world_asset().get_name()) for l in lis])
 -->
 
-Creating a level instance from selected actors ("Create Level Instance" in the editor) is not exposed to Python: save the actors into a new level with `ue-editor-core` recipes (`new_level`, spawn, save), then place it. `PackedLevelInstance` (merges static meshes into ISMs) is made in the editor UI.
+Turning placed actors into a level instance ("Create Level Instance" / "Create Packed Level Actor") is not in the Python API, and the editor command always opens a Save As dialog. The Houdini Agent helper plugin does it without a dialog: `unreal.HoudiniAgentEditorLibrary.create_level_instance(actors, level_path, packed, pivot_actor)`.
+- The actors move into a new level asset `level_path` (must not exist), which is saved; the current level is left dirty — save it.
+- `packed=True` makes a Packed Level Actor: static meshes merged into instanced static meshes, in a Blueprint `BPP_<level>` next to the level (also must not exist).
+- The pivot is the bottom centre of the actors' bounds, or `pivot_actor`'s location. Actors keep their world positions.
+- It clears the undo history. In WP levels the instance's contents load on the next editor tick (read them in a later call).
+- On failure it returns None; `unreal.HoudiniAgentLandscapeLibrary.get_last_error()` says why.
+
+```python
+def make_level_instance(actors, level_path, packed=False, pivot_actor=None):
+    """Turn placed actors into a LevelInstance (or a Packed Level Actor) — helper plugin."""
+    E = getattr(unreal, 'HoudiniAgentEditorLibrary', None)
+    if E is None:
+        raise RuntimeError('Houdini Agent helper plugin not loaded: reopen UE with ue_setup(action="launch")')
+    li = E.create_level_instance(actors, level_path, packed, pivot_actor)
+    if li is None:
+        raise RuntimeError('create_level_instance: ' + unreal.HoudiniAgentLandscapeLibrary.get_last_error())
+    return li
+```
+<!-- ue-check:
+if getattr(unreal, 'HoudiniAgentEditorLibrary', None):
+    new_wp_level("/Game/SkillTest/ue-world/L_MakeLI")
+    cubes = [ACTORS.spawn_actor_from_object(unreal.load_asset("/Engine/BasicShapes/Cube.Cube"), unreal.Vector(2000 + i * 300, 0, 50)) for i in range(2)]
+    li = make_level_instance(cubes, "/Game/SkillTest/ue-world/LI_Cubes")
+    cone = ACTORS.spawn_actor_from_object(unreal.load_asset("/Engine/BasicShapes/Cone.Cone"), unreal.Vector(5000, 0, 50))
+    pla = make_level_instance([cone], "/Game/SkillTest/ue-world/LI_Cone", packed=True)
+    print(li.get_actor_label(), li.get_actor_location(), pla.get_class().get_name(),
+          [c.get_instance_count() for c in pla.get_components_by_class(unreal.InstancedStaticMeshComponent)])
+    assert abs(li.get_actor_location().x - 2150) < 1 and abs(li.get_actor_location().z) < 1
+    assert pla.get_class().get_name() == 'BPP_LI_Cone_C'
+    assert sum(c.get_instance_count() for c in pla.get_components_by_class(unreal.InstancedStaticMeshComponent)) == 1
+    try:
+        make_level_instance([ACTORS.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))], "/Game/SkillTest/ue-world/LI_Cubes")
+        raise AssertionError('existing level path accepted')
+    except RuntimeError as e:
+        print('existing ->', e)
+-->
+<!-- ue-wait: 2 -->
+
+The actors shown by a loaded level instance live in its own level; `get_all_level_actors()` does not list them.
+
+```python
+def level_instance_actors(li, cls=unreal.Actor):
+    """Actors inside a loaded LevelInstance (world positions), e.g. to check what it contains."""
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    name = li.get_world_asset().get_name()
+    return [a for a in unreal.GameplayStatics.get_all_actors_of_class(world, cls)
+            if a.get_level().get_outer().get_name() == name]
+```
+<!-- ue-check:
+if getattr(unreal, 'HoudiniAgentEditorLibrary', None):
+    li = [a for a in ACTORS.get_all_level_actors() if a.get_actor_label() == 'LI_Cubes'][0]
+    xs = sorted(round(a.get_actor_location().x) for a in level_instance_actors(li, unreal.StaticMeshActor))
+    print('inside LI_Cubes', xs)
+    assert xs == [2000, 2300]
+-->
 
 ## Non-partitioned levels: layers and sublevels
 - Classic layers (outliner organisation, both level types): `LAYERS = unreal.get_editor_subsystem(unreal.LayersSubsystem)`; `LAYERS.create_layer("Rocks")`, `LAYERS.add_actors_to_layer(actors, "Rocks")`, `LAYERS.set_layer_visibility("Rocks", False)`, `LAYERS.get_actors_from_layer("Rocks")`.

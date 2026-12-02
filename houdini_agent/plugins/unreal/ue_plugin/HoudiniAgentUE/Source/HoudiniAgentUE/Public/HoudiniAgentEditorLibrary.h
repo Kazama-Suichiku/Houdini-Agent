@@ -1,0 +1,79 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "HoudiniAgentEditorLibrary.generated.h"
+
+/** One frame of `stat unit` style timings (Python: unreal.HoudiniAgentFrameStats). */
+USTRUCT(BlueprintType)
+struct HOUDINIAGENTUE_API FHoudiniAgentFrameStats
+{
+	GENERATED_BODY()
+
+	/** Average frame time and FPS (smoothed over the last frames). */
+	UPROPERTY(BlueprintReadOnly, Category = "Houdini Agent")
+	float FrameMs = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Houdini Agent")
+	float AverageFPS = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Houdini Agent")
+	float GameThreadMs = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Houdini Agent")
+	float RenderThreadMs = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Houdini Agent")
+	float RHIThreadMs = 0.f;
+
+	/** 0 when the editor runs without a GPU (-nullrhi). */
+	UPROPERTY(BlueprintReadOnly, Category = "Houdini Agent")
+	float GPUMs = 0.f;
+
+	/** Draw calls and primitives (triangles) drawn in the last rendered frame. */
+	UPROPERTY(BlueprintReadOnly, Category = "Houdini Agent")
+	int32 DrawCalls = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Houdini Agent")
+	int32 PrimitivesDrawn = 0;
+};
+
+/**
+ * Editor operations the UE Python API cannot do (Python: unreal.HoudiniAgentEditorLibrary).
+ * Calls return None / False / an empty value on failure; unreal.HoudiniAgentLandscapeLibrary.get_last_error() tells why.
+ */
+UCLASS()
+class HOUDINIAGENTUE_API UHoudiniAgentEditorLibrary : public UBlueprintFunctionLibrary
+{
+	GENERATED_BODY()
+
+public:
+	/**
+	 * Turn actors of the current level into a Level Instance (bPacked = false) or a Packed Level Actor (bPacked = true,
+	 * instanced static meshes + a BP_<level> Blueprint next to the level), like Level > Create Level Instance / Packed
+	 * Level Actor, without the Save As dialog. The actors move into a new level asset LevelPackageName (e.g.
+	 * /Game/Levels/LI_House, must not exist), which is saved; the current level is left dirty (save it). The pivot is
+	 * the bottom centre of the actors' bounds, or PivotActor's location when given. Clears the undo history. In World
+	 * Partition levels the instance's contents load on the next editor tick. Returns the new level instance actor.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static AActor* CreateLevelInstance(const TArray<AActor*>& Actors, const FString& LevelPackageName, bool bPacked,
+		AActor* PivotActor);
+
+	/**
+	 * Current frame timings and draw stats (what `stat unit` / `stat rhi` show). Thread / GPU times and draw counts are
+	 * updated when the level viewport draws: switch it to realtime (LevelEditorSubsystem.editor_set_viewport_realtime)
+	 * and read again a few frames later. Without a visible viewport they keep the last drawn frame's values.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static FHoudiniAgentFrameStats GetFrameStats();
+
+	/**
+	 * Add a user parameter to a PCG graph (Graph Settings > User Parameters). Type: bool, int32, int64, float, double,
+	 * string, name, text, vector, vector2d, rotator, transform, color, object, soft_object, class, soft_class; object
+	 * types may name a class: "soft_object:/Script/Engine.StaticMesh". DefaultValue (optional) is UE text form
+	 * ("1.5", "(X=1,Y=2,Z=3)", "/Game/Meshes/SM_Rock.SM_Rock"). Set values later with unreal.PCGGraphParametersHelpers.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static bool AddPCGGraphParameter(UObject* Graph, FName Name, const FString& Type, const FString& DefaultValue);
+};

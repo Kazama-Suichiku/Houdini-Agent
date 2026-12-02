@@ -6,7 +6,10 @@
 
 class ALandscape;
 class ULandscapeLayerInfoObject;
+class ULandscapeSplineControlPoint;
+class ULandscapeSplineSegment;
 class UMaterialInterface;
+class UStaticMesh;
 
 /**
  * Landscape operations the UE Python API cannot do (Python: unreal.HoudiniAgentLandscapeLibrary).
@@ -54,4 +57,32 @@ public:
 	/** Write a weightmap (whole extent) into a paint layer added with AddPaintLayer. */
 	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Landscape")
 	static bool ImportWeightmap(ALandscape* Landscape, FName LayerName, const FString& WeightFile);
+
+	/**
+	 * Add a landscape spline (road / path / river bed) through WorldPoints, like the Splines tool: one control point
+	 * per point, joined in order (bClosed also joins last → first), rotations and tangents auto-computed.
+	 * Width / falloffs are in cm. PaintLayer (optional) is painted under the spline; bRaiseTerrain / bLowerTerrain
+	 * deform the landscape to the spline. Mesh (optional) is deformed along every segment (e.g. a road piece).
+	 * The terrain change goes into the landscape's Splines edit layer (created when missing). In World Partition
+	 * levels the spline lives in a new LandscapeSplineActor. Returns the new control points.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Landscape")
+	static TArray<ULandscapeSplineControlPoint*> AddSplinePath(ALandscape* Landscape, const TArray<FVector>& WorldPoints,
+		float Width, float SideFalloff, float EndFalloff, FName PaintLayer, bool bRaiseTerrain, bool bLowerTerrain, bool bClosed,
+		UStaticMesh* Mesh);
+
+	/**
+	 * Re-apply all splines of the landscape after changing control point / segment properties from Python
+	 * (location, width, layer_name, spline_meshes ...). Returns the number of control points updated.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Landscape")
+	static int32 UpdateSplines(ALandscape* Landscape);
+
+	/** All spline segments of the landscape (every spline owner), e.g. to read or edit them from Python. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Landscape")
+	static TArray<ULandscapeSplineSegment*> GetSplineSegments(ALandscape* Landscape);
+
+	/** All spline control points of the landscape (every spline owner); Location is local to the spline owner. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Landscape")
+	static TArray<ULandscapeSplineControlPoint*> GetSplineControlPoints(ALandscape* Landscape);
 };

@@ -118,7 +118,7 @@ def _fake_bin(tmp_path, monkeypatch, versions=("5.7",)):
     for v in versions:
         d = root / "ue_plugin_bin" / v / "HoudiniAgentUE"
         (d / "Binaries" / "Win64").mkdir(parents=True)
-        (d / "HoudiniAgentUE.uplugin").write_text("{}", encoding="utf-8")
+        (d / "HoudiniAgentUE.uplugin").write_text(json.dumps({"VersionName": "1.1"}), encoding="utf-8")
         (d / "Binaries" / "Win64" / "UnrealEditor-HoudiniAgentUE.dll").write_bytes(b"MZ")
     monkeypatch.setattr(setup, "__file__", str(root / "setup.py"))
     return root
@@ -171,7 +171,34 @@ def test_status_advises_helper_when_missing(monkeypatch):
     adv = agent_tools.handle(None, "ue_status", {})["result"]["advice"]
     assert "install_helper" not in adv and "HoudiniAgentLandscapeLibrary" in adv and "ue-landscape" in adv
     desc = next(t for t in agent_tools.TOOLS if t["function"]["name"] == "ue_execute_python")["function"]["description"]
-    assert "HoudiniAgentLandscapeLibrary" in desc
+    assert "HoudiniAgentLandscapeLibrary" in desc and "HoudiniAgentEditorLibrary" in desc and "ue-pcg" in desc
+
+
+def test_status_flags_stale_helper(tmp_path, monkeypatch):
+    from houdini_agent.plugins.unreal import agent_tools, client, setup
+    _fake_bin(tmp_path, monkeypatch, ("5.7",))
+    monkeypatch.setattr(setup, "find_engines", lambda: [])
+    monkeypatch.setattr(setup, "running_editors", lambda: [1])
+    monkeypatch.setattr(setup, "env_installed", lambda: True)
+    bridge = {"port": 45300, "active": True, "project": "D:/p/P.uproject", "engine": "5.7.1-48512491+++UE5+Release-5.7"}
+    monkeypatch.setattr(client, "discover", lambda: [dict(bridge, helper_plugin="1.0")])
+    adv = agent_tools.handle(None, "ue_status", {})["result"]["advice"]
+    assert "旧版" in adv and "1.1" in adv and "install_helper" in adv
+    monkeypatch.setattr(client, "discover", lambda: [dict(bridge, helper_plugin="1.1")])
+    assert "旧版" not in agent_tools.handle(None, "ue_status", {})["result"]["advice"]
+
+
+def test_bundled_helper_version_matches_cpp():
+    """.uplugin 的 VersionName 与 C++ GetVersion() 一致（ue_status 用它判断编辑器里加载的是否旧版）。"""
+    import re
+    from pathlib import Path
+    from houdini_agent.plugins.unreal import setup
+    root = Path(setup.__file__).resolve().parent / "ue_plugin" / "HoudiniAgentUE"
+    cpp = (root / "Source" / "HoudiniAgentUE" / "Private" / "HoudiniAgentLandscapeLibrary.cpp").read_text(encoding="utf-8")
+    src = json.loads((root / "HoudiniAgentUE.uplugin").read_text(encoding="utf-8"))["VersionName"]
+    assert re.search(r'GetVersion\(\)\s*\{\s*return TEXT\("%s"\);' % re.escape(src), cpp)
+    for v in setup.helper_versions():
+        assert setup.bundled_helper_version(v) == src, v
 
 
 def test_built_helper_binaries_present():
