@@ -125,11 +125,12 @@ class MeshyClient:
     def create_text_to_image(self, prompt, ai_model="nano-banana",
                              aspect_ratio="1:1", generate_multi_view=False):
         body = {
-            "ai_model": ai_model,          # 必填：nano-banana / nano-banana-2 / nano-banana-pro / gpt-image-2
+            "ai_model": ai_model,          # 必填，可选值见 network_ops.MESHY_IMAGE_MODELS
             "prompt": prompt,
-            "aspect_ratio": aspect_ratio,
             "generate_multi_view": bool(generate_multi_view),
         }
+        if not generate_multi_view:        # 多视图时 API 不接受 aspect_ratio（同时传返回 400）
+            body["aspect_ratio"] = aspect_ratio
         return self._post("text-to-image", body)
 
     def create_image_to_image(self, prompt, reference_images, ai_model="nano-banana",

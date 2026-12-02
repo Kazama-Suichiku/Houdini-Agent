@@ -19,15 +19,38 @@ import uuid
 from . import config
 from .client import MeshyClient, MeshyError
 
-MESHY_IMAGE_MODELS = ("nano-banana", "nano-banana-2", "nano-banana-pro", "gpt-image-2")
+# Meshy 生图模型（Text to Image / Image to Image 的 ai_model，与 docs.meshy.ai 一致）：(id, 设置页显示名)
+MESHY_IMAGE_CHOICES = (
+    ("nano-banana", "Nano Banana（默认 · 快）"),
+    ("nano-banana-2", "Nano Banana 2"),
+    ("nano-banana-2-lite", "Nano Banana 2 Lite"),
+    ("nano-banana-2-1", "Nano Banana 2.1"),
+    ("nano-banana-pro", "Nano Banana Pro（高质量 · 需 Pro 套餐）"),
+    ("gpt-image-2", "GPT Image 2"),
+    ("gpt-image-2-5-flare", "GPT Image 2.5 Flare"),
+    ("gpt-image-2-5-sunburst", "GPT Image 2.5 Sunburst"),
+    ("gpt-image-2-6-flare", "GPT Image 2.6 Flare"),
+    ("gpt-image-2-6-sunburst", "GPT Image 2.6 Sunburst"),
+)
+MESHY_IMAGE_MODELS = tuple(m for m, _ in MESHY_IMAGE_CHOICES)
+# 3:2 / 2:3 只有 GPT Image 系列支持，Nano Banana 系列会返回 400
+GPT_ONLY_ASPECTS = ("3:2", "2:3")
+
+
+def check_aspect(model_id, aspect_ratio):
+    """Meshy 模型不支持的画幅比例 → 错误说明；支持则返回空串。"""
+    if aspect_ratio in GPT_ONLY_ASPECTS and str(model_id).startswith("nano-banana"):
+        return ("%s 不支持 %s 画幅（只有 GPT Image 系列支持 3:2 / 2:3）。"
+                "改用 1:1 / 16:9 / 9:16 / 4:3 / 3:4，或换 gpt-image-* 模型。" % (model_id, aspect_ratio))
+    return ""
 
 
 def parse_image_model(spec):
     """解析生图模型标识 -> (backend, model_id)。
     - "codex:<model>" -> ("codex", "<model>")
     - "meshy:<model>" -> ("meshy", "<model>")
-    - 已知 Meshy 模型名（含 gpt-image-2）-> ("meshy", "<model>")
-    - 其余 Codex 生图模型（如 gpt-image-2.5*）-> ("codex", "<model>")
+    - 已知 Meshy 模型名（含 gpt-image-2 / gpt-image-2-5-flare 等，连字符写法）-> ("meshy", "<model>")
+    - 其余 Codex 生图模型（如 gpt-image-2.5-flare，带点的写法）-> ("codex", "<model>")
     - 空或未知 -> ("meshy", spec or "nano-banana")
     """
     s = str(spec or "").strip()
@@ -675,6 +698,10 @@ def generate_concepts(prompts, ai_model="nano-banana", aspect_ratio="1:1",
             reference_images=reference_images, per_prompt_refs=per_prompt_refs,
             on_progress=on_progress, on_image=on_image, should_stop=should_stop)
 
+    if not (reference_images or per_prompt_refs):        # 图生图不传画幅
+        err = check_aspect(model_id, aspect_ratio)
+        if err:
+            raise MeshyError(err)
     client = MeshyClient()
     shared_args = None
     if reference_images:

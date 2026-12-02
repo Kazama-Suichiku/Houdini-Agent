@@ -469,7 +469,7 @@ class Controller(
             if d in ("compact", "normal", "roomy"):
                 self._density_key = d
             img_m = str(s.value("default_image_model", "") or "").strip()
-            if img_m and (img_m in ("nano-banana", "nano-banana-2", "nano-banana-pro", "gpt-image-2")
+            if img_m and (img_m in self._MESHY_IMAGE_MODELS
                           or (img_m.startswith("codex:") and len(img_m) > 6)):
                 self._default_image_model = img_m
         except Exception:
@@ -668,12 +668,8 @@ class Controller(
     densityKey = Property(str, _get_density_key, notify=appearanceChanged)
 
     # ---- 生图默认模型（Meshy / ChatGPT Codex 订阅） ----
-    _MESHY_IMAGE_CHOICES = (
-        ("nano-banana", "Nano Banana（默认 · 快）"),
-        ("nano-banana-2", "Nano Banana 2"),
-        ("nano-banana-pro", "Nano Banana Pro（高质量）"),
-        ("gpt-image-2", "GPT Image 2"),
-    )
+    from houdini_agent.meshy.network_ops import MESHY_IMAGE_CHOICES as _MESHY_IMAGE_CHOICES, \
+        MESHY_IMAGE_MODELS as _MESHY_IMAGE_MODELS
 
     def _codex_logged_in(self):
         return self._sub_logged_in("codex")
