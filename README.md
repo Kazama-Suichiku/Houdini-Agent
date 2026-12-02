@@ -254,9 +254,11 @@ Built-in skills (`houdini_agent/skills/`):
 
 | Area | Skills |
 |------|--------|
-| SOPs | `sop-modeling`, `sop-attributes`, `sop-scatter-copy`, `sop-volumes-vdb`, `sop-particles`, `sop-deform-animation`, `vex-language` |
-| Terrain, simulation, rendering | `terrain-heightfield`, `dop-simulation`, `shading-materials`, `solaris-usd`, `copernicus` |
-| Characters & pipeline | `kinefx`, `crowds`, `tops-pdg`, `game-engine-export`, `hda-authoring`, `houdini-python-common` |
+| SOPs | `sop-modeling`, `sop-attributes`, `sop-scatter-copy`, `sop-volumes-vdb`, `sop-particles`, `sop-deform-animation`, `curves-sweep`, `uv-native`, `vex-language`, `expressions-channels` |
+| Terrain, simulation, rendering | `terrain-heightfield`, `dop-simulation` (overview and caching), `vellum`, `pyro`, `rbd-destruction`, `flip-ocean`, `shading-materials`, `solaris-usd`, `render-preview`, `copernicus` |
+| Characters & pipeline | `kinefx`, `groom`, `muscles-tissue`, `crowds`, `ml-tools`, `game-asset-pipeline`, `game-engine-export`, `tops-pdg`, `hda-authoring`, `houdini-python-common` |
+
+Node types, parameter names, HOM calls and VEX functions written in skills are checked against Houdini 21 by `tests/test_skill_names.py` (names exported with `hython tools/dump_houdini_names.py`).
 | SideFX Labs | `labs-nodes` (per-version node index for Houdini 20 / 20.5 / 21 / 22), `labs-uv-texturing`, `labs-geometry-fx`, `labs-terrain-biome`, `labs-photogrammetry`, `labs-render-materials`, `labs-tops-pipeline` |
 | App | `meshy-3d-workflow`, `agent-runtime` (the app's own tool-execution rules), `memory-consolidate` (memory cleanup) |
 

@@ -1,6 +1,6 @@
 ---
 name: dop-simulation
-description: Houdini simulation reference — DOP networks vs SOP-level solvers (Pyro Solver SOP, Vellum Solver, RBD), substeps and cache semantics, File Cache / Vellum I/O / RBD I/O caching workflows, per official SideFX docs. Use for any simulation task (pyro, vellum, rbd, grains, particles), caching sims to disk, or fixing playback/reset problems.
+description: 'Houdini simulation overview — DOP networks vs SOP-level solvers, timestep/substeps, File Cache 2.0 and solver I/O caching, reset and time semantics. Solver details live in the vellum, pyro, rbd-destruction, flip-ocean and sop-particles skills. Use for choosing a simulation setup, caching any sim to disk, or fixing playback / reset / stale-cache problems.'
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -55,33 +55,17 @@ variants with extra inputs for constraints/proxy/collision and solver options
 (e.g. Vellum **Storage Type**: full constraints+geometry vs Geometry Only —
 constraints needed to RESTART a sim, geometry-only is cheaper).
 
-## Pyro
+## Solver skills
 
-- `pyrosolver` SOP wraps the DOP pyro stack (sourcing, solve, post).
-  Quick Setups ▸ Optimize Exports can cut cache size ~90%.
-- `pyropostprocess` reduces cache file sizes before saving — official
-  recommendation before File Cache on sim volumes.
-- `DOP Import Fields` pulls fields back for render; visualization data is not
-  built in — `pyrobakevolume` creates it.
-- Sparse pyro is the default solver layout.
+Load the solver's own skill before building or tuning a sim:
 
-## Vellum
-
-- `vellumsolver` (3 inputs: geometry / constraint geo / collision).
-  Solver Mode `Full` vs `Minimal` (fast substeps, grains/fluids; limitations:
-  VDB-collider prepped collision only, no constraint topology changes, no
-  attach-to-geo/animated pins, wind only on grains/fluid, POP forces per-frame).
-- `Time Scale` (bullet-time), `Global Substeps` (export substepped geometry /
-  substepped colliders; more memory), `Substeps` — official note: defaults are
-  aggressive; if too stretchy, raise to 2–5 first.
-- Constraints live on geometry — restart requires them (see Vellum I/O Storage
-  Type above).
-
-## RBD / destruction
-
-- SOP-level RBD workflow: `rbdmaterialfracture` → `rbdconstraintsfromrules` /
-  `rbdconstraintproperties` → `rbdbulletsolver` → `rbdio` for caching (constraints/proxy/collision inputs in one node).
-- Classic DOP: RBD/Bullet solvers in dopnet; import via DOP Import.
+| Sim | Skill | SOP-level solver |
+|---|---|---|
+| Cloth, softbody, hair, grains | run_skill("vellum") | `vellumsolver` |
+| Smoke, fire, explosions | run_skill("pyro") | `pyrosolver` |
+| Fracture and rigid bodies | run_skill("rbd-destruction") | `rbdbulletsolver` |
+| Liquids, oceans | run_skill("flip-ocean") | |
+| Particles | run_skill("sop-particles") | |
 
 ## Reset & time semantics (common pitfalls)
 

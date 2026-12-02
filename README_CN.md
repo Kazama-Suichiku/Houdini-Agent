@@ -254,9 +254,11 @@ Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一�
 
 | 领域 | Skill |
 |------|-------|
-| SOP | `sop-modeling`、`sop-attributes`、`sop-scatter-copy`、`sop-volumes-vdb`、`sop-particles`、`sop-deform-animation`、`vex-language` |
-| 地形、模拟、渲染 | `terrain-heightfield`、`dop-simulation`、`shading-materials`、`solaris-usd`、`copernicus` |
-| 角色与管线 | `kinefx`、`crowds`、`tops-pdg`、`game-engine-export`、`hda-authoring`、`houdini-python-common` |
+| SOP | `sop-modeling`、`sop-attributes`、`sop-scatter-copy`、`sop-volumes-vdb`、`sop-particles`、`sop-deform-animation`、`curves-sweep`、`uv-native`、`vex-language`、`expressions-channels` |
+| 地形、模拟、渲染 | `terrain-heightfield`、`dop-simulation`（总览与缓存）、`vellum`、`pyro`、`rbd-destruction`、`flip-ocean`、`shading-materials`、`solaris-usd`、`render-preview`、`copernicus` |
+| 角色与管线 | `kinefx`、`groom`、`muscles-tissue`、`crowds`、`ml-tools`、`game-asset-pipeline`、`game-engine-export`、`tops-pdg`、`hda-authoring`、`houdini-python-common` |
+
+Skill 里写到的节点类型、参数名、HOM 调用和 VEX 函数由 `tests/test_skill_names.py` 对照 Houdini 21 核对（名字清单用 `hython tools/dump_houdini_names.py` 导出）。
 | SideFX Labs | `labs-nodes`（Houdini 20 / 20.5 / 21 / 22 分版本节点索引）、`labs-uv-texturing`、`labs-geometry-fx`、`labs-terrain-biome`、`labs-photogrammetry`、`labs-render-materials`、`labs-tops-pipeline` |
 | 程序自身 | `meshy-3d-workflow`、`agent-runtime`（本程序的工具执行规则）、`memory-consolidate`（记忆整理） |
 

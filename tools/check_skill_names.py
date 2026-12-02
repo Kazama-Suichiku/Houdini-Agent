@@ -36,6 +36,9 @@ ALLOW = {
     "capturecrumbs",
     # KineFX 关节属性
     "localtransform", "rest_transform",
+    # 毛发 / 肌肉组织属性与组名
+    "skinprim", "skinprimuv", "templatenames", "muscle_id", "surface_triangles", "tissue_core",
+    "tissue_inner_surface", "tissue_outer_surface", "tissue_shell", "curveu",
     # 高度场图层
     "bedrock", "debris", "flowdir", "foam", "hardness", "sediment", "water", "cliffs", "mesa",
     # 菜单值 / 名称前缀
