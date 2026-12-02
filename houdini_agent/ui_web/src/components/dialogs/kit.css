@@ -11,12 +11,12 @@
 
 /* ---- row ---- */
 .kit-row {
-  display: flex; align-items: center; gap: 24px;
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; row-gap: 10px;
   padding: 14px 0; border-bottom: 1px solid var(--border);
 }
 .kit-row:last-child { border-bottom: none; }
 .kit-row.is-stack { flex-direction: column; align-items: stretch; gap: 12px; }
-.kit-row-text { flex: 1; min-width: 0; }
+.kit-row-text { flex: 1 1 220px; min-width: min(220px, 100%); }   /* 放不下时控件换到下一行，不把说明挤成一词一行 */
 .kit-row-label { font-size: var(--fs-md); color: var(--text); font-weight: 500; line-height: 1.35; }
 .kit-row-desc { margin-top: 3px; font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.5; }
 .kit-row-control { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
@@ -24,11 +24,11 @@
 
 /* ---- section ---- */
 .kit-section { margin-bottom: 28px; }
-.kit-section-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; min-height: 28px; }
+.kit-section-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 6px; margin-bottom: 4px; min-height: 28px; }
 .kit-section-title {
-  flex: 1; margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2);
+  flex: 1 1 auto; margin: 0; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2);
 }
-.kit-section-actions { display: flex; gap: 6px; align-items: center; }
+.kit-section-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .kit-section-body { display: flex; flex-direction: column; }
 
 /* ---- segmented ---- */
@@ -119,8 +119,9 @@
 }
 .kit-item:last-child { border-bottom: none; }
 .kit-item-main { flex: 1; min-width: 0; }
-.kit-item-title { font-size: var(--fs-sm); font-weight: 500; color: var(--text); display: flex; align-items: center; gap: 8px; min-width: 0; }
-.kit-item-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-item-title { font-size: var(--fs-sm); font-weight: 500; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; min-width: 0; }
+/* 名字不为徽标让位：放不下时徽标换行；名字本身超过整行才省略 */
+.kit-item-title > span:first-child { flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-item-desc {
   margin-top: 2px; font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.5;
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
