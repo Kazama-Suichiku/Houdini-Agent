@@ -143,7 +143,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   ],
   pluginItems: () => [
     { id: "unreal", name: "Unreal Engine", version: "1.0", enabled: true,
-      description: "像操作 Houdini 一样操作 UE 编辑器：经本机 Bridge 查看和修改 actor、资产、关卡，导入文件，截图，运行 UE Python，查询当前引擎的 Python API，管理 UE 插件；附带 UE 编辑器 Python 的 skill（导入、网格、材质、地形、PCG、世界分区）。",
+      description: "让 Agent 操作 Unreal 编辑器：关卡、资产、导入、材质、地形、PCG。",
       tools: Array.from({ length: 22 }, (_, i) => "ue_tool_" + i),
       skills: ["ue-editor-core", "ue-import", "ue-landscape", "ue-materials", "ue-mesh", "ue-pcg", "ue-world"] },
   ],

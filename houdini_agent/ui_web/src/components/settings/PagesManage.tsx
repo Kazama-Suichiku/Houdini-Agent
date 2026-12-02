@@ -137,26 +137,13 @@ interface PluginItem { id: string; name: string; description: string; version?: 
 export function PluginsPage() {
   const lang = useLang();
   const { data: items, reload } = useRpc<PluginItem[]>("pluginItems", [], [], { signals: ["managementChanged"] });
-  return (
-    <>
-      <div className="st-intro">
-        {t(lang,
-          "插件把 Houdini 之外的软件接进 Agent。插件的工具平时不发给模型，只在工具索引里各占一行，模型用到时才加载完整定义；插件的 Skill 不进系统提示词。停用后工具、Skill 和索引都不再出现，当前对话从下一条消息起生效。",
-          "Plugins connect software other than Houdini. Their tools are not sent to the model up front: each takes one line in the tool index and its full definition loads only when the model needs it. Plugin skills stay out of the system prompt. A disabled plugin's tools, skills and index lines disappear; the current conversation picks it up from the next message.")}
-      </div>
-      {items.length === 0 ? <Empty title={t(lang, "没有插件", "No plugins")} /> : (
+  return items.length === 0 ? <Empty title={t(lang, "没有插件", "No plugins")} /> : (
         <div className="kit-list">
           {items.map((p) => (
             <div key={p.id} className="kit-item">
               <div className="kit-item-main">
-                <div className="kit-item-title">
-                  <span>{p.name}</span>
-                  {p.version && <span className="kit-badge">v{p.version}</span>}
-                </div>
-                {p.description && <div className="kit-item-desc st-desc-full">{p.description}</div>}
-                <div className="kit-item-meta">
-                  {p.tools.length} {t(lang, "个工具", "tools")} · {p.skills.length} Skills{p.skills.length ? " (" + p.skills.join(", ") + ")" : ""}
-                </div>
+                <div className="kit-item-title"><span>{p.name}</span></div>
+                {p.description && <div className="kit-item-desc">{p.description}</div>}
               </div>
               <div className="kit-item-actions">
                 <Switch checked={p.enabled} label={p.id}
@@ -165,7 +152,5 @@ export function PluginsPage() {
             </div>
           ))}
         </div>
-      )}
-    </>
-  );
+      );
 }
