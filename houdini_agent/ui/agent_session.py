@@ -203,7 +203,8 @@ class BaseAgentSession:
                 clean.pop("reasoning_content", None)
                 clean.pop("_anthropic_thinking_blocks", None)
                 rebuilt.append(clean)
-            self.history = rebuilt
+            # 压缩 / 图片淡出改写了历史：系统上下文仍沿用本段对话固定的那份
+            self.load_conversation(rebuilt, self.context_state())
         else:
             new_messages = result.get("new_messages", []) or []
             for i, nm in enumerate(new_messages):

@@ -665,3 +665,56 @@ def test_summary_request_carries_no_images():
     sent = c.summary_kwargs['messages']
     assert not any(isinstance(m.get('content'), list) and any(p.get('type') == 'image_url' for p in m['content'])
                    for m in sent)
+
+
+def _shot(i):
+    return {'role': 'user', 'content': [{'type': 'text', 'text': f'shot {i}'},
+                                         {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + 'A' * 100}}]}
+
+
+def _n_images(msgs):
+    return sum(_DummyContextClient._image_parts(m) for m in msgs)
+
+
+def test_old_images_age_out_in_batches():
+    c = _DummyContextClient()
+    msgs = []
+    for i in range(8):
+        msgs += [_shot(i), {'role': 'assistant', 'content': f'saw {i}'}]
+    assert c._age_out_images(msgs) == 0 and _n_images(msgs) == 8        # 没到阈值：不动
+    msgs += [_shot(8), {'role': 'assistant', 'content': 'saw 8'}]
+    assert c._age_out_images(msgs) == 5 and _n_images(msgs) == 4         # 一次淡出到最新 4 张
+    assert msgs[0]['content'].startswith('shot 0') and '较早的图片已省略' in msgs[0]['content']
+    assert c._age_out_images(msgs) == 0                                    # 之后稳定，不再改动
+
+
+def test_loop_ages_images_and_writes_history_back():
+    agent = _loop_agent(['ok'])
+    msgs = [{'role': 'system', 'content': 'sys'}]
+    for i in range(9):
+        msgs += [_shot(i), {'role': 'assistant', 'content': f'saw {i}'}]
+    msgs.append({'role': 'user', 'content': 'go'})
+    res = agent.agent_loop_stream(messages=msgs, model='m', provider='p', context_limit=200000,
+                                  tools_override=[], enable_thinking=False, supports_vision=True)
+    assert res['ok'] and _n_images(agent.sent[0]) == 4
+    assert _n_images(res['compressed_history']) == 4        # 写回历史：下一轮发出的内容与这次一致
+
+
+def test_absorb_keeps_frozen_system_context():
+    ctx = ['INDEX v1']
+    s = _bare_session(ctx)
+    s.run('hi', 'm', 'p', 'Agent', {})
+    ctx[0] = 'INDEX v2'
+    s._absorb({'compressed_history': [{'role': 'user', 'content': 'x'}, {'role': 'assistant', 'content': 'y'}],
+               'final_content': 'z'})
+    s.run('again', 'm', 'p', 'Agent', {})
+    assert s.client.sent[-1][0]['content'] == 'SYS\n\nINDEX v1'       # 系统提示没变，缓存不从头断
+
+
+def test_newest_multi_image_message_is_kept_whole():
+    c = _DummyContextClient()
+    gallery = {'role': 'user', 'content': [{'type': 'text', 'text': 'concepts'}] + [
+        {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,B'}} for _ in range(6)]}
+    msgs = [_shot(i) for i in range(5)] + [gallery]
+    c._age_out_images(msgs)
+    assert _n_images(msgs) == 6 and _n_images([msgs[-1]]) == 6        # 最新的概念图整组保留

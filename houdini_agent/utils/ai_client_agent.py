@@ -627,6 +627,10 @@ class AIClientAgentMixin:
                 else:
                     _compaction_disabled = True
 
+            # 旧截图分批淡出（改动写回历史，之后每轮发出的内容一致，缓存只断这一次）
+            if self._age_out_images(working_messages):
+                _history_compressed = True
+
             # ★ 通知 UI 新一轮 API 请求即将开始（用于显示 "Generating..." 状态）
             if on_iteration_start:
                 on_iteration_start(iteration)
@@ -1698,6 +1702,10 @@ class AIClientAgentMixin:
                             pass
                 else:
                     _compaction_disabled = True
+
+            # 旧截图分批淡出（改动写回历史，之后每轮发出的内容一致，缓存只断这一次）
+            if self._age_out_images(working_messages):
+                _history_compressed = True
 
             # ★ 通知 UI 新一轮 API 请求即将开始（用于显示 "Generating..." 状态）
             if on_iteration_start:

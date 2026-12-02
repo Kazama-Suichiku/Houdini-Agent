@@ -210,6 +210,42 @@ class AIClientContextMixin:
 
         return stripped
 
+    # 旧截图分批淡出：每次请求都会把历史里的全部图片重新上传（真实会话 29 张 = 19.5 MB / 次）。
+    # 超过 IMAGE_AGE_TRIGGER 张时，只留最新 IMAGE_KEEP 张，其余换成文字占位。分批做，缓存每批只断一次。
+    IMAGE_KEEP = 4
+    IMAGE_AGE_TRIGGER = 8
+    _IMAGE_AGED_NOTE = "[较早的图片已省略，不再随请求发送]"
+
+    @staticmethod
+    def _image_parts(msg: dict) -> int:
+        c = msg.get('content')
+        if not isinstance(c, list):
+            return 0
+        return sum(1 for p in c if isinstance(p, dict) and p.get('type') in ('image_url', 'image'))
+
+    def _age_out_images(self, messages: list) -> int:
+        """图片总数超过阈值时，把最新 IMAGE_KEEP 张以外的图片换成占位（按整条消息处理，就地替换列表项）。
+        返回去掉的图片张数。"""
+        counts = [self._image_parts(m) for m in messages]
+        if sum(counts) <= self.IMAGE_AGE_TRIGGER:
+            return 0
+        kept = removed = 0
+        for i in range(len(messages) - 1, -1, -1):
+            n = counts[i]
+            if not n:
+                continue
+            if kept == 0 or kept + n <= self.IMAGE_KEEP:     # 最新一条带图消息总是整条保留
+                kept += n
+                continue
+            texts = [p.get('text', '') for p in messages[i]['content']
+                     if isinstance(p, dict) and p.get('type') == 'text' and p.get('text')]
+            messages[i] = dict(messages[i], content='\n'.join(texts + [self._IMAGE_AGED_NOTE]))
+            removed += n
+            kept = max(kept, self.IMAGE_KEEP)   # 更早的一律淡出
+        if removed:
+            agent_events.log_event("images_aged_out", removed=removed, kept=kept)
+        return removed
+
     # ------------------------------------------------------------------
     # Token 估算（UTF-8 CJK/ASCII 快速估算）
     # ------------------------------------------------------------------
