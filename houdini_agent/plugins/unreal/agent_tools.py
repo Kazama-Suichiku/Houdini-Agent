@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any, Dict
 
 
@@ -27,13 +28,23 @@ TOOLS = [
         "UE_PYTHONPATH 是否已配置。连不上 UE 时先调它，按 advice 用 ue_setup。"
         "做 UE 里的任务前先 run_skill('ue-editor-core')（UE Python 的基础约定与已弃用接口）。"),
     _fn("ue_setup", "让 UE 接入 Houdini Agent。action=launch：用合适的引擎打开工程（只给这个进程加载 Bridge）；"
+        "工程路径不知道时先看 ue_status 的 recent_projects（最近打开过的工程），不要在磁盘上搜。"
+        "action=list_templates：列出引擎自带的纯蓝图工程模板；action=create_project：从模板新建工程"
+        "（name、location，默认 template=TP_BlankBP 空白，launch=true 时建好直接打开）；"
         "action=install_env：把 Bridge 写进当前用户的 UE_PYTHONPATH，之后从 Epic 启动器或双击工程打开的 UE 都会自动加载"
         "（已开的启动器要重开一次）；action=select：多个 UE 编辑器时指定要操作哪一个（port 见 ue_status）。",
-        {"action": {"type": "string", "enum": ["launch", "install_env", "select"]},
+        {"action": {"type": "string", "enum": ["launch", "list_templates", "create_project", "install_env", "select"]},
          "project": {"type": "string", "description": "launch 时的 .uproject 完整路径；省略则只打开引擎"},
-         "engine_version": {"type": "string", "description": "launch 时指定引擎版本（如 5.7），默认按工程的 EngineAssociation"},
+         "engine_version": {"type": "string", "description": "引擎版本（如 5.7）。launch 默认按工程的 EngineAssociation；"
+                                                             "list_templates / create_project 默认最新版"},
+         "name": {"type": "string", "description": "create_project：工程名（字母开头，字母数字下划线，最多 20 个字符）"},
+         "location": {"type": "string", "description": "create_project：放工程的目录（工程建在 location/name 下），"
+                                                       "默认 文档/Unreal Projects"},
+         "template": {"type": "string", "description": "create_project：模板名（list_templates 里的 template，如 TP_ThirdPersonBP）"},
+         "variant": {"type": "string", "description": "create_project：模板变体（如第三人称的 Combat），可省略"},
+         "launch": {"type": "boolean", "description": "create_project 后直接打开（默认 true）"},
          "port": {"type": "integer", "description": "select 时的实例端口"},
-         "wait": {"type": "boolean", "description": "launch 后等编辑器连上再返回（默认 true，最多约 4 分钟）"}}, ["action"]),
+         "wait": {"type": "boolean", "description": "打开后等编辑器连上再返回（默认 true，最多约 4 分钟）"}}, ["action"]),
     _fn("ue_list_plugins", "列出 UE 插件（引擎自带与工程里的）：名字、显示名、类别、说明、当前工程是否启用、是否实验性。"
         "按关键词过滤；用 ue_api_search 找不到某个功能的类时，先看是不是对应插件没开（如 PCG、GeometryScripting、Water）。",
         {"query": {"type": "string", "description": "关键词，匹配名字 / 显示名 / 类别 / 说明"},
@@ -149,8 +160,10 @@ def _status() -> Dict[str, Any]:
         advice.append("没有 UE 编辑器在运行。用 ue_setup(action='launch', project='…/X.uproject') 打开工程。")
     if not engines:
         advice.append("没找到 UE 5.x 安装。")
+    from houdini_agent.plugins.unreal import projects
     return {"success": True, "result": {
         "connected": bridges, "running_editor_pids": running,
+        "recent_projects": projects.recent_projects(10),
         "engines": [{k: e[k] for k in ("version", "path", "source")} for e in engines],
         "ue_pythonpath_installed": env_ok, "bridge_dir": str(setup.boot_dir()), "advice": " ".join(advice)}}
 
@@ -168,26 +181,49 @@ def _setup(kw) -> Dict[str, Any]:
             return {"success": False, "error": "端口 %s 上没有在线的 UE（用 ue_status 查看）" % port}
         client.select(port)
         return {"success": True, "result": "之后的 ue_* 工具操作端口 %d 上的 UE。" % port}
-    if action == "launch":
-        project = str(kw.get("project") or "").strip()
+    if action in ("launch", "list_templates", "create_project"):
         engine = None
         if kw.get("engine_version"):
             engine = next((e for e in setup.find_engines() if e["version"].startswith(str(kw["engine_version"]))), None)
             if engine is None:
                 return {"success": False, "error": "没有找到 UE %s" % kw["engine_version"]}
-        before = {b.get("pid") for b in client.discover()}
+        if action == "launch":
+            return _launch(str(kw.get("project") or "").strip(), engine, kw.get("wait", True))
+        engine = engine or (setup.find_engines() or [None])[0]
+        if engine is None:
+            return {"success": False, "error": "没有找到 UE 5.x 安装"}
+        from houdini_agent.plugins.unreal import projects
+        if action == "list_templates":
+            return {"success": True, "result": {"engine": engine["version"], "templates": projects.templates(engine["path"])}}
+        location = str(kw.get("location") or "").strip() or str(Path.home() / "Documents" / "Unreal Projects")
         try:
-            used = setup.launch(project, engine)
+            uproject = projects.create_project(str(kw.get("name") or "").strip(), location, engine,
+                                               str(kw.get("template") or "TP_BlankBP"), str(kw.get("variant") or ""))
         except Exception as e:
-            return {"success": False, "error": "启动 UE 失败：%s" % e}
-        if kw.get("wait", True):
-            inst = setup.wait_for_bridge(project, exclude_pids=before)
-            if inst:
-                return {"success": True, "result": "已用 UE %s 打开%s，并已连接（端口 %s）。"
-                                                   % (used["version"], (" " + project) if project else "", inst["port"])}
-        return {"success": True, "result": "正在用 UE %s 打开%s。编辑器还在加载（首次打开工程要编译着色器），"
-                                           "完成后会自动可用，稍后用 ue_status 确认。" % (used["version"], (" " + project) if project else "")}
-    return {"success": False, "error": "未知 action：%s（launch / install_env / select）" % action}
+            return {"success": False, "error": "新建工程失败：%s" % e}
+        if not kw.get("launch", True):
+            return {"success": True, "result": "已用 UE %s 的模板新建工程：%s" % (engine["version"], uproject)}
+        res = _launch(str(uproject), engine, kw.get("wait", True))
+        if res.get("success"):
+            res["result"] = "已新建工程 %s。%s" % (uproject, res["result"])
+        return res
+    return {"success": False, "error": "未知 action：%s（launch / list_templates / create_project / install_env / select）" % action}
+
+
+def _launch(project, engine, wait) -> Dict[str, Any]:
+    from houdini_agent.plugins.unreal import client, setup
+    before = {b.get("pid") for b in client.discover()}
+    try:
+        used = setup.launch(project, engine)
+    except Exception as e:
+        return {"success": False, "error": "启动 UE 失败：%s" % e}
+    if wait:
+        inst = setup.wait_for_bridge(project, exclude_pids=before)
+        if inst:
+            return {"success": True, "result": "已用 UE %s 打开%s，并已连接（端口 %s）。"
+                                               % (used["version"], (" " + project) if project else "", inst["port"])}
+    return {"success": True, "result": "正在用 UE %s 打开%s。编辑器还在加载（首次打开工程要编译着色器），"
+                                       "完成后会自动可用，稍后用 ue_status 确认。" % (used["version"], (" " + project) if project else "")}
 
 
 def _project_context(kw):
