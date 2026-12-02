@@ -373,6 +373,7 @@ function AccountRow({ lang }: { lang: Lang }) {
         {sub?.email && <div className="sb-acc-email">{sub.email}</div>}
         <Menu items={top} onClose={close} />
         <div className="ui-menu-sep" />
+        <div className="sb-seg-grid">
         <div className="sb-seg-row">
           <span className="sb-seg-label">{t(lang, "主题", "Theme")}</span>
           <div className="sb-seg">
@@ -387,6 +388,7 @@ function AccountRow({ lang }: { lang: Lang }) {
             <button className={cx("sb-seg-btn", lang === "zh" && "is-on")} onClick={() => act("menuAction", "lang_zh")}>中文</button>
             <button className={cx("sb-seg-btn", lang === "en" && "is-on")} onClick={() => act("menuAction", "lang_en")}>English</button>
           </div>
+        </div>
         </div>
         <div className="ui-menu-sep" />
         <Menu items={bottom} onClose={close} />

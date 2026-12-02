@@ -114,8 +114,10 @@ body.is-col-resizing { cursor: col-resize; user-select: none; }
 .sb-del-check input { accent-color: var(--accent); }
 .sb-top-gap { height: 8px; flex-shrink: 0; }
 .sb-acc-email { padding: 6px 10px 4px; font-size: var(--fs-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-seg-row { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 10px; }
-.sb-seg-label { width: 34px; flex-shrink: 0; font-size: var(--fs-xs); color: var(--text-muted); }
+/* 主题 / 语言两行共用一列标签：列宽取最长的标签（英文 "Language"），两行对齐、不再压到按钮上 */
+.sb-seg-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 4px 6px 4px 10px; }
+.sb-seg-row { display: contents; }
+.sb-seg-label { align-self: center; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-muted); }
 .sb-seg { flex: 1; display: flex; gap: 2px; padding: 2px; border-radius: var(--r-md); background: var(--surface-2); }
 .sb-seg-btn {
   flex: 1; height: 24px; padding: 0 4px; border: none; border-radius: var(--r-sm); background: transparent; cursor: pointer;
