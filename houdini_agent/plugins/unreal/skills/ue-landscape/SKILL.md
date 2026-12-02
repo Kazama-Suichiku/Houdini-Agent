@@ -1,6 +1,6 @@
 ---
 name: ue-landscape
-description: Unreal Editor Python for terrain work — getting a Landscape (there is no create-from-scratch API), reading heights, heightmap/weightmap import via render targets (GPU only), landscape material parameters, Houdini heightfield sizing/height-scale mapping, foliage instances and foliage types, procedural foliage, and Water plugin bodies (river/lake/ocean splines, widths, depths); load before scripting landscape, foliage or water from ue_execute_python. Verified on UE 5.7.
+description: Unreal Editor Python for terrain work — creating landscapes, paint layers and importing height / weight files (Houdini Agent helper plugin; template level as fallback), reading heights, landscape material parameters, Houdini heightfield sizing/height-scale mapping, foliage instances and foliage types, procedural foliage, and Water plugin bodies (river/lake/ocean splines, widths, depths); load before scripting landscape, foliage or water from ue_execute_python. Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -13,39 +13,72 @@ metadata:
 ## When to use / prerequisites
 - Terrain, foliage or water tasks in the open editor via `ue_execute_python`. Load `ue-editor-core` first.
 - Plugins: Landscape + Foliage are built in; Water (and Landmass, which Water brushes use) must be enabled.
-- **Headless (-nullrhi) editors cannot do any render-target step**: render targets have no resource, so
-  heightmap/weightmap import returns False, and `landscape_export_heightmap_to_render_target` **crashes the
-  editor** (Canvas assertion). Height edits (RT import, `editor_apply_spline`) also need the GPU edit-layer
-  merge before collision/line traces see them. Everything in ```python blocks below is verified headless;
-  ```text blocks marked UNVERIFIED need a GPU editor.
+- **UE's Python API cannot create a landscape, add paint layers or import height / weight data from a file.**
+  The Houdini Agent helper plugin does (`unreal.HoudiniAgentLandscapeLibrary`). It is loaded automatically when the
+  agent opens UE (`ue_setup` launch / create_project); `ue_status` says when it is missing (UE opened by the user) —
+  then `ue_setup(action='install_helper')` after asking the user, or use the template level (recipe 1, fallback).
+- Height / weight edits on edit-layer landscapes are merged by the editor over the next frames: read results back
+  (bounds, traces, layer weights) in a **later** ue_execute_python call. A headless (`-nullrhi`) editor does not merge.
 - Houdini side: build/export the terrain with the `terrain-heightfield` and `game-engine-export` skills.
 
 ## Entry points (5.7, non-deprecated)
 | Need | API |
 |---|---|
 | Landscape actors | `unreal.Landscape` (parent, no components in World Partition) + `unreal.LandscapeStreamingProxy` (the tiles); both are `LandscapeProxy` |
-| New level with a landscape | `LevelEditorSubsystem.new_level_from_template(path, '/Engine/Maps/Templates/OpenWorld')` |
-| Height / weight import | `LandscapeProxy.landscape_import_heightmap_from_render_target(rt, import_height_from_rg_channel=False, edit_layer_index=0)`, `landscape_import_weightmap_from_render_target(rt, layer_name, edit_layer_index=0)` (GPU) |
+| Create landscape, paint layers, height / weight files | helper: `unreal.HoudiniAgentLandscapeLibrary` — `create_landscape`, `add_paint_layer`, `import_heightmap`, `import_weightmap`, `get_last_error` |
+| New level with a landscape (no helper) | `LevelEditorSubsystem.new_level_from_template(path, '/Engine/Maps/Templates/OpenWorld')` |
 | Material | `landscape_material` property; `set_landscape_material_scalar/vector/texture_parameter_value` (per proxy!) |
 | Read heights | `SystemLibrary.line_trace_single` against `LandscapeHeightfieldCollisionComponent` |
-| Paint layers | `Landscape.get_target_layer_names()`, `LandscapeComponent.editor_get_paint_layer_weight_by_name_at_location` (read only) |
+| Read paint layers | `Landscape.get_target_layer_names()`, `LandscapeComponent.editor_get_paint_layer_weight_by_name_at_location` |
 | Foliage | `InstancedFoliageActor.add_instances(world, foliage_type, transforms)` / `remove_all_instances`; `FoliageType_InstancedStaticMesh` asset via `FoliageType_InstancedStaticMeshFactory` |
 | Procedural foliage | `ProceduralFoliageSpawner` (+Factory), `ProceduralFoliageVolume`, `ProceduralFoliageEditorLibrary.resimulate_procedural_foliage_volumes` |
 | Water | spawn `WaterBodyRiver / WaterBodyLake / WaterBodyOcean`; `get_water_spline()`, `get_water_body_component()`; `WaterBodyRiverComponent.set_river_width/depth_at_spline_input_key` |
 
 ## Recipes
 
-### 1. Get a landscape (no create-from-scratch API)
-5.7 exposes **no** Python/Blueprint call that builds landscape components. `spawn_actor_from_class(unreal.Landscape)`
-only yields a `LandscapePlaceholder` (it opens Landscape mode in the UI). Working routes:
-- **Best for Houdini terrain:** the user creates it once in Landscape Mode → *Import from File* (16-bit PNG/R16, it
-  sets size + scale), then Python edits material/foliage/water on it.
-- **Fully scripted:** a new level from the `OpenWorld` template already contains a 2017×2017-vertex (≈2 km) World
-  Partition landscape: 1 `Landscape` + 64 `LandscapeStreamingProxy`, location (-100800,-100800,100), scale 100.
-  Then reshape it with the GPU height import (recipe 4).
+### 1. Create a landscape
+With the helper plugin: `create_landscape(height_file, size_x, size_y, location, scale, sections_per_component,
+quads_per_section, material, label, grid_size_in_components)` builds it like Landscape mode > New > Import.
+- `height_file`: raw 16-bit little-endian `.r16`, `size_x * size_y` values, row-major (X fastest); `''` = flat.
+- sizes are vertex counts: `size - 1` must be a multiple of `sections * quads` (quads 7/15/31/63/127/255,
+  sections 1 or 2): 253 = 4×(1×63)+1, 505 = 4×(2×63)+1, 1009 = 8×126+1, 2017 = 16×126+1.
+- `location` is the corner (vertex 0,0); `scale` = (cm per quad X, Y, Z scale) — see recipe 4.
+- World Partition levels: split into streaming proxies of `grid_size_in_components` (2 is what Landscape mode uses).
+- Every call returns its result (None / False on failure); `get_last_error()` says why.
+Without the helper (`spawn_actor_from_class(unreal.Landscape)` only gives a useless `LandscapePlaceholder`): a new
+level from the `OpenWorld` template contains a 2017×2017 World Partition landscape (1 `Landscape` + 64
+`LandscapeStreamingProxy`, location (-100800,-100800,100), scale 100) — shape it later once the helper is loaded.
 
 ```python
+import struct, tempfile, os
+
 LS_OPEN_WORLD_TEMPLATE = '/Engine/Maps/Templates/OpenWorld'
+
+
+def ls_helper():
+    """The helper plugin's library, or a clear error (it is loaded when the agent opens UE)."""
+    lib = getattr(unreal, 'HoudiniAgentLandscapeLibrary', None)
+    if lib is None:
+        raise RuntimeError('Houdini Agent helper plugin not loaded: reopen UE with ue_setup(action="launch") '
+                           'or install it with ue_setup(action="install_helper") (ask the user first)')
+    return lib
+
+
+def ls_write_r16(path, size_x, size_y, fn):
+    """Write a raw .r16 height file from fn(x, y) -> 0..65535 (32768 = local Z 0). Normally Houdini writes it."""
+    with open(path, 'wb') as f:
+        f.write(b''.join(struct.pack('<H', max(0, min(65535, int(fn(x, y))))) for y in range(size_y) for x in range(size_x)))
+    return path
+
+
+def ls_create_landscape(height_file, size_x, size_y, location=(0, 0, 0), scale=(100, 100, 100),
+                        sections=1, quads=63, material=None, label='Landscape', grid=2):
+    lib = ls_helper()
+    land = lib.create_landscape(height_file, size_x, size_y, unreal.Vector(*location), unreal.Vector(*scale),
+                                sections, quads, material, label, grid)
+    if land is None:
+        raise RuntimeError('create_landscape: ' + lib.get_last_error())
+    return land
 
 
 def ls_world():
@@ -93,11 +126,96 @@ def ls_info(landscape=None):
             'components': sum(len(p.get_components_by_class(unreal.LandscapeComponent)) for p in ls_proxies())}
 ```
 <!-- ue-check:
-land = ls_new_level_with_landscape('/Game/SkillTest/ue-landscape/Maps/LS_SkillTest')
-info = ls_info(land)
-print(info['verts_x'], info['verts_y'], info['proxies'], info['components'], info['scale'])
-assert land and info['verts_x'] == 2017 and info['components'] == 256
+unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).new_level('/Game/SkillTest/ue-landscape/Maps/LS_Helper', False)
+r16 = ls_write_r16(os.path.join(tempfile.gettempdir(), 'ls_skill_hill.r16'), 253, 253,
+                   lambda x, y: 32768 + 8000 * max(0.0, 1 - ((x - 126) ** 2 + (y - 126) ** 2) / 90.0 ** 2))
+land = ls_create_landscape(r16, 253, 253, (0, 0, 0), (100, 100, 100), 1, 63, None, 'SkillTerrain')
+o, e = land.get_actor_bounds(False)
+print(land.get_actor_label(), 'z range', round(o.z - e.z), round(o.z + e.z), 'components', len(land.get_components_by_class(unreal.LandscapeComponent)))
+assert land.get_actor_label() == 'SkillTerrain' and abs((o.z + e.z) - 8000 / 128 * 100) < 5
+bad = ls_helper().create_landscape('', 250, 250, unreal.Vector(0, 0, 0), unreal.Vector(100, 100, 100), 1, 63, None, 'Bad', 2)
+print('bad size ->', bad, ls_helper().get_last_error())
+assert bad is None and 'multiples of 63' in ls_helper().get_last_error()
+land2 = ls_new_level_with_landscape('/Game/SkillTest/ue-landscape/Maps/LS_SkillTest')
+info = ls_info(land2)
+print('template', info['verts_x'], info['verts_y'], info['proxies'], info['components'], info['scale'])
+assert land2 and info['verts_x'] == 2017 and info['components'] == 256
 -->
+
+### 1b. Paint layers, weights and new heights (helper)
+`add_paint_layer(landscape, name)` creates the layer info asset (saved with the level as
+`<Level>_sharedassets/<Name>_LayerInfo`) and the target layer; the landscape material needs a layer of the same name
+(`LandscapeLayerBlend` / `LandscapeLayerSample`) to show it. `import_weightmap(landscape, name, file)` writes a raw
+`.r8` (or `.r16`) weightmap over the whole landscape; `import_heightmap(landscape, file)` replaces the heights.
+Both go into the first edit layer and are undoable. Read the results back in a later call.
+
+```python
+def ls_add_paint_layers(landscape, names):
+    lib = ls_helper()
+    out = {}
+    for n in names:
+        info = lib.add_paint_layer(landscape, n)
+        if info is None:
+            raise RuntimeError('add_paint_layer %s: %s' % (n, lib.get_last_error()))
+        out[n] = info
+    return out
+
+
+def ls_import_weights(landscape, weight_files):
+    """weight_files: {layer name: raw .r8 path} — one byte per vertex, 255 = full weight."""
+    lib = ls_helper()
+    for name, path in weight_files.items():
+        if not lib.import_weightmap(landscape, name, path):
+            raise RuntimeError('import_weightmap %s: %s' % (name, lib.get_last_error()))
+
+
+def ls_import_heights(landscape, height_file):
+    lib = ls_helper()
+    if not lib.import_heightmap(landscape, height_file):
+        raise RuntimeError('import_heightmap: ' + lib.get_last_error())
+
+
+def ls_rock_weight(landscape, x, y, layer):
+    return max(c.editor_get_paint_layer_weight_by_name_at_location(unreal.Vector(x, y, 0), layer)
+               for c in landscape.get_components_by_class(unreal.LandscapeComponent))
+```
+<!-- ue-check:
+unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).new_level('/Game/SkillTest/ue-landscape/Maps/LS_Layers', False)
+land = ls_create_landscape('', 253, 253, (0, 0, 0), (100, 100, 100), 1, 63, None, 'LayerTerrain')
+infos = ls_add_paint_layers(land, ['Grass', 'Rock'])
+print('layers', land.get_target_layer_names(), [i.get_path_name() for i in infos.values()])
+assert set(map(str, land.get_target_layer_names())) == {'Grass', 'Rock'}
+w = os.path.join(tempfile.gettempdir(), 'ls_skill_rock.r8')
+with open(w, 'wb') as f:
+    f.write(bytes(255 if x > 126 else 0 for y in range(253) for x in range(253)))
+ls_import_weights(land, {'Rock': w})
+ls_import_heights(land, ls_write_r16(os.path.join(tempfile.gettempdir(), 'ls_skill_up.r16'), 253, 253, lambda x, y: 36768))
+print('missing layer ->', ls_helper().import_weightmap(land, 'Nope', w), ls_helper().get_last_error())
+-->
+<!-- ue-wait: 5 -->
+
+### 1c. Read back the weights and new heights (in the next call)
+```python
+def ls_rendering_available():
+    return '-nullrhi' not in unreal.SystemLibrary.get_command_line().lower()
+
+
+def ls_z_range(landscape):
+    o, e = landscape.get_actor_bounds(False)
+    return round(o.z - e.z), round(o.z + e.z)
+```
+<!-- ue-check:
+land = ls_find_landscape()
+if ls_rendering_available():
+    print('rock left/right', ls_rock_weight(land, 5000, 12600, 'Rock'), ls_rock_weight(land, 20000, 12600, 'Rock'),
+          'z range', ls_z_range(land))
+    assert ls_rock_weight(land, 20000, 12600, 'Rock') > 0.9 and ls_rock_weight(land, 5000, 12600, 'Rock') < 0.1
+    assert abs(sum(ls_z_range(land)) / 2 - 4000 / 128 * 100) < 150
+else:
+    print('headless editor: edit layers are not merged, nothing to read back')
+unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level('/Game/SkillTest/ue-landscape/Maps/LS_SkillTest')
+-->
+<!-- ue-wait: 5 -->
 
 ### 2. Read heights and convert height values
 Heightmap values are uint16; `32768` is local Z = 0. `world_z = actor_z + (h - 32768) / 128 * scale_z`
@@ -178,87 +296,7 @@ print('Tiling on component MID =', v)
 assert abs(v - 4.0) < 1e-4
 -->
 
-### 4. Heightmap from a 16-bit PNG (texture → render target → landscape)
-There is no file-import call. Steps: import the PNG as a texture (keep 16-bit: `TC_GRAYSCALE`, sRGB off, no mips),
-draw it into a float render target with a material that outputs `R * 65535`, then import the RT.
-Engine source (`LandscapeEdit.cpp`) rules for `landscape_import_heightmap_from_render_target`:
-- formats: `RTF_RGBA16F`, `RTF_RGBA32F` → height = `uint16(R)` (R is the **raw 0..65535 value**, not 0..1);
-  with `import_height_from_rg_channel=True` → `R*255<<8 | G*255` (R/G as 0..1 bytes). `RTF_RGBA8` → always `R<<8|G`.
-  Use **RTF_RGBA32F**: half floats step by 32 near 65535.
-- it imports `min(landscape verts, RT size)` per axis starting at the landscape's min corner → make the RT exactly
-  the landscape vertex size (e.g. 2017×2017); the material stretches the texture with UV 0..1.
-- whole landscape in one call (any proxy works); `edit_layer_index` selects the edit layer.
-Weightmaps: `landscape_import_weightmap_from_render_target(rt, 'LayerName')` reads **R as 0..1**, the RT must be
-**≥** landscape size, and the layer must already have a LayerInfo object — Python cannot add target layers
-(`Landscape.target_layers` and `LandscapeLayerInfoObject.layer_name` are read-only): create paint layers in the UI.
-
-```python
-def ls_import_height_texture(png_path, folder, name):
-    """Import a 16-bit grayscale PNG as a lossless G16 texture (for RT drawing / inspection).
-    Uses the Interchange manager directly (returns the objects; `AssetImportTask` from ue-import works too)."""
-    params = unreal.ImportAssetParameters()
-    params.is_automated = True
-    params.replace_existing = True
-    params.destination_name = name
-    mgr = unreal.InterchangeManager.get_interchange_manager_scripted()
-    mgr.import_asset(folder, unreal.InterchangeManager.create_source_data(png_path), params)
-    tex = unreal.load_asset(folder + '/' + name)
-    tex.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_GRAYSCALE)
-    tex.set_editor_property('srgb', False)
-    tex.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
-    return tex
-
-
-def ls_texture_range16(tex):
-    """(min, max) of the source pixels as uint16 — proves the import kept 16 bits."""
-    lo, hi = tex.compute_texture_source_channel_min_max()
-    return int(round(lo.r * 65535)), int(round(hi.r * 65535))
-
-
-def ls_make_height_draw_material(folder, name='M_HeightToRT'):
-    """Unlit material: Emissive = Texture('Height').R * 65535, for draw_material_to_render_target."""
-    at = unreal.AssetToolsHelpers.get_asset_tools()
-    mel = unreal.MaterialEditingLibrary
-    m = at.create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
-    m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
-    tex = mel.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -500, 0)
-    tex.set_editor_property('parameter_name', 'Height')
-    tex.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
-    mul = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -200, 0)
-    mul.set_editor_property('const_b', 65535.0)
-    mel.connect_material_expressions(tex, 'R', mul, 'A')
-    mel.connect_material_property(mul, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    mel.recompile_material(m)
-    return m
-```
-<!-- ue-check:
-tex = ls_import_height_texture(FIXTURES + '/height16.png', '/Game/SkillTest/ue-landscape', 'T_Height16')
-print('size', tex.blueprint_get_size_x(), tex.blueprint_get_size_y(), 'range16', ls_texture_range16(tex))
-lo, hi = ls_texture_range16(tex)
-assert tex.blueprint_get_size_x() == 253 and lo == 32768 and 52000 < hi < 53500
-m = ls_make_height_draw_material('/Game/SkillTest/ue-landscape')
-print('texture params', unreal.MaterialEditingLibrary.get_texture_parameter_names(m))
-assert 'Height' in [str(n) for n in unreal.MaterialEditingLibrary.get_texture_parameter_names(m)]
--->
-
-UNVERIFIED (needs a GPU editor; headless returns False / crashes):
-```text
-world = ls_world(); land = ls_find_landscape(); info = ls_info(land)
-rt = unreal.RenderingLibrary.create_render_target2d(world, info['verts_x'], info['verts_y'],
-        unreal.TextureRenderTargetFormat.RTF_RGBA32F, clear_color=unreal.LinearColor(32768, 0, 0, 1))
-mid = unreal.MaterialLibrary.create_dynamic_material_instance(world, ls_make_height_draw_material(FOLDER))
-mid.set_texture_parameter_value('Height', tex)
-unreal.RenderingLibrary.draw_material_to_render_target(world, rt, mid)
-ok = land.landscape_import_heightmap_from_render_target(rt, False, 0)     # True on success
-# weightmap: R in 0..1, RT >= landscape size, layer must exist with a LayerInfo:
-# land.landscape_import_weightmap_from_render_target(rt_w, 'Grass', 0)
-# export back (GPU only, CRASHES under -nullrhi): land.landscape_export_heightmap_to_render_target(rt, False, True)
-# then unreal.RenderingLibrary.export_render_target(world, rt, dir, 'height.hdr')
-# spline deform (needs edit layer name; height change only visible after GPU merge):
-# land.editor_apply_spline(spline_comp, 500, 500, 500, 500, 0, 0, 20, True, True, None, 'Layer')
-```
-
-### 5. Houdini heightfield → UE landscape (sizing and scale)
+### 4. Houdini heightfield → UE landscape (sizing and scale)
 ```text
 Sizes (vertices per side) UE likes: 127, 253, 505, 1009, 2017, 4033, 8129  (= n_components * quads + 1).
   e.g. 1009 = 8x8 components of 126 quads; 2017 = 16x16 x 126 (OpenWorld template).
@@ -268,11 +306,12 @@ Axes: Houdini Y-up metres (heightfield lies in XZ) -> UE Z-up centimetres (X fwd
 Height: range_cm = (hmax - hmin) * 100.  UE Z scale = range_cm / 512 (65535 steps * scale/128 cm).
   Write PNG value h16 = (h_cm - mid_cm) * 128 / scale_z + 32768, mid_cm = (hmax+hmin)/2*100,
   and place the Landscape actor at Z = mid_cm.  Default scale 100 => +-256 m, 0.78 cm per step.
-Export 16-bit PNG (or .r16 raw, little-endian) from Houdini: see skills terrain-heightfield, game-engine-export.
-Layers/masks -> 8-bit PNG per layer, same resolution, imported as weightmaps.
+Export from Houdini as raw files the helper reads directly: heights .r16 (uint16 little-endian, row-major,
+  X fastest), masks .r8 per paint layer (uint8, 255 = full), same vertex resolution. See terrain-heightfield,
+  game-engine-export.
 ```
 
-### 6. Foliage instances (InstancedFoliageActor)
+### 5. Foliage instances (InstancedFoliageActor)
 `add_instances` works headless and in World Partition (creates partitioned `InstancedFoliageActor`s per grid cell).
 Count via the foliage ISM components; `FoliageStatistics.foliage_overlapping_*` returned 0 in tests (octree not
 updated within the call) — don't rely on it.
@@ -338,7 +377,7 @@ unreal.ProceduralFoliageEditorLibrary.resimulate_procedural_foliage_volumes([vol
 ```
 For rule-based scattering prefer PCG (skill `ue-pcg`).
 
-### 7. Water bodies (Water plugin)
+### 6. Water bodies (Water plugin)
 Spawning a body auto-creates a `WaterZone` and `WaterBrushManager`. Defaults: river 3 points (width 2048),
 lake/ocean closed 4-point loops. Edit the spline, then sync. Works headless (rendering/terrain carving don't).
 
@@ -392,7 +431,7 @@ via Landmass brush — GPU), `fixed_water_depth`, `collision_height_offset`, `wa
 `WaterBody.set_water_material(m)`, `set_water_waves(asset)`. `WaterSubsystem` (ocean flood height etc.) is a
 world subsystem — not reachable through `get_editor_subsystem` or the World object in Python.
 
-### 8. Leave the landscape level (before deleting its folder)
+### 7. Leave the landscape level (before deleting its folder)
 ```python
 def ls_open_blank_map():
     """Switch the editor to an unsaved blank map (so a landscape level's package can be deleted/reloaded)."""
@@ -405,10 +444,10 @@ assert ls_find_landscape() is None
 -->
 
 ## Pitfalls & limits
-- No create-landscape, add-paint-layer, sculpt or heightmap-from-file API in Python 5.7 (target layers/layer names
-  read-only). Use the template level or ask the user to create/import in Landscape Mode.
-- RT import/export and `editor_apply_spline` need a real RHI; under `-nullrhi` import returns False
-  ("Render Target must be non null"), export **crashes**. Never call export headless.
+- UE Python itself has no create-landscape, add-paint-layer or heightmap-from-file call (`Landscape.target_layers`
+  and `LandscapeLayerInfoObject.layer_name` are read-only) — that is what the helper plugin is for. No sculpt API.
+- `landscape_export_heightmap_to_render_target` **crashes** a headless editor; RT-based imports need a GPU — use the
+  helper's file imports instead.
 - `editor_apply_spline` with the default `edit_layer_name=None` fails on edit-layer landscapes (all 5.7
   landscapes) — pass the edit layer name (template: `'Layer'`).
 - WP landscapes: parent `Landscape` has 0 components; MID parameter setters and per-component reads must loop

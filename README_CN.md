@@ -254,6 +254,8 @@ Agent 可以像操作 Houdini 一样操作正在运行的 Unreal 编辑器。已
 - **UE 怎么加载** — UE 启动时会执行 `UE_PYTHONPATH` 里每个目录下的 `init_unreal.py`。我们的（`houdini_agent/plugins/unreal/ue_boot/`）在本机 45300 起的端口启动 Bridge，不往你的工程里写任何东西。命令行 commandlet（`-run=…`）和 `-game` 不启动；`HAGENT_UE_BRIDGE=0` 可关闭。
 - **接入** — 直接跟 Agent 说；它会先调 `ue_status`，再用 `ue_setup`：`launch` 按工程的 `EngineAssociation` 选引擎打开工程，只给这个进程加载 Bridge；`install_env` 把 Bridge 目录加进当前用户的 `UE_PYTHONPATH`，之后打开的 UE 都会加载（已开着的 Epic 启动器先重开一次）；`select` 在多个编辑器之间选目标。
 - **工程** — `ue_status` 会列出最近打开过的工程（读取各引擎版本的 `EditorSettings.ini`，按时间倒序，已不存在的不列），所以可以直接说“打开我那个 PCG 测试工程”。`ue_setup(action='list_templates')` 列出引擎自带的蓝图工程模板（空白、第三人称、第一人称、俯视角、载具……，以及 Combat 等变体）；`create_project` 按编辑器「新建工程」的做法复制模板——模板文件加上它引用的共享内容包（放在 `/Game/<包名>` 下）——改名、写上引擎版本并打开。不支持 C++ 模板（需要编译）。
+- **辅助插件（C++）** — UE 的 Python 接口不能新建地形、添加绘制层，也不能从文件导入高度 / 权重。小型编辑器插件 `HoudiniAgentUE`（`houdini_agent/plugins/unreal/ue_plugin`）提供 `unreal.HoudiniAgentLandscapeLibrary`（`create_landscape`、`add_paint_layer`、`import_heightmap`、`import_weightmap`、`get_last_error`；直接读 Houdini 写出的 `.r16` / `.r8` 原始文件）。按引擎版本预编译在 `ue_plugin_bin/<5.x>/`（目前有 5.5 和 5.7；用 `python tools/build_ue_plugin.py [5.x …]` 编译，需要 Visual Studio）。由 Agent 打开 UE 时，启动命令自动加 `-PLUGIN=<对应版本>`，不往引擎和工程里装任何东西。你自己打开的 UE 没有加载时，`ue_status` 会提示，`ue_setup(action='install_helper')` 在你同意后复制到工程的 `Plugins` 目录（重启 UE 生效）。
+- **安全** — `ue_run_console_command` 拒绝会弄崩或关闭编辑器的命令（`FreezeRendering`、`debug crash`、`gpucrash`、`quit` 等）。截图（`ue_capture_viewport`，可带 `camera=` / `frame=`）离屏渲染，UE 在后台也能截，也不会改动你的视口。
 - **工具**（`ue_*`，经 `tool_search` 按需加载）：在运行中的编辑器里查 API（`ue_api_categories` / `ue_api_search` / `ue_api_describe`：这个编辑器的 `unreal` Python 模块提供什么，按 PCG、几何建模、地形水体、材质、Sequencer 等领域分好，已弃用的接口会标出），让 `ue_execute_python` 用的都是这个引擎和插件组合里真实存在的接口；编辑器状态；actor 的列出 / 查看 / 生成 / 修改 / 删除 / 选中（actor 上没有的属性落到根组件）；资产列出 / 查看；导入 FBX / OBJ / glTF / 贴图；打开与保存关卡；控制台命令；视口截图（模型能看到）；在编辑器里执行 Python（带超时）。每次改动是一个编辑器事务，在 UE 里 Ctrl+Z 一次撤销。确认模式下改动类工具需要确认，与 Houdini 工具一致。
 - **插件** — UE 的 Python 接口只能读插件信息，所以 `ue_list_plugins` 扫描引擎和工程里的 `.uplugin`，`ue_set_plugins` 按编辑器「插件」窗口的做法启用 / 禁用：改工程 `.uproject`（保留原格式），再保存、关闭、重新打开编辑器并等它连回来。有未保存的未命名关卡时不自动重启（UE 会卡在另存为对话框）。`ue_setup(action='launch')` 同样会等新编辑器连上再返回。
 - **UE Skill** — UE 的 Python API 太大，没法都写进工具说明，所以领域知识放在插件自带的 Skill 里（`houdini_agent/plugins/unreal/skills/`），Agent 写 `ue_execute_python` 代码前先加载：`ue-editor-core`（子系统与已弃用库、单位、actor、资产、关卡、撤销）、`ue-import`、`ue-mesh`、`ue-materials`、`ue-landscape`、`ue-pcg`、`ue-world`（World Partition、Data Layer、HLOD、Level Instance）、`ue-geometry-script`（Geometry Script 程序化网格，Houdini 点面数据转静态网格）、`ue-lighting-render`（天空灯光套件、灯光、后期、相机、截图）、`ue-sequencer`（Level Sequence、按 Houdini 逐帧数据打关键帧、Movie Render Queue 出片）。和所有插件 Skill 一样不列进系统提示词，由 `ue_*` 工具说明和 `ue_api_categories` 指过去。每段代码都带一个在真实编辑器里运行的检查：`python tools/check_ue_skills.py` 按 `tools/ue_api_names.json`（UE 5.7 含插件）核对 API 名称，`--live [skill…]` 在无界面测试编辑器里逐段运行（每个 skill 一个新编辑器；`--workdir`、`--port`、`--keep`；`--gpu` 用真实渲染代替 `-nullrhi`，`ue-lighting-render` / `ue-sequencer` 里的相机、截图和 Movie Render Queue 块只在它下面运行，无界面时跳过；`--rebuild-names dump.json` 为新引擎重建名称表）。
@@ -374,7 +376,8 @@ Houdini-Agent/
     │                            #   houdini_extra、checkpoints、skill_tools、schedule_tools、tool_search
     ├── meshy/                   # Meshy 客户端、工具定义、后台编排、Houdini 导入导出、动作库、用量埋点
     ├── plugins/                 # 插件框架（__init__.py）+ 插件：unreal/（plugin.json、agent_tools、
-    │                            #   UE 侧 Bridge 与启动脚本、UE 插件文件读写、skills/ue-*）
+    │                            #   UE 侧 Bridge 与启动脚本、UE 插件文件读写、skills/ue-*、
+    │                            #   ue_plugin/ C++ 辅助插件源码 + ue_plugin_bin/<5.x>/ 预编译）
     ├── skills/                  # 内置 SKILL.md Skill + 加载器
     ├── subscription/cpa.py      # 订阅类提供商所用的本机 CLIProxyAPI 管理
     ├── ui/

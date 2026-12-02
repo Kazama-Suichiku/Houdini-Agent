@@ -208,6 +208,7 @@ print(for_each_with_progress(list(range(5)), acc.append, "Test"), acc)
 ## Pitfalls
 - `unreal.EditorLevelLibrary` and `unreal.EditorStaticMeshLibrary` still exist but are deprecated; old examples online use them. Prefer the subsystems above.
 - `get_all_level_actors()` returns actors of the persistent level and loaded sublevels / World Partition cells only (see `ue-world`).
+- Never run debug console commands from Python (`unreal.SystemLibrary.execute_console_command`): `FreezeRendering` left the 5.7 editor in a broken state and the next call crashed it; `debug crash` / `assert` / `hang`, `gpucrash` crash it on purpose. `ue_run_console_command` refuses them. Do not quit the editor yourself either.
 - Never delete the level that is open (or its folder): UE crashes. Switch first with `unreal.EditorLoadingAndSavingUtils.new_blank_map(False)` or `LEVELS.load_level(...)`.
 - Labels are not unique; names (`get_name()`) are. Look up actors by label + class + folder.
 - Do not print huge collections — return `_result` with counts or a short sample.

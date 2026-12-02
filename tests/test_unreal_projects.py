@@ -108,3 +108,75 @@ def test_setup_tool_create_project_without_launch(engine, tmp_path, monkeypatch)
     assert r["success"] and (tmp_path / "p" / "Proj" / "Proj.uproject").is_file()
     r = agent_tools.handle(None, "ue_setup", {"action": "list_templates"})
     assert r["success"] and r["result"]["templates"][0]["template"] == "TP_TestBP"
+
+
+# ---------------- Houdini Agent 辅助插件（C++，预编译）----------------
+
+def _fake_bin(tmp_path, monkeypatch, versions=("5.7",)):
+    from houdini_agent.plugins.unreal import setup
+    root = tmp_path / "plugdir"
+    for v in versions:
+        d = root / "ue_plugin_bin" / v / "HoudiniAgentUE"
+        (d / "Binaries" / "Win64").mkdir(parents=True)
+        (d / "HoudiniAgentUE.uplugin").write_text("{}", encoding="utf-8")
+        (d / "Binaries" / "Win64" / "UnrealEditor-HoudiniAgentUE.dll").write_bytes(b"MZ")
+    monkeypatch.setattr(setup, "__file__", str(root / "setup.py"))
+    return root
+
+
+def test_helper_plugin_lookup_by_engine_minor_version(tmp_path, monkeypatch):
+    from houdini_agent.plugins.unreal import setup
+    _fake_bin(tmp_path, monkeypatch, ("5.5", "5.7"))
+    assert setup.plugin_key("5.7.1-48512491+++UE5+Release-5.7") == "5.7"
+    assert setup.helper_plugin({"version": "5.7"}).name == "HoudiniAgentUE.uplugin"
+    assert setup.helper_plugin({"version": "5.6"}) is None
+    assert setup.helper_versions() == ["5.5", "5.7"]
+
+
+def test_launch_adds_plugin_argument_only_when_built(tmp_path, monkeypatch):
+    import subprocess
+    from houdini_agent.plugins.unreal import setup
+    _fake_bin(tmp_path, monkeypatch, ("5.7",))
+    seen = []
+    monkeypatch.setattr(subprocess, "Popen", lambda args, cwd=None, env=None: seen.append(args))
+    setup.launch("", {"version": "5.7", "editor": str(tmp_path / "UnrealEditor.exe")})
+    setup.launch("", {"version": "5.6", "editor": str(tmp_path / "UnrealEditor.exe")})
+    assert any(a.startswith("-PLUGIN=") and a.endswith("HoudiniAgentUE.uplugin") for a in seen[0])
+    assert not any(a.startswith("-PLUGIN=") for a in seen[1])
+
+
+def test_install_helper_copies_into_project(tmp_path, monkeypatch):
+    from houdini_agent.plugins.unreal import agent_tools, setup
+    _fake_bin(tmp_path, monkeypatch, ("5.7",))
+    proj = tmp_path / "Game" / "Game.uproject"
+    proj.parent.mkdir()
+    proj.write_text(json.dumps({"EngineAssociation": "5.7"}), encoding="utf-8")
+    monkeypatch.setattr(setup, "find_engines", lambda: [{"version": "5.7", "path": "x", "editor": "x", "source": "launcher", "key": "5.7"}])
+    r = agent_tools.handle(None, "ue_setup", {"action": "install_helper", "project": str(proj)})
+    assert r["success"] and (proj.parent / "Plugins" / "HoudiniAgentUE" / "Binaries" / "Win64" / "UnrealEditor-HoudiniAgentUE.dll").is_file()
+    proj.write_text(json.dumps({"EngineAssociation": "5.6"}), encoding="utf-8")
+    monkeypatch.setattr(setup, "find_engines", lambda: [{"version": "5.6", "path": "x", "editor": "x", "source": "launcher", "key": "5.6"}])
+    r = agent_tools.handle(None, "ue_setup", {"action": "install_helper", "project": str(proj)})
+    assert not r["success"] and "5.6" in r["error"] and "5.7" in r["error"]
+
+
+def test_status_advises_helper_when_missing(monkeypatch):
+    from houdini_agent.plugins.unreal import agent_tools, client, setup
+    monkeypatch.setattr(setup, "find_engines", lambda: [])
+    monkeypatch.setattr(setup, "running_editors", lambda: [1])
+    monkeypatch.setattr(setup, "env_installed", lambda: True)
+    monkeypatch.setattr(client, "discover", lambda: [{"port": 45300, "active": True, "project": "D:/p/P.uproject", "helper_plugin": ""}])
+    assert "install_helper" in agent_tools.handle(None, "ue_status", {})["result"]["advice"]
+    monkeypatch.setattr(client, "discover", lambda: [{"port": 45300, "active": True, "project": "D:/p/P.uproject", "helper_plugin": "1.0"}])
+    assert "install_helper" not in agent_tools.handle(None, "ue_status", {})["result"]["advice"]
+
+
+def test_built_helper_binaries_present():
+    """仓库里随 Agent 分发的预编译辅助插件：至少有一个版本，且每个版本都带 DLL。"""
+    from pathlib import Path
+    from houdini_agent.plugins.unreal import setup
+    vers = setup.helper_versions()
+    assert vers, "ue_plugin_bin 里没有预编译的辅助插件（python tools/build_ue_plugin.py）"
+    for v in vers:
+        d = Path(setup.__file__).resolve().parent / "ue_plugin_bin" / v / "HoudiniAgentUE" / "Binaries" / "Win64"
+        assert list(d.glob("*.dll")), v

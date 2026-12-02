@@ -219,6 +219,8 @@ def _collect_meta():
         meta["engine"] = unreal.SystemLibrary.get_engine_version()
         meta["project"] = unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path() or "")
         meta["project_name"] = unreal.SystemLibrary.get_game_name() or ""
+        lib = getattr(unreal, "HoudiniAgentLandscapeLibrary", None)      # C++ 辅助插件（launch 时用 -PLUGIN= 带上）
+        meta["helper_plugin"] = lib.get_version() if lib is not None else ""
     except Exception:
         pass
     return meta

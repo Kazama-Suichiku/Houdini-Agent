@@ -505,6 +505,7 @@ def run_console_command(args, stop):
 
 
 _FRAME_FOV = 60.0         # frame 截图的水平视角（度）
+_VIEWPORT_FOV = 90.0      # 编辑器透视视口的默认水平视角（Python 读不到视口实际 FOV）
 
 
 def _frame_view(actors, w, h, pitch=None, yaw=None, margin=1.3):
@@ -522,7 +523,8 @@ def _frame_view(actors, w, h, pitch=None, yaw=None, margin=1.3):
 
 
 def capture_viewport(args, stop):
-    """截图：当前视口；camera=相机 actor 的视角；frame=[actor…] 从能框住它们的位置拍。后两种不改动编辑器视口。"""
+    """截图：当前视口相机位置；camera=相机 actor 的视角；frame=[actor…] 从能框住它们的位置拍。
+    都用临时 SceneCapture2D 离屏渲染：不改动编辑器视口，UE 窗口在后台也能截。"""
     w = int(args.get("width") or 1280)
     h = int(args.get("height") or 720)
     if "-nullrhi" in unreal.SystemLibrary.get_command_line().lower():
@@ -546,9 +548,10 @@ def capture_viewport(args, stop):
         _scene_capture(loc, rot, _FRAME_FOV, w, h, path)
         what = "框住 %d 个 actor 的视角%s" % (len(actors), ("（没找到：%s）" % ", ".join(missing)) if missing else "")
     else:
-        if not unreal.AutomationLibrary.take_high_res_screenshot(w, h, path):
-            return _err("截图请求失败")
-        what = "当前关卡视口"
+        # 从视口相机的位置与朝向离屏渲染：UE 窗口在后台不刷新视口时也能截（视口自身的截图要等它渲染）
+        loc, rot = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_level_viewport_camera_info()
+        _scene_capture(loc, rot, _VIEWPORT_FOV, w, h, path)
+        what = "当前关卡视口（视口相机位置）"
     return {"success": True, "result": "%s截图（%dx%d）" % (what, w, h), "_await_file": path,
             "_image_note": "[UE screenshot attached — check the level visually]"}
 

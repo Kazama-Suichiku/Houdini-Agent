@@ -172,6 +172,24 @@ def install_env() -> str:
     return new
 
 
+def plugin_key(version: str) -> str:
+    """引擎版本 → 辅助插件的编译目录名（主.次，如 5.7）：同一次版本内的热修复共用一份二进制。"""
+    parts = str(version).split(".")
+    return ".".join(parts[:2])
+
+
+def helper_plugin(engine: dict) -> Optional[Path]:
+    """这个引擎版本的 HoudiniAgentUE 辅助插件（预编译）；没有对应版本时返回 None。"""
+    p = Path(__file__).resolve().parent / "ue_plugin_bin" / plugin_key(engine.get("version", "")) / "HoudiniAgentUE" / "HoudiniAgentUE.uplugin"
+    return p if p.is_file() else None
+
+
+def helper_versions() -> List[str]:
+    """已编译的辅助插件版本（ue_plugin_bin 下的 主.次 目录）。"""
+    d = Path(__file__).resolve().parent / "ue_plugin_bin"
+    return sorted(p.name for p in d.iterdir() if (p / "HoudiniAgentUE" / "HoudiniAgentUE.uplugin").is_file()) if d.is_dir() else []
+
+
 def launch(project: str = "", engine: Optional[dict] = None):
     """启动 UE 编辑器（可带工程），只给这个进程设 UE_PYTHONPATH。返回 (所用引擎, 进程)。"""
     if project and not Path(project).is_file():
@@ -185,6 +203,9 @@ def launch(project: str = "", engine: Optional[dict] = None):
         env[ENV_VAR] = os.pathsep.join([p for p in (cur, str(boot_dir())) if p])
     env["HAGENT_REPO"] = str(_python_root())
     args = [engine["editor"]] + ([str(Path(project).resolve())] if project else [])
+    helper = helper_plugin(engine)
+    if helper is not None:
+        args.append("-PLUGIN=%s" % helper)      # 只对这次启动加载辅助插件，不改引擎和工程
     proc = subprocess.Popen(args, cwd=str(Path(engine["editor"]).parent), env=env)
     return engine, proc
 

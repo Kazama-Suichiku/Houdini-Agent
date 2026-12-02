@@ -31,9 +31,11 @@ TOOLS = [
         "工程路径不知道时先看 ue_status 的 recent_projects（最近打开过的工程），不要在磁盘上搜。"
         "action=list_templates：列出引擎自带的纯蓝图工程模板；action=create_project：从模板新建工程"
         "（name、location，默认 template=TP_BlankBP 空白，launch=true 时建好直接打开）；"
+        "action=install_helper：把 Houdini Agent 辅助插件（新建地形、绘制层、导入高度 / 权重）复制到当前工程的 Plugins 目录，"
+        "UE 重启后生效——会改用户工程，先征得同意；由 Agent 打开的 UE 会自动带上，不需要装。"
         "action=install_env：把 Bridge 写进当前用户的 UE_PYTHONPATH，之后从 Epic 启动器或双击工程打开的 UE 都会自动加载"
         "（已开的启动器要重开一次）；action=select：多个 UE 编辑器时指定要操作哪一个（port 见 ue_status）。",
-        {"action": {"type": "string", "enum": ["launch", "list_templates", "create_project", "install_env", "select"]},
+        {"action": {"type": "string", "enum": ["launch", "list_templates", "create_project", "install_helper", "install_env", "select"]},
          "project": {"type": "string", "description": "launch 时的 .uproject 完整路径；省略则只打开引擎"},
          "engine_version": {"type": "string", "description": "引擎版本（如 5.7）。launch 默认按工程的 EngineAssociation；"
                                                              "list_templates / create_project 默认最新版"},
@@ -99,12 +101,13 @@ TOOLS = [
     _fn("ue_open_level", "打开关卡（如 /Game/Maps/Forest）。", {"level_path": {"type": "string"}}, ["level_path"]),
     _fn("ue_save", "保存：默认保存全部未保存的关卡与资产；current_level_only=true 只存当前关卡。",
         {"current_level_only": {"type": "boolean"}}),
-    _fn("ue_run_console_command", "执行 UE 控制台命令（如 stat fps、r.ScreenPercentage 50）。",
+    _fn("ue_run_console_command", "执行 UE 控制台命令（如 stat fps、r.ScreenPercentage 50）。会弄崩或卡死编辑器的调试命令"
+        "（FreezeRendering、debug crash / assert / hang、gpucrash 等）和退出编辑器的命令会被拒绝。",
         {"command": {"type": "string"}}, ["command"]),
     _fn("ue_capture_viewport", "截取 UE 画面并作为图片返回，用来检查结果。默认截当前关卡视口；"
         "camera=相机 actor（CameraActor / CineCameraActor 的 label）时截它的视角；"
         "frame=[actor…] 时从能框住这些 actor 的位置拍（pitch / yaw 指定角度，默认沿用当前视口的方向；margin 留边，默认 1.3）。"
-        "camera / frame 用临时的场景捕获渲染，不会改动用户的编辑器视口。当前视口截图在编辑器窗口最小化时可能截不到。",
+        "都用临时的场景捕获离屏渲染：不改动用户的编辑器视口，UE 窗口在后台也能截。",
         {"width": {"type": "integer"}, "height": {"type": "integer"},
          "camera": {"type": "string", "description": "相机 actor 的 label / 名字"},
          "frame": {"type": "array", "items": {"type": "string"}, "description": "要框住的 actor（label / 名字 / 路径）"},
@@ -140,6 +143,28 @@ READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search"
 CONFIRM = _UE_NAMES - READONLY
 
 
+# 会弄崩、卡死或关掉编辑器的控制台命令（模型调用 ue_run_console_command 时拒绝；Bridge 内部的 QUIT_EDITOR 不经过这里）
+_BLOCKED_COMMANDS = {
+    "freezerendering": "冻结渲染后编辑器状态异常，之后的调用会让 UE 崩溃（实际发生过）",
+    "debug": "debug crash / assert / ensure / hang / gpf 等是故意触发崩溃或卡死的测试命令",
+    "gpucrash": "故意让 GPU 崩溃的测试命令",
+    "gpudebugcrash": "故意让 GPU 崩溃的测试命令",
+    "quit": "会关闭编辑器（未保存的修改会丢失）；要重启请让用户自己操作或用 ue_set_plugins 的重启流程",
+    "quit_editor": "会关闭编辑器（未保存的修改会丢失）",
+    "exit": "会关闭编辑器（未保存的修改会丢失）",
+    "r.rhisetgpucaptureoptions": "GPU 抓帧调试选项，可能让渲染线程卡死",
+}
+
+
+def blocked_console_command(command: str) -> str:
+    """命令被拒绝时返回命中的命令名（小写），否则空串。分号分隔的多条命令逐条检查。"""
+    for part in command.split(";"):
+        word = part.strip().split(" ", 1)[0].lower()
+        if word in _BLOCKED_COMMANDS:
+            return word
+    return ""
+
+
 def on_stop() -> None:
     """用户按停止：让所有在线 UE 中断正在执行的 Python。"""
     from houdini_agent.plugins.unreal import client
@@ -160,6 +185,10 @@ def _status() -> Dict[str, Any]:
         act = next((b for b in bridges if b.get("active")), bridges[0])
         advice.append("已连接：%s（UE %s，端口 %s）。" % (act.get("project_name") or act.get("project") or "UE",
                                                        act.get("engine", ""), act.get("port")))
+        if not act.get("helper_plugin"):
+            advice.append("这个 UE 没有加载 Houdini Agent 辅助插件（不是由 Agent 启动的），新建地形 / 绘制层 / 导入高度和权重用不了；"
+                          "需要时先征得用户同意，再用 ue_setup(action='install_helper') 装到工程里并重启 UE，"
+                          "或者由 Agent 用 ue_setup(action='launch') 重新打开这个工程（会自动带上）。")
         if len(bridges) > 1:
             advice.append("有 %d 个 UE 编辑器在线，要换目标用 ue_setup(action='select', port=…)。" % len(bridges))
     elif running:
@@ -185,6 +214,8 @@ def _setup(kw, ctx=None) -> Dict[str, Any]:
         value = setup.install_env()
         return {"success": True, "result": "已写入当前用户的 UE_PYTHONPATH：%s。之后新打开的 UE 编辑器会自动加载 Bridge；"
                                            "已经开着的编辑器和 Epic 启动器要重开一次。" % value}
+    if action == "install_helper":
+        return _install_helper(kw)
     if action == "select":
         port = int(kw.get("port") or 0)
         if not any(b["port"] == port for b in client.discover()):
@@ -218,6 +249,30 @@ def _setup(kw, ctx=None) -> Dict[str, Any]:
             res["result"] = "已新建工程 %s。%s" % (uproject, res["result"])
         return res
     return {"success": False, "error": "未知 action：%s（launch / list_templates / create_project / install_env / select）" % action}
+
+
+def _install_helper(kw) -> Dict[str, Any]:
+    """把辅助插件复制到工程的 Plugins/HoudiniAgentUE（用户自己打开的 UE 不能用 -PLUGIN= 带上时用）。"""
+    import shutil
+    from houdini_agent.plugins.unreal import client, setup
+    project = str(kw.get("project") or "").strip()
+    engine_ver = ""
+    if not project:
+        act = next((b for b in client.discover() if b.get("active")), None)
+        if act is None:
+            return {"success": False, "error": "没有连着的 UE，也没给 project（.uproject 路径）"}
+        project, engine_ver = str(act.get("project") or ""), str(act.get("engine") or "")
+    if not Path(project).is_file():
+        return {"success": False, "error": "工程不存在：%s" % project}
+    ver = engine_ver.split("-")[0] if engine_ver else (setup.engine_for_project(project) or {}).get("version", "")
+    src = setup.helper_plugin({"version": ver})
+    if src is None:
+        return {"success": False, "error": "没有 UE %s 的辅助插件（已编译的版本：%s）" % (ver, ", ".join(setup.helper_versions()) or "无")}
+    dest = Path(project).parent / "Plugins" / "HoudiniAgentUE"
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(src.parent, dest)
+    return {"success": True, "result": "已把辅助插件装到 %s。重启 UE 后生效（工程插件默认启用）。" % dest}
 
 
 def _wait_kwargs(ctx, tool):
@@ -354,6 +409,10 @@ def handle(ctx, name: str, kw: dict):
         except Exception as e:
             return {"success": False, "error": "处理插件失败：%s" % e}
     from houdini_agent.plugins.unreal import client
+    if name == "ue_run_console_command":
+        bad = blocked_console_command(str((kw or {}).get("command") or ""))
+        if bad:
+            return {"success": False, "error": "已拒绝控制台命令 %s：%s" % (bad, _BLOCKED_COMMANDS[bad])}
     if name == "ue_capture_viewport" and ((kw or {}).get("camera") or (kw or {}).get("frame")):
         port = client.active_port()
         info = client.BridgeClient(port=port).ping(timeout=2.0) if port else None

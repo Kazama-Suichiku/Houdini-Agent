@@ -35,3 +35,10 @@ def test_ue_skills_hidden_from_system_prompt_but_mapped():
     assert "`ue-" not in build_system_prompt()
     skills = {p.name for p in (ROOT / "houdini_agent" / "plugins" / "unreal" / "skills").glob("ue-*")}
     assert set(api_index.SKILLS.values()) <= skills
+
+
+def test_ue_wait_directive_parsed(tmp_path):
+    md = tmp_path / "SKILL.md"
+    md.write_text("```python\nx = 1\n```\n<!-- ue-check:\nprint(x)\n-->\n<!-- ue-wait: 2.5 -->\n\n```python\ny = 2\n```\n", encoding="utf-8")
+    assert [w for *_, w in cu.blocks_with_wait(md)] == [2.5, 0.0]
+    assert cu.blocks(md)[0] == ("x = 1\n", "print(x)")

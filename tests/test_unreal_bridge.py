@@ -243,3 +243,14 @@ def test_launch_tool_reports_failure_instead_of_waiting(monkeypatch):
     assert not r["success"] and "启动失败" in r["error"]
     monkeypatch.setattr(setup, "wait_for_bridge", lambda *a, **k: ("connected", {"port": 45300}))
     assert "45300" in agent_tools.handle(None, "ue_setup", {"action": "launch"})["result"]
+
+
+def test_dangerous_console_commands_refused(monkeypatch):
+    from houdini_agent.plugins.unreal import agent_tools, client
+    sent = []
+    monkeypatch.setattr(client, "call", lambda name, args=None, timeout=None: sent.append(args) or {"success": True})
+    for cmd in ("FreezeRendering", "debug crash", "stat fps; freezerendering", "QUIT_EDITOR", "gpucrash"):
+        r = agent_tools.handle(None, "ue_run_console_command", {"command": cmd})
+        assert not r["success"] and "已拒绝" in r["error"], cmd
+    assert sent == []
+    assert agent_tools.handle(None, "ue_run_console_command", {"command": "stat fps"})["success"] and len(sent) == 1

@@ -8,6 +8,7 @@
 实机（--live）：在无界面的 UE 测试编辑器里逐块执行 python 代码块。约定——
   - ```python 代码块只放可复用的定义（函数、常量），能原样执行；带占位符的示例用 ```text
   - 代码块后紧跟的 <!-- ue-check: ... --> 是这一块的验证调用（可多行），会产生实际效果
+  - 再紧跟 <!-- ue-wait: 秒 --> 时，执行完这一块先等这么久再跑下一块（让编辑器跑几帧：编辑层合并、碰撞、异步渲染）
   - 执行第 i 块时，同一文件里前面的块会一起执行（后面的块能用前面定义的函数）
   - 注入 FIXTURES（样例文件目录：cube.obj、height16.png、rgb.png、points.json）
   - 测试内容放 /Game/SkillTest/<skill>/ 下；每个 skill 开始前清空 /Game/SkillTest
@@ -37,7 +38,7 @@ SKILLS = ROOT / "houdini_agent" / "plugins" / "unreal" / "skills"
 NAMES = Path(__file__).resolve().parent / "ue_api_names.json"
 sys.path.insert(0, str(ROOT))
 
-_FENCE = re.compile(r"```(\w[\w-]*)?\n(.*?)```(\s*<!--\s*ue-check:(.*?)-->)?", re.S)
+_FENCE = re.compile(r"```(\w[\w-]*)?\n(.*?)```(\s*<!--\s*ue-check:(.*?)-->)?(\s*<!--\s*ue-wait:\s*([\d.]+)\s*-->)?", re.S)
 _REF = re.compile(r"\bunreal\.([A-Za-z_]\w*)(?:\.([a-z_]\w*))?")
 PLUGINS = ["PythonScriptPlugin", "PCG", "PCGGeometryScriptInterop", "PCGExternalDataInterop", "GeometryScripting",
            "Water", "Landmass", "ModelingToolsEditorMode", "EditorScriptingUtilities",
@@ -55,8 +56,14 @@ def skill_files(names=None) -> List[Path]:
 
 def blocks(md: Path) -> List[Tuple[str, str]]:
     """[(python 代码, 验证调用)]"""
+    return [(c, chk) for c, chk, _w in blocks_with_wait(md)]
+
+
+def blocks_with_wait(md: Path) -> List[Tuple[str, str, float]]:
+    """[(python 代码, 验证调用, 执行后等待秒数)]"""
     text = md.read_text(encoding="utf-8")
-    return [(m.group(2), (m.group(4) or "").strip()) for m in _FENCE.finditer(text) if (m.group(1) or "") == "python"]
+    return [(m.group(2), (m.group(4) or "").strip(), float(m.group(6) or 0)) for m in _FENCE.finditer(text)
+            if (m.group(1) or "") == "python"]
 
 
 # ─────────────────────────── 静态 ───────────────────────────
@@ -188,7 +195,12 @@ def ensure_editor(engine: Path, workdir: Path, port: int, gpu: bool = False) -> 
                 "HAGENT_UE_BRIDGE_PORT": str(port), "HAGENT_REPO": str(ROOT)})
     exe = engine / "Engine" / "Binaries" / "Win64" / "UnrealEditor.exe"
     rhi = "-RenderOffscreen" if gpu else "-nullrhi"
-    subprocess.Popen([str(exe), str(proj), rhi, "-unattended", "-nosplash", "-nop4"], env=env)
+    args = [str(exe), str(proj), rhi, "-unattended", "-nosplash", "-nop4"]
+    eng = next((e for e in setup.find_engines() if Path(e["path"]).resolve() == engine.resolve()), None)
+    helper = setup.helper_plugin(eng) if eng else None
+    if helper is not None:
+        args.append("-PLUGIN=%s" % helper)      # 与 Agent 启动 UE 时一样带上辅助插件
+    subprocess.Popen(args, env=env)
     deadline = time.time() + 600
     while time.time() < deadline:
         p = _client(port).ping(timeout=1.5)
@@ -228,6 +240,7 @@ def run_live(skill_names, engine: Path, workdir: Path, port: int, keep: bool, gp
             "    unreal.EditorAssetLibrary.delete_directory('/Game/SkillTest')\n")}}, timeout=120)
         bl = blocks(md)
         print("\n## %s (%d 块)" % (md.relative_to(SKILLS), len(bl)))
+        waits = [w for _c, _k, w in blocks_with_wait(md)]
         for i, (code, check) in enumerate(bl):
             prev = "\n".join(b for b, _ in bl[:i])
             full = header + prev + "\n" + code + ("\n" + check if check else "")
@@ -242,6 +255,8 @@ def run_live(skill_names, engine: Path, workdir: Path, port: int, keep: bool, gp
                 print("      " + "\n      ".join(err.strip().splitlines()[-6:]))
             elif check and (r.get("result") or {}).get("output"):
                 print("      → " + r["result"]["output"].strip().replace("\n", "\n        ")[:600])
+            if waits[i]:
+                time.sleep(waits[i])          # 让编辑器跑几帧再执行下一块
     if not keep:
         quit_editor(port)
     print("\n失败 %d 块" % failed)
