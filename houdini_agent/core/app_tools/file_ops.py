@@ -221,29 +221,41 @@ def edit_file(kw: dict) -> dict:
 _SKIP_DIRS = {".git", "__pycache__", "node_modules", ".svn", ".hg", "backup", ".venv", "venv"}
 
 
-def _walk_match(root: str, pattern: str, limit: int) -> List[str]:
+GLOB_TIME_BUDGET = 20.0      # 秒：大目录（整个盘、带缓存的工程）走不完时，返回已找到的部分
+
+
+def _walk_match(root: str, pattern: str, limit: int, budget: float = GLOB_TIME_BUDGET):
+    """返回 (匹配文件, 是否因超时没走完)。没有 ** 的模式只往下走它写明的层数（*/*.x 只看一层子目录）。"""
     pat = pattern.replace("\\", "/")
-    recursive = "**" in pat or "/" in pat
     out = []
-    if not recursive:
+    if "/" not in pat:
         try:
             for e in os.scandir(root):
                 if e.is_file() and fnmatch.fnmatch(e.name.lower(), pat.lower()):
                     out.append(e.path)
         except Exception:
             pass
-        return out
+        return out, False
     rx = _glob_to_regex(pat)
+    max_depth = None if "**" in pat else pat.count("/")
+    deadline = time.time() + budget
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
         rel_dir = os.path.relpath(dirpath, root).replace("\\", "/")
-        for fn in filenames:
-            rel = fn if rel_dir == "." else rel_dir + "/" + fn
-            if rx.match(rel):
-                out.append(os.path.join(dirpath, fn))
-                if len(out) >= limit * 4:
-                    return out
-    return out
+        depth = 0 if rel_dir == "." else rel_dir.count("/") + 1
+        if max_depth is not None and depth >= max_depth:
+            dirnames[:] = []
+        else:
+            dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
+        if max_depth is None or depth == max_depth:
+            for fn in filenames:
+                rel = fn if rel_dir == "." else rel_dir + "/" + fn
+                if rx.match(rel):
+                    out.append(os.path.join(dirpath, fn))
+                    if len(out) >= limit * 4:
+                        return out, False
+        if time.time() > deadline:
+            return out, True
+    return out, False
 
 
 def _glob_to_regex(pat: str):
@@ -287,19 +299,21 @@ def glob_files(kw: dict) -> dict:
         return {"success": False, "error": "目录不存在: %s" % root}
     limit = max(1, min(int(kw.get("limit") or 200), 1000))
     t0 = time.time()
-    files = _walk_match(root, pattern, limit)
+    files, cut = _walk_match(root, pattern, limit)
     try:
         files.sort(key=lambda f: os.path.getmtime(f), reverse=True)
     except Exception:
         pass
     total = len(files)
     files = files[:limit]
+    partial = ("\n…目录太大，%.0f 秒内没走完，结果不完整。换更具体的根目录，或去掉 **、写明层数（如 */*.uproject 只看一层）。"
+               % GLOB_TIME_BUDGET) if cut else ""
     if not files:
-        return {"success": True, "result": "没有匹配 %s 的文件（根目录 %s）" % (pattern, root)}
+        return {"success": True, "result": "没有匹配 %s 的文件（根目录 %s）%s" % (pattern, root, partial)}
     body = "\n".join(files)
     more = "\n…(还有更多，缩小模式或提高 limit)" if total > limit else ""
-    return {"success": True, "result": "%d 个文件（按修改时间倒序，%.1fs）:\n%s%s"
-            % (len(files), time.time() - t0, body, more)}
+    return {"success": True, "result": "%d 个文件（按修改时间倒序，%.1fs）:\n%s%s%s"
+            % (len(files), time.time() - t0, body, more, partial)}
 
 
 def _is_binary(path: str) -> bool:
@@ -331,7 +345,10 @@ def grep_files(kw: dict) -> dict:
     if os.path.isfile(root):
         candidates = [root]
     elif os.path.isdir(root):
-        candidates = _walk_match(root, file_glob or "**/*", 20000)
+        g = file_glob or "*"
+        if "/" not in g.replace("\\", "/"):
+            g = "**/" + g           # 文件名过滤（*.py）作用于所有子目录
+        candidates, _cut = _walk_match(root, g, 20000)
     else:
         return {"success": False, "error": "路径不存在: %s" % root}
 

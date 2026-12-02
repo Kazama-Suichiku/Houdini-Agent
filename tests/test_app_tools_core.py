@@ -142,6 +142,30 @@ def test_glob_and_grep(tmp_path):
     assert ":1:" in r["result"] and "top.py" not in r["result"]
     r = file_ops.grep_files({"pattern": "noise", "path": str(tmp_path), "output_mode": "count"})
     assert r["success"]
+    r = file_ops.grep_files({"pattern": "noise", "path": str(tmp_path), "glob": "*.vfl"})
+    assert "noise.vfl" in r["result"]                  # 文件名过滤也搜子目录
+
+
+def test_glob_depth_and_time_budget(tmp_path, monkeypatch):
+    """*/x 只看一层子目录，不走整棵树；走不完的大目录到时间就返回部分结果并说明。"""
+    (tmp_path / "a" / "deep" / "deeper").mkdir(parents=True)
+    (tmp_path / "a" / "P.uproject").write_text("{}", encoding="utf-8")
+    (tmp_path / "a" / "deep" / "deeper" / "Q.uproject").write_text("{}", encoding="utf-8")
+    walked = []
+    real = file_ops.os.walk
+
+    def spy(root):
+        for t in real(root):
+            walked.append(t[0])
+            yield t
+    monkeypatch.setattr(file_ops.os, "walk", spy)
+    r = file_ops.glob_files({"pattern": "*/*.uproject", "path": str(tmp_path)})
+    assert "P.uproject" in r["result"] and "Q.uproject" not in r["result"]
+    assert not any("deep" in w for w in walked)                       # 没往下走
+    files, cut = file_ops._walk_match(str(tmp_path), "**/*.uproject", 100, budget=-1.0)
+    assert cut
+    monkeypatch.setattr(file_ops, "_walk_match", lambda *a, **k: ([], True))
+    assert "不完整" in file_ops.glob_files({"pattern": "**/*.x", "path": str(tmp_path)})["result"]
 
 
 # ---------------- bg_jobs ----------------
