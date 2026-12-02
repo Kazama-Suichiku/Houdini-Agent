@@ -12,6 +12,8 @@
 import copy
 import json
 import re
+
+from houdini_agent.utils import agent_events
 from typing import Any, Dict, Optional, Tuple
 
 
@@ -116,14 +118,17 @@ class AIClientContextMixin:
         3. 只认紧跟在调用之后的结果：没有紧跟结果的 tool_call 去掉；不属于紧邻那次调用的 tool 消息、
            重复的结果、孤儿 tool 消息一律去掉
         """
+        original = messages
         messages = self._group_tool_results(messages)
         sanitized = []
+        dropped_calls, dropped_results = [], 0
         i, n = 0, len(messages)
         while i < n:
             msg = messages[i]
             role = msg.get('role')
             if role == 'tool':
-                i += 1          # 前面不是它的那次调用：孤儿
+                dropped_results += 1    # 前面不是它的那次调用：孤儿
+                i += 1
                 continue
             if not (role == 'assistant' and msg.get('tool_calls')):
                 sanitized.append(msg)
@@ -138,6 +143,11 @@ class AIClientContextMixin:
                     results[tid] = messages[j]
                 j += 1
             kept_tcs = [tc for tc in msg['tool_calls'] if tc.get('id') in results]
+            dropped_results += (j - i - 1) - len(kept_tcs)
+            if len(kept_tcs) < len(msg['tool_calls']):
+                dropped_calls.append({'index': i, 'ids': [tc.get('id') for tc in msg['tool_calls']
+                                                         if tc.get('id') not in results],
+                                      'next_role': messages[i + 1].get('role') if i + 1 < n else None})
             if len(kept_tcs) == len(msg['tool_calls']):
                 sanitized.append(msg)
             else:
@@ -151,6 +161,11 @@ class AIClientContextMixin:
                 sanitized.append(cleaned)
             sanitized.extend(results[tc['id']] for tc in kept_tcs)
             i = j
+        if dropped_calls or dropped_results:
+            # 正常流程不该出现：留下现场，便于查是哪条路径把工具调用和结果拆开的
+            dump = agent_events.dump_request(original, kind="sanitize_dropped")
+            agent_events.log_event("sanitize_dropped", dropped_calls=dropped_calls[:10],
+                                   dropped_results=dropped_results, messages=len(original), dump=dump)
         return sanitized
 
     # ------------------------------------------------------------------
@@ -427,13 +442,20 @@ class AIClientContextMixin:
                     elif t == 'error':
                         failed = True
                         print(f"[AI Client] 压缩摘要请求失败: {str(ch.get('error'))[:200]}")
+                        agent_events.log_event("compaction_summary_failed", error=str(ch.get('error'))[:500],
+                                               model=model, provider=provider, with_tools=bool(a_tools),
+                                               thinking=a_think)
                         break
             except Exception as e:
                 failed = True
                 print(f"[AI Client] 压缩摘要请求异常: {e}")
+                agent_events.log_event("compaction_summary_failed", error=repr(e)[:500], model=model,
+                                       provider=provider, with_tools=bool(a_tools), thinking=a_think)
             text = ''.join(chunks)
             text = re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
             if text and not failed:
+                if a_tools is not tools or a_think != enable_thinking:
+                    agent_events.log_event("compaction_summary_fallback", with_tools=bool(a_tools), thinking=a_think)
                 return text
         return None
 
@@ -447,7 +469,8 @@ class AIClientContextMixin:
                           state_context: str = '',
                           enable_thinking: bool = False,
                           tail_ratio: Optional[float] = None,
-                          meta_out: Optional[dict] = None) -> Tuple[list, bool]:
+                          meta_out: Optional[dict] = None,
+                          reason: str = 'auto') -> Tuple[list, bool]:
         """压缩一次：摘要（看完整对话）+ 最近若干原子步原文。返回 (新消息列表, 是否用了模型摘要)。"""
         leading_sys, body = self._split_leading_system(copy.deepcopy(working_messages))
         if not body:
@@ -482,6 +505,11 @@ class AIClientContextMixin:
         after_tokens = self._estimate_messages_tokens(result, tools)
         print(f"[AI Client] 🗜️ 上下文压缩完成 ({'LLM' if summary else 'Fallback'}): "
               f"{len(working_messages)} → {len(result)} 条消息, ~{before_tokens} → ~{after_tokens} tokens")
+        agent_events.log_event(
+            "compaction", reason=reason, used_llm=bool(summary), model=s_model, provider=s_prov,
+            context_limit=context_limit, before_tokens=before_tokens, after_tokens=after_tokens,
+            before_count=len(working_messages), after_count=len(result), kept_recent=len(recent),
+            summary_chars=len(summary or ''), usage=summary_usage)
         if isinstance(meta_out, dict):
             meta_out.update({
                 'before_tokens': before_tokens, 'after_tokens': after_tokens,
@@ -528,7 +556,7 @@ class AIClientContextMixin:
         compacted, _ = self._compact_messages(
             working_messages, context_limit, supports_vision=supports_vision, tools=tools,
             model=model, provider=provider, use_llm=True, state_context=state_context,
-            enable_thinking=enable_thinking, tail_ratio=ratio,
+            enable_thinking=enable_thinking, tail_ratio=ratio, reason='overflow',
         )
         if compacted is working_messages:
             # 没有可压缩的较早部分（单条消息本身就超限）：剥掉图片再试
@@ -555,7 +583,7 @@ class AIClientContextMixin:
         compacted, used_llm = self._compact_messages(
             msgs, context_limit, supports_vision=supports_vision, tools=tools,
             model=model, provider=provider, use_llm=bool(use_llm and model and provider),
-            state_context=state_context, tail_ratio=0.0, meta_out=meta,
+            state_context=state_context, tail_ratio=0.0, meta_out=meta, reason='manual',
         )
         result = [m for m in compacted if m.get('role') != 'system'] if system_prompt else compacted
         after_tokens = self._estimate_messages_tokens(result, None)

@@ -445,6 +445,7 @@ User message
 
 - The conversation prefix is not rewritten between requests, so provider prompt caches keep hitting; per-turn context is appended to the latest user message only.
 - Near about 85% of the context window (or on "compact now"), the conversation is compacted: the current model gets the whole conversation as-is (same prefix, so it hits the prompt cache) plus a summarize instruction, and everything except the most recent steps (about 15% of the window) is replaced by that summary — the current turn included, so long single-turn tasks keep going. If the API reports overflow, the same compaction runs, clearing the oldest tool outputs first so the summary request fits. If summarizing fails, the older part is dropped with a note. Temporary server errors (429 / 5xx) only wait and retry; they never trim context. Tool calls are always sent with their results immediately after them.
+- Diagnostics: compactions, request errors and any broken tool call / result pairs that had to be dropped are logged as JSON lines in `%LOCALAPPDATA%\HoudiniAgentgent_events.log`. For errors other than temporary server errors, and for dropped pairs, the request as sent (images removed) is saved in `debug_requests\` next to it (newest 20 kept). Nothing is uploaded.
 - The task ledger (`cache/ledger/<hip>.json`) records nodes created and deleted per .hip and is added to the summary and to new sessions, so a long task keeps its bearings.
 - Long tool output is paged; very large results are capped.
 

@@ -244,6 +244,19 @@ class AIClientAgentMixin:
         }
 
     @staticmethod
+    def _record_request_error(error_msg, ec, messages, tools, model, provider, iteration):
+        """请求出错写进 agent_events.log；不是临时服务端错误时，把当时发出的请求存一份快照，便于事后查原因。"""
+        from houdini_agent.utils import agent_events
+        kind = next((k for k in ('context_exceeded', 'format_error', 'image_schema', 'server_transient')
+                     if ec.get(k)), 'other')
+        dump = ""
+        if kind != 'server_transient':
+            dump = agent_events.dump_request(messages, tools, kind="error_" + kind, error=str(error_msg)[:2000],
+                                             model=model, provider=provider, iteration=iteration)
+        agent_events.log_event("request_error", error_kind=kind, error=str(error_msg)[:500], model=model,
+                               provider=provider, iteration=iteration, messages=len(messages or []), dump=dump)
+
+    @staticmethod
     def _record_api_call_usage(total_usage: dict, call_records: list, usage: dict,
                                model: str, iteration: int, call_start: float,
                                has_tool_calls: bool) -> int:
@@ -697,6 +710,8 @@ class AIClientAgentMixin:
                     error_msg = chunk.get('error', '')
                     print(f"[AI Client] Agent loop error at iteration {iteration}: {error_msg}")
                     _ec = self._classify_stream_error(error_msg, iteration)
+                    self._record_request_error(error_msg, _ec, working_messages, effective_tools,
+                                               model, provider, iteration)
                     is_context_exceeded = _ec['context_exceeded']
                     is_server_transient = _ec['server_transient']
                     is_image_schema_error = _ec['image_schema']
@@ -1719,6 +1734,8 @@ class AIClientAgentMixin:
                 elif chunk_type == 'error':
                     err_msg = chunk.get('error', '')
                     _ec = self._classify_stream_error(err_msg, iteration)
+                    self._record_request_error(err_msg, _ec, working_messages, effective_tools,
+                                               model, provider, iteration)
                     is_context_exceeded = _ec['context_exceeded']
                     is_server_transient = _ec['server_transient'] or _ec['compress_fail']
                     is_image_schema_error = _ec['image_schema']
