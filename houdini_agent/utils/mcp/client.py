@@ -1443,6 +1443,29 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
             tmp_dir = tempfile.gettempdir()
             tmp_file = os.path.join(tmp_dir, f"houdini_viewport_{int(time.time() * 1000)}.jpg")
 
+            viewport = viewer.curViewport()
+            # 可选：从指定相机视角截图，截完恢复视口原来的相机 / 自由视角
+            cam_path = str(args.get("camera") or "").strip()
+            restore = None
+            if cam_path:
+                cam_node = hou.node(cam_path)
+                if cam_node is None:
+                    return {"success": False, "error": f"相机节点不存在: {cam_path}"}
+                if not isinstance(cam_node, hou.ObjNode):
+                    return {"success": False, "error": f"{cam_path} 不是相机或灯光（需要 /obj 下的对象节点）"}
+                prev_cam = viewport.camera()
+                prev_view = viewport.defaultCamera().stash() if prev_cam is None else None
+
+                def restore():
+                    if prev_cam is not None:
+                        viewport.setCamera(prev_cam)
+                    else:
+                        viewport.useDefaultCamera()
+                        if prev_view is not None:
+                            viewport.setDefaultCamera(prev_view)
+
+                viewport.setCamera(cam_node)
+
             # 使用 flipbook 截取单帧
             try:
                 flip_settings = viewer.flipbookSettings().stash()
@@ -1450,13 +1473,16 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
                 flip_settings.frameRange((current_frame, current_frame))
                 flip_settings.resolution((width, height))
                 flip_settings.outputToMPlay(False)
-
-                # 执行单帧截图
-                viewport = viewer.curViewport()
                 viewer.flipbook(viewport, flip_settings)
             except Exception as e:
                 # 某些 Houdini 版本可能不支持 flipbook API
                 return {"success": False, "error": f"Flipbook 截图失败: {e}"}
+            finally:
+                if restore is not None:
+                    try:
+                        restore()
+                    except Exception as e:
+                        print(f"[MCP Client] 恢复视口相机失败: {e}")
 
             # 读取生成的图片
             if not os.path.exists(tmp_file):
@@ -1494,10 +1520,12 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
             cam_info = ""
             try:
-                vp = viewer.curViewport()
-                cam = vp.camera()
-                if cam:
-                    cam_info = f", camera={cam.path()}"
+                if cam_path:
+                    cam_info = f", camera={cam_path}（已恢复原视口）"
+                else:
+                    cam = viewer.curViewport().camera()
+                    if cam:
+                        cam_info = f", camera={cam.path()}"
             except Exception:
                 pass
 

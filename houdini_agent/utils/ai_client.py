@@ -939,6 +939,10 @@ HOUDINI_TOOLS = [
                     "output_path": {
                         "type": "string",
                         "description": "可选：保存截图到指定文件路径（如 $HIP/snapshot.jpg）。未指定时截图仅传给模型做视觉分析。"
+                    },
+                    "camera": {
+                        "type": "string",
+                        "description": "可选：从这个相机（或灯光）视角截图，如 /obj/CAM_OVERVIEW；截完把视口恢复原状。要换视角检查效果时用它，不要用 execute_python 改视口相机"
                     }
                 },
                 "required": []

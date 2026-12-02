@@ -28,15 +28,28 @@ function collect(blocks: Block[]): Step[] {
     else if (b.kind === "thinking_group") {
       for (const s of b.steps || []) out.push(think(s.text || "", s.preview || "", s.dur));
     } else if (b.kind === "exec") {
+      // execute_python / execute_shell 的代码与输出（shells）放回它自己那一行的位置，
+      // 而不是整组工具之后再补一张卡——否则同一轮里后调用的工具会排到它前面，且同一调用出现两次。
+      const shells = (b.shells || []).filter(Boolean);
+      const used = new Set<number>();
+      const shellStep = (s: any): ShellStep => ({ kind: "shell", py: s.shellKind === "execute_python", code: String(s.code || ""), out: String((s.error && String(s.error).length ? s.error : s.output) || ""), success: s.success !== false });
       for (const r of b.tools || []) {
         if (!r) continue;
-        if (r.state === "think") out.push(think(r.detail || "", r.arg || "", r.time));
-        else out.push({ kind: "tool", name: String(r.name || ""), arg: String(r.arg || ""), time: String(r.time || ""), state: String(r.state || "ok"), detail: String(r.detail || "") });
+        if (r.state === "think") {
+          out.push(think(r.detail || "", r.arg || "", r.time));
+          continue;
+        }
+        if (r.state !== "run" && (r.name === "execute_python" || r.name === "execute_shell")) {
+          const j = shells.findIndex((s: any, i: number) => !used.has(i) && s.shellKind === r.name);
+          if (j >= 0) {
+            used.add(j);
+            out.push(shellStep(shells[j]));
+            continue;
+          }
+        }
+        out.push({ kind: "tool", name: String(r.name || ""), arg: String(r.arg || ""), time: String(r.time || ""), state: String(r.state || "ok"), detail: String(r.detail || "") });
       }
-      for (const s of b.shells || []) {
-        if (!s) continue;
-        out.push({ kind: "shell", py: s.shellKind === "execute_python", code: String(s.code || ""), out: String((s.error && String(s.error).length ? s.error : s.output) || ""), success: s.success !== false });
-      }
+      shells.forEach((s: any, i: number) => { if (!used.has(i)) out.push(shellStep(s)); });
     } else if (b.kind === "shell") {
       out.push({ kind: "shell", py: b.shellKind === "execute_python", code: String(b.code || ""), out: String((b.error && String(b.error).length ? b.error : b.output) || ""), success: b.success !== false });
     }
@@ -173,6 +186,7 @@ export const ProcessSection = memo(function ProcessSection({ blocks, live }: { b
   const [override, setOverride] = useState<boolean | null>(null);
 
   const tools = all.filter((s): s is ToolStep => s.kind === "tool");
+  const nTools = tools.length + all.filter((s) => s.kind === "shell").length;
   const thinkSecs = all.reduce((a, s) => a + (s.kind === "think" ? s.secs : 0), 0);
   const nThink = all.filter((s) => s.kind === "think").length;
   const warns = tools.filter((s) => s.state === "warn").length;
@@ -196,7 +210,7 @@ export const ProcessSection = memo(function ProcessSection({ blocks, live }: { b
   } else {
     const parts: string[] = [];
     if (nThink) parts.push(thinkSecs > 0 ? t(L, "思考 ", "Thought for ") + fmtSecs(thinkSecs, L) : t(L, "思考过程", "Thinking"));
-    if (tools.length) parts.push(t(L, `运行 ${tools.length} 个工具`, `ran ${tools.length} tool${tools.length > 1 ? "s" : ""}`));
+    if (nTools) parts.push(t(L, `运行 ${nTools} 个工具`, `ran ${nTools} tool${nTools > 1 ? "s" : ""}`));
     if (!parts.length) parts.push(t(L, "运行脚本", "Ran scripts"));
     title = parts.join(" · ");
     if (L === "en") title = title.charAt(0).toUpperCase() + title.slice(1);

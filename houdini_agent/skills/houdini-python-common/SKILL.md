@@ -96,6 +96,17 @@ one undo group, and a call that raises is rolled back automatically.
 Never call `hou.undos.performUndo()` from agent code — it undoes whatever is on
 TOP of the stack, often the user's own edits.
 
+## Viewport camera
+
+- To capture from a camera's point of view use `capture_viewport(camera=...)`;
+  it restores the viewport afterwards. Don't rewire the viewport for a screenshot.
+- `vp = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer).curViewport()`;
+  `vp.setCamera(node)` looks through a camera; `vp.camera()` is that node or None.
+- While looking through a camera, `vp.defaultCamera()` belongs to it and editing
+  it raises "Cannot change an unlocked camera". Detach first with
+  `vp.useDefaultCamera()` (the view stays where it was), then
+  `v = vp.defaultCamera(); v.setPivot(...); vp.setDefaultCamera(v)`.
+
 ## Thread-safety
 
 HOM is not thread-safe: call hou.* from the main thread (or the app's
