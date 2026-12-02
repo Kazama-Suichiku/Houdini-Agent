@@ -116,7 +116,6 @@ export const mockRows: Row[] = [
         { state: "ok", name: "create_node", arg: "/stage · distantlight", time: "0.4s", detail: "ok" },
         { state: "run", name: "capture_viewport", arg: "1280×720", time: "", detail: "" },
       ], shells: [] },
-      { kind: "codepreview", code: "float h = @P.y;\nf@snow = smooth(1200, 1500, h);\nf@snow *= 1 - fit(f@slope, 25, 45, 0, 1);" },
       { kind: "mystery_kind", foo: 1 },
       { kind: "prose", md: "错误：上游接口超时（504）", notice: "error", hint: "网络不稳定时可以稍后点「重新生成」再试。" },
     ],

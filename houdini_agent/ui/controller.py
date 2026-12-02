@@ -61,7 +61,7 @@ class Controller(
     _sigTodo = Signal(str)                # json -> add/update a todo card
     _sigShell = Signal(str)               # json -> add a python/system shell block
     _sigStatus = Signal(str)              # phase -> status bar (queued from worker)
-    _sigPreview = Signal(str, str)        # tool_name, code -> streaming code preview
+    _sigPreview = Signal(str, str)        # tool_name, 参数累计 JSON -> 过程组里先出现运行中的工具行
     _sigPlanStream = Signal(str)          # accumulated create_plan json -> live plan card
     _sigInfo = Signal(str, str)           # title, body -> info dialog
     _sigSub = Signal(str, str)            # worker -> main: ChatGPT 订阅状态事件 (kind, json)
@@ -2830,7 +2830,8 @@ class Controller(
         self._todo_block = None
         self._meshy_ops = {}            # op id -> Meshy progress block dict
         self._meshy_turn_cache = {}     # tool+args signature -> result (per-run dedup)
-        self._preview_block = None      # streaming VEX preview
+        self._streaming = None          # 正在写参数的工具行 {"row", "len"}
+        self._streamed_rows = []        # 参数已写完、等执行认领的工具行（按顺序）
         self._planstream_block = None   # streaming plan preview
         self._think_text = ""
         self._prose_text = ""
@@ -3452,23 +3453,53 @@ class Controller(
         self._exec_block["label"] = "Completed · %d tools" % len(self._exec_block.get("tools", []))
         self._flush()
 
-    # ---- streaming code preview (on_tool_args_delta) ----
+    # ---- 模型正在写工具调用（on_tool_args_delta） ----
+    _PARTIAL_STR = re.compile(r'"(\w+)"\s*:\s*"((?:[^"\\]|\\.)*)')
+
+    @classmethod
+    def _partial_args(cls, acc):
+        """流式中的参数 JSON（多半不完整）→ 尽量取出已写出的字符串字段。"""
+        try:
+            d = json.loads(acc)
+            return d if isinstance(d, dict) else {}
+        except ValueError:
+            pass
+        out = {}
+        for k, v in cls._PARTIAL_STR.findall(acc or ""):
+            try:
+                out[k] = json.loads('"%s"' % v)
+            except ValueError:
+                out[k] = v
+        return out
+
     @Slot(str, str)
-    def _ui_preview(self, name, code):
-        if self._preview_block is None:
-            self._preview_block = {"kind": "codepreview", "code": code}
-            self._blocks.append(self._preview_block)
-        else:
-            self._preview_block["code"] = code
+    def _ui_preview(self, name, acc):
+        """对齐 Claude：模型一开始写某个工具调用，过程组里就出现这个工具的运行行（名字 + 参数摘要），
+        之后执行沿用同一行。不再把参数 JSON 当代码块实时铺在正文里。"""
+        self._touch_activity()
+        st = self._streaming
+        if st is None or st["row"]["name"] != name or len(acc) < st["len"]:
+            self._close_think()
+            self._ensure_exec()
+            row = {"state": "run", "name": name, "arg": "", "time": "", "detail": ""}
+            self._exec_block["tools"].append(row)
+            self._streamed_rows.append(row)
+            st = self._streaming = {"row": row, "len": 0}
+            n_tools = sum(1 for r in self._exec_block["tools"] if r.get("state") != "think")
+            self._exec_block["label"] = "正在运行 %d 个工具…" % n_tools
+        st["len"] = len(acc)
+        st["row"]["arg"] = self._arg_preview(self._partial_args(acc))
+        self._sigStatus.emit("tool:" + name)
         self._flush()
 
-    def _clear_preview(self):
-        if self._preview_block is not None:
-            try:
-                self._blocks.remove(self._preview_block)
-            except ValueError:
-                pass
-            self._preview_block = None
+    def _drop_unclaimed_rows(self):
+        """写了参数却没有执行的调用（被截断丢弃 / 停在参数里）：从过程组里拿掉。"""
+        for row in self._streamed_rows:
+            for b in self._blocks:
+                if b.get("kind") == "exec" and row in (b.get("tools") or []):
+                    b["tools"].remove(row)
+        self._streamed_rows = []
+        self._streaming = None
 
     @staticmethod
     def _json_string(s):
@@ -3793,8 +3824,8 @@ class Controller(
     def _arg_preview(a):
         if not isinstance(a, dict) or not a:
             return ""
-        keys = ("node_type", "node_name", "name", "param_name", "value", "path",
-                "parent_path", "node_path", "code", "command", "keyword", "description", "query")
+        keys = ("node_type", "node_name", "name", "param_name", "value", "path", "file_path", "pattern",
+                "parent_path", "node_path", "code", "command", "keyword", "description", "query", "prompt", "url")
         parts = []
         for k in keys:
             if k in a and a[k] not in (None, ""):
@@ -3960,6 +3991,14 @@ class Controller(
     @Slot(str, str)
     def _ui_tool_call(self, name, arg):
         self._touch_activity()
+        self._streaming = None
+        # 参数流式阶段已经建好的行：认领它（同名、按顺序），不重复加行
+        row = next((r for r in self._streamed_rows if r["name"] == name), None)
+        if row is not None:
+            self._streamed_rows.remove(row)
+            row["arg"] = arg
+            self._flush()
+            return
         self._close_think()
         self._ensure_exec()
         self._exec_block["tools"].append({"state": "run", "name": name, "arg": arg, "time": "", "detail": ""})
@@ -3979,7 +4018,6 @@ class Controller(
                     break
             n = sum(1 for r in self._exec_block["tools"] if r.get("state") != "think")
             self._exec_block["label"] = "已运行 %d 个工具" % n
-        self._clear_preview()
         self._flush()
 
     def _mark_stopped(self):
@@ -4022,7 +4060,7 @@ class Controller(
         self._cook_suspended = False
         self._status_phase = ""
         self.statusChanged.emit()
-        self._clear_preview()
+        self._drop_unclaimed_rows()
         self._close_think()
         # re-render the final answer as markdown + highlighted code blocks
         # 正文最终解析（节点链接以最新场景为准），在原位定稿；停止 / 出错提示条再接在它后面

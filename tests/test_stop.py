@@ -98,3 +98,27 @@ def test_controller_marks_running_things_stopped():
     assert c._blocks[3]["done"] and c._blocks[3]["summary"] == "已停止"
     c._ui_meshy_progress('{"op": "img1", "progress": 80}')     # 迟到的进度不覆盖
     assert c._blocks[3]["summary"] == "已停止"
+
+
+def test_tool_row_appears_while_arguments_stream():
+    """对齐 Claude：模型写工具参数时过程组里就有这个工具的运行行；执行沿用同一行；
+    参数写到一半就没下文的调用（被截断 / 停止）在回合结束时拿掉。不再出现参数 JSON 代码块。"""
+    from PySide6.QtWidgets import QApplication
+    from houdini_agent.ui.controller import ChatModel, Controller
+    QApplication.instance() or QApplication([])
+    c = Controller(ChatModel(), use_backend=False)
+    c._blocks, c._exec_block, c._think_block = [], None, None
+    c._streaming, c._streamed_rows = None, []
+    c._ui_preview("glob_files", '{"pattern": "**/bld_te')
+    c._ui_preview("glob_files", '{"pattern": "**/bld_tex_process.py", "path": "D:/Hou')
+    rows = c._blocks[0]["tools"]
+    assert len(rows) == 1 and rows[0]["state"] == "run" and rows[0]["arg"].startswith("D:/Hou")
+    assert not any(b.get("kind") == "codepreview" for b in c._blocks)
+    c._ui_tool_call("glob_files", "**/bld_tex_process.py")
+    assert len(rows) == 1 and rows[0]["arg"] == "**/bld_tex_process.py"
+    c._ui_tool_result("glob_files", True, "1 个文件")
+    assert rows[0]["state"] == "ok"
+    c._ui_preview("execute_python", '{"code": "import hou')     # 写到一半被截断，没有执行
+    assert len(rows) == 2
+    c._drop_unclaimed_rows()
+    assert [r["name"] for r in rows] == ["glob_files"]

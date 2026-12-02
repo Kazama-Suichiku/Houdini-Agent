@@ -10,7 +10,7 @@ import { CodeBlock } from "../markdown/CodeBlock";
 import { copyText, fileUrl } from "../markdown/links";
 import { ProcessSection } from "./Process";
 import {
-  AskCard, CodePreview, CompactionDivider, ConceptCard, ConfirmCard, FallbackBlock, ImageCard, MeshyCard,
+  AskCard, CompactionDivider, ConceptCard, ConfirmCard, FallbackBlock, ImageCard, MeshyCard,
   NodeOpCard, NodeOpGroupCard, ProseBlock, TodoCard,
 } from "./cards";
 import { PlanCard, PlanStreamCard } from "./Plan";
@@ -125,7 +125,6 @@ function renderBlock(b: Block): ReactNode {
   switch (b?.kind) {
     case "prose": return <ProseBlock block={b} />;
     case "code": return <CodeBlock code={String(b.code || "")} lang={b.lang} />;
-    case "codepreview": return <CodePreview block={b} />;
     case "todo": return <TodoCard block={b} />;
     case "nodeop": return <NodeOpCard block={b} />;
     case "nodeop_group": return <NodeOpGroupCard block={b} />;

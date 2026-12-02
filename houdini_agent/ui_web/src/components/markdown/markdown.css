@@ -80,7 +80,6 @@
   border-bottom: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-muted);
 }
 .md-code-lang { font-family: var(--font-mono); letter-spacing: 0.02em; }
-.md-code-live { font-size: var(--fs-xs); }
 .md-code-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .md-code-btn {
   display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;

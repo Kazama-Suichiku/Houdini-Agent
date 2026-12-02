@@ -4,7 +4,7 @@
 export type Json = any;
 
 export interface Block {
-  kind: string; // thinking | thinking_group | exec | prose | code | codepreview | todo | nodeop | nodeop_group
+  kind: string; // thinking | thinking_group | exec | prose | code | todo | nodeop | nodeop_group
   //               | image | concept | meshy | confirm | askq | compaction | queued | ...
   [k: string]: Json;
 }

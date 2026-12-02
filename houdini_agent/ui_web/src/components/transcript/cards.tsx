@@ -11,7 +11,6 @@ import { useCtl } from "../../store";
 import { Button, Spinner, Tooltip, cx, pushToast } from "../ui";
 import { Markdown } from "../markdown/Markdown";
 import { LegacyHtml } from "../markdown/LegacyHtml";
-import { CodeBlock } from "../markdown/CodeBlock";
 import { fileUrl, focusNode } from "../markdown/links";
 import { openLightbox } from "./Lightbox";
 
@@ -550,14 +549,6 @@ export const CompactionDivider = memo(function CompactionDivider({ block }: { bl
       <span className="tr-compaction-line" />
     </div>
   );
-});
-
-/* ---------------- 实时代码预览 ---------------- */
-
-export const CodePreview = memo(function CodePreview({ block }: { block: Block }) {
-  const code = String(block.code || "");
-  const lang = block.lang || (/@\w|\bf@|\bv@|\bfloat\b|\bvector\b/.test(code) ? "vex" : /\bhou\.|\bimport\b|\bdef\b/.test(code) ? "python" : "vex");
-  return <CodeBlock code={code} lang={lang} streaming actions={false} />;
 });
 
 /* ---------------- 兜底 ---------------- */

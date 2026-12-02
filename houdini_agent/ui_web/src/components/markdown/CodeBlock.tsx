@@ -9,9 +9,7 @@ import { copyText } from "./links";
 const LABEL: Record<string, string> = { vex: "VEX", python: "Python", json: "JSON", bash: "Shell", powershell: "PowerShell", c: "C" };
 
 /** 代码卡：顶栏（语言 + 复制 + Artifact / 新建 Wrangle）+ 高亮正文（横向滚动，不折行） */
-export const CodeBlock = memo(function CodeBlock({ code, lang, streaming, actions = true }: {
-  code: string; lang?: string; streaming?: boolean; actions?: boolean;
-}) {
+export const CodeBlock = memo(function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   const L = useLang();
   const n = normLang(lang);
   const rawLang = (lang || "").trim();
@@ -20,7 +18,7 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, streaming, action
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const isVex = n === "vex";
-  const canArtifact = actions && (isVex || n === "python" || n === "c");
+  const canArtifact = isVex || n === "python" || n === "c";
 
   const onCopy = async () => {
     if (await copyText(code, false)) {
@@ -31,10 +29,9 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, streaming, action
   };
 
   return (
-    <div className={"md-code" + (streaming ? " is-streaming" : "")}>
+    <div className="md-code">
       <div className="md-code-head">
         <span className="md-code-lang">{label}</span>
-        {streaming && <span className="md-code-live shimmer-text">{t(L, "正在写入…", "Writing…")}</span>}
         <span className="md-code-actions">
           {canArtifact && (
             <Tooltip label={t(L, "在 Artifact 面板中打开（可编辑并写入节点）", "Open in Artifact panel")}>
@@ -44,7 +41,7 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, streaming, action
               </button>
             </Tooltip>
           )}
-          {actions && isVex && (
+          {isVex && (
             <Tooltip label={t(L, "用这段 VEX 新建 Attribute Wrangle 节点", "Create an Attribute Wrangle from this VEX")}>
               <button className="md-code-btn" onClick={() => call("createWrangle", code).catch(() => undefined)}>
                 <Plus size={13} /><span>Wrangle</span>
