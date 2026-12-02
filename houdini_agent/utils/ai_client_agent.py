@@ -1182,7 +1182,7 @@ class AIClientAgentMixin:
                 'set_node_parameter', 'batch_set_parameters', 'execute_python',
                 'run_skill', 'layout_nodes', 'collapse_into_subnet',
                 'save_hip', 'switch_houdini_instance', 'run_in_houdini_instance',
-                'transfer_nodes_between_instances',
+                'transfer_nodes_between_instances', 'edit_node_code',
             })
             has_mutation = any(
                 pc[1] in _SCENE_MUTATING_TOOLS

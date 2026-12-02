@@ -9,6 +9,37 @@ except Exception:
     hou = None  # type: ignore
 
 
+_EXEC_FILENAME = "<execute_python>"
+
+
+def _format_exec_error(exc, code):
+    """execute_python 的报错：只保留用户代码里的调用栈，并点明出错的那一行。
+    裸 assert / 空消息异常（AssertionError()）单看类型名毫无信息，必须带上源码行。"""
+    import traceback
+    tb = exc.__traceback__
+    while tb is not None and tb.tb_frame.f_code.co_filename != _EXEC_FILENAME:
+        tb = tb.tb_next
+    lines = code.splitlines()
+    loc_no = None
+    t = tb
+    while t is not None:
+        if t.tb_frame.f_code.co_filename == _EXEC_FILENAME:
+            loc_no = t.tb_lineno
+        t = t.tb_next
+    msg = str(exc).strip()
+    head = "%s: %s" % (type(exc).__name__, msg) if msg else type(exc).__name__
+    parts = [head]
+    if loc_no and 0 < loc_no <= len(lines):
+        src = lines[loc_no - 1].strip()
+        if isinstance(exc, AssertionError) and not msg:
+            parts.append("第 %d 行的断言不成立: %s" % (loc_no, src))
+        else:
+            parts.append("出错位置: 第 %d 行: %s" % (loc_no, src))
+    if tb is not None:
+        parts.append("".join(traceback.format_exception(type(exc), exc, tb)).rstrip())
+    return "\n".join(parts)
+
+
 class ExecOpsMixin:
     """Python execution, shell execution, file operations."""
 
@@ -109,10 +140,14 @@ class ExecOpsMixin:
             # ★ 安装超时 trace
             sys.settrace(_trace_timeout)
 
+            # 源码登记到 linecache：traceback 才能显示出错那一行的代码
+            import linecache
+            linecache.cache[_EXEC_FILENAME] = (len(code), None, code.splitlines(True), _EXEC_FILENAME)
+
             # 先 compile 静态判定表达式/语句，避免「先 eval 炸 SyntaxError
             # 再 exec」产生双重 traceback，误导模型以为代码有语法问题
             try:
-                tree = compile(code, "<string>", "eval")
+                tree = compile(code, _EXEC_FILENAME, "eval")
             except SyntaxError:
                 tree = None
             except (MemoryError, RecursionError, ValueError):
@@ -122,11 +157,12 @@ class ExecOpsMixin:
                 result["return_value"] = self._safe_repr(return_value)
             else:
                 try:
-                    exec(code, exec_ns)
+                    exec(compile(code, _EXEC_FILENAME, "exec"), exec_ns)
                 except SyntaxError as e:
+                    _src = (e.text or "").rstrip()
                     result["error"] = (
-                        f"SyntaxError: {e.msg} (line {e.lineno})\n"
-                        f"{traceback.format_exc()}"
+                        f"SyntaxError: {e.msg}（第 {e.lineno} 行）"
+                        + (f"\n    {_src}" if _src else "")
                     )
                     result["output"] = captured_output.getvalue()
                     result["execution_time"] = time.time() - start_time
@@ -155,7 +191,7 @@ class ExecOpsMixin:
             return False, result
 
         except Exception as e:
-            result["error"] = f"{type(e).__name__}: {str(e)}\n{traceback.format_exc()}"
+            result["error"] = _format_exec_error(e, code)
             result["output"] = captured_output.getvalue()
             result["execution_time"] = time.time() - start_time
             return False, result

@@ -86,14 +86,15 @@ operation failed and why.
 ## Undo / batching
 
 ```python
-hou.undos.group_label = "agent: build tower"   # set label before
-with hou.undos.group():   # not available as context mgr in all builds —
-    ...                    # canonical form is beginGroup/endGroup pairs
+with hou.undos.group("agent: build tower"):   # one Ctrl+Z undoes the whole block
+    ...
 ```
 
-Canonical: `hou.undos.beginGroup("label")` … `hou.undos.endGroup()` in
-try/finally. Never call `hou.undos.performUndo()` from agent code — it undoes
-whatever is on TOP of the stack, often the user's own edits.
+`hou.undos.group(label)` is the only grouping API (a context manager);
+`beginGroup` / `endGroup` do not exist. Each `execute_python` call is already
+one undo group, and a call that raises is rolled back automatically.
+Never call `hou.undos.performUndo()` from agent code — it undoes whatever is on
+TOP of the stack, often the user's own edits.
 
 ## Thread-safety
 
@@ -107,7 +108,7 @@ marshaled queue). Background threads must not touch hou directly.
   for cook mode; `hou.applicationVersionString()`.
 - `hou.selectedNodes()`; `hou.copyNodesTo(nodes, dest)`;
   `hou.moveNodesTo(...)`.
-- `hou.undos.group_label` + groups; `hou.InterruptableOperation` for
+- `hou.undos.group(label)`; `hou.InterruptableOperation` for
   long python loops (gives progress + cancel).
 
 ## Node creation specifics

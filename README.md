@@ -70,7 +70,7 @@ User request → model → tool calls → results → more tool calls → … �
 
 ## Tools
 
-92 built-in tools, plus tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
+94 built-in tools, plus tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
 
 ### Node Operations
 
@@ -89,6 +89,8 @@ User request → model → tool calls → results → more tool calls → … �
 | `rename_node` | Rename a node |
 | `set_parm_expression` | Put an HScript or Python expression on a parameter |
 | `set_keyframes` | Key a parameter (frame, value, optional slope) |
+| `read_node_code` | Read a node's code (Wrangle VEX, Python SOP) verbatim with line numbers |
+| `edit_node_code` | Exact string replacement in a node's code; requires reading it first, shows the original lines when `old_string` does not match, edits inside locked HDAs only with `allow_hda_edit` |
 | `save_hip` | Save the current .hip (optionally to a new path) |
 | `undo_redo` | Undo or redo |
 | `save_as_hda` | Save a subnet (or a set of nodes collapsed into one) as an HDA |
@@ -126,7 +128,7 @@ User request → model → tool calls → results → more tool calls → … �
 
 | Tool | Description |
 |------|-------------|
-| `execute_python` | Run Python with `hou` in Houdini; long output is paged |
+| `execute_python` | Run Python with `hou` in Houdini; long output is paged. Each call is one undo group; a call that raises is rolled back and the error names the failing line |
 | `execute_shell` | Run a shell command in the app process (not inside Houdini), with `$HFS/bin` on `PATH` and `HIP` / `HIPFILE` set; foreground timeout up to 600 s, or `run_in_background` for long jobs |
 | `run_rop` | Render / write out a ROP or cache node in a separate hython process from a snapshot of the scene, so Houdini stays responsive; runs in the background by default |
 | `get_background_job` | Status and output tail of background jobs |
@@ -239,7 +241,7 @@ Each generation shows a progress card; a running generation can be **moved to th
 
 ## Permissions & Safety
 
-- **Confirm before run** — toggled in the composer or in Settings › Sessions (off by default). When on, these tools wait for approval: `create_node`, `create_nodes_batch`, `create_wrangle_node`, `delete_node`, `set_node_parameter`, `batch_set_parameters`, `connect_nodes`, `copy_node`, `execute_python`, `execute_shell`, `save_hip`, `run_skill`, `repair_houdini_connection`, `transfer_nodes_between_instances`, `write_file`, `edit_file`, `stop_background_job`, `run_rop`, `save_as_hda`, `set_node_flags`, `rename_node`, `set_parm_expression`, `set_keyframes`, `restore_checkpoint`, `create_skill`, `update_skill`, `schedule_task`, every plugin tool and every external MCP tool. Writes inside the memory folders are not gated. "Always allow this session" adds a tool to a per-session allow list.
+- **Confirm before run** — toggled in the composer or in Settings › Sessions (off by default). When on, these tools wait for approval: `create_node`, `create_nodes_batch`, `create_wrangle_node`, `delete_node`, `set_node_parameter`, `batch_set_parameters`, `connect_nodes`, `copy_node`, `execute_python`, `execute_shell`, `save_hip`, `run_skill`, `repair_houdini_connection`, `transfer_nodes_between_instances`, `write_file`, `edit_file`, `stop_background_job`, `run_rop`, `save_as_hda`, `set_node_flags`, `rename_node`, `set_parm_expression`, `set_keyframes`, `edit_node_code`, `restore_checkpoint`, `create_skill`, `update_skill`, `schedule_task` and every external MCP tool. Writes inside the memory folders are not gated. "Always allow this session" adds a tool to a per-session allow list.
 - **Read-only modes** — Ask and the Plan planning phase only offer read-only tools; `run_subagent` refuses `general` subagents there.
 - **Deny list** (`core/permissions.py`) — one rule table for both `execute_python` and `execute_shell`: recursive deletes, disk formatting, registry edits, shutdown, privilege elevation, `os.system` / `subprocess` / `__import__` from Python, `hou.exit`, `hou.hipFile` clear/save/load, and file writes from `execute_python` are refused. The refusal tells the model that the action did not run, not to work around the rule, which tool to use instead (`write_file` / `edit_file`, `execute_shell`, `save_hip`, `restore_checkpoint`, `close_houdini_instance`, …), and to carry on with the rest of the work.
 - **Undo** — scene-changing tools run inside a Houdini undo group; node-operation rows offer Undo, and scene checkpoints allow a full rollback.

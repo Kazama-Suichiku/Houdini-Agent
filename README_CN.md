@@ -70,7 +70,7 @@
 
 ## 工具
 
-92 个内置工具，另有外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
+94 个内置工具，另有外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
 
 ### 节点操作
 
@@ -89,6 +89,8 @@
 | `rename_node` | 重命名节点 |
 | `set_parm_expression` | 给参数设置 HScript 或 Python 表达式 |
 | `set_keyframes` | 给参数打关键帧（帧、值、可选斜率） |
+| `read_node_code` | 原样读取节点代码（Wrangle 的 VEX、Python SOP），带行号 |
+| `edit_node_code` | 精确替换节点代码中的一段；必须先读，`old_string` 匹配不上时给出原文行，锁定 HDA 内的节点需 `allow_hda_edit` |
 | `save_hip` | 保存当前 .hip（可另存到新路径） |
 | `undo_redo` | 撤销或重做 |
 | `save_as_hda` | 把 subnet（或先折叠成 subnet 的一组节点）保存为 HDA |
@@ -126,7 +128,7 @@
 
 | 工具 | 说明 |
 |------|------|
-| `execute_python` | 在 Houdini 中执行带 `hou` 的 Python；长输出分页 |
+| `execute_python` | 在 Houdini 中执行带 `hou` 的 Python；长输出分页。每次调用是一个撤销组；中途报错会整体回滚，报错指出出错的那一行 |
 | `execute_shell` | 在程序进程（不在 Houdini 内）执行 Shell 命令，`PATH` 已含 `$HFS/bin` 并设置 `HIP` / `HIPFILE`；前台超时最长 600 秒，长任务用 `run_in_background` |
 | `run_rop` | 基于场景快照在独立 hython 进程中渲染 / 写出 ROP 或缓存节点，Houdini 不会卡住；默认后台运行 |
 | `get_background_job` | 后台任务的状态和输出尾部 |
@@ -239,7 +241,7 @@
 
 ## 权限与安全
 
-- **执行前确认** — 在输入框或 设置 › 会话 中切换（默认关闭）。开启后以下工具需要批准：`create_node`、`create_nodes_batch`、`create_wrangle_node`、`delete_node`、`set_node_parameter`、`batch_set_parameters`、`connect_nodes`、`copy_node`、`execute_python`、`execute_shell`、`save_hip`、`run_skill`、`repair_houdini_connection`、`transfer_nodes_between_instances`、`write_file`、`edit_file`、`stop_background_job`、`run_rop`、`save_as_hda`、`set_node_flags`、`rename_node`、`set_parm_expression`、`set_keyframes`、`restore_checkpoint`、`create_skill`、`update_skill`、`schedule_task`、所有插件工具和所有外部 MCP 工具。记忆目录内的写入不需要确认。「本会话始终允许」会把该工具加入本会话白名单。
+- **执行前确认** — 在输入框或 设置 › 会话 中切换（默认关闭）。开启后以下工具需要批准：`create_node`、`create_nodes_batch`、`create_wrangle_node`、`delete_node`、`set_node_parameter`、`batch_set_parameters`、`connect_nodes`、`copy_node`、`execute_python`、`execute_shell`、`save_hip`、`run_skill`、`repair_houdini_connection`、`transfer_nodes_between_instances`、`write_file`、`edit_file`、`stop_background_job`、`run_rop`、`save_as_hda`、`set_node_flags`、`rename_node`、`set_parm_expression`、`set_keyframes`、`edit_node_code`、`restore_checkpoint`、`create_skill`、`update_skill`、`schedule_task` 和所有外部 MCP 工具。记忆目录内的写入不需要确认。「本会话始终允许」会把该工具加入本会话白名单。
 - **只读模式** — Ask 模式和 Plan 规划阶段只提供只读工具；此时 `run_subagent` 拒绝 `general` 子代理。
 - **拦截规则**（`core/permissions.py`）— `execute_python` 与 `execute_shell` 共用一张规则表：递归删除、格式化磁盘、改注册表、关机、提权，以及 Python 中的 `os.system` / `subprocess` / `__import__`、`hou.exit`、`hou.hipFile` 清空/保存/加载和 `execute_python` 写文件都会被拒绝。拒绝信息会告诉模型：该操作没有执行、不要换写法绕过规则、应改用哪个工具（`write_file` / `edit_file`、`execute_shell`、`save_hip`、`restore_checkpoint`、`close_houdini_instance` 等），并继续完成其余工作。
 - **撤销** — 修改场景的工具在 Houdini 撤销组内执行；节点操作行提供撤销，场景检查点支持整体回滚。

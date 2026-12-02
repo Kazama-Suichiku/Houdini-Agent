@@ -328,6 +328,11 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
                     is_default = (current == default) if current is not None and default is not None else None
                     marker = "" if is_default else " *"  # * 标记非默认值
+                    if isinstance(current, str) and "\n" in current:
+                        current = '<%d 行文本，原文用 read_node_code(node_path="%s", parm_name="%s")>' % (
+                            current.count("\n") + 1, node_path, name)
+                    if isinstance(default, str) and "\n" in default:
+                        default = "<%d 行文本>" % (default.count("\n") + 1)
 
                     lines.append(
                         f"- {name} ({ptype}, {label}): "
@@ -1271,7 +1276,10 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
     })
 
     def _append_usage_hint(self, tool_name: str, error_msg: str) -> str:
-        """在错误消息末尾附加工具的正确调用方式，以及查阅文档的建议"""
+        """在错误消息末尾附加工具的正确调用方式，以及查阅文档的建议。
+        execute_python / execute_shell 的失败是代码自身的运行错误，附「正确调用方式」只会误导。"""
+        if tool_name in ("execute_python", "execute_shell"):
+            return error_msg
         parts = [error_msg]
 
         usage = self._TOOL_USAGE.get(tool_name)

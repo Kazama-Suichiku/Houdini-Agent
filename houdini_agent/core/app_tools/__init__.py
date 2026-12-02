@@ -36,6 +36,7 @@ _MODULE_NAMES = (
     "mcp_external",    # mcp__<server>__<tool>
     "memory_tools",    # save_memory / forget_memory
     "houdini_extra",   # get_geometry_info 兜底 / run_rop / capture_houdini_window / save_as_hda
+    "node_code",       # read_node_code / edit_node_code
     "checkpoints",     # scene checkpoint（list/restore）
     "skill_tools",     # create_skill
     "schedule_tools",  # schedule_task / list / cancel

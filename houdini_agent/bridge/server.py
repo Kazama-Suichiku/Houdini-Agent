@@ -273,14 +273,9 @@ def _import_items(payload):
         if parent is None:
             return {"success": False, "error": "目标实例中找不到父网络: %s" % parent_path}
         before = _snapshot_children(parent)
-        grouped = False
         try:
-            try:
-                hou.undos.beginGroup("Houdini Agent: transfer_nodes")
-                grouped = True
-            except Exception:
-                grouped = False
-            parent.loadItemsFromFile(file_path)
+            with undo_group(hou, "Houdini Agent: transfer_nodes"):
+                parent.loadItemsFromFile(file_path)
             after = _snapshot_children(parent)
             changes = _diff_children(before, after)
             created = [c["path"] for c in (changes or {}).get("created", [])]
@@ -298,12 +293,6 @@ def _import_items(payload):
         except Exception as exc:
             _log("import_items failed: %s\n%s" % (exc, traceback.format_exc()))
             return {"success": False, "error": str(exc)}
-        finally:
-            if grouped:
-                try:
-                    hou.undos.endGroup()
-                except Exception:
-                    pass
 
     return _main_thread(run)
 
@@ -318,6 +307,35 @@ _MUTATING = {
     "layout_nodes", "collapse_into_subnet", "undo_redo",
     "delete_selected", "save_hip",
 }
+
+
+_EXEC_SEQ = 0
+
+
+def undo_group(hou, label):
+    from .app_exec import undo_group as _ug
+    return _ug(hou, label)
+
+
+def _rollback_failed_exec(hou, label, mode0):
+    """execute_python 中途抛错：撤销本次调用已做的全部场景改动（含 HDA 解锁等），
+    并恢复被代码改掉的 cook 更新模式，避免场景停在「改了一半」的状态。返回给模型的说明。"""
+    notes = []
+    if label:
+        try:
+            if label in (hou.undos.undoLabels() or ()):
+                hou.undos.performUndo()
+                notes.append("本次调用在出错前已做的场景改动已全部撤销，场景回到调用前的状态。")
+        except Exception as exc:
+            notes.append("尝试撤销本次改动失败（%s），场景里可能留有部分改动，请先检查。" % exc)
+    if mode0 is not None:
+        try:
+            if hou.updateModeSetting() != mode0:
+                hou.setUpdateMode(mode0)
+                notes.append("cook 更新模式已恢复为调用前的设置。")
+        except Exception:
+            pass
+    return "\n".join(notes)
 
 
 def _target_network(kwargs):
@@ -376,20 +394,25 @@ def _execute_tool(payload):
 
     def run():
         import hou
+        global _EXEC_SEQ
         try:
             use_group = name in _MUTATING
             should_snap = name in _MUTATING and name not in ("save_hip", "set_node_parameter")
             target = _target_network(args) if should_snap else None
             before = _snapshot_children(target) if should_snap else {}
-            grouped = False
+            label = "Houdini Agent: %s" % name
+            mode0 = None
+            if name == "execute_python":
+                # 每次调用独立的撤销组名：失败回滚时能确认栈顶就是本次调用，绝不误撤用户自己的操作
+                _EXEC_SEQ += 1
+                label += " #%d" % _EXEC_SEQ
+                try:
+                    mode0 = hou.updateModeSetting()
+                except Exception:
+                    mode0 = None
             try:
-                if use_group:
-                    try:
-                        hou.undos.beginGroup("Houdini Agent: %s" % name)
-                        grouped = True
-                    except Exception:
-                        grouped = False
-                res = _mcp().execute_tool(name, args)
+                with undo_group(hou, label if use_group else ""):
+                    res = _mcp().execute_tool(name, args)
                 result = res if isinstance(res, dict) else {"success": False, "error": "tool returned non-dict"}
                 if should_snap and result.get("success"):
                     try:
@@ -398,16 +421,14 @@ def _execute_tool(payload):
                             result["_node_changes"] = changes
                     except Exception:
                         pass
-                return result
             except Exception as exc:
                 _log("Tool failed %s: %s\n%s" % (name, exc, traceback.format_exc()))
-                return {"success": False, "error": str(exc)}
-            finally:
-                if grouped:
-                    try:
-                        hou.undos.endGroup()
-                    except Exception:
-                        pass
+                result = {"success": False, "error": str(exc)}
+            if name == "execute_python" and not result.get("success"):
+                note = _rollback_failed_exec(hou, label, mode0)
+                if note:
+                    result["error"] = "%s\n\n%s" % (result.get("error") or "执行失败", note)
+            return result
         finally:
             _TOOL_INFLIGHT.release()   # 无论成败/排队后执行，都放行下一个调用
 

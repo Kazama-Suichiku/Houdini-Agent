@@ -103,7 +103,7 @@ class NetworkInspectMixin:
                             if snippet:
                                 code = snippet.eval()
                                 if code and code.strip():
-                                    node_info["vex_code"] = code.strip()
+                                    node_info["vex_code"] = code   # 原文不去空白：模型会照它写 edit_node_code 的 old_string
                         except Exception:
                             pass
                     # 也检测 python 脚本节点
@@ -114,7 +114,7 @@ class NetworkInspectMixin:
                                 if parm:
                                     code = parm.eval()
                                     if code and code.strip():
-                                        node_info["python_code"] = code.strip()
+                                        node_info["python_code"] = code
                                         break
                         except Exception:
                             pass
@@ -345,7 +345,7 @@ class NetworkInspectMixin:
                 code = node['vex_code']
                 code_lines = code.split('\n')
                 if len(code_lines) > 30:
-                    code = '\n'.join(code_lines[:30]) + f'\n// ... 共 {len(code_lines)} 行，已截断'
+                    code = '\n'.join(code_lines[:30]) + f'\n// ... 共 {len(code_lines)} 行，只显示前 30 行；完整原文用 read_node_code("{node["path"]}")'
                 wrangle_details.append(
                     f"#### `{node['name']}` VEX 代码:\n```vex\n{code}\n```"
                 )
@@ -353,7 +353,7 @@ class NetworkInspectMixin:
                 code = node['python_code']
                 code_lines = code.split('\n')
                 if len(code_lines) > 30:
-                    code = '\n'.join(code_lines[:30]) + f'\n# ... 共 {len(code_lines)} 行，已截断'
+                    code = '\n'.join(code_lines[:30]) + f'\n# ... 共 {len(code_lines)} 行，只显示前 30 行；完整原文用 read_node_code("{node["path"]}")'
                 wrangle_details.append(
                     f"#### `{node['name']}` Python 代码:\n```python\n{code}\n```"
                 )

@@ -44,6 +44,8 @@ MUTATING_TOOLS = frozenset({
     "delete_selected",
     # houdini_extra
     "save_as_hda", "set_node_flags", "rename_node", "set_parm_expression", "set_keyframes",
+    # node_code
+    "edit_node_code",
 })
 
 

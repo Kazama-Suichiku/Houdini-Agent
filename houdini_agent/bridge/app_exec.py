@@ -18,11 +18,22 @@ import sys
 import traceback
 
 
+def undo_group(hou, label):
+    """Houdini 的撤销组。H21 只有上下文管理器 hou.undos.group（没有 beginGroup/endGroup）；
+    取不到时退化为空上下文，不影响执行。"""
+    import contextlib
+    if hou is None or not label:
+        return contextlib.nullcontext()
+    try:
+        return hou.undos.group(label)
+    except Exception:
+        return contextlib.nullcontext()
+
+
 def run(code, undo_label=""):
     buf = io.StringIO()
     g = {"__name__": "__hagent_app_exec__", "_result": None}
     old_out, old_err = sys.stdout, sys.stderr
-    grouped = False
     hou = None
     try:
         import hou  # noqa: F401
@@ -30,14 +41,9 @@ def run(code, undo_label=""):
     except Exception:
         hou = None
     try:
-        if undo_label and hou is not None:
-            try:
-                hou.undos.beginGroup(undo_label)
-                grouped = True
-            except Exception:
-                grouped = False
         sys.stdout = sys.stderr = buf
-        exec(compile(code, "<hagent-app-exec>", "exec"), g)
+        with undo_group(hou, undo_label):
+            exec(compile(code, "<hagent-app-exec>", "exec"), g)
         val = g.get("_result")
         try:
             json.dumps(val)
@@ -50,8 +56,3 @@ def run(code, undo_label=""):
                                          traceback.format_exc()[-4000:])}
     finally:
         sys.stdout, sys.stderr = old_out, old_err
-        if grouped:
-            try:
-                hou.undos.endGroup()
-            except Exception:
-                pass
