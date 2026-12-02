@@ -23,7 +23,7 @@ export async function rpcSafe<T = any>(fallback: T, method: string, ...args: unk
   }
 }
 
-/** 部分 Slot 返回 JSON 字符串（templateLibrary / saveTemplate …），统一解析 */
+/** 部分 Slot 返回 JSON 字符串（starterMeshy / starterHou …），统一解析 */
 export function parseJson<T>(v: unknown, fallback: T): T {
   if (v && typeof v === "object") return v as T;
   if (typeof v !== "string" || !v) return fallback;

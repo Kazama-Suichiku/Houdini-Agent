@@ -12,7 +12,6 @@ let customs = [
   { id: "c1", name: "Kimi", base_url: "https://api.example-kimi.test/v1", api_key: "sk-demo", anthropic: false,
     models: [{ name: "kimi-k2", context: 128000, vision: false }, { name: "kimi-k2-vision", context: 128000, vision: true }], active: false, configured: true },
 ];
-let templates = [{ id: "m1", name: "我的破碎参数", body: "把 {{物体:选中的几何体}} 用 Voronoi 破碎成 {{块数:60}} 块，并加 RBD 约束。" }];
 let watch = [
   { id: "w1", name: "每 10 分钟检查 Houdini 连接", kind: "houdini_health", interval_min: 10, prompt: "", enabled: true, last_run_text: "3 分钟前", last_status: "正常" },
   { id: "w2", name: "夜间渲染进度提醒", kind: "prompt", interval_min: 60, prompt: "检查 /out/karma1 的渲染进度并汇报", enabled: false, last_run_text: "尚未执行", last_status: "已暂停" },
@@ -160,32 +159,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
     projects = projects.filter((p) => p.id !== id);
     signal("projectsChanged");
   },
-  templateLibrary: () => JSON.stringify({
-    meshy: [
-      { ty: "文生3D", cat: "Meshy", t: "从文字生成道具", body: "用 Meshy 生成一个 {{物体:中世纪宝箱}}，{{风格:写实}}风格，导入场景并放到原点。", note: "", scratch: true },
-      { ty: "图生3D", cat: "Meshy", t: "参考图转模型", body: "把我附上的参考图转成 3D 模型，面数控制在 {{面数:30000}} 以内。", note: "需要先附上一张图片", scratch: true },
-    ],
-    hou: [
-      { ty: "地形", cat: "地形", t: "带侵蚀的山地", body: "做一个 {{尺寸:2km}} 的山地地形，加水力和热侵蚀。", note: "" },
-      { ty: "散布", cat: "散布", t: "按坡度散布植被", body: "在地形上按坡度散布 {{物体:松树}}，坡度大于 {{角度:35}} 度的地方不放。", note: "" },
-      { ty: "渲染", cat: "渲染", t: "Karma 快速预览", body: "建一个 Karma XPU 预览渲染，{{采样:64}} spp。", note: "" },
-    ],
-    mine: templates.map((x) => ({ id: x.id, t: x.name, body: x.body })),
-  }),
-  saveTemplate: (js) => {
-    const d = JSON.parse(js);
-    if (!d.body) return JSON.stringify({ ok: false, error: "请填写模板内容" });
-    const id = d.id || Math.random().toString(16).slice(2, 10);
-    const e = { id, name: d.name || "未命名模板", body: d.body };
-    templates = templates.some((x) => x.id === id) ? templates.map((x) => (x.id === id ? e : x)) : [...templates, e];
-    signal("templatesChanged");
-    return JSON.stringify({ ok: true, id });
-  },
-  deleteTemplate: (id) => {
-    templates = templates.filter((x) => x.id !== id);
-    signal("templatesChanged");
-  },
-  insertTemplate: (b) => toast("已填入输入框：" + String(b).slice(0, 20) + "…"),
+  insertStarter: (b) => toast("已填入输入框：" + String(b).slice(0, 20) + "…"),
 
   /* ---- panels ---- */
   artifactItems: () => [

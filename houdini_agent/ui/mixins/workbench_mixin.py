@@ -337,22 +337,6 @@ class ControllerWorkbenchMixin:
             return dict(items[-1])
         return {"id": "", "title": "", "lang": "vex", "code": ""}
 
-    @Slot(str, str, str)
-    def saveArtifactAsTemplate(self, title, code, lang):
-        title = (title or "Artifact").strip()
-        code = (code or "").strip()
-        if not code:
-            return
-        prompt = "请使用以下 %s 代码应用到当前节点：\n```%s\n%s\n```" % (lang or "vex", lang or "vex", code)
-        try:
-            res = json.loads(self.saveTemplate(json.dumps({"name": title, "body": prompt}, ensure_ascii=False)))
-        except Exception as e:
-            res = {"ok": False, "error": str(e)}
-        if res.get("ok"):
-            self.toast.emit(self.tr("已保存为个人模板：") + title)
-        else:
-            self.toast.emit(self.tr("保存模板失败") + ("：" + res["error"] if res.get("error") else ""))
-
     # =========================================================================
     # 3. Granular 3-Way Tool Permissions
     # =========================================================================
@@ -663,7 +647,6 @@ class ControllerWorkbenchMixin:
                     "densityKey": self._density_key,
                     "fontScale": self._font_scale,
                 },
-                "templates": list(self._my_templates or []),
                 "projects": list(self._projects or []),
                 "watch_tasks": list(self._watch_tasks or []),
             }
@@ -683,7 +666,7 @@ class ControllerWorkbenchMixin:
             bundle = json.loads(Path(path_str).read_text(encoding="utf-8"))
             if not isinstance(bundle, dict):
                 raise ValueError("invalid bundle format")
-            added_tpl = added_prj = added_watch = 0
+            added_prj = added_watch = 0
             # Appearance
             app_cfg = bundle.get("appearance")
             if isinstance(app_cfg, dict):
@@ -695,16 +678,6 @@ class ControllerWorkbenchMixin:
                     self.setFontFamilyKey(str(app_cfg["fontFamilyKey"]))
                 if app_cfg.get("densityKey"):
                     self.setDensityKey(str(app_cfg["densityKey"]))
-            # Templates (merge by title)
-            existing_titles = {t.get("title") for t in (self._my_templates or [])}
-            for t in (bundle.get("templates") or []):
-                if isinstance(t, dict) and t.get("title") and t["title"] not in existing_titles:
-                    self._my_templates.append(t)
-                    existing_titles.add(t["title"])
-                    added_tpl += 1
-            if added_tpl > 0 and hasattr(self, "_save_my_templates"):
-                self._save_my_templates()
-                self.templatesChanged.emit()
             # Projects (merge by id)
             existing_pids = {p.get("id") for p in self._projects}
             for prj in (bundle.get("projects") or []):
@@ -733,7 +706,7 @@ class ControllerWorkbenchMixin:
             if added_watch > 0:
                 self._save_watch_tasks()
                 self.watchTasksChanged.emit()
-            self.toast.emit(self.tr("导入成功：+%d 模板, +%d 项目, +%d 值班任务") % (added_tpl, added_prj, added_watch))
+            self.toast.emit(self.tr("导入成功：+%d 项目, +%d 值班任务") % (added_prj, added_watch))
             return True
         except Exception as e:
             self.toast.emit(self.tr("导入失败：") + str(e))
@@ -883,7 +856,6 @@ class ControllerWorkbenchMixin:
             {"kind": "action", "val": "open_artifacts", "title": t("打开 Artifacts 产物面板"), "sub": t("编辑 VEX/Python 并写入节点"), "tag": "Panel"},
             {"kind": "action", "val": "open_watch",     "title": t("打开值班 / 定时任务"),   "sub": t("管理定时巡检与提醒"),      "tag": "Panel"},
             {"kind": "action", "val": "open_library",   "title": t("打开 Meshy 3D 资产库"), "sub": t("云端 3D 资产一键导入"),   "tag": "Panel"},
-            {"kind": "action", "val": "open_templates", "title": t("打开模板库"),           "sub": t("常用 Houdini 工作流模板"), "tag": "Panel"},
             {"kind": "action", "val": "optimize",       "title": t("智能压缩上下文"),        "sub": t("释放 Token 空间"),        "tag": "Action"},
             {"kind": "action", "val": "tokens",         "title": t("Token 用量分析"),        "sub": t("查看详细缓存与成本统计"),  "tag": "Panel"},
             {"kind": "action", "val": "export",         "title": t("导出当前对话 Markdown"), "sub": t("保存为 .md 文档"),        "tag": "Action"},
@@ -963,8 +935,6 @@ class ControllerWorkbenchMixin:
                 self.forkSession(-1)
             elif val == "open_library":
                 self.setLibraryOpen(True)
-            elif val == "open_templates":
-                self.openTemplateLibrary()
             elif val == "open_hip_dir":
                 self.openHipFolder()
             elif val == "toggle_theme":

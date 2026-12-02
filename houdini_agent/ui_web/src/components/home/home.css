@@ -28,8 +28,6 @@
 .home-chip:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text); }
 .home-chip.is-on { background: var(--surface); border-color: var(--border-strong); color: var(--text); box-shadow: var(--shadow-sm); }
 .home-chip.is-meshy svg { color: var(--accent); }
-.home-chip.is-ghost { border-color: transparent; color: var(--text-muted); }
-.home-chip.is-ghost:hover { border-color: var(--border); }
 
 .home-list {
   margin-top: 12px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface);

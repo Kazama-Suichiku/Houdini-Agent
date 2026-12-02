@@ -9,17 +9,16 @@ import {
   type ConfirmReq, type CustomReq,
 } from "./SimpleDialogs";
 import { SubscriptionDialog } from "./SubscriptionDialog";
-import { TemplatesDialog } from "./TemplatesDialog";
 import { ProjectDialog } from "./ProjectDialog";
 import { rpc } from "./rpc";
 import "./dialogs.css";
 
-type Simple = "subscription" | "token" | "font" | "templates" | "project" | "houdini-picker";
+type Simple = "subscription" | "token" | "font" | "project" | "houdini-picker";
 
 export function DialogsHost() {
   const [settings, setSettings] = useState<{ open: boolean; page: SettingsPage }>({ open: false, page: "general" });
   const [simple, setSimple] = useState<Record<Simple, boolean>>({
-    subscription: false, token: false, font: false, templates: false, project: false, "houdini-picker": false,
+    subscription: false, token: false, font: false, project: false, "houdini-picker": false,
   });
   const [confirms, setConfirms] = useState<ConfirmReq[]>([]);
   const [info, setInfo] = useState<{ title: string; body: string } | null>(null);
@@ -37,7 +36,6 @@ export function DialogsHost() {
   useSignal("openSubscriptionDialog", () => show("subscription"));
   useSignal("openTokenDialog", () => show("token"));
   useSignal("openFontDialog", () => show("font"));
-  useSignal("openTemplates", () => show("templates"));
   useSignal("openApiKeyDialog", (provider: string) => setApiKey(String(provider || "")));
   useSignal("openInfoDialog", (title: string, body: string) => setInfo({ title: String(title || ""), body: String(body || "") }));
   useSignal("openConfirmDialog", (title: string, body: string, token: string) =>
@@ -69,7 +67,6 @@ export function DialogsHost() {
         break;
       case "token": case "tokens": case "context": show("token"); break;
       case "font": show("font"); break;
-      case "templates": show("templates"); break;
       case "project": case "projects": show("project"); break;
       case "houdini-picker": case "houdini": show("houdini-picker"); break;
       case "library": rpc("setLibraryOpen", true).catch(() => {}); break;
@@ -81,7 +78,6 @@ export function DialogsHost() {
   return (
     <>
       <SettingsDialog open={settings.open} page={settings.page} onClose={() => setSettings((s) => ({ ...s, open: false }))} />
-      <TemplatesDialog open={simple.templates} onClose={() => hide("templates")} />
       <ProjectDialog open={simple.project} onClose={() => hide("project")} />
       <TokenDialog open={simple.token} onClose={() => hide("token")} />
       <FontDialog open={simple.font} onClose={() => hide("font")} />

@@ -50,8 +50,6 @@ class Controller(
     askDeleteSessionChanged = Signal()
     customProvidersChanged = Signal()
     appearanceChanged = Signal()
-    templatesChanged = Signal()
-    openTemplates = Signal()              # 打开模板库浮层
     _sigConfirm = Signal(str, str, str)   # cid, tool_name, arg_preview
     _sigAskQ = Signal(str, str)           # qid, questions_json
     _sigResolveCard = Signal(str, str)    # cid/qid, new_state  (decided UI)
@@ -161,7 +159,6 @@ class Controller(
         self._codex_image_refreshing = False
         self._houdini_instances = []      # 多实例列表：[{port, pid, houdini, hip_name, hip_path, path, selection, active, label}]
         self._scanning_instances = False
-        self._my_templates = []           # 用户自存模板（templates.json）
         self._scene_path = "/obj"
         self._scene_sel = "no selection"
         self._running = False
@@ -223,7 +220,6 @@ class Controller(
 
         self._load_custom_providers()
         self._load_prefs()
-        self._load_my_templates()
 
         # Meshy 用量埋点：app 进程启动后台上传线程，补传上次遗留的 spool
         try:

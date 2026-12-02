@@ -11,34 +11,6 @@ from ..controller_shared import Slot, _TPL_HOU, _TPL_MESHY
 
 
 class ControllerManagementMixin:
-    def _tpl_config_path(self):
-        try:
-            from shared.common_utils import get_config_dir
-            return os.path.join(str(get_config_dir()), "templates.json")
-        except Exception:
-            return os.path.join(os.path.dirname(__file__), "templates.json")
-
-    def _load_my_templates(self):
-        try:
-            p = self._tpl_config_path()
-            if os.path.exists(p):
-                with open(p, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                if isinstance(data, list):
-                    self._my_templates = [x for x in data
-                                          if isinstance(x, dict) and x.get("body")]
-        except Exception:
-            self._my_templates = []
-
-    def _save_my_templates(self):
-        try:
-            p = self._tpl_config_path()
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            with open(p, "w", encoding="utf-8") as f:
-                json.dump(self._my_templates, f, ensure_ascii=False, indent=2)
-        except Exception:
-            pass
-
     def _tpl_loc(self, row):
         """把一条内置模板按当前语言取出（ty/cat/t/body/note）。"""
         en = self._lang == "en"
@@ -46,12 +18,12 @@ class ControllerManagementMixin:
         def pick(k):
             return row.get(k + sfx) or row.get(k + "_zh", "")
         return {"ty": pick("ty"), "cat": pick("cat"), "t": pick("t"),
-                "body": pick("b"), "note": pick("note"), "scratch": bool(row.get("sc"))}
+                "body": pick("b"), "note": pick("note")}
 
     @Slot(result=str)
     def starterMeshy(self):
         """空会话主推：可从零开始的 Meshy 起手式。"""
-        return json.dumps([self._tpl_loc(r) for r in _TPL_MESHY if r.get("sc")],
+        return json.dumps([self._tpl_loc(r) for r in _TPL_MESHY],
                           ensure_ascii=False)
 
     @Slot(result=str)
@@ -59,67 +31,19 @@ class ControllerManagementMixin:
         """空会话配角：可靠的 Houdini 程序化起手式。"""
         return json.dumps([self._tpl_loc(r) for r in _TPL_HOU], ensure_ascii=False)
 
-    @Slot(result=str)
-    def templateLibrary(self):
-        """模板库全量数据：Meshy(全)/Houdini(全)/我的模板。"""
-        meshy = [self._tpl_loc(r) for r in _TPL_MESHY]
-        hou = [self._tpl_loc(r) for r in _TPL_HOU]
-        mine = [{"id": x.get("id", ""), "t": x.get("name", ""), "body": x.get("body", "")}
-                for x in self._my_templates]
-        return json.dumps({"meshy": meshy, "hou": hou, "mine": mine}, ensure_ascii=False)
-
     def _tpl_plain(self, body):
         """把 {{名称:默认值}} 渲染成纯文本（取默认值；没默认值就取名称）。"""
         return re.sub(r"\{\{([^:}]+):?([^}]*)\}\}",
                       lambda m: (m.group(2) or m.group(1)), str(body or ""))
 
-    @Slot()
-    def openTemplateLibrary(self):
-        self.openTemplates.emit()
-
     @Slot(str)
-    def insertTemplate(self, body):
-        """把模板填进输入框（占位符取默认值），复用 prefillComposer。"""
+    def insertStarter(self, body):
+        """把空会话起手式填进输入框（占位符取默认值），复用 prefillComposer。"""
         try:
             self.prefillComposer.emit(self._tpl_plain(body))
         except Exception:
             pass
 
-    @Slot(str, result=str)
-    def saveTemplate(self, payload_json):
-        """新增/更新「我的模板」。payload: {name, body, id?}。返回 {ok, id} 或 {ok:false, error}。"""
-        try:
-            p = json.loads(payload_json or "{}")
-        except Exception:
-            return json.dumps({"ok": False, "error": self.tr("内容格式有误")})
-        name = str(p.get("name", "")).strip()
-        body = str(p.get("body", "")).strip()
-        if not body:
-            return json.dumps({"ok": False, "error": self.tr("请填写模板内容")})
-        if not name:
-            name = self.tr("未命名模板")
-        tid = str(p.get("id", "")).strip() or uuid.uuid4().hex[:8]
-        row = {"id": tid, "name": name, "body": body}
-        for i, x in enumerate(self._my_templates):
-            if x.get("id") == tid:
-                self._my_templates[i] = row
-                break
-        else:
-            self._my_templates.append(row)
-        self._save_my_templates()
-        self.templatesChanged.emit()
-        return json.dumps({"ok": True, "id": tid})
-
-    @Slot(str)
-    def deleteTemplate(self, tid):
-        tid = str(tid or "")
-        n = len(self._my_templates)
-        self._my_templates = [x for x in self._my_templates if x.get("id") != tid]
-        if len(self._my_templates) != n:
-            self._save_my_templates()
-            self.templatesChanged.emit()
-
-    # ---- 原生文件/文件夹选择（网页拿不到本机路径，由 Qt 对话框选择后返回）----
     @Slot(str, str, bool, result=str)
     def pickFile(self, title, name_filter, save):
         """title 对话框标题；name_filter 如 "JSON (*.json)"；save=True 为另存为。返回本机路径或空串。"""

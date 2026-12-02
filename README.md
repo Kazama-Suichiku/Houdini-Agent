@@ -55,13 +55,13 @@ User request → model → tool calls → results → more tool calls → … �
 
 ### Desktop UI
 
-- **Layout** — collapsible session sidebar, chat column, header with model / instance switcher, scene context bar, and optional right-hand panels: an **Inspector** (Houdini instance, .hip, realtime cook toggle, context usage, connectors, background tasks) and an **Artifacts** panel (every VEX / Python snippet from the session in an editable view, with copy, save as template and push to a Houdini wrangle).
+- **Layout** — collapsible session sidebar, chat column, header with model / instance switcher, scene context bar, and optional right-hand panels: an **Inspector** (Houdini instance, .hip, context usage, connectors, background tasks) and an **Artifacts** panel (every VEX / Python snippet from the session in an editable view, with copy and push to a Houdini wrangle).
 - **Scene feedback** — tool calls render as compact rows; node operations show created / deleted / modified nodes with **Keep / Undo**, parameter changes show old → new values, and node paths in replies are clickable links that select the node in Houdini.
 - **Confirm cards** — in confirm mode, gated tools show a card with **Allow once / Always allow this session / Deny**.
 - **Command palette** (`Ctrl+K`) — fuzzy search over commands, sessions, models, projects and scene nodes.
 - **Quick Window** (Windows) — `Ctrl+Shift+Space` opens a floating prompt bar over Houdini; the app also has a system-tray icon and desktop notifications.
-- **Templates** — a prompt template library (built-in plus your own) and an empty-state launcher.
-- **Projects** — bind a project to a .hip folder with its own instructions; settings and templates can be exported/imported as a secret-free JSON bundle.
+- **Starters** — the empty chat offers a few Meshy and Houdini starter prompts that drop into the input.
+- **Projects** — bind a project to a .hip folder with its own instructions; settings, projects and watch tasks can be exported/imported as a secret-free JSON bundle.
 - **Watch tasks** — recurring prompt runs, Houdini connection checks or Meshy background-task checks, with desktop notifications.
 - **Context popover** — used / limit tokens with a per-category breakdown and a "compact now" button.
 - **Settings** — General (language, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Skills, Memory, About (version, update check, automatic background updates).

@@ -2,7 +2,7 @@
 // 置顶 / 按日期分组的最近会话（分叉子会话缩进）、底部账号行 + 设置菜单。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Blocks, BookTemplate, Box, Brain, ChevronDown, Clock, Code2, Download, FolderKanban, GitFork, Info, MoreHorizontal,
+  Blocks, Box, Brain, ChevronDown, Clock, Code2, Download, FolderKanban, GitFork, Info, MoreHorizontal,
   PanelLeftClose, Pencil, Pin, PinOff, Plus, Puzzle, RefreshCw, Search, Settings, Trash2, Type, UserRound, X, Zap,
 } from "lucide-react";
 import { callWindow } from "../../bridge";
@@ -124,7 +124,6 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
 
       <nav className="sb-nav">
         <NavItem icon={<FolderKanban />} label={t(lang, "项目", "Projects")} onClick={() => openDialog("project")} />
-        <NavItem icon={<BookTemplate />} label={t(lang, "模板库", "Templates")} onClick={() => openDialog("templates")} />
         <NavItem icon={<Box />} label={t(lang, "Meshy 资产库", "Meshy library")} onClick={() => openPanel("library")} />
         <NavItem icon={<Code2 />} label="Artifacts" onClick={() => openPanel("artifacts")} />
         <NavItem icon={<Clock />} label={t(lang, "值班任务", "Watch tasks")} onClick={() => openPanel("watch")} />

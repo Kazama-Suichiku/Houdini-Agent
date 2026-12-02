@@ -1,6 +1,6 @@
 // 设置：常规 / 外观 / 会话 / 更新 / 关于
 import { useEffect, useState } from "react";
-import { Check, FolderKanban, LayoutTemplate, Timer } from "lucide-react";
+import { Check, FolderKanban, Timer } from "lucide-react";
 import { Button, Switch, Spinner, cx } from "../ui";
 import { useCtl } from "../../store";
 import { useSignal, t, useLang } from "../../hooks";
@@ -166,9 +166,6 @@ export function SessionsPage() {
       <Section title={t(lang, "工作区", "Workspace")}>
         <Row label={t(lang, "项目工作区", "Project workspaces")} desc={t(lang, "为 .hip 工程绑定专属规范，导出/导入配置包。", "Bind instructions to .hip projects; export or import a config bundle.")}>
           <Button size="sm" variant="secondary" onClick={() => openDialog("project")}><FolderKanban size={13} />{t(lang, "管理", "Manage")}</Button>
-        </Row>
-        <Row label={t(lang, "模板库", "Template library")} desc={t(lang, "Meshy 与 Houdini 起手式，以及你保存的提示词。", "Meshy and Houdini starters plus your saved prompts.")}>
-          <Button size="sm" variant="secondary" onClick={() => openDialog("templates")}><LayoutTemplate size={13} />{t(lang, "打开", "Open")}</Button>
         </Row>
         <Row label={t(lang, "值班任务", "Watch tasks")} desc={t(lang, "定时巡检 Houdini、监听 Meshy 任务或定时发送提示词。", "Scheduled Houdini checks, Meshy watchers or timed prompts.")}>
           <Button size="sm" variant="secondary" onClick={() => openPanel("watch")}><Timer size={13} />{t(lang, "打开", "Open")}</Button>

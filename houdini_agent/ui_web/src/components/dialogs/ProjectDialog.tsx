@@ -104,7 +104,7 @@ export function ProjectDialog({ open, onClose }: { open: boolean; onClose: () =>
         ) : (
           <div className="prj-bundle">
             <div className="kit-note">
-              {t(lang, "配置包包含外观、我的模板、项目和值班任务，不含任何 API Key，可安全分享给团队。", "A bundle carries appearance, templates, projects and watch tasks — never API keys — so it is safe to share.")}
+              {t(lang, "配置包包含外观、项目和值班任务，不含任何 API Key，可安全分享给团队。", "A bundle carries appearance, projects and watch tasks — never API keys — so it is safe to share.")}
             </div>
             <Field label={t(lang, "文件路径（.json）", "File path (.json)")}>
               <div className="prj-path">

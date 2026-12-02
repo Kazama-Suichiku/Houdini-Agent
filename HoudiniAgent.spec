@@ -18,7 +18,7 @@ def datas_for(path, dest=None):
 
 datas = []
 datas += datas_for("lib", "lib")
-# 只打包仓库里跟踪的配置文件。config/houdini_ai.ini（API key、遥测 ID）和 templates.json
+# 只打包仓库里跟踪的配置文件。config/houdini_ai.ini（API key、遥测 ID）
 # 是开发机本地文件、已被 .gitignore；以前整目录打包，会把开发者的 key 和遥测 ID
 # 发给所有用户，并在每次覆盖安装时冲掉用户自己保存的配置。
 datas += datas_for("trainData", "trainData")

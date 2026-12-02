@@ -371,24 +371,14 @@ UI_EN = {
     "暖米": "Warm", "冷钢": "Steel", "青瓷": "Celadon", "暖砂": "Clay", "中性": "Neutral",
     "编辑体": "Editorial", "现代": "Modern", "等宽": "Mono",
     "紧凑": "Compact", "标准": "Standard", "宽松": "Roomy",
-    # 起手式 / 模板库
+    # 起手式
     "起手式": "Starters", "先出一个模型，再接着做。": "Start with a model, then build on it.",
     "点下面的起手式填进输入框，参数改完直接发；也可以不用，自己输入。":
         "Tap a starter to drop it in the input, tweak the blanks, and send — or just type your own.",
     "Meshy · 3D 生成": "Meshy · 3D generation",
     "从文字、图片或概念图生成，直接进场景": "From text, an image or a concept — straight into the scene",
     "Houdini 程序化": "Houdini procedural", "有了模型，用 Houdini 接着做": "Got a model? Build on it in Houdini",
-    "有了模型，还能：": "With a model, you can also: ", "都在": "all in", "模板库里": "the library",
-    "浏览全部模板": "Browse all templates", "模板库": "Templates", "返回对话": "Back to chat",
-    "新建模板": "New template", "插入": "Insert", "我的模板": "My templates",
-    "内容": "Content", "分类": "Category",
-    "想留个能改的空，就写 {{名称:默认值}}，插入时点一下就能改。":
-        "Leave an editable blank with {{name:default}} — you can change it after inserting.",
-    "比如：生成一个 {{物体:宝箱}}，{{风格:写实}}风格，导进场景。":
-        "e.g. Generate a {{object:chest}}, {{style:realistic}} style, into the scene.",
-    "例如：我的破碎参数": "e.g. My fracture settings", "例如：建模": "e.g. Modeling",
-    "请填写模板内容": "Please add some content", "未命名模板": "Untitled template",
-    "内容格式有误": "Malformed payload", "还没有模板，点右上「新建模板」。": "No templates yet — use New template.",
+    "返回对话": "Back to chat",
 }
 
 
@@ -523,40 +513,26 @@ def wrap_ai_rows(rows):
 
 
 # ============================================================
-# 起手式 / 模板库 内置模板（中英两份；{{名称:默认值}} 为可改填空格）
-#   scratch=True  : 空会话可直接用（从零生成）
-#   scratch=False : 需场景里已有模型（后处理），只进模板库不上空会话
+# 空会话起手式（中英两份；{{名称:默认值}} 为可改填空格，插入时取默认值）
 # 能力边界：只放 Agent 能可靠执行的（无模拟缓存 / 无渲染——见 memory）。
 # ============================================================
 _TPL_MESHY = [
-    {"sc": True, "ty_zh": "文生 3D", "ty_en": "Text → 3D", "t_zh": "文字出模型", "t_en": "From a prompt",
+    {"ty_zh": "文生 3D", "ty_en": "Text → 3D", "t_zh": "文字出模型", "t_en": "From a prompt",
      "b_zh": "生成一个 {{物体:中世纪宝箱}}，{{风格:写实}}风格，做好导进场景。",
      "b_en": "Generate a {{object:medieval chest}}, {{style:realistic}} style, then bring it into the scene."},
-    {"sc": True, "ty_zh": "图生 3D", "ty_en": "Image → 3D", "t_zh": "照参考图建模", "t_en": "From a reference",
+    {"ty_zh": "图生 3D", "ty_en": "Image → 3D", "t_zh": "照参考图建模", "t_en": "From a reference",
      "note_zh": "记得先贴一张参考图", "note_en": "Attach a reference image first",
      "b_zh": "照这张参考图做个模型，导进场景。",
      "b_en": "Build a model from this reference image and bring it into the scene."},
-    {"sc": True, "ty_zh": "概念 → 3D", "ty_en": "Concept → 3D", "t_zh": "先看概念图再选", "t_en": "Concept first, then pick",
+    {"ty_zh": "概念 → 3D", "ty_en": "Concept → 3D", "t_zh": "先看概念图再选", "t_en": "Concept first, then pick",
      "b_zh": "先出几张 {{物体:石窟雕像}} 的概念图，我挑一张再转 3D。",
      "b_en": "Sketch a few concept images of a {{object:grotto statue}}, I'll pick one to turn into 3D."},
-    {"sc": True, "ty_zh": "批量 · 变体", "ty_en": "Batch · variants", "t_zh": "一次出几版挑", "t_en": "A few to choose from",
+    {"ty_zh": "批量 · 变体", "ty_en": "Batch · variants", "t_zh": "一次出几版挑", "t_en": "A few to choose from",
      "b_zh": "{{物体:宝箱}} 出 4 个款式，我挑一个导进来。",
      "b_en": "Make 4 variants of a {{object:chest}} so I can pick one to import."},
-    {"sc": True, "ty_zh": "余额", "ty_en": "Balance", "t_zh": "还够做几个", "t_en": "How much is left",
+    {"ty_zh": "余额", "ty_en": "Balance", "t_zh": "还够做几个", "t_en": "How much is left",
      "b_zh": "查下 Meshy 余额，还够生成几个模型？",
      "b_en": "Check my Meshy balance — how many models can I still generate?"},
-    {"sc": False, "ty_zh": "贴图", "ty_en": "Texture", "t_zh": "重做贴图", "t_en": "Re-texture",
-     "note_zh": "需要场景里已有模型", "note_en": "Needs a model already in the scene",
-     "b_zh": "给选中的模型重做贴图，{{风格:做旧金属}}。",
-     "b_en": "Re-texture the selected model, {{style:weathered metal}}."},
-    {"sc": False, "ty_zh": "重拓扑", "ty_en": "Remesh", "t_zh": "减面 / 转四边", "t_en": "Reduce / to quads",
-     "note_zh": "需要场景里已有模型", "note_en": "Needs a model already in the scene",
-     "b_zh": "把选中模型重拓扑到 {{面数:1万}} 面上下，走四边面。",
-     "b_en": "Remesh the selected model to around {{faces:10k}} faces, quad-dominant."},
-    {"sc": False, "ty_zh": "绑定 · 动画", "ty_en": "Rig · animate", "t_zh": "人形绑骨", "t_en": "Rig a humanoid",
-     "note_zh": "仅限有贴图的双足人形", "note_en": "Textured bipedal humanoids only",
-     "b_zh": "给这个人形绑骨，套一个 {{动作:行走}} 循环。",
-     "b_en": "Rig this humanoid and apply a {{action:walk}} loop."},
 ]
 _TPL_HOU = [
     {"cat_zh": "建模", "cat_en": "Modeling", "t_zh": "程序化楼梯", "t_en": "Procedural stairs",

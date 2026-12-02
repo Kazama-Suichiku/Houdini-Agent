@@ -3,13 +3,13 @@
 // `/` 斜杠命令与 `@` 节点路径补全；prefillComposer 信号填充输入框。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowUp, BookTemplate, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
+  ArrowUp, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
   Slash, Square, AtSign, X, Trash2,
 } from "lucide-react";
 import { useCtl } from "../../store";
 import { t, useLang, useSignal } from "../../hooks";
 import { Button, Dialog, Menu, Popover, Spinner, Tooltip, cx, pushToast, type MenuItem } from "../ui";
-import { act, openDialog, query, useLocalEvent, useQuery } from "../sidebar/rpc";
+import { act, query, useLocalEvent, useQuery } from "../sidebar/rpc";
 import { ContextIndicator } from "../header/ContextUsage";
 import { ModelPicker } from "./ModelPicker";
 import { useComposer, type Mode } from "./store";
@@ -288,7 +288,6 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
     ...(imageCount > 0 ? [{ key: "clear", label: t(lang, `移除全部图片（${imageCount}）`, `Remove all images (${imageCount})`), icon: <Trash2 />,
       onSelect: () => act("clearImages") }] : []),
     { key: "sep", label: "", separator: true },
-    { key: "tpl", label: t(lang, "插入模板…", "Insert template…"), icon: <BookTemplate />, onSelect: () => openDialog("templates") },
     { key: "at", label: t(lang, "引用节点路径", "Reference a node path"), icon: <AtSign />, hint: "@", onSelect: () => insertTrigger("@") },
     { key: "slash", label: t(lang, "斜杠命令", "Slash commands"), icon: <Slash />, hint: "/", onSelect: () => insertTrigger("/") },
   ];
@@ -398,7 +397,7 @@ function PlusMenu({ lang, items, badge }: { lang: Lang; items: MenuItem[]; badge
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
     <>
-      <Tooltip label={t(lang, "添加图片、模板、节点引用…", "Add images, templates, node refs…")}>
+      <Tooltip label={t(lang, "添加图片、节点引用…", "Add images, node refs…")}>
         <button className={cx("cp-icon", "cp-plus", open && "is-open", badge > 0 && "has-badge")}
           aria-label={t(lang, "添加", "Add")}
           onClick={(e) => { setAnchor(e.currentTarget); setOpen((o) => !o); }}>

@@ -8,7 +8,7 @@ import glsl from "highlight.js/lib/languages/glsl";
 import json from "highlight.js/lib/languages/json";
 import bash from "highlight.js/lib/languages/bash";
 import xml from "highlight.js/lib/languages/xml";
-import { Bookmark, Check, ChevronDown, Code, Copy, Pencil, RotateCcw, Save, Send } from "lucide-react";
+import { Check, ChevronDown, Code, Copy, Pencil, RotateCcw, Save, Send } from "lucide-react";
 import { Button, IconButton, MenuButton, Tooltip, cx } from "../ui";
 import { useSignal, t, useLang } from "../../hooks";
 import { Badge, Empty } from "../dialogs/kit";
@@ -78,7 +78,7 @@ export function ArtifactsTab() {
     return (
       <Empty icon={<Code />} title={t(lang, "还没有产物", "No artifacts yet")}
         desc={t(lang, "点击任意代码块上的「Artifact」即可在此实时编辑、保存为模板或一键写入 Houdini Wrangle。",
-          "Click “Artifact” on any code block to edit it here, save it as a template, or push it into a Houdini wrangle.")} />
+          "Click “Artifact” on any code block to edit it here or push it into a Houdini wrangle.")} />
     );
   }
   const pick = (a: Art) => {
@@ -90,9 +90,6 @@ export function ArtifactsTab() {
     rpc("copyToClipboard", text).catch(() => navigator.clipboard?.writeText(text));
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
-  };
-  const saveTemplate = () => {
-    rpc("saveArtifactAsTemplate", cur.title || "Artifact", text, cur.lang || "vex").catch(() => {});
   };
   const commit = () => {
     rpc("openArtifact", cur.title, cur.lang, text).catch(() => {});
@@ -119,7 +116,6 @@ export function ArtifactsTab() {
         {dirty && <Badge tone="warn">{t(lang, "已修改", "Edited")}</Badge>}
         <span className="art-spacer" />
         <IconButton size="sm" icon={copied ? <Check /> : <Copy />} label={t(lang, "复制", "Copy")} onClick={copy} />
-        <IconButton size="sm" icon={<Bookmark />} label={t(lang, "存为模板", "Save as template")} onClick={saveTemplate} />
         <IconButton size="sm" icon={<Pencil />} active={editing} label={editing ? t(lang, "预览", "Preview") : t(lang, "编辑", "Edit")}
           onClick={() => setEditing((e) => !e)} />
       </div>

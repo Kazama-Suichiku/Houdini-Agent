@@ -70,16 +70,16 @@ const PROVIDERS: Record<string, { label: string; models: string[]; sub?: boolean
 };
 
 const MESHY = [
-  { ty: "TEXT → 3D", cat: "Meshy", t: "文字生成道具", body: "用 Meshy 生成一个{{物体:风化的石头灯笼}}，{{风格:写实}}风格，导入到 /obj。", note: "", scratch: true },
-  { ty: "IMAGE → 3D", cat: "Meshy", t: "参考图转模型", body: "把我附上的参考图转成 3D 模型，面数控制在 {{面数:3万}} 以内。", note: "需要先附一张图", scratch: true },
-  { ty: "CONCEPT", cat: "Meshy", t: "先出概念图再建模", body: "先画 {{数量:3}} 张{{物体:科幻补给箱}}概念图让我挑，再生成模型。", note: "", scratch: true },
+  { ty: "TEXT → 3D", cat: "Meshy", t: "文字生成道具", body: "用 Meshy 生成一个{{物体:风化的石头灯笼}}，{{风格:写实}}风格，导入到 /obj。", note: "" },
+  { ty: "IMAGE → 3D", cat: "Meshy", t: "参考图转模型", body: "把我附上的参考图转成 3D 模型，面数控制在 {{面数:3万}} 以内。", note: "需要先附一张图" },
+  { ty: "CONCEPT", cat: "Meshy", t: "先出概念图再建模", body: "先画 {{数量:3}} 张{{物体:科幻补给箱}}概念图让我挑，再生成模型。", note: "" },
 ];
 const HOU = [
-  { ty: "", cat: "建模", t: "程序化楼梯", body: "做一段程序化楼梯，{{台阶:12}} 阶，总高 {{高度:3米}}。", note: "", scratch: false },
-  { ty: "", cat: "布局", t: "地面散布", body: "地面上撒 {{数量:200}} 个 {{对象:石头}}，旋转和大小都打乱。", note: "", scratch: false },
-  { ty: "", cat: "地形", t: "侵蚀山地", body: "做一块 {{尺寸:2km}} 的山地地形，带水力侵蚀。", note: "", scratch: false },
-  { ty: "", cat: "特效", t: "RBD 破碎", body: "把选中的几何体做 RBD 破碎，碎块 {{数量:50}} 个，从 {{高度:2米}} 落下。", note: "", scratch: false },
-  { ty: "", cat: "渲染", t: "Karma 三点布光", body: "给当前资产搭一套 Karma 三点布光并出一张预览。", note: "", scratch: false },
+  { ty: "", cat: "建模", t: "程序化楼梯", body: "做一段程序化楼梯，{{台阶:12}} 阶，总高 {{高度:3米}}。", note: "" },
+  { ty: "", cat: "布局", t: "地面散布", body: "地面上撒 {{数量:200}} 个 {{对象:石头}}，旋转和大小都打乱。", note: "" },
+  { ty: "", cat: "地形", t: "侵蚀山地", body: "做一块 {{尺寸:2km}} 的山地地形，带水力侵蚀。", note: "" },
+  { ty: "", cat: "特效", t: "RBD 破碎", body: "把选中的几何体做 RBD 破碎，碎块 {{数量:50}} 个，从 {{高度:2米}} 落下。", note: "" },
+  { ty: "", cat: "渲染", t: "Karma 三点布光", body: "给当前资产搭一套 Karma 三点布光并出一张预览。", note: "" },
 ];
 const plain = (b: string) => b.replace(/\{\{([^:}]+):?([^}]*)\}\}/g, (_m, n, d) => d || n);
 
@@ -213,8 +213,7 @@ const handlers: Record<string, (args: any[]) => any> = {
   nodePaths: () => NODES,
   starterMeshy: () => JSON.stringify(MESHY),
   starterHou: () => JSON.stringify(HOU),
-  templateLibrary: () => JSON.stringify({ meshy: MESHY, hou: HOU, mine: [] }),
-  insertTemplate: ([b]) => sig("prefillComposer", plain(String(b))),
+  insertStarter: ([b]) => sig("prefillComposer", plain(String(b))),
   subscriptionStatus: () => ({ kind: "claude", title: "Claude 订阅", installed: true, accounts: [{ email: "artist@example.com", plan: "Max", file: "x" }] }),
   commandPaletteItems: ([q]) => {
     const all = [

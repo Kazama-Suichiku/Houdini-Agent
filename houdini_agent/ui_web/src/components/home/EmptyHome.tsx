@@ -1,15 +1,15 @@
 // 空会话首页（Claude 式）：按时段问候（衬线大字）、居中输入框、起手式分类 chips。
-// 点 chip 展开该类起手式；点一条 → insertTemplate(body)（后端发 prefillComposer 填进输入框，不直接发送）。
+// 点 chip 展开该类起手式；点一条 → insertStarter(body)（后端发 prefillComposer 填进输入框，不直接发送）。
 import { useMemo, useState } from "react";
-import { ArrowRight, Box, Building2, Flame, Layers, Mountain, Sparkles, Sun, Wand2, X } from "lucide-react";
+import { Box, Building2, Flame, Layers, Mountain, Sparkles, Sun, Wand2, X } from "lucide-react";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { cx } from "../ui";
 import { Composer } from "../composer/Composer";
-import { act, openDialog, useQuery } from "../sidebar/rpc";
+import { act, useQuery } from "../sidebar/rpc";
 import "./home.css";
 
-interface Tpl { ty?: string; cat?: string; t: string; body: string; note?: string; scratch?: boolean }
+interface Tpl { ty?: string; cat?: string; t: string; body: string; note?: string }
 
 const plain = (b: string) => String(b || "").replace(/\{\{([^:}]+):?([^}]*)\}\}/g, (_m, n, d) => d || n);
 const parse = (r: any): Tpl[] => {
@@ -83,10 +83,6 @@ export function EmptyHome() {
               </button>
             );
           })}
-          <button className="home-chip is-ghost" onClick={() => openDialog("templates")}>
-            <span>{t(lang, "全部模板", "All templates")}</span>
-            <ArrowRight />
-          </button>
         </div>
 
         {open && (
@@ -98,7 +94,7 @@ export function EmptyHome() {
             {open.items.map((it, i) => (
               <button key={i} className="home-item" onClick={() => {
                 setCat(null);
-                act("insertTemplate", it.body);
+                act("insertStarter", it.body);
               }}>
                 <span className="home-item-title">
                   {it.ty && <span className="home-item-ty">{it.ty}</span>}

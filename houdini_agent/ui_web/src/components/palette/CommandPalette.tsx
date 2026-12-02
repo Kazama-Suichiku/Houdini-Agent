@@ -61,7 +61,6 @@ function useLocalItems(lang: "zh" | "en"): PItem[] {
       settings("skills", "Skills", "Skills"),
       settings("updates", "更新", "Updates"),
       { kind: "local", val: "projects", title: L("项目工作区…", "Project workspaces…"), tag: "Dialog", run: () => openDialog("project"), local: true },
-      { kind: "local", val: "templates", title: L("模板库…", "Template library…"), tag: "Dialog", run: () => openDialog("templates"), local: true },
       { kind: "local", val: "providers", title: L("管理供应商…", "Manage providers…"), tag: "Dialog", run: () => openDialog("providers"), local: true },
       { kind: "local", val: "houdini", title: L("连接 / 启动 Houdini…", "Connect / launch Houdini…"), tag: "Houdini", run: () => openDialog("houdini-picker"), local: true },
       { kind: "local", val: "font", title: L("字体与字号…", "Font & size…"), tag: "Theme", run: () => openDialog("font"), local: true },
@@ -180,7 +179,6 @@ export function CommandPalette() {
     else if (it.kind === "action" && it.val === "settings") openDialog("settings");
     else if (it.kind === "action" && it.val === "tokens") openDialog("token");
     else if (it.kind === "action" && it.val === "open_library") openPanel("library");
-    else if (it.kind === "action" && it.val === "open_templates") openDialog("templates");
     else if (it.kind === "action" && it.val === "skills") openDialog("skills");
     else if (it.kind === "action" && it.val === "memory_mgr") openDialog("memory");
     else act("runPaletteItem", it.kind, it.val);
