@@ -24,6 +24,34 @@ def test_busy_rejection_names_running_tool(monkeypatch):
     assert r["busy"] and "capture_viewport" in r["error"]
 
 
+def test_silent_but_listening_bridge_is_alive_not_lost(tmp_path, monkeypatch):
+    """端口收连接但不回话（旧 Bridge 的 ping 排主线程、Houdini 在长 cook）：算在线且忙，不算断开。"""
+    import json
+    import socket
+    from houdini_agent.bridge import client as bc
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+    port = srv.getsockname()[1]
+    (tmp_path / "HoudiniAgent" / "bridges").mkdir(parents=True)
+    (tmp_path / "HoudiniAgent" / "bridges" / "123.json").write_text(
+        json.dumps({"pid": 123, "port": port, "houdini": "21.0.440"}), encoding="utf-8")
+    try:
+        p = bc.BridgeClient(port=port).ping(timeout=0.3)
+        assert p["status"] == "ok" and p["unresponsive"] and p["pid"] == 123
+        with pytest.raises(bc.BridgeNoReplyError):
+            bc.BridgeClient(port=port).request("execute_tool", timeout=0.3)
+    finally:
+        srv.close()
+    assert bc.BridgeClient(port=port).ping(timeout=0.3) is None      # 端口关了才是断开
+
+
+def test_ping_reports_bridge_rev():
+    from houdini_agent.bridge.client import BRIDGE_REV
+    assert server._ping_info()["bridge_rev"] == BRIDGE_REV
+
+
 pytest.importorskip("PySide6")
 
 
@@ -77,3 +105,27 @@ def test_no_ping_is_lost(monkeypatch):
     c = _ctl(monkeypatch, FakeBridge([None]))
     assert c._after_bridge_error(TimeoutError("x"))["error"] == _BRIDGE_LOST_MSG
     assert c._wait_main_thread(c._session.bridge)[0] == "lost"
+
+
+SILENT = {"status": "ok", "unresponsive": True, "port": 45180, "pid": 7, "main_lag": None}
+
+
+def test_silent_houdini_waits_and_reports_busy(monkeypatch):
+    c = _ctl(monkeypatch, FakeBridge([SILENT, SILENT, OK]))
+    assert c._wait_main_thread(c._session.bridge)[0] == "ok"
+    c = _ctl(monkeypatch, FakeBridge([SILENT]))
+    monkeypatch.setattr(type(c), "MAIN_BUSY_WAIT", 0.0)
+    assert c._wait_main_thread(c._session.bridge)[0] == "busy"
+    r = c._after_bridge_error(TimeoutError("x"))
+    assert r["busy"] and "不是断开" in r["error"]
+    c._turn_bridge_target = {"port": 45180, "pid": 7, "hip_path": "C:/a.hip", "hip_name": "a.hip"}
+    assert c._probe_current_bridge_target()["hip_path"] == "C:/a.hip"   # 仍是锁定的那个场景
+
+
+def test_old_bridge_rev_warns_once(monkeypatch):
+    c = _ctl(monkeypatch, FakeBridge([OK]))
+    seen = []
+    c.toast.connect(seen.append)
+    c._check_bridge_rev({"pid": 9})
+    c._check_bridge_rev({"pid": 9})
+    assert len(seen) == 1 and "重启" in seen[0]

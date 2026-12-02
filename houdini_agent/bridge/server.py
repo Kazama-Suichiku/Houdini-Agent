@@ -12,7 +12,7 @@ import time
 import traceback
 from pathlib import Path
 
-from .client import DEFAULT_HOST, DEFAULT_PORT, bridges_dir, port_file
+from .client import BRIDGE_REV, DEFAULT_HOST, DEFAULT_PORT, bridges_dir, port_file
 
 _SERVER = None
 _THREAD = None
@@ -130,6 +130,7 @@ def _ping_info():
         "hip_path": _CACHED_META.get("hip_path", ""),
         "hip_name": _CACHED_META.get("hip_name", ""),
         "agent_code_version": _code_version(),
+        "bridge_rev": BRIDGE_REV,
         "main_lag": round(now - t, 1) if t else None,
     }
     cur = dict(_INFLIGHT_INFO)

@@ -227,7 +227,7 @@ def _probe_instance(port, include_context=True):
     cli = BridgeClient(port=port, connect_timeout=0.3)
     info = None
     if include_context:
-        ctx = cli.scene_context()
+        ctx = cli.scene_context()       # 要排主线程：忙时拿不到，下面退回 ping
         if isinstance(ctx, dict) and (ctx.get("houdini") or ctx.get("path")):
             info = ctx
     if not isinstance(info, dict):

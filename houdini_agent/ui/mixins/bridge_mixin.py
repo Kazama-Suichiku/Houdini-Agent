@@ -225,6 +225,16 @@ class ControllerBridgeMixin:
             info = None
         if not isinstance(info, dict):
             return None
+        if info.get("unresponsive"):
+            locked = getattr(self, "_turn_bridge_target", None)
+            same = isinstance(locked, dict) and (
+                (info.get("pid") and locked.get("pid") == info.get("pid"))
+                or (not info.get("pid") and locked.get("port") == info.get("port")))
+            if same:
+                return dict(locked)
+            return {"port": int(info.get("port") or 0), "pid": info.get("pid") or None,
+                    "hip_path": "", "hip_name": "", "houdini": str(info.get("houdini") or "")}
+        self._check_bridge_rev(info)
         hip_path = str(info.get("hip_path") or "").strip()
         hip_name = str(info.get("hip_name") or "").strip() or (os.path.basename(hip_path) if hip_path else "")
         # 记录版本供 skills 版本过滤（labs-nodes-houdini-XX 等按版本注册）
@@ -262,6 +272,26 @@ class ControllerBridgeMixin:
             "hip_name": hip_name,
             "houdini": str(info.get("houdini") or "").strip(),
         }
+
+    def _check_bridge_rev(self, info):
+        """Houdini 里跑的 Bridge 比 App 旧（Houdini 启动后才更新的代码不会热加载）：提示重启一次 Houdini。"""
+        from houdini_agent.bridge.client import BRIDGE_REV
+        try:
+            rev = int(info.get("bridge_rev") or 1)
+        except (TypeError, ValueError):
+            rev = 1
+        if rev >= BRIDGE_REV:
+            return
+        key = (info.get("pid"), rev)
+        if getattr(self, "_stale_bridge_warned", None) == key:
+            return
+        self._stale_bridge_warned = key
+        try:
+            self._log_external("Houdini pid=%s runs bridge rev %s, app expects %s" % (info.get("pid"), rev, BRIDGE_REV))
+        except Exception:
+            pass
+        self.toast.emit("这个 Houdini 里运行的是旧版 Bridge（在 App 更新前启动的）：长时间 cook 时可能被误判为断开。"
+                        "方便时保存场景并重启一次 Houdini。")
 
     @staticmethod
     def _norm_hip_path(path):
@@ -321,7 +351,9 @@ class ControllerBridgeMixin:
         lag = ping.get("main_lag") if isinstance(ping, dict) else None
         tool = ping.get("running_tool") if isinstance(ping, dict) else None
         parts = []
-        if tool:
+        if isinstance(ping, dict) and ping.get("unresponsive"):
+            parts.append("Houdini 进程在，但暂时没有回应")
+        elif tool:
             parts.append("正在执行 %s，已 %.0f 秒" % (tool, float(ping.get("running_for") or 0)))
         elif lag:
             parts.append("主线程已 %.0f 秒没有响应" % float(lag))
@@ -339,7 +371,7 @@ class ControllerBridgeMixin:
             if not (isinstance(p, dict) and p.get("status") == "ok"):
                 return "lost", None
             lag = p.get("main_lag")
-            if lag is None or float(lag) < self.MAIN_BUSY_LAG:
+            if not p.get("unresponsive") and (lag is None or float(lag) < self.MAIN_BUSY_LAG):
                 return "ok", p
             stop = getattr(self, "app_stop_requested", None)
             if stop is not None and stop():
@@ -534,8 +566,11 @@ class ControllerBridgeMixin:
         if sess is None:
             return {"success": False, "error": "无会话"}
         if getattr(sess, "bridge", None) is not None:
-            if sess.bridge.ping() is None:
+            p = sess.bridge.ping()
+            if p is None:
                 return {"success": False, "error": _BRIDGE_LOST_MSG}
+            if p.get("unresponsive"):
+                return {"success": False, "busy": True, "error": self._busy_text(p)}
             try:
                 return sess.mcp.execute_tool(name, kwargs)
             except BridgeBusyError as e:
@@ -555,7 +590,7 @@ class ControllerBridgeMixin:
                 return {"success": False, "error": str(exc)}
             return {"success": False, "error": _BRIDGE_LOST_MSG}
         lag = p.get("main_lag")
-        if p.get("running_tool") or (lag is not None and float(lag) >= self.MAIN_BUSY_LAG):
+        if p.get("unresponsive") or p.get("running_tool") or (lag is not None and float(lag) >= self.MAIN_BUSY_LAG):
             return {"success": False, "busy": True,
                     "error": "等待 Houdini 返回超时。" + self._busy_text(p)
                              + "本次调用可能仍在执行，完成后改动会生效；先用读取类工具确认结果，再决定下一步。"}

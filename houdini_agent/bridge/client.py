@@ -72,6 +72,26 @@ def resolve_port():
 # 向后兼容：模块级常量（server.py 等仍引用）。环境变量优先，否则用默认。
 DEFAULT_PORT = int(os.environ.get("HAGENT_BRIDGE_PORT") or _FALLBACK_PORT)
 
+# Bridge 修订号：Bridge 协议 / 服务端行为改了就 +1。server 在 ping 里报告它启动时加载的值，
+# App 对比自己的值——不一致说明这个 Houdini 进程还在跑旧 Bridge（模块不会热更新），要重启 Houdini。
+# 1 = 旧版（ping 要排主线程、不报修订号）；2 = ping 在 socket 线程回答 + main_lag。
+BRIDGE_REV = 2
+
+
+def registration_for_port(port):
+    """bridges/<pid>.json 里登记在这个端口上的实例（pid / houdini），没有返回 {}。"""
+    d = bridges_dir()
+    if not d.is_dir():
+        return {}
+    for f in d.glob("*.json"):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            if int(data.get("port") or 0) == int(port):
+                return data
+        except Exception:
+            continue
+    return {}
+
 
 class BridgeBusyError(RuntimeError):
     """Houdini 主线程忙（模态对话框/长 cook），server 互斥拒绝（响应带 busy:True）。
@@ -81,6 +101,11 @@ class BridgeBusyError(RuntimeError):
     def __init__(self, message=""):
         super().__init__(message or "Houdini is busy")
         self.busy = True
+
+
+class BridgeNoReplyError(RuntimeError):
+    """连上了、请求也发出去了，但在超时内没等到回答：Houdini 进程还在，只是主线程 / 解释器
+    被占住（长 cook、存盘、弹窗）。与连接被拒（Houdini 已关闭）严格区分。"""
 
 
 class BridgeClient:
@@ -118,11 +143,15 @@ class BridgeClient:
                 if attempt == 0:
                     continue
                 raise
+        wait = float(timeout or self.request_timeout)
         try:
-            sock.settimeout(float(timeout or self.request_timeout))
+            sock.settimeout(wait)
             sock.sendall(raw)
             while not data.endswith(b"\n"):
-                chunk = sock.recv(65536)
+                try:
+                    chunk = sock.recv(65536)
+                except socket.timeout:
+                    raise BridgeNoReplyError("Houdini 在 %.0f 秒内没有回答（进程在，主线程占用中）" % wait)
                 if not chunk:
                     break
                 if len(data) > 16 * 1024 * 1024:
@@ -149,10 +178,17 @@ class BridgeClient:
             raise RuntimeError(err)
         return res.get("result")
 
-    def ping(self):
-        """存活探测。新版 Bridge 在 socket 线程直接回答（含 main_lag / running_tool），主线程忙也秒回。"""
+    def ping(self, timeout=2.0):
+        """存活探测。Bridge 在 socket 线程直接回答（含 main_lag / running_tool），主线程忙也秒回。
+        连上了但没回答（旧 Bridge 的 ping 要排主线程，或解释器被占住）→ 仍算在线，返回
+        {"status": "ok", "unresponsive": True, ...}；只有连不上才返回 None（真的断开）。"""
         try:
-            return self.request("ping", timeout=2.0)
+            return self.request("ping", timeout=timeout)
+        except BridgeNoReplyError:
+            port = self.port
+            reg = registration_for_port(port)
+            return {"status": "ok", "unresponsive": True, "port": port,
+                    "pid": reg.get("pid"), "houdini": reg.get("houdini", ""), "main_lag": None}
         except Exception:
             return None
 
