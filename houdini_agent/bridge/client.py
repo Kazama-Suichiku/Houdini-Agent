@@ -76,7 +76,8 @@ DEFAULT_PORT = int(os.environ.get("HAGENT_BRIDGE_PORT") or _FALLBACK_PORT)
 # App 对比自己的值——不一致说明这个 Houdini 进程还在跑旧 Bridge（模块不会热更新），要重启 Houdini。
 # 1 = 旧版（ping 要排主线程、不报修订号）；2 = ping 在 socket 线程回答 + main_lag；
 # 3 = stop：停止正在执行的 Python、取消 TOP/PDG cook。
-BRIDGE_REV = 3
+# 4 = 所有进主线程的请求共用一道门（忙就拒绝，不排队）；ping 报 cpu_load / running_started。
+BRIDGE_REV = 4
 
 
 def registration_for_port(port):

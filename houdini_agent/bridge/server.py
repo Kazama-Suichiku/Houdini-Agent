@@ -85,9 +85,11 @@ def _main_thread(fn):
         return fn()
 
 
-# execute_tool 互斥门（busy 拒绝语义，见 _execute_tool）
-_TOOL_INFLIGHT = __import__("threading").Semaphore(1)
-_INFLIGHT_INFO = {}          # {"name": 工具名, "since": time.time()}：正在主线程执行的工具
+# 主线程门：所有要进主线程的请求（工具、app_exec、scene_context、撤销、导入导出）共用。
+# 上一个请求还没被主线程执行完，新请求直接返回 busy，不再排进 hdefereval 队列——
+# 否则主线程长时间不处理回调时，队列里会积下一串过期的写操作，恢复后被逐个补执行。
+_MAIN_GATE = threading.Semaphore(1)
+_INFLIGHT_INFO = {}          # {"name", "since", "started"}：占着主线程门的请求（started=主线程已开始执行它）
 # 停止标记：App 按「停止」或 execute_python 到时间时置位；execute_python 每行 Python 前检查它
 _STOP = threading.Event()
 
@@ -144,6 +146,68 @@ def _on_main_tick():
             pass
 
 
+class _Busy(Exception):
+    """主线程门被占：直接回答 busy，不排队。"""
+
+
+def _busy_message():
+    cur = dict(_INFLIGHT_INFO)
+    if not cur.get("name"):
+        return "Houdini 正忙：上一个请求还没在主线程完成。"
+    waited = time.time() - cur.get("since", time.time())
+    if cur.get("started"):
+        doing = "正在执行 %s，已 %.0f 秒" % (cur["name"], waited)
+    else:
+        doing = "%s 已排队 %.0f 秒，主线程一直没有接手" % (cur["name"], waited)
+    return ("Houdini 正忙（%s）：可能在 cook、有弹窗挡住，或者 Houdini 不再处理 Python 回调。"
+            "等它完成后再继续，不要重复发起同样的修改。" % doing)
+
+
+def _gated(name, fn, on_acquire=None):
+    """经主线程门执行 fn：门被占 → 抛 _Busy；门在 fn 真正执行完后才放开（排队中的请求一直占着门）。"""
+    if not _MAIN_GATE.acquire(blocking=False):
+        raise _Busy(_busy_message())
+    _INFLIGHT_INFO.clear()
+    _INFLIGHT_INFO.update({"name": name, "since": time.time(), "started": False})
+    finish = None
+    try:
+        finish = on_acquire() if on_acquire else None
+    except BaseException:
+        _INFLIGHT_INFO.clear()
+        _MAIN_GATE.release()
+        raise
+
+    def run():
+        _INFLIGHT_INFO["started"] = True
+        try:
+            return fn()
+        finally:
+            if finish:
+                try:
+                    finish()
+                except Exception:
+                    pass
+            _INFLIGHT_INFO.clear()
+            _MAIN_GATE.release()
+    return _main_thread(run)
+
+
+# 进程 CPU 负载（用了几个核）：主线程长时间不处理回调时，用它区分「在 cook」和「空闲却不处理回调」
+_CPU = {"load": None}
+
+
+def _cpu_sampler():
+    prev_w, prev_c = time.monotonic(), time.process_time()
+    while True:
+        time.sleep(2.0)
+        w, c = time.monotonic(), time.process_time()
+        if w > prev_w:
+            load = max(0.0, (c - prev_c) / (w - prev_w))
+            old = _CPU["load"]
+            _CPU["load"] = load if old is None else 0.5 * old + 0.5 * load
+        prev_w, prev_c = w, c
+
+
 def _install_main_tick():
     try:
         import hou
@@ -152,6 +216,7 @@ def _install_main_tick():
         _CACHED_META.update({"hip_path": hip_path, "hip_name": hip_name})
         hou.ui.addEventLoopCallback(_on_main_tick)
         _MAIN_TICK["t"] = time.time()
+        threading.Thread(target=_cpu_sampler, name="HAgentCpuSampler", daemon=True).start()
     except Exception as exc:          # hython 等无界面环境：没有事件循环，不报主线程延迟
         _log("main tick unavailable: %s" % exc)
 
@@ -170,11 +235,13 @@ def _ping_info():
         "agent_code_version": _code_version(),
         "bridge_rev": BRIDGE_REV,
         "main_lag": round(now - t, 1) if t else None,
+        "cpu_load": round(_CPU["load"], 2) if _CPU["load"] is not None else None,
     }
     cur = dict(_INFLIGHT_INFO)
     if cur.get("name"):
         info["running_tool"] = cur["name"]
         info["running_for"] = round(now - cur.get("since", now), 1)
+        info["running_started"] = bool(cur.get("started"))
     return info
 
 
@@ -291,7 +358,7 @@ def _export_items(payload):
             "paths": [n.path() for n in nodes],
         }
 
-    return _main_thread(run)
+    return _gated("export_items", run)
 
 
 def _shutdown_houdini(payload):
@@ -384,7 +451,7 @@ def _import_items(payload):
             _log("import_items failed: %s\n%s" % (exc, traceback.format_exc()))
             return {"success": False, "error": str(exc)}
 
-    return _main_thread(run)
+    return _gated("import_items", run)
 
 
 _MUTATING = {
@@ -474,20 +541,12 @@ def _execute_tool(payload):
 
     # busy 拒绝：主线程忙（模态对话框/长 cook）时 executeInMainThreadWithResult
     # 只是把工作【排队】——请求方早已超时报错，稍后队列里的工具还会执行，
-    # 模型重试后造成同一写操作双写（zombie writes）。互斥拒绝明确返回 busy。
-    global _TOOL_INFLIGHT
-    if not _TOOL_INFLIGHT.acquire(blocking=False):
-        cur = dict(_INFLIGHT_INFO)
-        doing = ("（正在执行 %s，已 %.0f 秒）" % (cur["name"], time.time() - cur.get("since", time.time()))
-                 if cur.get("name") else "")
-        return {"success": False, "error":
-                "Houdini 正忙%s：上一个工具调用还没在主线程完成，可能在 cook 或有弹窗挡住。"
-                "等它完成后再继续；若长时间不动，请检查 Houdini 是否有弹窗。" % doing, "busy": True}
-    _INFLIGHT_INFO.update({"name": name, "since": time.time()})
-    _STOP.clear()
-    # execute_python 到时间：Python 代码由逐行检查中断；它发起的 TOP cook 由这里取消
-    watchdog = None
-    if name == "execute_python":
+    # 模型重试后造成同一写操作双写（zombie writes）。主线程门明确返回 busy。
+    def on_acquire():
+        _STOP.clear()
+        # execute_python 到时间：Python 代码由逐行检查中断；它发起的 TOP cook 由这里取消
+        if name != "execute_python":
+            return None
         try:
             limit = min(max(float(args.get("timeout") or 120), 5.0), 600.0)   # 与 execute_python 的取值一致
         except (TypeError, ValueError):
@@ -495,51 +554,49 @@ def _execute_tool(payload):
         watchdog = threading.Timer(limit + 1.0, _stop_running, kwargs={"reason": "execute_python 超时"})
         watchdog.daemon = True
         watchdog.start()
+        return watchdog.cancel
 
     def run():
         import hou
         global _EXEC_SEQ
-        try:
-            use_group = name in _MUTATING
-            should_snap = name in _MUTATING and name not in ("save_hip", "set_node_parameter")
-            target = _target_network(args) if should_snap else None
-            before = _snapshot_children(target) if should_snap else {}
-            label = "Houdini Agent: %s" % name
-            mode0 = None
-            if name == "execute_python":
-                # 每次调用独立的撤销组名：失败回滚时能确认栈顶就是本次调用，绝不误撤用户自己的操作
-                _EXEC_SEQ += 1
-                label += " #%d" % _EXEC_SEQ
-                try:
-                    mode0 = hou.updateModeSetting()
-                except Exception:
-                    mode0 = None
+        use_group = name in _MUTATING
+        should_snap = name in _MUTATING and name not in ("save_hip", "set_node_parameter")
+        target = _target_network(args) if should_snap else None
+        before = _snapshot_children(target) if should_snap else {}
+        label = "Houdini Agent: %s" % name
+        mode0 = None
+        if name == "execute_python":
+            # 每次调用独立的撤销组名：失败回滚时能确认栈顶就是本次调用，绝不误撤用户自己的操作
+            _EXEC_SEQ += 1
+            label += " #%d" % _EXEC_SEQ
             try:
-                with undo_group(hou, label if use_group else ""):
-                    res = _mcp().execute_tool(name, args)
-                result = res if isinstance(res, dict) else {"success": False, "error": "tool returned non-dict"}
-                if should_snap and result.get("success"):
-                    try:
-                        changes = _diff_children(before, _snapshot_children(target))
-                        if changes:
-                            result["_node_changes"] = changes
-                    except Exception:
-                        pass
-            except Exception as exc:
-                _log("Tool failed %s: %s\n%s" % (name, exc, traceback.format_exc()))
-                result = {"success": False, "error": str(exc)}
-            if name == "execute_python" and not result.get("success"):
-                note = _rollback_failed_exec(hou, label, mode0)
-                if note:
-                    result["error"] = "%s\n\n%s" % (result.get("error") or "执行失败", note)
-            return result
-        finally:
-            if watchdog is not None:
-                watchdog.cancel()
-            _INFLIGHT_INFO.clear()
-            _TOOL_INFLIGHT.release()   # 无论成败/排队后执行，都放行下一个调用
+                mode0 = hou.updateModeSetting()
+            except Exception:
+                mode0 = None
+        try:
+            with undo_group(hou, label if use_group else ""):
+                res = _mcp().execute_tool(name, args)
+            result = res if isinstance(res, dict) else {"success": False, "error": "tool returned non-dict"}
+            if should_snap and result.get("success"):
+                try:
+                    changes = _diff_children(before, _snapshot_children(target))
+                    if changes:
+                        result["_node_changes"] = changes
+                except Exception:
+                    pass
+        except Exception as exc:
+            _log("Tool failed %s: %s\n%s" % (name, exc, traceback.format_exc()))
+            result = {"success": False, "error": str(exc)}
+        if name == "execute_python" and not result.get("success"):
+            note = _rollback_failed_exec(hou, label, mode0)
+            if note:
+                result["error"] = "%s\n\n%s" % (result.get("error") or "执行失败", note)
+        return result
 
-    return _main_thread(run)
+    try:
+        return _gated(name, run, on_acquire)
+    except _Busy as exc:
+        return {"success": False, "error": str(exc), "busy": True}
 
 
 def _restore_from_snapshot(hou, snap, parent_override=None, _depth=0):
@@ -653,7 +710,7 @@ def _undo_node_op(ctx):
             _log("Undo failed %s: %s\n%s" % (op, exc, traceback.format_exc()))
             return {"success": False, "error": str(exc)}
 
-    return _main_thread(run)
+    return _gated("undo_node_op", run)
 
 
 class _Handler(socketserver.StreamRequestHandler):
@@ -672,7 +729,7 @@ class _Handler(socketserver.StreamRequestHandler):
             elif action == "stop":
                 result = _stop_running()      # 同样在 socket 线程处理，主线程忙也立刻生效
             elif action == "scene_context":
-                result = _main_thread(_scene_context)
+                result = _gated("scene_context", _scene_context)
             elif action == "execute_tool":
                 result = _execute_tool(payload)
             elif action == "undo_node_op":
@@ -692,7 +749,7 @@ class _Handler(socketserver.StreamRequestHandler):
                         _ensure_package_path()
                         from houdini_agent.bridge import app_exec as _ae
                     return _ae.run(_code, _label)
-                result = _main_thread(_app_exec)
+                result = _gated("app_exec", _app_exec)
             elif action == "shutdown_houdini":
                 # 关闭 Houdini（Agent 生命周期管理）：先可选保存当前 .hip 再退出。
                 # 必须在主线程执行（hou.hipFile.save / hou.exit 都是主线程 HOM）。
@@ -702,6 +759,8 @@ class _Handler(socketserver.StreamRequestHandler):
             else:
                 raise RuntimeError("unknown action: %s" % action)
             out = {"id": req.get("id"), "success": True, "result": result}
+        except _Busy as exc:
+            out = {"id": req.get("id"), "success": False, "busy": True, "error": str(exc)}
         except Exception as exc:
             out = {
                 "success": False,

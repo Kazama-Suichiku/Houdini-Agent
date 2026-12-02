@@ -320,6 +320,30 @@ class ControllerBridgeMixin:
 
     MAIN_BUSY_LAG = 3.0        # 主线程超过这么多秒没转一圈，就算「忙」
     MAIN_BUSY_WAIT = 120.0     # 派发前最多等主线程空出来这么久
+    STALL_LAG = 60.0           # 主线程这么久没处理 Python 回调……
+    STALL_CPU = 0.1            # ……而 Houdini 几乎不占 CPU（用了不到这么多个核）：不是在 cook，是卡住了
+
+    def _is_stalled(self, ping):
+        """Houdini 空闲却不处理 Python 回调（或有弹窗挡着）：等不出结果，要用户处理。旧 Bridge 不报 cpu_load，不判。"""
+        if not isinstance(ping, dict) or ping.get("unresponsive"):
+            return False
+        lag, cpu = ping.get("main_lag"), ping.get("cpu_load")
+        return lag is not None and cpu is not None and float(lag) >= self.STALL_LAG and float(cpu) < self.STALL_CPU
+
+    def _stalled_result(self, ping):
+        mins = max(1, int(round(float(ping.get("main_lag") or 0) / 60.0)))
+        key = (ping.get("pid"), ping.get("port"))
+        if getattr(self, "_stall_notified", None) != key:
+            self._stall_notified = key
+            try:
+                self.toast.emit("Houdini 已 %d 分钟没有处理 Agent 的请求：有弹窗先关掉，没有的话请保存后重启 Houdini" % mins)
+            except Exception:
+                pass
+        return {"success": False, "busy": True, "stalled": True, "error": (
+            "Houdini 已 %d 分钟没有处理 Agent 的请求，而它自己是空闲的（没有在计算）。"
+            "可能有弹窗挡着；没有弹窗的话，就是 Houdini 不再执行 Python 回调，只有重启能恢复。"
+            "停止调用 Houdini 工具，告诉用户：先看 Houdini 里有没有弹窗；没有就在 Houdini 里保存场景后重启，"
+            "Agent 会自动重连。不要重复发起修改。" % mins)}
 
     @staticmethod
     def _busy_text(ping, waited=None):
@@ -339,7 +363,7 @@ class ControllerBridgeMixin:
 
     def _wait_main_thread(self, bridge):
         """派发前等 Houdini 主线程空下来（最多 MAIN_BUSY_WAIT 秒，可被停止打断）。
-        返回 (状态, ping)：ok / busy / lost / stopped。旧版 Bridge 没有 main_lag，视为空闲。"""
+        返回 (状态, ping)：ok / busy / stalled / lost / stopped。旧版 Bridge 没有 main_lag，视为空闲。"""
         t0 = time.monotonic()
         while True:
             p = bridge.ping()
@@ -348,6 +372,8 @@ class ControllerBridgeMixin:
             lag = p.get("main_lag")
             if not p.get("unresponsive") and (lag is None or float(lag) < self.MAIN_BUSY_LAG):
                 return "ok", p
+            if self._is_stalled(p):
+                return "stalled", p          # 等不出结果：立刻告诉模型和用户
             stop = getattr(self, "app_stop_requested", None)
             if stop is not None and stop():
                 return "stopped", p
@@ -376,6 +402,8 @@ class ControllerBridgeMixin:
             return False, {"success": False, "error": _BRIDGE_LOST_MSG}
         if state == "stopped":
             return False, {"success": False, "error": "用户已停止"}
+        if state == "stalled":
+            return False, self._stalled_result(p)
         if state == "busy":
             return False, {"success": False, "busy": True,
                            "error": self._busy_text(p, time.monotonic() - t_wait)}
@@ -546,6 +574,8 @@ class ControllerBridgeMixin:
                 return {"success": False, "error": _BRIDGE_LOST_MSG}
             if p.get("unresponsive"):
                 return {"success": False, "busy": True, "error": self._busy_text(p)}
+            if self._is_stalled(p):
+                return self._stalled_result(p)
             try:
                 return sess.mcp.execute_tool(name, kwargs)
             except BridgeBusyError as e:
@@ -564,6 +594,8 @@ class ControllerBridgeMixin:
             if self._heal_bridge():
                 return {"success": False, "error": str(exc)}
             return {"success": False, "error": _BRIDGE_LOST_MSG}
+        if self._is_stalled(p):
+            return self._stalled_result(p)
         lag = p.get("main_lag")
         if p.get("unresponsive") or p.get("running_tool") or (lag is not None and float(lag) >= self.MAIN_BUSY_LAG):
             return {"success": False, "busy": True,

@@ -7,6 +7,8 @@ core/app_tools/__init__.py 文档里约定的 ctx.app_* 成员都在这里实现
 
 from pathlib import Path
 
+from ...bridge.client import BridgeBusyError
+
 
 class ControllerAppToolsMixin:
     # ---- 调用其它工具（走完整执行链：确认门/bridge/主线程）----
@@ -21,8 +23,19 @@ class ControllerAppToolsMixin:
             return {"success": False, "error": "没有可用的 Agent 会话", "stdout": "", "value": None}
         bridge = getattr(sess, "bridge", None)
         if bridge is not None:
+            # 与 Houdini 工具同一道检查：主线程忙就等，卡住就直接报，绝不把代码排进主线程队列干等
+            state, p = self._wait_main_thread(bridge)
+            if state != "ok":
+                err = {"lost": "Houdini 未连接", "stopped": "用户已停止"}.get(state)
+                if state == "stalled":
+                    err = self._stalled_result(p)["error"]
+                elif state == "busy":
+                    err = self._busy_text(p)
+                return {"success": False, "busy": state in ("busy", "stalled"), "error": err, "stdout": "", "value": None}
             try:
                 res = bridge.app_exec(code, timeout=timeout or 120.0, undo_label=undo_label)
+            except BridgeBusyError as e:
+                return {"success": False, "busy": True, "error": str(e), "stdout": "", "value": None}
             except Exception as e:
                 msg = str(e)
                 if "unknown action" in msg:
