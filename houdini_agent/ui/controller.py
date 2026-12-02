@@ -169,7 +169,7 @@ class Controller(
         self._accent_key = "warm"         # warm | steel | celadon | clay | neutral
         self._font_family_key = "editorial"  # editorial | modern | mono
         self._density_key = "normal"      # compact | normal | roomy
-        self._default_image_model = ""    # ""=自动（未配 Meshy Key 且已登录 Codex 时自动走 Codex，否则 nano-banana）
+        self._default_image_model = ""    # ""=自动（未配 Meshy Key 且已登录 Codex 时自动走 Codex，否则 Meshy GPT Image 2.6 Flare）
         self._codex_image_refreshing = False
         self._houdini_instances = []      # 多实例列表：[{port, pid, houdini, hip_name, hip_path, path, selection, active, label}]
         self._scanning_instances = False
@@ -685,7 +685,7 @@ class Controller(
         """当前生效的默认生图模型。
         - 用户显式选过则严格沿用；
         - 未显式选择时：若未配置 Meshy Key 且已登录 Codex，自动默认走 Codex 首选生图模型；
-          否则沿用 Meshy nano-banana。"""
+          否则用 Meshy 的默认模型（GPT Image 2.6 Flare）。Codex 同样优先最新的 Flare（快速档）。"""
         if self._default_image_model:
             return self._default_image_model
         if self._codex_logged_in():
@@ -697,8 +697,9 @@ class Controller(
             if not has_meshy:
                 cmodels = self._codex_image_models()
                 if cmodels:
-                    return "codex:" + cmodels[0]
-        return "nano-banana"
+                    return "codex:" + next((m for m in cmodels if m.endswith("-flare")), cmodels[0])
+        from houdini_agent.meshy.network_ops import DEFAULT_IMAGE_MODEL
+        return DEFAULT_IMAGE_MODEL
 
     def _get_default_image_model(self):
         return self._effective_default_image_model()

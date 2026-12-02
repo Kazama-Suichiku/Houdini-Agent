@@ -112,11 +112,11 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
 
   /* ---- images / meshy ---- */
   meshyImageModelOptions: () => [
-    { key: "nano-banana", label: "Nano Banana（默认 · 快）" }, { key: "nano-banana-2", label: "Nano Banana 2" },
+    { key: "nano-banana", label: "Nano Banana" }, { key: "nano-banana-2", label: "Nano Banana 2" },
     { key: "nano-banana-2-lite", label: "Nano Banana 2 Lite" }, { key: "nano-banana-2-1", label: "Nano Banana 2.1" },
     { key: "nano-banana-pro", label: "Nano Banana Pro（高质量 · 需 Pro 套餐）" }, { key: "gpt-image-2", label: "GPT Image 2" },
     { key: "gpt-image-2-5-flare", label: "GPT Image 2.5 Flare" }, { key: "gpt-image-2-5-sunburst", label: "GPT Image 2.5 Sunburst" },
-    { key: "gpt-image-2-6-flare", label: "GPT Image 2.6 Flare" }, { key: "gpt-image-2-6-sunburst", label: "GPT Image 2.6 Sunburst" },
+    { key: "gpt-image-2-6-flare", label: "GPT Image 2.6 Flare（默认 · 快）" }, { key: "gpt-image-2-6-sunburst", label: "GPT Image 2.6 Sunburst" },
   ],
   codexImageModelOptions: () => [{ key: "codex:gpt-image-1", label: "gpt-image-1" }, { key: "codex:gpt-image-1.5", label: "gpt-image-1.5" }],
   meshyAccount: () => ({ connected: true, key: "msy_****8f2a", balance: 1240 }),

@@ -122,7 +122,7 @@ class MeshyClient:
             raise MeshyError("Meshy API %d: %s" % (resp.status_code, str(msg)[:400]))
 
     # ---------- 创建任务（返回 task_id） ----------
-    def create_text_to_image(self, prompt, ai_model="nano-banana",
+    def create_text_to_image(self, prompt, ai_model="gpt-image-2-6-flare",
                              aspect_ratio="1:1", generate_multi_view=False):
         body = {
             "ai_model": ai_model,          # 必填，可选值见 network_ops.MESHY_IMAGE_MODELS
@@ -133,7 +133,7 @@ class MeshyClient:
             body["aspect_ratio"] = aspect_ratio
         return self._post("text-to-image", body)
 
-    def create_image_to_image(self, prompt, reference_images, ai_model="nano-banana",
+    def create_image_to_image(self, prompt, reference_images, ai_model="gpt-image-2-6-flare",
                               generate_multi_view=False):
         """图生图/图片编辑：基于 1–5 张参考图 + 提示词生成新图。
         reference_images：URL / base64 data URI 列表（已规整）。"""

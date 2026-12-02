@@ -164,7 +164,7 @@ UI_EN = {
     "用 Meshy 生成一个 ": "Generate with Meshy: ", "去 Meshy 工作台": "Open Meshy Workspace",
     "在 Meshy 网页管理全部资产 →": "Manage all assets on Meshy →", "Meshy 定价": "Pricing",
     "登录 Meshy 同步你的资产": "Sign in to Meshy to sync your assets",
-    "模型": "Model", "Nano Banana（默认 · 快）": "Nano Banana (default · fast)",
+    "模型": "Model", "GPT Image 2.6 Flare（默认 · 快）": "GPT Image 2.6 Flare (default · fast)",
     "Nano Banana Pro（高质量 · 需 Pro 套餐）": "Nano Banana Pro (high quality · Pro plan)",
     # 生图模型设置（Meshy / Codex 订阅）
     "图片生成": "Image generation",

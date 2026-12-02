@@ -21,7 +21,7 @@ from .client import MeshyClient, MeshyError
 
 # Meshy 生图模型（Text to Image / Image to Image 的 ai_model，与 docs.meshy.ai 一致）：(id, 设置页显示名)
 MESHY_IMAGE_CHOICES = (
-    ("nano-banana", "Nano Banana（默认 · 快）"),
+    ("nano-banana", "Nano Banana"),
     ("nano-banana-2", "Nano Banana 2"),
     ("nano-banana-2-lite", "Nano Banana 2 Lite"),
     ("nano-banana-2-1", "Nano Banana 2.1"),
@@ -29,10 +29,12 @@ MESHY_IMAGE_CHOICES = (
     ("gpt-image-2", "GPT Image 2"),
     ("gpt-image-2-5-flare", "GPT Image 2.5 Flare"),
     ("gpt-image-2-5-sunburst", "GPT Image 2.5 Sunburst"),
-    ("gpt-image-2-6-flare", "GPT Image 2.6 Flare"),
+    ("gpt-image-2-6-flare", "GPT Image 2.6 Flare（默认 · 快）"),
     ("gpt-image-2-6-sunburst", "GPT Image 2.6 Sunburst"),
 )
 MESHY_IMAGE_MODELS = tuple(m for m, _ in MESHY_IMAGE_CHOICES)
+# 默认：GPT Image 2.6 Flare（2.6 的快速档；Sunburst 更细但慢得多）
+DEFAULT_IMAGE_MODEL = "gpt-image-2-6-flare"
 # 3:2 / 2:3 只有 GPT Image 系列支持，Nano Banana 系列会返回 400
 GPT_ONLY_ASPECTS = ("3:2", "2:3")
 
@@ -51,11 +53,11 @@ def parse_image_model(spec):
     - "meshy:<model>" -> ("meshy", "<model>")
     - 已知 Meshy 模型名（含 gpt-image-2 / gpt-image-2-5-flare 等，连字符写法）-> ("meshy", "<model>")
     - 其余 Codex 生图模型（如 gpt-image-2.5-flare，带点的写法）-> ("codex", "<model>")
-    - 空或未知 -> ("meshy", spec or "nano-banana")
+    - 空 -> ("meshy", DEFAULT_IMAGE_MODEL)；未知 -> ("meshy", spec)
     """
     s = str(spec or "").strip()
     if not s:
-        return ("meshy", "nano-banana")
+        return ("meshy", DEFAULT_IMAGE_MODEL)
     if ":" in s:
         prefix, rest = s.split(":", 1)
         p = prefix.strip().lower()
@@ -63,7 +65,7 @@ def parse_image_model(spec):
         if p == "codex":
             return ("codex", m)
         if p == "meshy":
-            return ("meshy", m or "nano-banana")
+            return ("meshy", m or DEFAULT_IMAGE_MODEL)
     if s in MESHY_IMAGE_MODELS:
         return ("meshy", s)
     try:
@@ -675,13 +677,13 @@ def _generate_concepts_codex(prompts, model_id, aspect_ratio="1:1",
     return out
 
 
-def generate_concepts(prompts, ai_model="nano-banana", aspect_ratio="1:1",
+def generate_concepts(prompts, ai_model=DEFAULT_IMAGE_MODEL, aspect_ratio="1:1",
                       reference_images=None, per_prompt_refs=None,
                       on_progress=None, on_image=None, should_stop=None):
     """并行生成概念图。支持 Meshy 与 Codex（ChatGPT 订阅）两种生图后端。
     prompts = 每张图一个提示词的列表
     （元素可全相同=同一提示词的多个变体，也可各不相同=不同设计方向）。
-    ai_model：如 "nano-banana"（Meshy）或 "codex:gpt-image-2.5"（ChatGPT 订阅）。
+    ai_model：如 "gpt-image-2-6-flare"（Meshy）或 "codex:gpt-image-2.6-flare"（ChatGPT 订阅）。
     reference_images：共享参考图（所有输出都基于这组图，走【图生图】）。
     per_prompt_refs：与 prompts 一一对应的参考图列表——第 i 张输出只用 per_prompt_refs[i]
       作为参考（用于"对每张选中的图分别做二次编辑"）。优先级高于 reference_images。

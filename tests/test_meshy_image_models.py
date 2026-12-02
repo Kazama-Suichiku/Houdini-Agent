@@ -14,14 +14,14 @@ OFFICIAL = {"nano-banana", "nano-banana-2", "nano-banana-2-lite", "nano-banana-2
 
 def test_model_list_matches_official_docs():
     assert set(no.MESHY_IMAGE_MODELS) == OFFICIAL
-    assert no.MESHY_IMAGE_MODELS[0] == "nano-banana"            # 默认
+    assert no.DEFAULT_IMAGE_MODEL == "gpt-image-2-6-flare" and no.DEFAULT_IMAGE_MODEL in no.MESHY_IMAGE_MODELS
 
 
 def test_meshy_and_codex_names_route_apart():
     assert no.parse_image_model("gpt-image-2-6-flare") == ("meshy", "gpt-image-2-6-flare")
     assert no.parse_image_model("gpt-image-2.6-flare") == ("codex", "gpt-image-2.6-flare")
     assert no.parse_image_model("codex:gpt-image-2") == ("codex", "gpt-image-2")
-    assert no.parse_image_model("") == ("meshy", "nano-banana")
+    assert no.parse_image_model("") == ("meshy", "gpt-image-2-6-flare")
 
 
 def test_gpt_only_aspects():
