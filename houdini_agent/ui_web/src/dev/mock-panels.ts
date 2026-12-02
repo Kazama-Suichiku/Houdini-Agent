@@ -192,9 +192,8 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   tokenStats: () => ({
     requests: 14, input: 182400, output: 22100, reasoning: 6400, cache_read: 151000, cache_write: 18200, cache_miss: 13200,
     total: 204500, avg_per_request: 14607, ctx_used: 18200, ctx_limit: 200000, ctx_pct: 0.091, ctx_actual: 17650,
-    cache_hit_rate: 0.83, model: "claude-opus-5-5", has_breakdown: true, bd_messages: 7400, bd_system: 3900, bd_tools: 5200,
-    bd_skills: 900, bd_memory: 800, bd_buffer: 30000, bd_free: 151800, bd_tools_n: 38, bd_skills_n: 2, bd_memory_n: 4,
-    bd_agents_n: 0, until_compact: 151800,
+    cache_hit_rate: 0.83, model: "claude-opus-5-5", has_breakdown: true, bd_messages: 7400, bd_system: 3900, bd_systools: 4600, bd_mcp: 600,
+    bd_skills: 900, bd_memory: 800, bd_buffer: 30000, bd_free: 151800, bd_systools_n: 38, bd_mcp_n: 3, bd_skills_n: 40, bd_memory_n: 4, until_compact: 151800,
   }),
   watchItems: () => watch,
   addWatchTask: (name, iv, kind, prompt) => {

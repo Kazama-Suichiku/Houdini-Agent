@@ -2092,8 +2092,8 @@ class Controller(
         # 锚点真值降级为副行"最近请求实际"，两个口径各自成立。
         bd = self._estimate_breakdown() or {}
         ctx_used = (int(bd.get("messages", 0)) + int(bd.get("system_prompt", 0))
-                    + int(bd.get("mcp_tools", 0)) + int(bd.get("skills", 0))
-                    + int(bd.get("memory_files", 0)))
+                    + int(bd.get("system_tools", 0)) + int(bd.get("mcp_tools", 0))
+                    + int(bd.get("skills", 0)) + int(bd.get("memory_files", 0)))
         anchored = self._estimate_ctx()
         self._ctx_text = "%s / %s" % (self._fmt_k(ctx_used), self._fmt_k(ctx_limit))
         # reasoning 是 output 的子集，回退计算 total 时绝不能重复累加 reasoning
@@ -2119,15 +2119,16 @@ class Controller(
             "has_breakdown": bool(bd),
             "bd_messages": bd.get("messages", 0),
             "bd_system": bd.get("system_prompt", 0),
-            "bd_tools": bd.get("mcp_tools", 0),
+            "bd_systools": bd.get("system_tools", 0),
+            "bd_mcp": bd.get("mcp_tools", 0),
             "bd_skills": bd.get("skills", 0),
             "bd_memory": bd.get("memory_files", 0),
             "bd_buffer": bd.get("autocompact_buffer", 0),
             "bd_free": bd.get("free", 0),
-            "bd_tools_n": bd.get("n_tools", 0),
+            "bd_systools_n": bd.get("n_system_tools", 0),
+            "bd_mcp_n": bd.get("n_mcp_tools", 0),
             "bd_skills_n": bd.get("n_skills", 0),
             "bd_memory_n": bd.get("n_memory", 0),
-            "bd_agents_n": bd.get("n_agents", 0),
             # 距自动压缩：真实触发点(85% 上限) - 分项和（与头部同口径）。
             # 传原始数字，格式化由前端负责。
             "until_compact": max(0, int(bd.get("compaction_at", int(ctx_limit * 0.85)) - ctx_used)),
@@ -3408,14 +3409,13 @@ class Controller(
         return max(0, int(est))
 
     def _estimate_breakdown(self):
-        """上下文构成估算（对齐 Claude Desktop 的 context breakdown）：
-        消息 / 系统提示词 / MCP 工具 / Skills / 记忆文件 / 自动压缩缓冲 / 可用空间。
+        """上下文构成估算（对齐 Claude Code 的 /context）：
+        消息 / 系统提示词 / 系统工具 / MCP 工具 / Skills / 记忆文件 / 自动压缩缓冲 / 可用空间。
         无后端会话时返回 None（UI 侧隐藏分区条）。"""
         sess = self._session
         if not sess:
             return None
         limit = self._context_limit()
-        # Skills 不是独立文本块，而是 run_skill/list_skills 等工具 schema 的一部分。
         sys_prompt = str(getattr(sess, "system_prompt", "") or "")
 
         def est_chars(t):
@@ -3446,35 +3446,54 @@ class Controller(
             for m in msgs:
                 msgs_tok += chars_to_tok(est_chars(m))
 
-        # 记忆文件（检索上下文）：与 _heuristic_ctx 同路径
+        # 记忆文件（Claude Code /context 的 "Memory files"）：说明文件 + 记忆索引 + 本轮召回的记忆正文
         mem_chars = 0
+        n_mem = 0
         try:
             query = self._latest_user_text()
             extra_fn = getattr(sess, "_context_messages", None)
             extra = extra_fn(query, self._memory_enabled) if extra_fn and query else []
             for m in extra or []:
                 mem_chars += est_chars(m)
-            # 说明文件 + 记忆索引（Claude Code /context 的 "Memory files"）
+            n_mem += int(getattr(sess, "last_recalled", 0) or 0)
             mem_chars += len(sess.context_block(self._memory_enabled) or "")
+            hip = getattr(sess, "active_hip", "")
+            from houdini_agent.core import instructions as _ins
+            n_mem += len(_ins.loaded_files(hip))
+            if self._memory_enabled:
+                from houdini_agent.core import memory_files as _mf
+                n_mem += sum(1 for _scope, d in _mf.scopes(hip) if (d / _mf.INDEX_NAME).is_file())
         except Exception:
             pass
 
+        # 工具：内置工具算「系统工具」，外部 MCP 服务器的工具（mcp__<server>__<tool>）算「MCP 工具」
         tools = self._active_tools_for_context()
-        tools_chars = sum(est_chars(t) for t in tools)
-        # Skills 在本应用里以工具 schema（run_skill/list_skills + 技能文档）存在，
-        # 单独按文本估算恒为 0 —— 把 skill 类工具从工具构成里单列成 Skills 一行。
-        def is_skill_tool(t):
-            return str((t.get("function") or t).get("name", "")) in ("run_skill", "list_skills")
 
-        skill_tools = [t for t in tools if is_skill_tool(t)]
-        other_tools = [t for t in tools if not is_skill_tool(t)]
+        def tool_name(t):
+            return str((t.get("function") or t).get("name", ""))
 
-        tools_tok = chars_to_tok(sum(est_chars(t) for t in other_tools))
-        skills_tok = chars_to_tok(sum(est_chars(t) for t in skill_tools))
-        sys_tok = len(sys_prompt) // 3
+        mcp_tools = [t for t in tools if tool_name(t).startswith("mcp__")]
+        sys_tools = [t for t in tools if not tool_name(t).startswith("mcp__")]
+        systools_tok = chars_to_tok(sum(est_chars(t) for t in sys_tools)) if sys_tools else 0
+        mcp_tok = chars_to_tok(sum(est_chars(t) for t in mcp_tools)) if mcp_tools else 0
+
+        # Skills：系统提示词里的 Skill 路由与清单（Claude Code /context 的 "Skills"），从系统提示词里扣出来单列
+        skills_chars, n_skills = 0, 0
+        try:
+            from houdini_agent.core import system_prompt as _sp
+            for part in (_sp._routes_text(), _sp._other_skills_text()):
+                if part and part in sys_prompt:
+                    skills_chars += len(part)
+            from houdini_agent.skills import _load_all, _registry
+            _load_all()
+            n_skills = len(_registry)
+        except Exception:
+            pass
+        skills_tok = skills_chars // 3
+        sys_tok = max(0, len(sys_prompt) - skills_chars) // 3
 
         mem_tok = chars_to_tok(mem_chars)
-        raw_used = msgs_tok + sys_tok + tools_tok + skills_tok + mem_tok
+        raw_used = msgs_tok + sys_tok + systools_tok + mcp_tok + skills_tok + mem_tok
 
         # ★ 锚点校准：本地启发式（chars/3.8）对中文/JSON 密集内容系统性低估
         # （实测差 ~2 倍）。有上一轮 API 真实计量时，按比例缩放分项——比例从
@@ -3486,29 +3505,20 @@ class Controller(
                 scale = int(round(ratio * 1000)) / 1000.0
                 msgs_tok = int(msgs_tok * scale)
                 sys_tok = int(sys_tok * scale)
-                tools_tok = int(tools_tok * scale)
+                systools_tok = int(systools_tok * scale)
+                mcp_tok = int(mcp_tok * scale)
                 skills_tok = int(skills_tok * scale)
                 mem_tok = int(mem_tok * scale)
 
-        used = msgs_tok + sys_tok + tools_tok + skills_tok + mem_tok
+        used = msgs_tok + sys_tok + systools_tok + mcp_tok + skills_tok + mem_tok
         # 自动压缩缓冲：Claude 保留约 3% 窗口；剩余全部记为可用空间
         buffer_tok = int(limit * 0.03)
         free = max(0, limit - used - buffer_tok)
-        # 子行计数：工具条目 / 记忆条目 / 自定义智能体
-        n_tools = len(other_tools)
-        n_skills = len(skill_tools)
-        try:
-            n_mem = len(extra or [])
-        except Exception:
-            n_mem = 0
-        try:
-            n_agents = len(getattr(self, "_custom_agents", []) or [])
-        except Exception:
-            n_agents = 0
         return {
             "messages": msgs_tok,
             "system_prompt": sys_tok,
-            "mcp_tools": tools_tok,
+            "system_tools": systools_tok,
+            "mcp_tools": mcp_tok,
             "skills": skills_tok,
             "memory_files": mem_tok,
             "autocompact_buffer": buffer_tok,
@@ -3518,10 +3528,10 @@ class Controller(
             # UI footer 用它算"还剩多少触发压缩"，而不是 limit-buffer（那会
             # 把 850k 的阈值误显示成 902.5k）。
             "compaction_at": self._compaction_threshold_for(limit),
-            "n_tools": n_tools,
+            "n_system_tools": len(sys_tools),
+            "n_mcp_tools": len(mcp_tools),
             "n_skills": n_skills,
             "n_memory": n_mem,
-            "n_agents": n_agents,
         }
 
     def _compaction_threshold_for(self, limit):

@@ -9,9 +9,9 @@ import "./header.css";
 
 export interface TokenStats {
   ctx_used?: number; ctx_limit?: number; ctx_pct?: number; ctx_actual?: number; has_breakdown?: boolean;
-  bd_messages?: number; bd_system?: number; bd_tools?: number; bd_skills?: number; bd_memory?: number;
-  bd_buffer?: number; bd_free?: number; bd_tools_n?: number; bd_skills_n?: number; bd_memory_n?: number;
-  bd_agents_n?: number; until_compact?: number; total?: number; requests?: number; cache_hit_rate?: number; model?: string;
+  bd_messages?: number; bd_system?: number; bd_systools?: number; bd_mcp?: number; bd_skills?: number; bd_memory?: number;
+  bd_buffer?: number; bd_free?: number; bd_systools_n?: number; bd_mcp_n?: number; bd_skills_n?: number; bd_memory_n?: number;
+  until_compact?: number; total?: number; requests?: number; cache_hit_rate?: number; model?: string;
 }
 
 export function fmtK(n: number | undefined): string {
@@ -51,8 +51,9 @@ export function Ring({ pct, size = 18, stroke = 2.4 }: { pct: number; size?: num
 
 const SEGMENTS: { key: keyof TokenStats; zh: string; en: string; color: string }[] = [
   { key: "bd_messages", zh: "消息", en: "Messages", color: "var(--info)" },
-  { key: "bd_tools", zh: "MCP 工具", en: "MCP tools", color: "var(--accent)" },
   { key: "bd_system", zh: "系统提示词", en: "System prompt", color: "var(--ok)" },
+  { key: "bd_systools", zh: "系统工具", en: "System tools", color: "var(--accent)" },
+  { key: "bd_mcp", zh: "MCP 工具", en: "MCP tools", color: "color-mix(in srgb, var(--accent) 50%, var(--text))" },
   { key: "bd_skills", zh: "Skills", en: "Skills", color: "var(--warn)" },
   { key: "bd_memory", zh: "记忆文件", en: "Memory files", color: "color-mix(in srgb, var(--info) 55%, var(--text))" },
   { key: "bd_buffer", zh: "自动压缩缓冲", en: "Autocompact buffer", color: "var(--text-faint)" },
@@ -68,10 +69,10 @@ export function ContextBreakdown({ st, onClose }: { st: TokenStats; onClose: () 
     return p > 0 && p < 0.1 ? "<0.1%" : p.toFixed(1).replace(/\.0$/, "") + "%";
   };
   const counts: [string, number][] = [
-    [t(lang, "MCP 工具", "MCP tools"), st.bd_tools_n || 0],
+    [t(lang, "系统工具", "System tools"), st.bd_systools_n || 0],
+    [t(lang, "MCP 工具", "MCP tools"), st.bd_mcp_n || 0],
     ["Skills", st.bd_skills_n || 0],
     [t(lang, "记忆文件", "Memory files"), st.bd_memory_n || 0],
-    [t(lang, "自定义智能体", "Custom agents"), st.bd_agents_n || 0],
   ];
   return (
     <div className="ctx-pop">

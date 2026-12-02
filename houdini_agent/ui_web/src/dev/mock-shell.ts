@@ -147,8 +147,8 @@ const handlers: Record<string, (args: any[]) => any> = {
     requests: 14, input: 812000, output: 41000, reasoning: 9000, cache_read: 640000, cache_write: 52000, cache_miss: 120000,
     total: 853000, avg_per_request: 60928, ctx_used: 18200, ctx_limit: 200000, ctx_text: "18.2k / 200.0k", ctx_pct: 0.091,
     ctx_actual: 19650, cache_total: 812000, cache_hit_rate: 0.79, model: ctl().model, has_breakdown: true,
-    bd_messages: 7400, bd_system: 3900, bd_tools: 5200, bd_skills: 900, bd_memory: 800, bd_buffer: 30000, bd_free: 151800,
-    bd_tools_n: 48, bd_skills_n: 12, bd_memory_n: 2, bd_agents_n: 0, until_compact: 151800,
+    bd_messages: 7400, bd_system: 3900, bd_systools: 4600, bd_mcp: 600, bd_skills: 900, bd_memory: 800, bd_buffer: 30000, bd_free: 151800,
+    bd_systools_n: 48, bd_mcp_n: 3, bd_skills_n: 12, bd_memory_n: 2, until_compact: 151800,
   }),
   houdiniInstanceItems: () => [
     { label: "H21.0 · forest.hip", val: "18811", checked: true },
