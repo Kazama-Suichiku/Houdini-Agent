@@ -34,14 +34,42 @@ function placeholder(lang: Lang, m: Mode, running: boolean) {
     : t(lang, "描述你想在场景里做的事…", "Describe what you want to do in the scene…");
 }
 
-/** 读取本地图片为 data URL */
-function readAsDataUrl(f: File): Promise<string> {
+const IMAGE_MAX_EDGE = 1568;   // 与后端一致：Claude 会把更大的图缩到这个尺寸
+
+function fileToDataUrl(f: Blob): Promise<string> {
   return new Promise((res, rej) => {
     const r = new FileReader();
     r.onload = () => res(String(r.result));
     r.onerror = () => rej(r.error);
     r.readAsDataURL(f);
   });
+}
+
+/** 读取本地图片为 data URL；长边超过 IMAGE_MAX_EDGE 时先在页面里缩小，只把缩小后的图交给后端 */
+async function readAsDataUrl(f: File): Promise<string> {
+  let bmp: ImageBitmap | null = null;
+  try {
+    bmp = await createImageBitmap(f);
+  } catch {
+    return fileToDataUrl(f);
+  }
+  const k = IMAGE_MAX_EDGE / Math.max(bmp.width, bmp.height);
+  if (k >= 1) {
+    bmp.close();
+    return fileToDataUrl(f);
+  }
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  const g = c.getContext("2d");
+  if (!g) {
+    bmp.close();
+    return fileToDataUrl(f);
+  }
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return f.type === "image/jpeg" ? c.toDataURL("image/jpeg", 0.9) : c.toDataURL("image/png");
 }
 
 export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "home"; autoFocus?: boolean }) {

@@ -163,7 +163,8 @@ class Controller(
         self._scene_sel = "no selection"
         self._running = False
         self._stopping = False      # stop 已请求、尚未生效（等当前工具完成/超时）
-        self._pending_images = []   # [(b64, media_type)]
+        self._pending_images = []   # [(b64, media_type)]，长边已缩到 IMAGE_MAX_EDGE
+        self._pending_thumbs = []   # 与 _pending_images 一一对应的输入框缩略图 data URI
         self._last_attached_images = []  # 本轮用户附带图片(data URI)，供 meshy 图生图回退
         self._interactive = {}      # cid/qid -> queue.Queue (confirm / ask_question)
         self._confirm_actions = {}  # token -> callable
@@ -2167,50 +2168,91 @@ class Controller(
         self._save_all()
 
     # ---- images (multimodal) ----
+    # 附图在进入输入框时就缩到长边 1568（Claude 也会把更大的图缩到这个尺寸，模型看到的没有区别），
+    # 编码与传输量都小得多；输入框只拿 ~160px 的缩略图，不再把整张图在页面和 Python 之间来回传。
+    IMAGE_MAX_EDGE = 1568
+    THUMB_EDGE = 160
+
+    def _add_image(self, data: bytes, media_type: str = ""):
+        """解码 → 必要时缩小 → 重新编码，加入待发图片并生成缩略图。返回错误文本或空串。"""
+        from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+        from PySide6.QtGui import QImage
+        img = QImage.fromData(data)
+        if img.isNull():
+            return "无法识别的图片"
+        if max(img.width(), img.height()) > self.IMAGE_MAX_EDGE:
+            img = img.scaled(self.IMAGE_MAX_EDGE, self.IMAGE_MAX_EDGE, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            data = b""
+
+        def enc(im, fmt, q=-1):
+            ba = QByteArray()
+            buf = QBuffer(ba)
+            buf.open(QIODevice.WriteOnly)
+            im.save(buf, fmt, q)
+            return bytes(ba)
+
+        if data and media_type in ("image/png", "image/jpeg", "image/gif", "image/webp"):
+            mt = media_type            # 原图够小且是模型支持的格式：原样保留，不重新编码
+        elif media_type == "image/jpeg" or not img.hasAlphaChannel() and media_type not in ("image/png", ""):
+            data, mt = enc(img, "JPG", 90), "image/jpeg"
+        else:
+            data, mt = enc(img, "PNG"), "image/png"
+        thumb = img.scaled(self.THUMB_EDGE, self.THUMB_EDGE, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        tfmt, tmt = ("PNG", "image/png") if thumb.hasAlphaChannel() else ("JPG", "image/jpeg")
+        self._pending_images.append((base64.b64encode(data).decode("ascii"), mt))
+        self._pending_thumbs.append("data:%s;base64,%s" % (tmt, base64.b64encode(enc(thumb, tfmt, 85)).decode("ascii")))
+        self.imagesChanged.emit()
+        return ""
+
+    def _clear_pending_images(self):
+        self._pending_images = []
+        self._pending_thumbs = []
+
     @Slot(str)
     def attachImage(self, url):
-        """附加一张图片：data:image/...;base64,...（页面 FileReader 读出）或 file:// / 本地路径。"""
+        """附加一张图片：data:image/...;base64,...（页面读出的文件）或 file:// / 本地路径。"""
         if not self._current_model_supports_vision():
             self.toast.emit("当前模型不支持图片输入，已忽略图片")
             return
-        m = re.match(r"data:(image/[\w.+-]+);base64,(.+)", url or "", re.S)
-        if m:
-            self._pending_images.append((m.group(2), m.group(1)))
-            self.imagesChanged.emit()
-            return
         try:
-            path = url
-            if path.startswith("file:///"):
-                path = path[8:] if os.name == "nt" else path[7:]
-            elif path.startswith("file://"):
-                path = path[7:]
-            with open(path, "rb") as f:
-                raw = f.read()
-            ext = os.path.splitext(path)[1].lower().lstrip(".")
-            mt = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
-                  "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp"}.get(ext)
-            if mt is None:
-                self.toast.emit("不支持的图片格式：.%s" % ext)
-                return
-            self._pending_images.append((base64.b64encode(raw).decode("ascii"), mt))
-            self.imagesChanged.emit()
+            m = re.match(r"data:(image/[\w.+-]+);base64,(.+)", url or "", re.S)
+            if m:
+                err = self._add_image(base64.b64decode(m.group(2)), m.group(1))
+            else:
+                path = url
+                if path.startswith("file:///"):
+                    path = path[8:] if os.name == "nt" else path[7:]
+                elif path.startswith("file://"):
+                    path = path[7:]
+                ext = os.path.splitext(path)[1].lower().lstrip(".")
+                mt = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+                      "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp"}.get(ext)
+                if mt is None:
+                    self.toast.emit("不支持的图片格式：.%s" % ext)
+                    return
+                with open(path, "rb") as f:
+                    err = self._add_image(f.read(), mt)
+            if err:
+                self.toast.emit("添加图片失败：%s" % err)
         except Exception as e:
             print("[controller] attachImage failed:", e)
             self.toast.emit("添加图片失败：%s" % e)
 
     @Slot()
     def clearImages(self):
-        self._pending_images = []
+        self._clear_pending_images()
         self.imagesChanged.emit()
 
     @Slot(result="QVariantList")
     def pendingImageUris(self):
-        return ["data:%s;base64,%s" % (mt, b64) for (b64, mt) in self._pending_images]
+        """输入框里显示的缩略图（不是原图）。"""
+        return list(self._pending_thumbs)
 
     @Slot(int)
     def removeImage(self, idx):
         if 0 <= idx < len(self._pending_images):
             del self._pending_images[idx]
+            del self._pending_thumbs[idx]
             self.imagesChanged.emit()
 
     @Slot()
@@ -2219,22 +2261,22 @@ class Controller(
             self.toast.emit("当前模型不支持图片输入，已忽略图片")
             return
         try:
-            try:
-                from PySide6.QtGui import QGuiApplication
-                from PySide6.QtCore import QBuffer, QByteArray, QIODevice
-            except ImportError:
-                from PySide2.QtGui import QGuiApplication
-                from PySide2.QtCore import QBuffer, QByteArray, QIODevice
+            from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+            from PySide6.QtGui import QGuiApplication
             img = QGuiApplication.clipboard().image()
             if img.isNull():
                 self.toast.emit("剪贴板中没有图片")
                 return
+            if max(img.width(), img.height()) > self.IMAGE_MAX_EDGE:
+                from PySide6.QtCore import Qt
+                img = img.scaled(self.IMAGE_MAX_EDGE, self.IMAGE_MAX_EDGE, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             ba = QByteArray()
             buf = QBuffer(ba)
             buf.open(QIODevice.WriteOnly)
             img.save(buf, "PNG")
-            self._pending_images.append((base64.b64encode(bytes(ba)).decode("ascii"), "image/png"))
-            self.imagesChanged.emit()
+            err = self._add_image(bytes(ba), "image/png")
+            if err:
+                self.toast.emit("粘贴图片失败：%s" % err)
         except Exception as e:
             print("[controller] pasteImage failed:", e)
             self.toast.emit("粘贴图片失败：%s" % e)
@@ -2685,7 +2727,7 @@ class Controller(
                                  for (b64, mt) in self._pending_images]
         self._model.append({"type": "user", "payload": payload})
         self._log_chat("USER", text)
-        self._pending_images = []
+        self._clear_pending_images()
         if images or not supports_vision:
             self.imagesChanged.emit()
         run_prompt = text
