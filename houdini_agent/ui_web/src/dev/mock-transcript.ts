@@ -84,7 +84,12 @@ export const mockRows: Row[] = [
       { kind: "meshy", op: "op-77", tool: "meshy_image_to_3d", stage: "纹理烘焙", progress: 62, status: "IN_PROGRESS", done: false, ok: true, thumb: "", summary: "", backgroundable: true },
       { kind: "meshy", op: "op-76", tool: "meshy_rig", stage: "完成", progress: 100, status: "SUCCEEDED", done: true, ok: true, thumb: "", summary: "已完成绑定：骨骼 24 根，已导入到 /obj/pine_rig" },
       { kind: "compaction", before: "852.6k", after: "34.8k", used_llm: true, label: "852.6k → 34.8k tokens · LLM" },
-      { kind: "prose", md: "已停止（队列已清空）", notice: "stopped" },
+      { kind: "exec", label: "已运行 2 个工具", tools: [
+        { state: "ok", name: "create_node", arg: "/obj/walls · cop2net", time: "0.3s", detail: "ok" },
+        { state: "stopped", name: "execute_python", arg: "烘焙石墙贴图", time: "", detail: "已停止（执行中被中断，可能已部分生效）" },
+      ] },
+      { kind: "confirm", cid: "c9", name: "delete_node", arg: "/obj/old_walls", state: "stopped" },
+      { kind: "prose", md: "你停止了回复", notice: "stopped" },
     ],
   },
   {

@@ -26,10 +26,11 @@ function stripTags(s: string) {
 export const Notice = memo(function Notice({ tone, text, hint }: { tone: "stopped" | "error"; text: string; hint?: string }) {
   const L = useLang();
   if (tone === "stopped") {
+    // Claude："You stopped Claude's response"——回复末尾一条淡色标记
     return (
       <div className="tr-notice is-stopped">
         <Square size={11} />
-        <span>{text || t(L, "已停止", "Stopped")}</span>
+        <span>{t(L, "你停止了回复", "You stopped the response")}</span>
       </div>
     );
   }
@@ -398,8 +399,8 @@ export const ConfirmCard = memo(function ConfirmCard({ block }: { block: Block }
   if (state !== "pending") {
     return (
       <div className="tr-resolved-line">
-        {state === "confirmed" ? <Check size={13} className="tr-ok" /> : <X size={13} />}
-        <span>{state === "confirmed" ? t(L, "已允许", "Allowed") : t(L, "已拒绝", "Denied")}</span>
+        {state === "confirmed" ? <Check size={13} className="tr-ok" /> : state === "stopped" ? <Square size={11} /> : <X size={13} />}
+        <span>{state === "confirmed" ? t(L, "已允许", "Allowed") : state === "stopped" ? t(L, "已停止，未执行", "Stopped, not run") : t(L, "已拒绝", "Denied")}</span>
         <span className="tr-mono">{block.name}</span>
         {block.arg && <span className="tr-faint">· {block.arg}</span>}
       </div>
@@ -490,7 +491,9 @@ export const AskCard = memo(function AskCard({ block }: { block: Block }) {
       <div className="tr-card-head">
         <MessageCircleQuestion size={15} className="tr-accent" />
         <span className="tr-card-title">{t(L, "需要你的确认", "A few questions")}</span>
-        {answered && <span className="tr-card-right tr-op-state is-kept"><Check size={12} />{t(L, "已回答", "Answered")}</span>}
+        {answered && (state === "stopped"
+          ? <span className="tr-card-right tr-op-state"><Square size={10} />{t(L, "已停止", "Stopped")}</span>
+          : <span className="tr-card-right tr-op-state is-kept"><Check size={12} />{t(L, "已回答", "Answered")}</span>)}
       </div>
       {!answered && (
         <div className="tr-card-body">

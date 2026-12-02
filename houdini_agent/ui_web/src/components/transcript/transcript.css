@@ -155,7 +155,7 @@
 .pr-ok { color: var(--text-faint); }
 .pr-warn { color: var(--warn); display: inline-flex; }
 .pr-err { color: var(--danger); display: inline-flex; }
-.pr-stale { color: var(--text-faint); display: inline-flex; }
+.pr-stale { color: var(--text-faint); font-size: var(--fs-xs); white-space: nowrap; }
 .pr-step.is-active .pr-tool-line { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 
 .pr-detail {

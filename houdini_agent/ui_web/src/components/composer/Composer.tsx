@@ -102,6 +102,20 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
     focusEnd();
   };
   useSignal("prefillComposer", prefill);
+
+  // Esc：在窗口任意位置停止回复（有弹窗 / 菜单打开时让给它们关闭）
+  useEffect(() => {
+    if (variant !== "dock") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || !running || stopping) return;
+      if (document.querySelector('[role="dialog"], .ui-menu, .ui-popover')) return;
+      if (e.target === taRef.current) return;   // 输入框里的 Esc 由 onKeyDown 处理（补全优先）
+      e.preventDefault();
+      act("stop");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [variant, running, stopping]);
   useLocalEvent("ui:prefill", (d) => prefill(typeof d === "string" ? d : d?.text || ""));
   useLocalEvent("ui:focus-composer", () => focusEnd());
 
@@ -436,9 +450,9 @@ function SendButton({ lang, running, stopping, canSend, onSend, onStop }: {
             <button className="cp-send is-steer" aria-label={t(lang, "发送", "Send")} onClick={onSend}><ArrowUp /></button>
           </Tooltip>
         )}
-        <Tooltip label={stopping ? t(lang, "正在停止…", "Stopping…") : t(lang, "停止", "Stop")} shortcut={stopping ? undefined : "Esc"}>
+        <Tooltip label={stopping ? t(lang, "正在停止…", "Stopping…") : t(lang, "停止回复", "Stop response")} shortcut={stopping ? undefined : "Esc"}>
           <button className={cx("cp-send", "is-stop", stopping && "is-stopping")} disabled={stopping}
-            aria-label={t(lang, "停止", "Stop")} onClick={onStop}>
+            aria-label={t(lang, "停止回复", "Stop response")} onClick={onStop}>
             {stopping ? <Spinner size={14} /> : <Square />}
           </button>
         </Tooltip>
@@ -487,7 +501,7 @@ function StatusLine({ lang }: { lang: Lang }) {
   const stopping = !!useCtl<boolean>("stopping");
   if (!phase && !stopping) return null;
   let label: ReactNode = "";
-  if (stopping) label = t(lang, "正在停止…（等当前工具完成或超时）", "Stopping… (waiting for the current tool)");
+  if (stopping) label = t(lang, "正在停止…", "Stopping…");
   else if (phase === "thinking") label = t(lang, "思考中…", "Thinking…");
   else if (phase === "generating") label = t(lang, "生成中…", "Generating…");
   else if (phase === "planning") label = t(lang, "规划中…", "Planning…");

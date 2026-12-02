@@ -2,7 +2,7 @@
 import { memo, useMemo, useState } from "react";
 import {
   AlertTriangle, BookOpen, Box, Brain, Camera, Check, ChevronRight, FileText, Globe, Image as ImageIcon,
-  Link2, ListChecks, Minus, Network, Search, Settings2, Sparkles, SquareTerminal, Trash2, Wrench, X,
+  Link2, ListChecks, Network, Search, Settings2, Sparkles, SquareTerminal, Trash2, Wrench, X,
 } from "lucide-react";
 import type { Block } from "../../types";
 import { useCtl } from "../../store";
@@ -97,7 +97,8 @@ const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; 
   const Icon = toolIcon(step.name);
   const has = step.detail.trim().length > 0;
   const running = step.state === "run" && live;
-  const stale = step.state === "run" && !live;   // 回复已结束但工具没回结果（被停止 / 中断）
+  // 被停止：执行中被打断，或回复已结束但工具没回结果
+  const stale = step.state === "stopped" || (step.state === "run" && !live);
   const warn = step.state === "warn";
   const failed = step.state === "error" || step.state === "fail";
   return (
@@ -113,7 +114,7 @@ const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; 
             {running ? <Spinner size={11} /> : warn ? (
               <span className="pr-warn" title={t(L, "有警告", "Warning")}><AlertTriangle size={12} /></span>
             ) : failed ? <span className="pr-err"><X size={12} /></span> : stale ? (
-              <span className="pr-stale" title={t(L, "未完成（已停止）", "Did not finish")}><Minus size={12} /></span>
+              <span className="pr-stale">{t(L, "已停止", "Stopped")}</span>
             ) : <Check size={12} className="pr-ok" />}
             {has && <ChevronRight size={13} className={cx("pr-chev", open && "is-open")} />}
           </span>

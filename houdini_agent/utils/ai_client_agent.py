@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+import threading
 import time
 import re
 from typing import List, Dict, Optional, Any, Callable
@@ -131,6 +132,111 @@ class AIClientAgentMixin:
                 )
             out.append(clean)
         return out
+
+    # 停止（对齐 Claude Code）：模型下一轮看到的说明。原文照搬 Claude Code 的写法。
+    _INTERRUPT_MSG = "[Request interrupted by user]"
+    _INTERRUPT_TOOL_MSG = "[Request interrupted by user for tool use]"
+    _INTERRUPT_NOTE = ("\n\nNote: The user's next message may contain a correction or preference. Pay close "
+                       "attention \u2014 if they explain what went wrong or how they'd prefer you to work, "
+                       "consider saving that to memory for future sessions.")
+    _TOOL_STOPPED_RUNNING = (
+        "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file "
+        "edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to "
+        "tell you how to proceed. Correction to the text above: this call was stopped while running, not "
+        "refused before it ran. It may have run in part or in full, and its changes may have been written. "
+        "No permission prompt was involved. Work it started elsewhere (a remote command, a background "
+        "process) may still be running, so check before starting the same work again. The instruction to "
+        "stop and wait still stands.")
+    _TOOL_NOT_RUN = ("The user doesn't want to take this action right now. STOP what you are doing and wait "
+                     "for the user to tell you how to proceed.")
+
+    def _stoppable(self, fn, *args, **kwargs):
+        """在后台线程执行 fn，等待期间每 0.1s 看一次停止请求：用户点停止时立即返回，
+        不再等这个工具跑完（它可能仍在 Houdini 里继续执行，结果丢弃）。"""
+        if self._stop_event.is_set():
+            return {"success": False, "_not_run": True, "error": "已停止，未执行"}
+        box = {}
+
+        def run():
+            try:
+                box["r"] = fn(*args, **kwargs)
+            except BaseException as e:      # 交回调用线程处理
+                box["e"] = e
+
+        th = threading.Thread(target=run, daemon=True, name="hagent-tool")
+        th.start()
+        while th.is_alive():
+            th.join(0.1)
+            if th.is_alive() and self._stop_event.is_set():
+                return {"success": False, "_interrupted": True, "error": "已停止（执行中被中断）"}
+        if "e" in box:
+            raise box["e"]
+        return box.get("r")
+
+    def _chat_stream_stoppable(self, **kwargs):
+        """chat_stream 放到后台线程消费：网络在等首包 / 模型静默思考时，停止也能立即生效。"""
+        import queue as _q
+        q = _q.Queue(maxsize=256)
+        _END = object()
+
+        def produce():
+            try:
+                for item in self.chat_stream(**kwargs):
+                    while True:
+                        try:
+                            q.put(item, timeout=0.2)
+                            break
+                        except _q.Full:
+                            if self._stop_event.is_set():
+                                return
+                    if self._stop_event.is_set():
+                        return
+            except BaseException as e:
+                q.put({"type": "error", "error": "%s: %s" % (type(e).__name__, e)})
+            finally:
+                try:
+                    q.put(_END, timeout=1)
+                except _q.Full:
+                    pass
+
+        threading.Thread(target=produce, daemon=True, name="hagent-stream").start()
+        while True:
+            try:
+                item = q.get(timeout=0.1)
+            except _q.Empty:
+                if self._stop_event.is_set():
+                    yield {"type": "stopped", "message": "用户停止了请求"}
+                    return
+                continue
+            if item is _END:
+                return
+            yield item
+
+    def _stopped_result(self, working_messages, initial_msg_count, content, final_content,
+                        history_compressed, tool_calls_history, call_records, iteration, total_usage,
+                        partial_text="", tool_use=False):
+        """用户停止：保留已写出的文字，并像 Claude Code 一样告诉模型"被用户打断了"。"""
+        if partial_text and partial_text.strip():
+            working_messages.append({'role': 'assistant', 'content': partial_text})
+        marker = self._INTERRUPT_TOOL_MSG if tool_use else self._INTERRUPT_MSG
+        last = working_messages[-1] if working_messages else {}
+        if not (last.get('role') == 'user' and last.get('content') in (self._INTERRUPT_MSG, self._INTERRUPT_TOOL_MSG)):
+            working_messages.append({'role': 'user', 'content': marker})
+        return {
+            'ok': False,
+            'error': '用户停止了请求',
+            'content': content,
+            'final_content': final_content,
+            'new_messages': self._extract_new_messages(working_messages, initial_msg_count),
+            'compressed_history': (
+                self._extract_persisted_history(working_messages) if history_compressed else None
+            ),
+            'tool_calls_history': tool_calls_history,
+            'call_records': call_records,
+            'iterations': iteration,
+            'stopped': True,
+            'usage': total_usage,
+        }
 
     @staticmethod
     def _notice(on_notice, text):
@@ -471,22 +577,9 @@ class AIClientAgentMixin:
                 _needs_sanitize = True
             # 检查停止请求
             if self._stop_event.is_set():
-                return {
-                    'ok': False,
-                    'error': '用户停止了请求',
-                    'content': full_content,
-                    'final_content': '',
-                    'new_messages': self._extract_new_messages(working_messages, initial_msg_count),
-                    'compressed_history': (
-                        self._extract_persisted_history(working_messages)
-                        if _history_compressed else None
-                    ),
-                    'tool_calls_history': tool_calls_history,
-                    'call_records': call_records,
-                    'iterations': iteration,
-                    'stopped': True,
-                    'usage': total_usage
-                }
+                return self._stopped_result(
+                    working_messages, initial_msg_count, full_content, '', _history_compressed,
+                    tool_calls_history, call_records, iteration, total_usage)
 
             iteration += 1
             _call_start = time.time()  # 记录本次 API 调用起始时间（对齐 Cursor 延迟统计）
@@ -583,7 +676,7 @@ class AIClientAgentMixin:
                 pass
 
             # 流式请求
-            for chunk in self.chat_stream(
+            for chunk in self._chat_stream_stoppable(
                 messages=working_messages,
                 model=model,
                 provider=provider,
@@ -595,42 +688,18 @@ class AIClientAgentMixin:
             ):
                 # 检查停止请求
                 if self._stop_event.is_set():
-                    return {
-                        'ok': False,
-                        'error': '用户停止了请求',
-                        'content': full_content + round_content,
-                        'final_content': round_content,
-                        'new_messages': self._extract_new_messages(working_messages, initial_msg_count),
-                        'compressed_history': (
-                            self._extract_persisted_history(working_messages)
-                            if _history_compressed else None
-                        ),
-                        'tool_calls_history': tool_calls_history,
-                        'call_records': call_records,
-                        'iterations': iteration,
-                        'stopped': True,
-                        'usage': total_usage
-                    }
+                    return self._stopped_result(
+                        working_messages, initial_msg_count, full_content + round_content, round_content,
+                        _history_compressed, tool_calls_history, call_records, iteration, total_usage,
+                        partial_text=round_content)
 
                 chunk_type = chunk.get('type')
 
                 if chunk_type == 'stopped':
-                    return {
-                        'ok': False,
-                        'error': '用户停止了请求',
-                        'content': full_content + round_content,
-                        'final_content': round_content,
-                        'new_messages': self._extract_new_messages(working_messages, initial_msg_count),
-                        'compressed_history': (
-                            self._extract_persisted_history(working_messages)
-                            if _history_compressed else None
-                        ),
-                        'tool_calls_history': tool_calls_history,
-                        'call_records': call_records,
-                        'iterations': iteration,
-                        'stopped': True,
-                        'usage': total_usage
-                    }
+                    return self._stopped_result(
+                        working_messages, initial_msg_count, full_content + round_content, round_content,
+                        _history_compressed, tool_calls_history, call_records, iteration, total_usage,
+                        partial_text=round_content)
 
                 if chunk_type == 'content':
                     content = chunk.get('content', '')
@@ -949,6 +1018,11 @@ class AIClientAgentMixin:
                     arguments = {}
                 parsed_calls.append((tool_id, tool_name, arguments, tool_call))
 
+            # 执行前就通知界面（运行中的工具行，停止时可标成"已停止"）
+            if on_tool_call:
+                for _tid, _tn, _ta, _ in parsed_calls:
+                    on_tool_call(_tn, _ta)
+
             # ★ 同轮去重：纯查询类工具用相同参数重复调用时直接返回缓存
             # 区分「纯静态文档/类型查询」与「场景状态查询」（场景变动时后者必须全量失效）；
             # 有副作用/状态变化的工具（含 perf_stop_and_report）绝不进入去重白名单
@@ -1003,7 +1077,7 @@ class AIClientAgentMixin:
                 **targs 与形参冲突（TypeError: multiple values），异常一旦逃出
                 就把整轮 agent run 炸掉。这里兜底成失败结果。"""
                 try:
-                    return self._tool_executor(tname, **targs)
+                    return self._stoppable(self._tool_executor, tname, **targs)
                 except TypeError as e:
                     if 'multiple values' in str(e) or 'unexpected keyword' in str(e):
                         return {"success": False, "error":
@@ -1018,9 +1092,9 @@ class AIClientAgentMixin:
                 def _exec_async(idx_pc):
                     idx, (tid, tname, targs, _tc) = idx_pc
                     if tname == 'web_search':
-                        return idx, self._execute_web_search(targs)
+                        return idx, self._stoppable(self._execute_web_search, targs)
                     elif tname == 'fetch_webpage':
-                        return idx, self._execute_fetch_webpage(targs)
+                        return idx, self._stoppable(self._execute_fetch_webpage, targs)
                     else:  # execute_shell
                         return idx, _safe_exec(tid, tname, targs)
                 with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(uncached_async))) as pool:
@@ -1029,9 +1103,9 @@ class AIClientAgentMixin:
             elif len(uncached_async) == 1:
                 idx, (tid, tname, targs, _tc) = uncached_async[0]
                 if tname == 'web_search':
-                    results_ordered[idx] = self._execute_web_search(targs)
+                    results_ordered[idx] = self._stoppable(self._execute_web_search, targs)
                 elif tname == 'fetch_webpage':
-                    results_ordered[idx] = self._execute_fetch_webpage(targs)
+                    results_ordered[idx] = self._stoppable(self._execute_fetch_webpage, targs)
                 else:  # execute_shell
                     results_ordered[idx] = _safe_exec(tid, tname, targs)
 
@@ -1053,7 +1127,9 @@ class AIClientAgentMixin:
             if len(readonly_batch) > 1 and getattr(self, '_batch_tool_executor', None):
                 batch_input = [(tname, targs) for _, (_, tname, targs, _) in readonly_batch]
                 try:
-                    batch_results = self._batch_tool_executor(batch_input)
+                    batch_results = self._stoppable(self._batch_tool_executor, batch_input)
+                    if isinstance(batch_results, dict):        # 停止：整批算中断
+                        batch_results = [batch_results] * len(readonly_batch)
                     for (idx, _), result in zip(readonly_batch, batch_results):
                         results_ordered[idx] = result
                 except Exception as e:
@@ -1068,6 +1144,26 @@ class AIClientAgentMixin:
             # 写入工具始终串行（有副作用，顺序敏感）
             for idx, (tid, tname, targs, _tc) in mutating_calls:
                 results_ordered[idx] = _safe_exec(tid, tname, targs)
+
+            # 用户停止：已完成的工具照常给结果；执行中被打断 / 没来得及执行的按 Claude Code 的说法告诉模型
+            if self._stop_event.is_set():
+                for idx, (tid, tname, targs, _tc) in enumerate(parsed_calls):
+                    r = results_ordered[idx]
+                    if r is None or r.get('_not_run'):
+                        content = self._TOOL_NOT_RUN + self._INTERRUPT_NOTE
+                        r = {"success": False, "_not_run": True, "error": "已停止，未执行"}
+                    elif r.get('_interrupted'):
+                        content = self._TOOL_STOPPED_RUNNING + self._INTERRUPT_NOTE
+                    else:
+                        content = self._compress_tool_result(tname, r)
+                    working_messages.append({'role': 'tool', 'tool_call_id': tid, 'content': content})
+                    tool_calls_history.append({'tool_name': tname, 'arguments': targs, 'result': r})
+                    if on_tool_result and not (r.get('_interrupted') or r.get('_not_run')):
+                        on_tool_result(tname, targs, r)
+                return self._stopped_result(
+                    working_messages, initial_msg_count, full_content + round_content, round_content,
+                    _history_compressed, tool_calls_history, call_records, iteration, total_usage,
+                    tool_use=True)
 
             # ★ 早期终止：跳过冗余查询
             # 当已执行的工具结果已提供足够信息时，跳过剩余同类查询
@@ -1170,10 +1266,6 @@ class AIClientAgentMixin:
                 else:
                     consecutive_same_calls = 1
                     last_call_signature = call_signature
-
-                # 回调
-                if on_tool_call:
-                    on_tool_call(tool_name, arguments)
 
                 tool_calls_history.append({
                     'tool_name': tool_name,
@@ -1319,7 +1411,7 @@ class AIClientAgentMixin:
 
             # 再次请求生成总结
             summary_content = ""
-            for chunk in self.chat_stream(
+            for chunk in self._chat_stream_stoppable(
                 messages=working_messages,
                 model=model,
                 provider=provider,
@@ -1645,12 +1737,9 @@ class AIClientAgentMixin:
         _json_trunc_recoveries = 0
         while iteration < max_iterations:
             if self._stop_event.is_set():
-                return {
-                    'ok': False, 'error': '用户停止了请求',
-                    'content': full_content, 'tool_calls_history': tool_calls_history,
-                    'call_records': call_records,
-                    'iterations': iteration, 'stopped': True, 'usage': total_usage
-                }
+                return self._stopped_result(
+                    working_messages, initial_msg_count, full_content, '', _history_compressed,
+                    tool_calls_history, call_records, iteration, total_usage)
 
             iteration += 1
             _call_start = time.time()  # 记录本次 API 调用起始时间（对齐 Cursor 延迟统计）
@@ -1714,7 +1803,7 @@ class AIClientAgentMixin:
                 on_iteration_start(iteration)
 
             # 流式请求（不传 tools 参数）
-            for chunk in self.chat_stream(
+            for chunk in self._chat_stream_stoppable(
                 messages=working_messages,
                 model=model,
                 provider=provider,
@@ -1723,16 +1812,12 @@ class AIClientAgentMixin:
                 tools=None,  # JSON 模式不使用原生工具
                 tool_choice=None
             ):
-                if self._stop_event.is_set():
-                    return {
-                        'ok': False, 'error': '用户停止了请求',
-                        'content': full_content + round_content,
-                        'tool_calls_history': tool_calls_history,
-                        'call_records': call_records,
-                        'iterations': iteration, 'stopped': True, 'usage': total_usage
-                    }
-
                 chunk_type = chunk.get('type')
+                if self._stop_event.is_set() or chunk_type == 'stopped':
+                    return self._stopped_result(
+                        working_messages, initial_msg_count, full_content + round_content, round_content,
+                        _history_compressed, tool_calls_history, call_records, iteration, total_usage,
+                        partial_text=round_content)
 
                 if chunk_type == 'content':
                     content = chunk.get('content', '')
@@ -1915,7 +2000,7 @@ class AIClientAgentMixin:
                     elif tname == 'fetch_webpage':
                         return idx, self._execute_fetch_webpage(targs)
                     else:  # execute_shell
-                        return idx, self._tool_executor(tname, **targs)
+                        return idx, self._stoppable(self._tool_executor, tname, **targs)
                 with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(async_tc))) as pool:
                     for idx, res in pool.map(_exec_async_json, async_tc):
                         exec_results[idx] = res
@@ -1928,7 +2013,7 @@ class AIClientAgentMixin:
                     elif tname == 'fetch_webpage':
                         exec_results[idx] = self._execute_fetch_webpage(targs)
                     else:  # execute_shell
-                        exec_results[idx] = self._tool_executor(tname, **targs)
+                        exec_results[idx] = self._stoppable(self._tool_executor, tname, **targs)
 
             # Houdini 工具（只读批量 / 写入串行）
             _BATCH_READONLY_JSON = frozenset({
@@ -1954,7 +2039,7 @@ class AIClientAgentMixin:
                     for idx, tc in pending_readonly:
                         tname, targs = tc['name'], tc['arguments']
                         try:
-                            exec_results[idx] = self._tool_executor(tname, **targs)
+                            exec_results[idx] = self._stoppable(self._tool_executor, tname, **targs)
                         except Exception as ex:
                             exec_results[idx] = {"success": False, "error": str(ex)}
             else:
@@ -1966,7 +2051,7 @@ class AIClientAgentMixin:
                         exec_results[idx] = {"success": False, "error": f"工具执行器未设置: {tname}"}
                     else:
                         try:
-                            exec_results[idx] = self._tool_executor(tname, **targs)
+                            exec_results[idx] = self._stoppable(self._tool_executor, tname, **targs)
                         except Exception as e:
                             exec_results[idx] = {"success": False, "error": str(e)}
 
@@ -1978,7 +2063,7 @@ class AIClientAgentMixin:
                     exec_results[idx] = {"success": False, "error": f"工具执行器未设置: {tname}"}
                 else:
                     try:
-                        exec_results[idx] = self._tool_executor(tname, **targs)
+                        exec_results[idx] = self._stoppable(self._tool_executor, tname, **targs)
                     except Exception as e:
                         import traceback
                         exec_results[idx] = {"success": False, "error": f"工具执行异常: {str(e)}\n{traceback.format_exc()[:200]}"}
@@ -2127,7 +2212,7 @@ class AIClientAgentMixin:
 
             # 再次请求生成总结
             summary_content = ""
-            for chunk in self.chat_stream(
+            for chunk in self._chat_stream_stoppable(
                 messages=working_messages,
                 model=model,
                 provider=provider,

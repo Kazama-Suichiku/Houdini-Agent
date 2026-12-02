@@ -2697,7 +2697,6 @@ class Controller(
             self._session.stop()
         self._stopping = True
         self.stoppingChanged.emit()
-        self.toast.emit(self.tr("正在停止…当前工具完成/超时后停下"))
 
     @Slot(str, result=bool)
     def send(self, text):
@@ -3159,10 +3158,11 @@ class Controller(
         if local_res is not None:
             return local_res
 
-        # Meshy 网络工具：同轮去重命中时直接返回旧结果——避免重复生成/扣费。
+        # Meshy 网络工具：同轮用完全相同的参数重复调用时直接返回旧结果，避免重复扣费。
+        # 生图（MESHY_VISION_TOOLS）除外：生成是随机的，同一提示词再调一次就是要新的一批图。
         is_meshy_net = tool_name in MESHY_NETWORK_TOOLS and _meshy is not None
         meshy_sig = None
-        if is_meshy_net:
+        if is_meshy_net and tool_name not in MESHY_VISION_TOOLS:
             try:
                 meshy_sig = tool_name + "|" + json.dumps(kwargs, sort_keys=True, default=str)
             except Exception:
@@ -3170,15 +3170,7 @@ class Controller(
             _cache = getattr(self, "_meshy_turn_cache", None)
             if _cache is not None and meshy_sig in _cache:
                 print("[meshy] 同轮去重（确认前）：跳过重复调用 %s" % tool_name)
-                prev = _cache[meshy_sig]
-                if tool_name in MESHY_VISION_TOOLS:
-                    # 生图：明确告诉模型没有重新生成（不重复回传图片），避免它误以为"结果被缓存了"反复重试
-                    paths = [str(i.get("image", "")) for i in ((prev.get("data") or {}).get("images") or [])]
-                    return {"success": True, "error": "", "data": prev.get("data"),
-                            "result": ("本轮已用完全相同的参数生成过，这次没有重新生成，也没有扣费。"
-                                       "上次的结果：%s。要新的图，请修改提示词（加入不同的细节或方向）后再调用。"
-                                       % ("、".join(paths) or "见上文"))}
-                return prev
+                return _cache[meshy_sig]
 
         # per-tool approval (confirm mode; respects session-level allowlist)
         if (self._confirm_mode
@@ -3990,6 +3982,24 @@ class Controller(
         self._clear_preview()
         self._flush()
 
+    def _mark_stopped(self):
+        """停止后收尾：本轮还在"运行中"的东西一律标成已停止。"""
+        for b in self._blocks:
+            kind = b.get("kind")
+            if kind == "exec":
+                for row in b.get("tools") or []:
+                    if row.get("state") == "run":
+                        row["state"] = "stopped"
+                        row["detail"] = row.get("detail") or "已停止（执行中被中断，可能已部分生效）"
+                if any(r.get("state") == "stopped" for r in b.get("tools") or []):
+                    n = sum(1 for r in b["tools"] if r.get("state") != "think")
+                    b["label"] = "已运行 %d 个工具" % n
+            elif kind in ("confirm", "askq") and b.get("state", "pending") == "pending":
+                b["state"] = "stopped"
+            elif kind == "meshy" and not b.get("done"):
+                b.update(done=True, ok=False, stopped=True, summary="已停止")
+        self._exec_block = None
+
     @Slot(str)
     def _ui_done(self, err, stopped=False):
         self._set_running(False)
@@ -4021,8 +4031,10 @@ class Controller(
         self._calibrate_ctx()
         self._refresh_tokens()
         if stopped:
-            # 停止不是错误：中性提示条；排队消息留在队列里，不自动发送
-            self._blocks.append({"kind": "prose", "notice": "stopped", "md": "已停止"})
+            # 停止不是错误：回复末尾一条淡色标记（Claude："You stopped Claude's response"）；
+            # 运行中的工具行 / 待确认卡 / 进行中的 Meshy 卡都标成"已停止"。排队消息留在队列里，不自动发送
+            self._mark_stopped()
+            self._blocks.append({"kind": "prose", "notice": "stopped", "md": "你停止了回复"})
         elif err:
             self._log_chat("ERROR", err)
             self._plan_revision_mode = False

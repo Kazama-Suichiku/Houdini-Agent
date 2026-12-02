@@ -1,0 +1,100 @@
+# -*- coding: utf-8 -*-
+"""停止（对齐 Claude Code）：立即生效；保留已写出的文字；告诉模型被打断；工具行 / 卡片标成已停止。"""
+import os
+import threading
+import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from test_turn_guard import _ScriptedAgent
+from houdini_agent.utils.ai_client_agent import AIClientAgentMixin as M
+
+
+def _stop_after(agent, sec):
+    threading.Timer(sec, agent._stop_event.set).start()
+
+
+def _run(agent, max_iter=4):
+    t0 = time.monotonic()
+    res = agent.agent_loop_stream(
+        messages=[{"role": "system", "content": "s"}, {"role": "user", "content": "做个地形"}],
+        model="m", provider="openai", max_iterations=max_iter, enable_thinking=False,
+        supports_vision=False, tools_override=[])
+    return res, time.monotonic() - t0
+
+
+class _SlowStream(_ScriptedAgent):
+    """先吐一段文字，然后长时间没有数据（模型在想 / 网络卡住）。"""
+
+    def chat_stream(self, **kwargs):
+        yield {"type": "content", "content": "先看一下网络结构，"}
+        time.sleep(5)
+        yield {"type": "content", "content": "不该出现"}
+        yield {"type": "done", "finish_reason": "stop", "usage": {}}
+
+
+def test_stop_mid_stream_is_immediate_and_keeps_partial_text():
+    a = _SlowStream([])
+    _stop_after(a, 0.3)
+    res, dt = _run(a)
+    assert res["stopped"] and dt < 1.5
+    msgs = res["new_messages"]
+    assert msgs[-2] == {"role": "assistant", "content": "先看一下网络结构，"}
+    assert msgs[-1] == {"role": "user", "content": M._INTERRUPT_MSG}
+
+
+class _SlowTool(_ScriptedAgent):
+    def _exec(self, tool_name, **kwargs):
+        self.executed.append(tool_name)
+        if tool_name == "slow":
+            time.sleep(5)
+        return {"success": True, "result": "ok"}
+
+
+def _tc(i, name):
+    return {"id": "c%d" % i, "type": "function", "function": {"name": name, "arguments": "{}"}}
+
+
+def test_stop_during_tool_returns_at_once_and_tells_the_model():
+    a = _SlowTool([{"tools": [_tc(0, "fast"), _tc(1, "slow"), _tc(2, "later")]}])
+    _stop_after(a, 0.4)
+    res, dt = _run(a)
+    assert res["stopped"] and dt < 1.5
+    tools = {m["tool_call_id"]: m["content"] for m in res["new_messages"] if m.get("role") == "tool"}
+    assert tools["c0"] == "ok"                                              # 已完成：照常
+    assert tools["c1"].startswith(M._TOOL_STOPPED_RUNNING)                  # 执行中被打断
+    assert tools["c2"].startswith(M._TOOL_NOT_RUN)                          # 没来得及执行
+    assert "later" not in a.executed
+    assert res["new_messages"][-1] == {"role": "user", "content": M._INTERRUPT_TOOL_MSG}
+
+
+def test_stop_before_first_byte():
+    class _NoData(_ScriptedAgent):
+        def chat_stream(self, **kwargs):
+            time.sleep(5)
+            yield {"type": "done", "finish_reason": "stop", "usage": {}}
+    a = _NoData([])
+    _stop_after(a, 0.3)
+    res, dt = _run(a)
+    assert res["stopped"] and dt < 1.5
+    assert res["new_messages"][-1] == {"role": "user", "content": M._INTERRUPT_MSG}
+
+
+def test_controller_marks_running_things_stopped():
+    from PySide6.QtWidgets import QApplication
+    from houdini_agent.ui.controller import ChatModel, Controller
+    QApplication.instance() or QApplication([])
+    c = Controller(ChatModel(), use_backend=False)
+    c._blocks = [
+        {"kind": "exec", "tools": [{"state": "ok", "name": "a"}, {"state": "run", "name": "b"}]},
+        {"kind": "confirm", "cid": "c1", "state": "pending"},
+        {"kind": "askq", "qid": "q1", "state": "answered"},
+        {"kind": "meshy", "op": "img1", "done": False},
+    ]
+    c._exec_block = c._blocks[0]
+    c._mark_stopped()
+    assert [r["state"] for r in c._blocks[0]["tools"]] == ["ok", "stopped"]
+    assert c._blocks[1]["state"] == "stopped" and c._blocks[2]["state"] == "answered"
+    assert c._blocks[3]["done"] and c._blocks[3]["summary"] == "已停止"
+    c._ui_meshy_progress('{"op": "img1", "progress": 80}')     # 迟到的进度不覆盖
+    assert c._blocks[3]["summary"] == "已停止"

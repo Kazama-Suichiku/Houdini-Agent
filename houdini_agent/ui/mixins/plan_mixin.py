@@ -510,7 +510,10 @@ class ControllerPlanMixin:
                     return bool(q.get(timeout=0.3))
                 except queue.Empty:
                     waited += 0.3
-                    if self._stop_requested() or waited >= 300:
+                    if self._stop_requested():
+                        self._sigResolveCard.emit(cid, "stopped")
+                        return False
+                    if waited >= 300:
                         return False
         finally:
             self._interactive.pop(cid, None)
@@ -532,7 +535,11 @@ class ControllerPlanMixin:
                     break
                 except queue.Empty:
                     waited += 0.3
-                    if self._stop_requested() or waited >= 300:
+                    if self._stop_requested():
+                        self._sigResolveCard.emit(qid, "stopped")
+                        ans = {}
+                        break
+                    if waited >= 300:
                         ans = {}
                         break
         finally:

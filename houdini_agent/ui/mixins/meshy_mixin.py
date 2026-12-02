@@ -673,6 +673,8 @@ class ControllerMeshyMixin:
         self._meshy_ledger_ensure()
         op = d.get("op")
         block = self._meshy_ops.get(op)
+        if block is not None and block.get("stopped"):
+            return
         if block is None:
             block = {"kind": "meshy", "op": op, "tool": d.get("tool", ""),
                      "stage": "", "progress": 0, "status": "", "done": False,
