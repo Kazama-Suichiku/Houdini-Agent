@@ -55,6 +55,35 @@ class _Page(QWebEnginePage):
             print("[web] %s:%s %s" % (Path(str(source)).name if source else "", line, message))
 
 
+# 与 ui_web/src/styles/theme.css 的 --bg 一致。拖动缩放窗口时网页会晚一帧重绘，
+# 新露出的区域显示的是这里的底色——必须和页面背景同色，否则会闪黑边。
+THEME_BG = {"day": "#faf9f5", "graphite": "#262624", "noir": "#161615", "midnight": "#1a1d24"}
+
+
+def apply_background(view, theme):
+    """网页底色 + 视图与所在窗口的底色都设成当前主题的背景色。"""
+    color = QColor(THEME_BG.get(str(theme or ""), THEME_BG["graphite"]))
+    try:
+        view.page().setBackgroundColor(color)
+    except Exception:
+        pass
+    for w in (view, view.window()):
+        if w is None:
+            continue
+        pal = w.palette()
+        pal.setColor(w.backgroundRole(), color)
+        w.setPalette(pal)
+        w.setAutoFillBackground(True)
+    # 网页实际画在 WebEngine 的 GPU 子表面（QQuickWidget）上：窗口变大时它先被拉大并清成黑色，
+    # 等 Chromium 出下一帧才有内容——把它的清屏色设成主题底色，拖动缩放时就不会闪黑。
+    try:
+        from PySide6.QtQuickWidgets import QQuickWidget
+        for qw in view.findChildren(QQuickWidget):
+            qw.setClearColor(color)
+    except Exception:
+        pass
+
+
 def create_view(parent=None, controller=None, model=None, window_host=None,
                 extra_targets=None, route="", transparent=False):
     """Build the QWebEngineView. Returns the widget (with ._controller/._model).
@@ -67,7 +96,8 @@ def create_view(parent=None, controller=None, model=None, window_host=None,
     view = QWebEngineView(parent)
     page = _Page(view)
     view.setPage(page)
-    page.setBackgroundColor(QColor(0, 0, 0, 0) if transparent else QColor("#262624"))
+    if transparent:
+        page.setBackgroundColor(QColor(0, 0, 0, 0))
     s = page.settings()
     for attr in ("LocalContentCanAccessFileUrls", "JavascriptCanAccessClipboard",
                  "JavascriptCanPaste", "FullScreenSupportEnabled"):
@@ -115,6 +145,14 @@ def create_view(parent=None, controller=None, model=None, window_host=None,
         view.setContextMenuPolicy(Qt.NoContextMenu)
     except Exception:
         pass
+    if not transparent:
+        apply_background(view, getattr(controller, "_app_theme", ""))
+        # WebEngine 的渲染子表面在页面加载时才创建：加载完成后再设一次清屏色
+        page.loadFinished.connect(lambda _ok, v=view, c=controller: apply_background(v, getattr(c, "_app_theme", "")))
+        sig = getattr(controller, "appearanceChanged", None)
+        if sig is not None:
+            # 换主题时同步底色；窗口被重新挂到 QMainWindow 后 view.window() 也随之更新
+            sig.connect(lambda v=view, c=controller: apply_background(v, getattr(c, "_app_theme", "")))
     # keep python refs alive
     view._controller = controller
     view._model = model

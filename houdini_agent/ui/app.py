@@ -114,6 +114,7 @@ def show_tool():
     win.setWindowTitle("Houdini Agent")
     win.setWindowFlags(Qt.Window)
     win.setCentralWidget(view)
+    host_mod.apply_background(view, getattr(controller, "_app_theme", ""))
 
     geo = QSettings(*_GEO_ORG).value("geometry")
     restored = False

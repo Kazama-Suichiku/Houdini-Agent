@@ -58,6 +58,21 @@ _SWP_NOMOVE = 0x0002
 _SWP_NOZORDER = 0x0004
 _SWP_FRAMECHANGED = 0x0020
 _DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+
+if _IS_WIN:
+    # 窗口消息处理每条消息都会进来（拖动缩放时成百上千条）：结构体与 user32 句柄只建一次
+    import ctypes as _ct
+    from ctypes import wintypes as _wt
+
+    class _MSG(_ct.Structure):
+        _fields_ = [("hWnd", _wt.HWND), ("message", _wt.UINT), ("wParam", _wt.WPARAM),
+                    ("lParam", _wt.LPARAM), ("time", _wt.DWORD), ("pt", _wt.POINT)]
+
+    class _NCCALCSIZE_PARAMS(_ct.Structure):
+        _fields_ = [("rgrc", _wt.RECT * 3), ("lppos", _ct.c_void_p)]
+
+    _user32 = _ct.windll.user32
+    _HANDLED_MSGS = frozenset({_WM_HOTKEY, _WM_NCCALCSIZE, _WM_NCHITTEST})
 _DWMWA_WINDOW_CORNER_PREFERENCE = 33
 _DWMWCP_ROUND = 2
 
@@ -281,70 +296,54 @@ class ExternalWindow(QMainWindow):
     def nativeEvent(self, eventType, message):
         if _IS_WIN and eventType in (b"windows_generic_MSG", "windows_generic_MSG"):
             try:
-                import ctypes
-                from ctypes import wintypes
-
-                class _MSG(ctypes.Structure):
-                    _fields_ = [
-                        ("hWnd", wintypes.HWND),
-                        ("message", wintypes.UINT),
-                        ("wParam", wintypes.WPARAM),
-                        ("lParam", wintypes.LPARAM),
-                        ("time", wintypes.DWORD),
-                        ("pt", wintypes.POINT),
-                    ]
-
-                class _NCCALCSIZE_PARAMS(ctypes.Structure):
-                    _fields_ = [("rgrc", wintypes.RECT * 3), ("lppos", ctypes.c_void_p)]
-
                 msg = _MSG.from_address(int(message))
-                if msg.message == _WM_HOTKEY and msg.wParam == _HOTKEY_QUICK_ID:
+                m = msg.message
+                if m not in _HANDLED_MSGS:
+                    return super().nativeEvent(eventType, message)
+                if m == _WM_HOTKEY and msg.wParam == _HOTKEY_QUICK_ID:
                     if callable(self._on_quick_hotkey):
                         QTimer.singleShot(0, self._on_quick_hotkey)
                     return True, 0
 
-                if msg.message == _WM_NCCALCSIZE and msg.wParam:
-                    user32 = ctypes.windll.user32
-                    if user32.IsZoomed(msg.hWnd):
+                if m == _WM_NCCALCSIZE and msg.wParam:
+                    if _user32.IsZoomed(msg.hWnd):
                         params = _NCCALCSIZE_PARAMS.from_address(msg.lParam)
-                        pad = user32.GetSystemMetrics(_SM_CXPADDEDBORDER)
-                        fx = user32.GetSystemMetrics(_SM_CXSIZEFRAME) + pad
-                        fy = user32.GetSystemMetrics(_SM_CYSIZEFRAME) + pad
+                        pad = _user32.GetSystemMetrics(_SM_CXPADDEDBORDER)
+                        fx = _user32.GetSystemMetrics(_SM_CXSIZEFRAME) + pad
+                        fy = _user32.GetSystemMetrics(_SM_CYSIZEFRAME) + pad
                         params.rgrc[0].left += fx
                         params.rgrc[0].right -= fx
                         params.rgrc[0].top += fy
                         params.rgrc[0].bottom -= fy
                     return True, 0
 
-                if msg.message == _WM_NCHITTEST:
-                    user32 = ctypes.windll.user32
-                    if not user32.IsZoomed(msg.hWnd):
-                        rect = wintypes.RECT()
-                        user32.GetWindowRect(msg.hWnd, ctypes.byref(rect))
-                        # Signed 16-bit screen coords (supports multi-monitor negative coords!)
-                        x = ctypes.c_short(msg.lParam & 0xFFFF).value
-                        y = ctypes.c_short((msg.lParam >> 16) & 0xFFFF).value
-                        b = 6
-                        left = x < rect.left + b
-                        right = x >= rect.right - b
-                        top = y < rect.top + b
-                        bottom = y >= rect.bottom - b
-                        if top and left:
-                            return True, _HTTOPLEFT
-                        if top and right:
-                            return True, _HTTOPRIGHT
-                        if bottom and left:
-                            return True, _HTBOTTOMLEFT
-                        if bottom and right:
-                            return True, _HTBOTTOMRIGHT
-                        if left:
-                            return True, _HTLEFT
-                        if right:
-                            return True, _HTRIGHT
-                        if top:
-                            return True, _HTTOP
-                        if bottom:
-                            return True, _HTBOTTOM
+                if m == _WM_NCHITTEST and not _user32.IsZoomed(msg.hWnd):
+                    rect = _wt.RECT()
+                    _user32.GetWindowRect(msg.hWnd, _ct.byref(rect))
+                    # Signed 16-bit screen coords (supports multi-monitor negative coords)
+                    x = _ct.c_short(msg.lParam & 0xFFFF).value
+                    y = _ct.c_short((msg.lParam >> 16) & 0xFFFF).value
+                    b = 6
+                    left = x < rect.left + b
+                    right = x >= rect.right - b
+                    top = y < rect.top + b
+                    bottom = y >= rect.bottom - b
+                    if top and left:
+                        return True, _HTTOPLEFT
+                    if top and right:
+                        return True, _HTTOPRIGHT
+                    if bottom and left:
+                        return True, _HTBOTTOMLEFT
+                    if bottom and right:
+                        return True, _HTBOTTOMRIGHT
+                    if left:
+                        return True, _HTLEFT
+                    if right:
+                        return True, _HTRIGHT
+                    if top:
+                        return True, _HTTOP
+                    if bottom:
+                        return True, _HTBOTTOM
             except Exception:
                 pass
         return super().nativeEvent(eventType, message)
@@ -684,6 +683,7 @@ def show_tool():
     win_bridge.attach(win)
     win.setWindowTitle("Houdini Agent")
     win.setCentralWidget(view)
+    host.apply_background(view, getattr(controller, "_app_theme", ""))
     win.setMinimumSize(420, 640)
     geo = QSettings(*_GEO_ORG).value("geometry")
     restored = False
