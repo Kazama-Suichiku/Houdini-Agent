@@ -72,11 +72,30 @@ def launch_external_agent():
     try:
         from houdini_agent.ui import external_app
         return external_app.main()
-    except Exception as e:
-        print(f"Failed to launch external Houdini Agent: {e}")
-        import traceback
-        traceback.print_exc()
-        return None
+    except Exception:
+        _report_startup_failure()
+        return 1
+
+
+def _report_startup_failure():
+    """无控制台的打包 exe 里 print 不可见：把异常写进 launcher.log 并弹出系统错误框。"""
+    import traceback
+    tb = traceback.format_exc()
+    log = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "HoudiniAgent", "launcher.log")
+    try:
+        os.makedirs(os.path.dirname(log), exist_ok=True)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write("Startup failed:\n" + tb)
+    except OSError:
+        pass
+    if sys.stderr is not None:
+        sys.stderr.write(tb)
+    if sys.platform == "win32":
+        import ctypes
+        last = tb.strip().splitlines()[-1]
+        ctypes.windll.user32.MessageBoxW(
+            None, f"Houdini Agent 启动失败：\n{last}\n\n详细信息已写入：\n{log}", "Houdini Agent", 0x10)
+
 
 def launch():
     """自动检测并启动"""

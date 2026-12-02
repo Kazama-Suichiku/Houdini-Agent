@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "./store";
 import { useSignal } from "./hooks";
 import { ToastHost, pushToast, Spinner } from "./components/ui";
@@ -31,13 +31,19 @@ export function App() {
   const hasWindow = useApp((s) => !!s.win);
   const empty = useApp((s) => s.rows.length === 0);
   const narrow = useNarrow();
-  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia(NARROW).matches);
-  const toggleSidebar = () => setSidebarOpen((o) => !o);
+  // 宽窗：侧栏停靠，开合记忆在 dockOpen；窄窗：侧栏是抽屉，默认收起，与停靠状态互不影响
+  const [dockOpen, setDockOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const sidebarOpen = narrow ? drawerOpen : dockOpen;
+  const narrowRef = useRef(narrow);
+  narrowRef.current = narrow;
+  const toggleSidebar = () => (narrowRef.current ? setDrawerOpen((o) => !o) : setDockOpen((o) => !o));
+  const closeDrawer = () => setDrawerOpen(false);
 
-  // 进入窄窗时收起侧栏，回到宽窗时恢复停靠
-  useEffect(() => setSidebarOpen(!narrow), [narrow]);
+  // 宽窄切换时抽屉一律收起
+  useEffect(closeDrawer, [narrow]);
   // 窄窗下切换会话后自动收起抽屉
-  useSignal("sessionsChanged", () => narrow && setSidebarOpen(false));
+  useSignal("sessionsChanged", closeDrawer);
   useSignal("toast", (text: string) => pushToast(String(text)));
 
   useEffect(() => {
@@ -62,8 +68,8 @@ export function App() {
     <div className="app">
       {hasWindow && <Titlebar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} />}
       <div className={narrow ? "app-body is-narrow" : "app-body"}>
-        {sidebarOpen && <Sidebar onCollapse={() => setSidebarOpen(false)} />}
-        {sidebarOpen && narrow && <div className="app-scrim" onClick={() => setSidebarOpen(false)} />}
+        {sidebarOpen && <Sidebar onCollapse={() => (narrow ? setDrawerOpen(false) : setDockOpen(false))} />}
+        {sidebarOpen && narrow && <div className="app-scrim" onClick={closeDrawer} />}
         <main className="app-main">
           <ChatHeader sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} />
           {empty ? <EmptyHome /> : (

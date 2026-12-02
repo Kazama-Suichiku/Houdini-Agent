@@ -70,7 +70,7 @@ qt_excludes = [
     "PySide6.Qt3DInput", "PySide6.Qt3DLogic", "PySide6.Qt3DAnimation", "PySide6.Qt3DExtras",
     "PySide6.QtCharts", "PySide6.QtDataVisualization", "PySide6.QtGraphs",
     "PySide6.QtDesigner", "PySide6.QtUiTools", "PySide6.QtTest", "PySide6.QtQuickTest",
-    "PySide6.QtSensors", "PySide6.QtPositioning", "PySide6.QtNfc", "PySide6.QtBluetooth",
+    "PySide6.QtSensors", "PySide6.QtNfc", "PySide6.QtBluetooth",
     "PySide6.QtSerialPort", "PySide6.QtSerialBus", "PySide6.QtRemoteObjects",
     "PySide6.QtScxml", "PySide6.QtTextToSpeech", "PySide6.QtHelp",
 ]
@@ -96,13 +96,14 @@ a = Analysis(
 _strip_substr = (
     # 前端源码与依赖只在开发机构建用（bridge_payload 整目录拷贝 houdini_agent 时会带上）
     "/ui_web/node_modules/", "/ui_web/src/", "/ui_web/package", "/ui_web/tsconfig", "/ui_web/vite.config",
+    "/ui_web/index.html", "/ui_web/.gitignore", "/ui_web/protocol.md",
     "qt6multimedia", "multimediawidgets", "spatialaudio",
     "avcodec-", "avformat-", "avutil-", "swscale-", "swresample-",   # FFmpeg
     "qt6pdf", "pdfquick", "pdfwidgets",
     "quick3d", "qt63d", "qt3d",
     "qt6charts", "chartsqml", "datavisualization", "qt6graphs",
     "qt6designer", "qt6quicktest", "qt6test",
-    "qt6sensors", "qt6positioning", "qt6nfc", "qt6bluetooth",
+    "qt6sensors", "qt6nfc", "qt6bluetooth",
     "qt6serialport", "qt6serialbus", "qt6webview",
     "qt6websockets", "qt6remoteobjects", "qt6scxml", "qt6texttospeech",
     "virtualkeyboard", "qt6help",
