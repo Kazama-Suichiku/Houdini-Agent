@@ -117,6 +117,7 @@ class Controller(
     _sigSteered = Signal(list)   # 模型读到的运行中消息 [{"text", "images": [file URL]}]
     _sigToolCall = Signal(str, str)
     _sigToolResult = Signal(str, bool, str)
+    _sigToolProgress = Signal(str, str)   # tool_name, 一句进度 -> 运行中的工具行
     _sigDone = Signal(str, bool)
     _sigNodeOp = Signal(str)   # opId -> append a node-operation row
     _sigPlan = Signal(str)     # plan payload json -> append a plan card row
@@ -294,6 +295,7 @@ class Controller(
         self._sigSteered.connect(self._ui_steered)
         self._sigToolCall.connect(self._ui_tool_call)
         self._sigToolResult.connect(self._ui_tool_result)
+        self._sigToolProgress.connect(self._ui_tool_progress)
         self._sigDone.connect(self._ui_done)
         self._sigNodeOp.connect(self._ui_node_op)
         self._sigPlan.connect(self._ui_plan)
@@ -3655,6 +3657,18 @@ class Controller(
         self._exec_block["label"] = "正在运行 %d 个工具…" % n_tools
         self._flush()
 
+    @Slot(str, str)
+    def _ui_tool_progress(self, name, text):
+        """运行中的工具报一句进度（如 UE 启动到哪一步了），显示在它那一行上。"""
+        for b in self._blocks:
+            if b.get("kind") != "exec":
+                continue
+            row = next((r for r in b.get("tools") or [] if r.get("name") == name and r.get("state") == "run"), None)
+            if row is not None:
+                row["progress"] = text
+                self._flush()
+                return
+
     @Slot(str, bool, str)
     def _ui_tool_result(self, name, ok, detail):
         # 本轮各个过程组里找最早一个同名、还在运行的行（工具按调用顺序回结果）
@@ -3665,6 +3679,7 @@ class Controller(
             if row is not None:
                 row["state"] = "ok" if ok else "warn"
                 row["detail"] = detail
+                row.pop("progress", None)
                 if not any(r.get("state") == "run" for r in b["tools"]):
                     n = sum(1 for r in b["tools"] if r.get("state") != "think")
                     b["label"] = "已运行 %d 个工具" % n

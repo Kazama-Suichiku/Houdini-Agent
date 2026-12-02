@@ -83,6 +83,13 @@ class ControllerAppToolsMixin:
                     "mode": getattr(self, "_mode", "Agent")}
         return info
 
+    def app_tool_progress(self, name, text):
+        """工具运行中（后台线程）报一句进度；排到主线程更新那一行。"""
+        try:
+            self._sigToolProgress.emit(str(name), str(text or ""))
+        except Exception:
+            pass
+
     def app_stop_requested(self):
         sess = getattr(self, "_session", None)
         try:

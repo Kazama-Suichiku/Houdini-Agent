@@ -12,7 +12,7 @@ import { highlight } from "../markdown/highlight";
 import { fmtSecs, parseSecs } from "./util";
 
 type ThinkStep = { kind: "think"; text: string; preview: string; secs: number; open: boolean };
-type ToolStep = { kind: "tool"; name: string; arg: string; time: string; state: string; detail: string; t0: number };
+type ToolStep = { kind: "tool"; name: string; arg: string; time: string; state: string; detail: string; t0: number; progress: string };
 type ShellStep = { kind: "shell"; py: boolean; code: string; out: string; success: boolean };
 type Step = ThinkStep | ToolStep | ShellStep;
 
@@ -47,7 +47,7 @@ function collect(blocks: Block[]): Step[] {
             continue;
           }
         }
-        out.push({ kind: "tool", name: String(r.name || ""), arg: String(r.arg || ""), time: String(r.time || ""), state: String(r.state || "ok"), detail: String(r.detail || ""), t0: Number(r.t0) || 0 });
+        out.push({ kind: "tool", name: String(r.name || ""), arg: String(r.arg || ""), time: String(r.time || ""), state: String(r.state || "ok"), detail: String(r.detail || ""), t0: Number(r.t0) || 0, progress: String(r.progress || "") });
       }
       shells.forEach((s: any, i: number) => { if (!used.has(i)) out.push(shellStep(s)); });
     } else if (b.kind === "shell") {
@@ -145,6 +145,7 @@ const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; 
             {has && <ChevronRight size={13} className={cx("pr-chev", open && "is-open")} />}
           </span>
         </button>
+        {running && step.progress && <div className="pr-tool-progress">{step.progress}</div>}
         {open && has && <pre className={cx("pr-detail", warn && "is-warn")}>{step.detail}</pre>}
       </div>
     </div>

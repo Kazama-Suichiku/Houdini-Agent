@@ -154,6 +154,7 @@
 .pr-tool-arg { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; font-size: var(--fs-xs); }
 .pr-tool-meta { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; flex-shrink: 0; }
 .pr-tool-time { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.pr-tool-progress { margin-top: 2px; font-size: var(--fs-xs); color: var(--text-muted); }
 .pr-ok { color: var(--text-faint); }
 .pr-warn { color: var(--warn); display: inline-flex; }
 .pr-err { color: var(--danger); display: inline-flex; }

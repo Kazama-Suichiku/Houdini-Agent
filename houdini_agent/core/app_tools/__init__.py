@@ -18,6 +18,8 @@ ctx 是 UI Controller（或测试里的替身），模块只通过下面这些�
     ctx.app_cache_dir() -> pathlib.Path
     ctx.app_session                       当前 AgentSession（可能为 None）
     ctx.app_model_info() -> dict          {"model","provider","context_limit","supports_vision","mode"}
+    ctx.app_tool_progress(name, text)     运行中的工具在界面上那一行显示一句进度（空串清掉）
+    ctx.app_stop_requested() -> bool      用户按了停止
 
 分派顺序由 controller 决定：确认门之后、连接工具/bridge 之前调用 dispatch()。
 """

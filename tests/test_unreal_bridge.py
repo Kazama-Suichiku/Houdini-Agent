@@ -175,3 +175,71 @@ def test_engine_for_project(tmp_path):
     p.write_text(json.dumps({"EngineAssociation": "4.27"}), encoding="utf-8")
     assert setup.engine_for_project(str(p), engines) is None
     assert setup._contains("C:/a;" + str(tmp_path), tmp_path) and not setup._contains("C:/a", tmp_path)
+
+
+def _log_file(tmp_path, *lines):
+    proj = tmp_path / "Proj" / "Proj.uproject"
+    proj.parent.mkdir(parents=True, exist_ok=True)
+    proj.write_text("{}", encoding="utf-8")
+    log = tmp_path / "Proj" / "Saved" / "Logs" / "Proj.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return str(proj), log
+
+
+def test_startup_log_stages_and_failures(tmp_path):
+    from houdini_agent.plugins.unreal import setup
+    proj, log = _log_file(tmp_path, "LogInit: old run")
+    os.utime(log, (time.time() - 3600, time.time() - 3600))         # 上次运行留下的日志：不算
+    s = setup.StartupLog(proj, time.time())
+    s.poll()
+    assert not s.started and "等待它写出日志" in s.stage()
+    _log_file(tmp_path, "LogInit: Display: loading modules")
+    s.poll()
+    assert "初始化引擎" in s.stage()
+    _log_file(tmp_path, "LogShaderCompilers: Display: Jobs were issued")
+    s.poll()
+    assert "编译着色器" in s.stage()
+    _log_file(tmp_path, "LogUnrealEdMisc: Total Editor Startup Time, took 10.5")
+    s.poll()
+    assert "等待 Houdini Agent Bridge" in s.stage() and not s.failure
+    _log_file(tmp_path, "LogPython: Warning: [Houdini Agent] UE bridge failed to start: ModuleNotFoundError(\"No module named 'houdini_agent'\")")
+    s.poll()
+    assert "Bridge 启动失败" in s.failure and "houdini_agent" in s.failure
+    proj2, _ = _log_file(tmp_path / "b", "LogWindows: Error: === Critical error: ===")
+    c = setup.StartupLog(proj2, time.time() - 5)
+    c.poll()
+    assert c.failure == "UE 崩溃了"
+
+
+def test_wait_for_bridge_fails_fast_stops_and_reports(tmp_path, monkeypatch):
+    from houdini_agent.plugins.unreal import client, setup
+    monkeypatch.setattr(client, "discover", lambda: [])
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    proj, log = _log_file(tmp_path, "LogPython: Warning: [Houdini Agent] UE bridge failed to start: boom")
+    state, info = setup.wait_for_bridge(proj, timeout=30)
+    assert state == "failed" and "boom" in info and str(log) in info
+
+    class Dead:
+        returncode = 3
+
+        def poll(self):
+            return 3
+    state, info = setup.wait_for_bridge("", timeout=30, proc=Dead())
+    assert state == "failed" and "退出码 3" in info
+    seen = []
+    state, _ = setup.wait_for_bridge("", timeout=30, progress=seen.append, should_stop=lambda: len(seen) > 0)
+    assert state == "stopped" and seen == ["UE 进程已启动，等待它写出日志"]
+    assert setup.wait_for_bridge("", timeout=-1)[0] == "timeout"
+
+
+def test_launch_tool_reports_failure_instead_of_waiting(monkeypatch):
+    from houdini_agent.plugins.unreal import agent_tools, client, setup
+    monkeypatch.setattr(client, "discover", lambda: [])
+    monkeypatch.setattr(setup, "launch", lambda project, engine: ({"version": "5.7"}, None))
+    monkeypatch.setattr(setup, "wait_for_bridge", lambda *a, **k: ("failed", "UE 里的 Houdini Agent Bridge 启动失败：X"))
+    r = agent_tools.handle(None, "ue_setup", {"action": "launch"})
+    assert not r["success"] and "启动失败" in r["error"]
+    monkeypatch.setattr(setup, "wait_for_bridge", lambda *a, **k: ("connected", {"port": 45300}))
+    assert "45300" in agent_tools.handle(None, "ue_setup", {"action": "launch"})["result"]

@@ -176,7 +176,7 @@ def _status() -> Dict[str, Any]:
         "ue_pythonpath_installed": env_ok, "bridge_dir": str(setup.boot_dir()), "advice": " ".join(advice)}}
 
 
-def _setup(kw) -> Dict[str, Any]:
+def _setup(kw, ctx=None) -> Dict[str, Any]:
     from houdini_agent.plugins.unreal import client, setup
     action = str(kw.get("action") or "")
     if action == "install_env":
@@ -196,7 +196,7 @@ def _setup(kw) -> Dict[str, Any]:
             if engine is None:
                 return {"success": False, "error": "没有找到 UE %s" % kw["engine_version"]}
         if action == "launch":
-            return _launch(str(kw.get("project") or "").strip(), engine, kw.get("wait", True))
+            return _launch(ctx, "ue_setup", str(kw.get("project") or "").strip(), engine, kw.get("wait", True))
         engine = engine or (setup.find_engines() or [None])[0]
         if engine is None:
             return {"success": False, "error": "没有找到 UE 5.x 安装"}
@@ -211,27 +211,44 @@ def _setup(kw) -> Dict[str, Any]:
             return {"success": False, "error": "新建工程失败：%s" % e}
         if not kw.get("launch", True):
             return {"success": True, "result": "已用 UE %s 的模板新建工程：%s" % (engine["version"], uproject)}
-        res = _launch(str(uproject), engine, kw.get("wait", True))
+        res = _launch(ctx, "ue_setup", str(uproject), engine, kw.get("wait", True))
         if res.get("success"):
             res["result"] = "已新建工程 %s。%s" % (uproject, res["result"])
         return res
     return {"success": False, "error": "未知 action：%s（launch / list_templates / create_project / install_env / select）" % action}
 
 
-def _launch(project, engine, wait) -> Dict[str, Any]:
+def _wait_kwargs(ctx, tool):
+    """把启动阶段报到界面上那一行工具，并让「停止」能打断等待。"""
+    prog = getattr(ctx, "app_tool_progress", None)
+    return {"progress": (lambda text: prog(tool, text)) if prog else None,
+            "should_stop": getattr(ctx, "app_stop_requested", None)}
+
+
+def _wait_result(state, info, what):
+    """wait_for_bridge 的结果 → 工具结果。"""
+    if state == "connected":
+        return {"success": True, "result": "%s，并已连接（端口 %s）。" % (what, info["port"])}
+    if state == "failed":
+        return {"success": False, "error": "%s，但没能连上：%s" % (what, info)}
+    if state == "stopped":
+        return {"success": False, "error": "用户已停止等待。%s，编辑器可能还在加载，稍后用 ue_status 查看。" % what}
+    return {"success": True, "result": "%s。等了 10 分钟还没连上，最后的阶段：%s。还在加载的话完成后会自动可用，"
+                                       "稍后用 ue_status 确认；一直连不上就让用户看 UE 的输出日志。" % (what, info)}
+
+
+def _launch(ctx, tool, project, engine, wait) -> Dict[str, Any]:
     from houdini_agent.plugins.unreal import client, setup
     before = {b.get("pid") for b in client.discover()}
     try:
-        used = setup.launch(project, engine)
+        used, proc = setup.launch(project, engine)
     except Exception as e:
         return {"success": False, "error": "启动 UE 失败：%s" % e}
-    if wait:
-        inst = setup.wait_for_bridge(project, exclude_pids=before)
-        if inst:
-            return {"success": True, "result": "已用 UE %s 打开%s，并已连接（端口 %s）。"
-                                               % (used["version"], (" " + project) if project else "", inst["port"])}
-    return {"success": True, "result": "正在用 UE %s 打开%s。编辑器还在加载（首次打开工程要编译着色器），"
-                                       "完成后会自动可用，稍后用 ue_status 确认。" % (used["version"], (" " + project) if project else "")}
+    what = "已用 UE %s 打开%s" % (used["version"], (" " + project) if project else "")
+    if not wait:
+        return {"success": True, "result": what + "。编辑器在加载，完成后用 ue_status 确认。"}
+    state, info = setup.wait_for_bridge(project, exclude_pids=before, proc=proc, **_wait_kwargs(ctx, tool))
+    return _wait_result(state, info, what)
 
 
 def _project_context(kw):
@@ -273,7 +290,7 @@ def _list_plugins(kw):
     return {"success": True, "result": {"project": project, "total_available": len(allp), "plugins": rows}}
 
 
-def _set_plugins(kw):
+def _set_plugins(kw, ctx=None):
     import time
     from houdini_agent.plugins.unreal import client, setup, ue_plugins as plugins
     enable = [str(x) for x in kw.get("enable") or []]
@@ -312,12 +329,12 @@ def _set_plugins(kw):
     if old_pid in setup.running_editors():
         return {"success": True, "result": done + "编辑器 90 秒内没有退出（可能弹了对话框），请在 UE 里处理后手动重启。"}
     editor = os.path.join(engine_dir, "Binaries", "Win64", "UnrealEditor.exe")
-    setup.launch(project, {"editor": editor, "version": os.path.basename(os.path.dirname(os.path.normpath(engine_dir)))})
-    inst = setup.wait_for_bridge(project, exclude_pids=old)
-    if inst:
-        return {"success": True, "result": done + ("已保存、重启编辑器并重新连接（端口 %s），插件已生效。" % inst["port"]) + "".join(notes)}
-    return {"success": True, "result": done + "已重启编辑器，它还在加载（启用新插件后首次打开可能要编译着色器），"
-                                              "完成后会自动可用，稍后用 ue_status 确认。" + "".join(notes)}
+    _used, proc = setup.launch(project, {"editor": editor, "version": os.path.basename(os.path.dirname(os.path.normpath(engine_dir)))})
+    state, info = setup.wait_for_bridge(project, exclude_pids=old, proc=proc, **_wait_kwargs(ctx, "ue_set_plugins"))
+    res = _wait_result(state, info, done + "已保存并重启编辑器")
+    if res.get("success"):
+        res["result"] += ("插件已生效。" if state == "connected" else "") + "".join(notes)
+    return res
 
 
 def handle(ctx, name: str, kw: dict):
@@ -326,10 +343,10 @@ def handle(ctx, name: str, kw: dict):
     if name == "ue_status":
         return _status()
     if name == "ue_setup":
-        return _setup(kw or {})
+        return _setup(kw or {}, ctx)
     if name in ("ue_list_plugins", "ue_set_plugins"):
         try:
-            return (_list_plugins if name == "ue_list_plugins" else _set_plugins)(kw or {})
+            return _list_plugins(kw or {}) if name == "ue_list_plugins" else _set_plugins(kw or {}, ctx)
         except LookupError:
             return {"success": False, "error": _NOT_CONNECTED + "（或者给 project=.uproject 路径）"}
         except Exception as e:

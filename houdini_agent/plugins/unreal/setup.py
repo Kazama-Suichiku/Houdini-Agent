@@ -172,8 +172,8 @@ def install_env() -> str:
     return new
 
 
-def launch(project: str = "", engine: Optional[dict] = None) -> dict:
-    """启动 UE 编辑器（可带工程），只给这个进程设 UE_PYTHONPATH。返回所用引擎。"""
+def launch(project: str = "", engine: Optional[dict] = None):
+    """启动 UE 编辑器（可带工程），只给这个进程设 UE_PYTHONPATH。返回 (所用引擎, 进程)。"""
     if project and not Path(project).is_file():
         raise FileNotFoundError(project)
     engine = engine or (engine_for_project(project) if project else (find_engines() or [None])[0])
@@ -185,18 +185,72 @@ def launch(project: str = "", engine: Optional[dict] = None) -> dict:
         env[ENV_VAR] = os.pathsep.join([p for p in (cur, str(boot_dir())) if p])
     env["HAGENT_REPO"] = str(_python_root())
     args = [engine["editor"]] + ([str(Path(project).resolve())] if project else [])
-    subprocess.Popen(args, cwd=str(Path(engine["editor"]).parent), env=env)
-    return engine
+    proc = subprocess.Popen(args, cwd=str(Path(engine["editor"]).parent), env=env)
+    return engine, proc
 
 
-def wait_for_bridge(project: str = "", timeout: float = 240.0, exclude_pids=(), poll: float = 3.0) -> Optional[dict]:
+class StartupLog:
+    """增量读工程日志（<工程>/Saved/Logs/<工程名>.log），判断 UE 启动到哪一步、有没有失败。
+    UE 启动时会把上次的日志改名备份再新建，所以只认启动之后写过的文件。"""
+
+    STAGES = (   # (日志里出现的文字, 阶段说明)，越往后越接近完成
+        ("LogShaderCompilers", "正在编译着色器（新工程首次打开或启用了新插件时会比较久）"),
+        ("Engine is initialized", "引擎已初始化，正在打开编辑器"),
+        ("Total Editor Startup Time", "编辑器已打开，等待 Houdini Agent Bridge 启动"),
+        ("[Houdini Agent] UE bridge listening", "Bridge 已启动，正在连接"),
+    )
+
+    def __init__(self, project: str, since: float):
+        self.path = (Path(project).parent / "Saved" / "Logs" / ("%s.log" % Path(project).stem)) if project else None
+        self.since, self.offset, self.seen = since, 0, set()
+        self.started, self.failure = False, ""
+
+    def poll(self) -> None:
+        p = self.path
+        try:
+            if p is None or not p.is_file() or p.stat().st_mtime < self.since - 2:
+                return
+            if p.stat().st_size < self.offset:
+                self.offset = 0
+            with open(p, "rb") as f:
+                f.seek(self.offset)
+                chunk = f.read()
+            self.offset += len(chunk)
+        except OSError:
+            return
+        text = chunk.decode("utf-8", "replace")
+        self.started = self.started or bool(text.strip())
+        for key, _ in self.STAGES:
+            if key in text:
+                self.seen.add(key)
+        if not self.failure:
+            for line in text.splitlines():
+                if "[Houdini Agent] UE bridge failed to start" in line:
+                    self.failure = "UE 里的 Houdini Agent Bridge 启动失败：" + line.split("failed to start:", 1)[-1].strip()
+                elif "=== Critical error: ===" in line or "Fatal error!" in line:
+                    self.failure = "UE 崩溃了"
+                if self.failure:
+                    break
+
+    def stage(self) -> str:
+        for key, text in reversed(self.STAGES):
+            if key in self.seen:
+                return text
+        return "正在初始化引擎（加载模块与插件）" if self.started else "UE 进程已启动，等待它写出日志"
+
+
+def wait_for_bridge(project: str = "", timeout: float = 600.0, exclude_pids=(), poll: float = 2.0,
+                    proc=None, progress=None, should_stop=None) -> tuple:
     """等一个（打开指定工程的、且不是 exclude_pids 里的）UE 编辑器连上 Bridge 并能执行工具。
-    返回它的 ping 信息；超时返回 None。编辑器第一次打开工程要编译着色器，可能要几分钟。"""
+    返回 (状态, 信息)：("connected", ping) / ("failed", 原因) / ("stopped", "") / ("timeout", 最后阶段)。
+    progress(text) 报启动阶段；进程退出、日志里出现 Bridge 启动失败或崩溃时立刻返回 failed，不干等到超时。"""
     import time
     from houdini_agent.plugins.unreal import client
     want = os.path.normcase(os.path.normpath(project)) if project else ""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
+    t0 = time.time()
+    log = StartupLog(project, t0)
+    last = None
+    while time.time() - t0 < timeout:
         for inst in client.discover():
             if inst.get("pid") in exclude_pids:
                 continue
@@ -205,9 +259,21 @@ def wait_for_bridge(project: str = "", timeout: float = 240.0, exclude_pids=(), 
                 continue
             if not inst.get("unresponsive") and (inst.get("main_lag") is None or inst["main_lag"] < 10):
                 client.select(inst["port"])
-                return inst
+                return "connected", inst
+        log.poll()
+        if log.failure:
+            return "failed", "%s（日志：%s）" % (log.failure, log.path)
+        if proc is not None and proc.poll() is not None:
+            return "failed", "UE 进程退出了（退出码 %s）%s" % (proc.returncode, ("，日志：%s" % log.path) if log.path else "")
+        if should_stop is not None and should_stop():
+            return "stopped", ""
+        if progress is not None:
+            now = log.stage()          # 已运行时长界面那一行自己会显示
+            if now != last:
+                progress(now)
+                last = now
         time.sleep(poll)
-    return None
+    return "timeout", log.stage()
 
 
 def running_editors() -> List[int]:
