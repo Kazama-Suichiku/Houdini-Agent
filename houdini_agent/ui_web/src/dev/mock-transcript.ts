@@ -114,7 +114,7 @@ export const mockRows: Row[] = [
       { kind: "exec", label: "正在运行 2 个工具…", tools: [
         { state: "think", name: "思考", arg: "先建主光再调体积", time: "2.0s", detail: "先建主光再调体积。" },
         { state: "ok", name: "create_node", arg: "/stage · distantlight", time: "0.4s", detail: "ok" },
-        { state: "run", name: "capture_viewport", arg: "1280×720", time: "", detail: "" },
+        { state: "run", name: "capture_viewport", arg: "1280×720", time: "", detail: "", t0: now - 40 },
       ], shells: [] },
       { kind: "mystery_kind", foo: 1 },
       { kind: "prose", md: "错误：上游接口超时（504）", notice: "error", hint: "网络不稳定时可以稍后点「重新生成」再试。" },

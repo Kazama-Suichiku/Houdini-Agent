@@ -3643,11 +3643,13 @@ class Controller(
         if row is not None:
             self._streamed_rows.remove(row)
             row["arg"] = arg
+            row["t0"] = time.time()         # 开始执行的时刻：前端按它算已运行时长，收起再展开也不会从零算
             self._flush()
             return
         self._close_think()
         self._ensure_exec()
-        self._exec_block["tools"].append({"state": "run", "name": name, "arg": arg, "time": "", "detail": ""})
+        self._exec_block["tools"].append({"state": "run", "name": name, "arg": arg, "time": "", "detail": "",
+                                          "t0": time.time()})
         # label 只统计真实工具行（state=="think" 的是思考行，不算工具）
         n_tools = sum(1 for r in self._exec_block["tools"] if r.get("state") != "think")
         self._exec_block["label"] = "正在运行 %d 个工具…" % n_tools

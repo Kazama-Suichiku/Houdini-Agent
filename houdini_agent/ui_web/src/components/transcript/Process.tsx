@@ -12,7 +12,7 @@ import { highlight } from "../markdown/highlight";
 import { fmtSecs, parseSecs } from "./util";
 
 type ThinkStep = { kind: "think"; text: string; preview: string; secs: number; open: boolean };
-type ToolStep = { kind: "tool"; name: string; arg: string; time: string; state: string; detail: string };
+type ToolStep = { kind: "tool"; name: string; arg: string; time: string; state: string; detail: string; t0: number };
 type ShellStep = { kind: "shell"; py: boolean; code: string; out: string; success: boolean };
 type Step = ThinkStep | ToolStep | ShellStep;
 
@@ -47,7 +47,7 @@ function collect(blocks: Block[]): Step[] {
             continue;
           }
         }
-        out.push({ kind: "tool", name: String(r.name || ""), arg: String(r.arg || ""), time: String(r.time || ""), state: String(r.state || "ok"), detail: String(r.detail || "") });
+        out.push({ kind: "tool", name: String(r.name || ""), arg: String(r.arg || ""), time: String(r.time || ""), state: String(r.state || "ok"), detail: String(r.detail || ""), t0: Number(r.t0) || 0 });
       }
       shells.forEach((s: any, i: number) => { if (!used.has(i)) out.push(shellStep(s)); });
     } else if (b.kind === "shell") {
@@ -103,16 +103,17 @@ const ThinkRow = memo(function ThinkRow({ step, active }: { step: ThinkStep; act
   );
 });
 
-/** 运行中的工具行显示已运行时长（3 秒后出现）：长任务一眼能看出在跑，不是卡住 */
-function Elapsed() {
+/** 运行中的工具行显示已运行时长（3 秒后出现）：长任务一眼能看出在跑，不是卡住。
+ *  从后端记下的开始时刻（秒）算起，所以收起再展开、切换对话都不会从零重新计。 */
+function Elapsed({ since }: { since: number }) {
   const L = useLang();
-  const [t0] = useState(() => Date.now());
-  const [now, setNow] = useState(t0);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
-  const sec = (now - t0) / 1000;
+  if (!since) return null;              // 模型还在写参数，尚未开始执行
+  const sec = now / 1000 - since;
   return sec >= 3 ? <span className="pr-tool-time">{fmtSecs(sec, L)}</span> : null;
 }
 
@@ -135,7 +136,7 @@ const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; 
           <span className={cx("pr-tool-name", running && "shimmer-text")}>{step.name}</span>
           {step.arg && <span className="pr-tool-arg">{step.arg}</span>}
           <span className="pr-tool-meta">
-            {running ? <Elapsed /> : step.time && <span className="pr-tool-time">{step.time}</span>}
+            {running ? <Elapsed since={step.t0} /> : step.time && <span className="pr-tool-time">{step.time}</span>}
             {running ? <Spinner size={11} /> : warn ? (
               <span className="pr-warn" title={t(L, "有警告", "Warning")}><AlertTriangle size={12} /></span>
             ) : failed ? <span className="pr-err"><X size={12} /></span> : stale ? (
