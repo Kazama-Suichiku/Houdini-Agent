@@ -2824,7 +2824,9 @@ class Controller(
         self._blocks = []
         self._think_block = None   # exec 块内的当前思考行（state:"think"）
         self._think_t0 = None
-        self._answer_blocks = []   # prose/code segments (rebuilt live)
+        self._answer_blocks = []   # 当前正文段解析出的 prose/code 块（流式中原位更新）
+        self._seg_anchor = None    # 当前正文段紧跟在哪个块后面（None = 本轮开头）
+        self._answer_parse_cache = None
         self._exec_block = None
         self._nodeop_group = None
         self._todo_block = None
@@ -3889,10 +3891,6 @@ class Controller(
             # 思考是 exec 块内的一行（Claude 语义：整轮 think+tools 一个折叠组）。
             # 上一轮的 exec 若已无运行中工具则先闭合——下一轮思考/工具开新块，
             # 保持时间线顺序。
-            if self._exec_block is not None:
-                has_running = any(r.get("state") == "run" for r in (self._exec_block.get("tools") or []))
-                if not has_running:
-                    self._exec_block = None
             self._nodeop_group = None
             self._ensure_exec()
             self._think_t0 = time.monotonic()
@@ -3903,7 +3901,10 @@ class Controller(
             self._flush()
 
     def _ensure_exec(self):
-        if self._exec_block is None:
+        """思考 / 工具进当前过程组；它之后若已有正文或卡片，就在下面另起一个过程组（时间顺序）。"""
+        if self._prose_text:
+            self._seal_answer()
+        if self._exec_block is None or not self._blocks or self._blocks[-1] is not self._exec_block:
             self._exec_block = {"kind": "exec", "label": "执行中…", "tools": [], "shells": []}
             self._blocks.append(self._exec_block)
 
@@ -3964,10 +3965,14 @@ class Controller(
                 merged.append(cur)
             else:
                 merged.append(seg)
+        # 原位更新：这段正文始终紧跟在它的锚点块之后，不再挪到最后
         prev = set(id(b) for b in old)
         self._blocks = [b for b in self._blocks if id(b) not in prev]
+        at = 0
+        if self._seg_anchor is not None:
+            at = next((i + 1 for i, b in enumerate(self._blocks) if b is self._seg_anchor), len(self._blocks))
+        self._blocks[at:at] = merged
         self._answer_blocks = merged
-        self._blocks.extend(merged)
 
     @Slot(str)
     def _ui_think(self, t):
@@ -3984,9 +3989,29 @@ class Controller(
         self._touch_activity()
         self._close_think()
         self._nodeop_group = None
+        if not self._prose_text:
+            # 新的一段正文：钉在此刻最后一个块之后，之后加进来的工具 / 卡片都排在它下面
+            self._seg_anchor = self._blocks[-1] if self._blocks else None
+        else:
+            tail = self._answer_blocks[-1] if self._answer_blocks else self._seg_anchor
+            if self._blocks and self._blocks[-1] is not tail:
+                # 这段正文之后已经出现了工具 / 卡片：这段定稿，接下来的文字另起一段（时间顺序，不跳变）
+                self._seal_answer()
+                self._seg_anchor = self._blocks[-1]
         self._prose_text += t
         self._answer_dirty = True
         self._flush()
+
+    def _seal_answer(self):
+        """把当前正文段在原位定稿，之后的文字从新的一段开始。"""
+        if self._answer_dirty:
+            self._recompute_answer()
+            self._answer_dirty = False
+        if self._prose_text.strip():
+            self._log_chat("ASSISTANT", self._prose_text)
+        self._prose_text = ""
+        self._answer_blocks = []
+        self._answer_parse_cache = None
 
     @Slot(str, str)
     def _ui_tool_call(self, name, arg):
@@ -4010,14 +4035,18 @@ class Controller(
     @Slot(str, bool, str)
     def _ui_tool_result(self, name, ok, detail):
         self._touch_activity()
-        if self._exec_block:
-            for row in reversed(self._exec_block["tools"]):
-                if row["name"] == name and row["state"] == "run":
-                    row["state"] = "ok" if ok else "warn"
-                    row["detail"] = detail
-                    break
-            n = sum(1 for r in self._exec_block["tools"] if r.get("state") != "think")
-            self._exec_block["label"] = "已运行 %d 个工具" % n
+        # 本轮各个过程组里找最早一个同名、还在运行的行（工具按调用顺序回结果）
+        for b in self._blocks:
+            if b.get("kind") != "exec":
+                continue
+            row = next((r for r in b.get("tools") or [] if r.get("name") == name and r.get("state") == "run"), None)
+            if row is not None:
+                row["state"] = "ok" if ok else "warn"
+                row["detail"] = detail
+                if not any(r.get("state") == "run" for r in b["tools"]):
+                    n = sum(1 for r in b["tools"] if r.get("state") != "think")
+                    b["label"] = "已运行 %d 个工具" % n
+                break
         self._flush()
 
     def _mark_stopped(self):

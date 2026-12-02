@@ -106,7 +106,7 @@ class TestAnswerSegmentsReuse:
 
     def test_segments_keep_identity_while_streaming(self, tmp_path):
         c = _bare_controller(tmp_path)
-        c._blocks, c._answer_blocks = [], []
+        c._blocks, c._answer_blocks, c._seg_anchor = [], [], None
         first = self._run(c, "第一段\n\n```vex\n@P.y += 1;\n```\n\n第二段")
         snap = [dict(b) for b in first]
         second = self._run(c, "第一段\n\n```vex\n@P.y += 1;\n```\n\n第二段继续写")
@@ -119,7 +119,7 @@ class TestAnswerSegmentsReuse:
 
     def test_model_only_notifies_last_segment(self, tmp_path):
         c = _bare_controller(tmp_path)
-        c._blocks, c._answer_blocks = [], []
+        c._blocks, c._answer_blocks, c._seg_anchor = [], [], None
         self._run(c, "甲\n\n```vex\nint a;\n```\n\n乙")
         bm = C.BlockModel(list(c._blocks))
         ev = _recorder(bm)

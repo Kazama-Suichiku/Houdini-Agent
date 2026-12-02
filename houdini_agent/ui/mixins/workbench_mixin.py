@@ -488,14 +488,7 @@ class ControllerWorkbenchMixin:
         """模型读到运行中消息（迭代边界，主线程）：此前的思考/工具组与正文固定在原位，
         消息作为用户气泡落在这里，之后的输出接在它下面。"""
         self._close_think()
-        if self._answer_dirty:
-            self._recompute_answer()
-            self._answer_dirty = False
-        if self._prose_text.strip():
-            self._log_chat("ASSISTANT", self._prose_text)
-        self._prose_text = ""
-        self._answer_blocks = []
-        self._answer_parse_cache = None
+        self._seal_answer()
         self._exec_block = None
         self._nodeop_group = None
         for t in texts:

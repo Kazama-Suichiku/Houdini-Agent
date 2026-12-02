@@ -341,14 +341,48 @@ def test_steer_read_mid_turn_lands_in_place(ctrl):
     ctrl._answer_blocks = []
     ctrl._answer_parse_cache = None
     ctrl._prose_text = "已经建好地形。"
+    ctrl._seg_anchor = ex            # 这段正文写在工具组之后（_ui_content 会记下这个锚点）
     ctrl._answer_dirty = True
     ctrl.send("顺便加点雾")
     assert ctrl._take_steer_inject() == "顺便加点雾"     # 同线程下信号直连，_ui_steered 已执行
     kinds = [b["kind"] for b in ctrl._blocks]
     assert kinds == ["exec", "prose", "steer"]
     assert ctrl._exec_block is None and ctrl._prose_text == "" and ctrl.pendingSteers() == []
-    ctrl._prose_text = "雾已添加。"
+    ctrl._ui_content("雾已添加。")
     ctrl._recompute_answer()
     assert [b["kind"] for b in ctrl._blocks] == ["exec", "prose", "steer", "prose"]
     assert ctrl._take_steer_inject() == ""
+    ctrl._running = False
+
+
+
+def test_text_and_tools_stay_in_chronological_order(ctrl):
+    """正文与工具按发生顺序排列、原位固定：说一句 → 调工具 → 再说 → 思考 → 调工具 → 收尾。
+    以前所有正文被挪到最后，后来的工具又塞回上面的过程组，顺序会跳。"""
+    ctrl._running = True
+    ctrl._blocks, ctrl._exec_block, ctrl._think_block = [], None, None
+    ctrl._answer_blocks, ctrl._seg_anchor, ctrl._answer_parse_cache = [], None, None
+    ctrl._prose_text, ctrl._answer_dirty = "", False
+    ctrl._streaming, ctrl._streamed_rows, ctrl._nodeop_group = None, [], None
+
+    def kinds():
+        if ctrl._answer_dirty:
+            ctrl._recompute_answer()
+            ctrl._answer_dirty = False
+        return [b["kind"] for b in ctrl._blocks]
+
+    ctrl._ui_content("先看一下网络。")
+    ctrl._ui_tool_call("get_network_structure", "/obj")          # 文字还没刷新就来了工具
+    ctrl._ui_tool_result("get_network_structure", True, "ok")
+    assert kinds() == ["prose", "exec"]
+    ctrl._ui_content("网络是空的，开始建地形。")
+    ctrl._ui_think("要先建 heightfield")
+    ctrl._ui_tool_call("create_node", "heightfield")
+    assert kinds() == ["prose", "exec", "prose", "exec"]
+    first_text = ctrl._blocks[0]["md"]
+    ctrl._ui_tool_result("create_node", True, "ok")
+    ctrl._ui_content("地形建好了。")
+    assert kinds() == ["prose", "exec", "prose", "exec", "prose"]
+    assert ctrl._blocks[0]["md"] == first_text == "先看一下网络。"
+    assert [r["state"] for r in ctrl._blocks[3]["tools"] if r.get("state") != "think"] == ["ok"]
     ctrl._running = False
