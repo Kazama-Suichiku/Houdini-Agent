@@ -197,22 +197,15 @@ export function TokenDialog({ open, onClose }: { open: boolean; onClose: () => v
   const s = st || {};
   const limit = Math.max(1, s.ctx_limit || 1);
   const rows = [
-    { k: t(lang, "消息", "Messages"), v: s.bd_messages || 0, c: "seg-1" },
+    { k: t(lang, "消息", "Messages"), v: s.bd_messages || 0, c: "seg-1", keep: true },
     { k: t(lang, "系统提示词", "System prompt"), v: s.bd_system || 0, c: "seg-3" },
-    { k: t(lang, "系统工具", "System tools"), v: s.bd_systools || 0, c: "seg-2" },
-    { k: t(lang, "MCP 工具", "MCP tools"), v: s.bd_mcp || 0, c: "seg-7" },
-    { k: t(lang, "插件工具", "Plugin tools"), v: s.bd_plugin || 0, c: "seg-8" },
-    { k: "Skills", v: s.bd_skills || 0, c: "seg-4" },
-    { k: t(lang, "记忆文件", "Memory files"), v: s.bd_memory || 0, c: "seg-5" },
+    { k: t(lang, "系统工具", "System tools"), v: s.bd_systools || 0, c: "seg-2", n: s.bd_systools_n },
+    { k: t(lang, "MCP 工具", "MCP tools"), v: s.bd_mcp || 0, c: "seg-7", n: s.bd_mcp_n },
+    { k: t(lang, "插件工具", "Plugin tools"), v: s.bd_plugin || 0, c: "seg-8", n: s.bd_plugin_n },
+    { k: "Skills", v: s.bd_skills || 0, c: "seg-4", n: s.bd_skills_n },
+    { k: t(lang, "记忆文件", "Memory files"), v: s.bd_memory || 0, c: "seg-5", n: s.bd_memory_n },
     { k: t(lang, "自动压缩缓冲", "Autocompact buffer"), v: s.bd_buffer || 0, c: "seg-6" },
-    { k: t(lang, "可用空间", "Free space"), v: s.bd_free || 0, c: "seg-free" },
-  ];
-  const counts = [
-    { k: t(lang, "系统工具", "System tools"), v: s.bd_systools_n || 0 },
-    { k: t(lang, "MCP 工具", "MCP tools"), v: s.bd_mcp_n || 0 },
-    { k: t(lang, "插件工具", "Plugin tools"), v: s.bd_plugin_n || 0 },
-    { k: "Skills", v: s.bd_skills_n || 0 },
-    { k: t(lang, "记忆文件", "Memory files"), v: s.bd_memory_n || 0 },
+    { k: t(lang, "可用空间", "Free space"), v: s.bd_free || 0, c: "seg-free", keep: true },
   ];
   const usage = [
     { k: t(lang, "请求数", "Requests"), v: String(s.requests || 0) },
@@ -254,21 +247,16 @@ export function TokenDialog({ open, onClose }: { open: boolean; onClose: () => v
           </div>
           {s.has_breakdown !== false && (
             <div className="tok-legend">
-              {rows.map((r) => (
-                <div key={r.k} className={cx("tok-li", r.v <= 0 && "is-zero")}>
+              {rows.filter((r) => r.v > 0 || r.keep).map((r) => (
+                <div key={r.k} className="tok-li">
                   <span className={cx("tok-dot", r.c)} />
-                  <span className="tok-k">{r.k}</span>
+                  <span className="tok-k">{r.k}{!!r.n && <span className="tok-n"> · {r.n}</span>}</span>
                   <span className="tok-v">{fmtK(r.v)}</span>
                   <span className="tok-p">{pctText(r.v / limit)}</span>
                 </div>
               ))}
             </div>
           )}
-          <div className="tok-counts">
-            {counts.map((c) => (
-              <div key={c.k} className="tok-count"><span>{c.k}</span><b>{c.v}</b></div>
-            ))}
-          </div>
           <div className="tok-usage-title">{t(lang, "本会话用量", "Session usage")}</div>
           <div className="tok-usage">
             {usage.map((u) => (

@@ -49,16 +49,17 @@ export function Ring({ pct, size = 18, stroke = 2.4 }: { pct: number; size?: num
   );
 }
 
-const SEGMENTS: { key: keyof TokenStats; zh: string; en: string; color: string }[] = [
-  { key: "bd_messages", zh: "消息", en: "Messages", color: "var(--info)" },
+// n：该项的条目数，并在名字后；keep：值为 0 也显示（其余为 0 的行隐藏）
+const SEGMENTS: { key: keyof TokenStats; zh: string; en: string; color: string; n?: keyof TokenStats; keep?: boolean }[] = [
+  { key: "bd_messages", zh: "消息", en: "Messages", color: "var(--info)", keep: true },
   { key: "bd_system", zh: "系统提示词", en: "System prompt", color: "var(--ok)" },
-  { key: "bd_systools", zh: "系统工具", en: "System tools", color: "var(--accent)" },
-  { key: "bd_mcp", zh: "MCP 工具", en: "MCP tools", color: "color-mix(in srgb, var(--accent) 50%, var(--text))" },
-  { key: "bd_plugin", zh: "插件工具", en: "Plugin tools", color: "color-mix(in srgb, var(--ok) 45%, var(--accent))" },
-  { key: "bd_skills", zh: "Skills", en: "Skills", color: "var(--warn)" },
-  { key: "bd_memory", zh: "记忆文件", en: "Memory files", color: "color-mix(in srgb, var(--info) 55%, var(--text))" },
+  { key: "bd_systools", zh: "系统工具", en: "System tools", color: "var(--accent)", n: "bd_systools_n" },
+  { key: "bd_mcp", zh: "MCP 工具", en: "MCP tools", color: "color-mix(in srgb, var(--accent) 50%, var(--text))", n: "bd_mcp_n" },
+  { key: "bd_plugin", zh: "插件工具", en: "Plugin tools", color: "color-mix(in srgb, var(--ok) 45%, var(--accent))", n: "bd_plugin_n" },
+  { key: "bd_skills", zh: "Skills", en: "Skills", color: "var(--warn)", n: "bd_skills_n" },
+  { key: "bd_memory", zh: "记忆文件", en: "Memory files", color: "color-mix(in srgb, var(--info) 55%, var(--text))", n: "bd_memory_n" },
   { key: "bd_buffer", zh: "自动压缩缓冲", en: "Autocompact buffer", color: "var(--text-faint)" },
-  { key: "bd_free", zh: "可用空间", en: "Free space", color: "var(--border-strong)" },
+  { key: "bd_free", zh: "可用空间", en: "Free space", color: "var(--border-strong)", keep: true },
 ];
 
 export function ContextBreakdown({ st, onClose }: { st: TokenStats; onClose: () => void }) {
@@ -69,13 +70,6 @@ export function ContextBreakdown({ st, onClose }: { st: TokenStats; onClose: () 
     const p = (v / limit) * 100;
     return p > 0 && p < 0.1 ? "<0.1%" : p.toFixed(1).replace(/\.0$/, "") + "%";
   };
-  const counts: [string, number][] = [
-    [t(lang, "系统工具", "System tools"), st.bd_systools_n || 0],
-    [t(lang, "MCP 工具", "MCP tools"), st.bd_mcp_n || 0],
-    [t(lang, "插件工具", "Plugin tools"), st.bd_plugin_n || 0],
-    ["Skills", st.bd_skills_n || 0],
-    [t(lang, "记忆文件", "Memory files"), st.bd_memory_n || 0],
-  ];
   return (
     <div className="ctx-pop">
       <div className="ctx-pop-head">
@@ -97,20 +91,17 @@ export function ContextBreakdown({ st, onClose }: { st: TokenStats; onClose: () 
           <div className="ctx-legend">
             {SEGMENTS.map((s) => {
               const v = Number(st[s.key]) || 0;
+              if (v <= 0 && !s.keep) return null;
+              const n = s.n ? Number(st[s.n]) || 0 : 0;
               return (
-                <div key={s.key} className={cx("ctx-legend-row", v <= 0 && "is-zero")}>
+                <div key={s.key} className="ctx-legend-row">
                   <span className="ctx-dot" style={{ background: s.color }} />
-                  <span className="ctx-legend-k">{t(lang, s.zh, s.en)}</span>
+                  <span className="ctx-legend-k">{t(lang, s.zh, s.en)}{n > 0 && <span className="ctx-legend-n"> · {n}</span>}</span>
                   <span className="ctx-legend-v">{fmtK(v)}</span>
                   <span className="ctx-legend-p">{pct(v)}</span>
                 </div>
               );
             })}
-          </div>
-          <div className="ctx-counts">
-            {counts.map(([k, v]) => (
-              <span key={k}><b>{v}</b> {k}</span>
-            ))}
           </div>
         </>
       ) : (

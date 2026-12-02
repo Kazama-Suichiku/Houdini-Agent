@@ -53,7 +53,7 @@ export function ModelsPage() {
           desc={(builtins.filter((b) => b.key === provider).map(nameOf)[0]) || customs.find((c) => "custom:" + c.id === provider)?.name || provider} />
         {effortOpts.length > 0 && (
           <Row label={t(lang, "推理强度", "Reasoning effort")}
-            desc={t(lang, "思考得越久，回答越周全，但更慢、更耗额度。按模型分别记忆。", "Longer thinking gives more thorough answers but is slower and costlier. Remembered per model.")}>
+            desc={t(lang, "越高越周全，也越慢。", "Higher is more thorough and slower.")}>
             <Segmented size="sm" value={effortVal || ""} onChange={(k) => rpc("setReasoningEffort", k)} options={effortOpts} />
           </Row>
         )}
@@ -241,16 +241,14 @@ export function SubscriptionPage() {
   const { data: provItems } = useRpc<MenuItem[]>("providerItems", [], [], { deps: [provider, lang], signals: ["subscriptionChanged"] });
   const cards = [
     { k: "codex", name: t(lang, "ChatGPT 订阅", "ChatGPT subscription"),
-      desc: t(lang, "用 ChatGPT Plus / Pro 额度调用 GPT 系列模型与 Codex 生图。支持浏览器或设备码登录。", "Use your ChatGPT Plus / Pro quota for GPT models and Codex image generation. Browser or device-code sign-in.") },
+      desc: t(lang, "GPT 模型与 Codex 生图。", "GPT models and Codex images.") },
     { k: "claude_sub", name: t(lang, "Claude 订阅", "Claude subscription"),
-      desc: t(lang, "用 Claude 订阅额度调用 Claude 模型。第三方工具使用订阅可能导致账号受限，风险自负。", "Use a Claude subscription quota. Third-party use may restrict your account — at your own risk.") },
+      desc: t(lang, "Claude 模型。第三方使用可能导致账号受限。", "Claude models. Third-party use may restrict your account.") },
     { k: "antigravity", name: t(lang, "Google 反重力", "Google Antigravity"),
-      desc: t(lang, "用 Google 账号登录，调用 Antigravity 提供的模型。", "Sign in with Google to use models served by Antigravity.") },
+      desc: t(lang, "Antigravity 提供的模型。", "Models served by Antigravity.") },
   ];
   return (
     <>
-      <p className="st-lead">{t(lang, "订阅登录在本机运行一个小型代理（CLIProxyAPI），凭据只保存在这台电脑上，无需 API Key。",
-        "Subscriptions run a small local proxy (CLIProxyAPI); credentials stay on this computer and no API key is needed.")}</p>
       <div className="st-sub-cards">
         {cards.map((c) => {
           const it = provItems.find((x) => x.val === c.k);
@@ -304,34 +302,25 @@ export function ImagesPage() {
   return (
     <>
       <Section title={t(lang, "默认生图模型", "Default image model")}>
-        <p className="st-lead">{t(lang, "文生图、图生图与概念图默认使用的后端。登录 ChatGPT 订阅后可直接用 Codex 生图模型，无需 Meshy API Key。",
-          "Backend used for text-to-image, image-to-image and concept art. With a ChatGPT subscription you can use Codex image models without a Meshy key.")}</p>
         <div className="st-sublabel">Meshy</div>
         <Opts opts={meshyOpts} />
-        <div className="st-sublabel st-sublabel-row">
-          <span>{t(lang, "ChatGPT 订阅（Codex）", "ChatGPT subscription (Codex)")}</span>
-          {codexOn ? (
-            <Button size="sm" variant="ghost" disabled={!!codexRefreshing} onClick={() => rpc("refreshCodexImageModels")}>
-              {codexRefreshing ? <Spinner size={12} /> : <RefreshCw size={13} />}{codexRefreshing ? t(lang, "同步中…", "Syncing…") : t(lang, "同步模型", "Sync models")}
-            </Button>
-          ) : (
-            <Button size="sm" variant="secondary" onClick={() => rpc("openCodexSubscription")}>{t(lang, "登录 ChatGPT 订阅", "Sign in to ChatGPT")}</Button>
-          )}
-        </div>
-        {codexOn ? (
+        {codexOn && (
           <>
+            <div className="st-sublabel st-sublabel-row">
+              <span>{t(lang, "ChatGPT 订阅（Codex）", "ChatGPT subscription (Codex)")}</span>
+              <Button size="sm" variant="ghost" disabled={!!codexRefreshing} onClick={() => rpc("refreshCodexImageModels")}>
+                {codexRefreshing ? <Spinner size={12} /> : <RefreshCw size={13} />}{codexRefreshing ? t(lang, "同步中…", "Syncing…") : t(lang, "同步模型", "Sync models")}
+              </Button>
+            </div>
             <Opts opts={codexOpts} />
-            <div className="st-hint">{t(lang, "自动同步自本机 ChatGPT 订阅（Codex）。", "Synced automatically from your ChatGPT subscription (Codex).")}</div>
           </>
-        ) : (
-          <div className="st-hint">{t(lang, "登录 ChatGPT 订阅后，即可自动同步并使用 Codex 生图模型（如 gpt-image-*）。", "Sign in to ChatGPT to sync and use Codex image models (e.g. gpt-image-*).")}</div>
         )}
       </Section>
       <Section title={t(lang, "Meshy 账号", "Meshy account")}>
         <Row label={acct.connected ? t(lang, "已连接", "Connected") : t(lang, "未连接", "Not connected")}
           desc={acct.connected
             ? <span className="kit-mono">{acct.key}{acct.balance >= 0 ? ` · ${acct.balance} credits` : ""}</span>
-            : t(lang, "填入 Meshy API Key 即登录，用于 3D 生成与资产库。", "Add your Meshy API key to enable 3D generation and the asset library.")}>
+            : t(lang, "用于 3D 生成与资产库。", "For 3D generation and the asset library.")}>
           {acct.connected && <Button size="sm" variant="ghost" onClick={() => rpc("openMeshy", "pricing")}>{t(lang, "充值", "Top up")}<ExternalLink size={12} /></Button>}
           <Button size="sm" variant={acct.connected ? "secondary" : "primary"} onClick={() => rpc("openMeshyLogin")}>
             {acct.connected ? t(lang, "切换账号", "Switch key") : t(lang, "登录 / 配置 Key", "Sign in / add key")}

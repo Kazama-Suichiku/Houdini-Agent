@@ -51,15 +51,15 @@
 .tok-legend { display: flex; flex-direction: column; }
 .tok-li { display: grid; grid-template-columns: 14px 1fr 70px 54px; align-items: center; gap: 8px; padding: 5px 0; font-size: var(--fs-sm); border-bottom: 1px solid var(--border); }
 .tok-li:last-child { border-bottom: none; }
-.tok-li.is-zero { opacity: 0.5; }
+.tok-n { color: var(--text-faint); }
 .tok-dot { width: 9px; height: 9px; border-radius: 3px; }
 .tok-k { color: var(--text-2); }
 .tok-v, .tok-p { text-align: right; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tok-p { color: var(--text-faint); }
-.tok-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.tok-count, .tok-stat { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border-radius: var(--r-md); background: var(--surface-2); }
-.tok-count span, .tok-stat span { font-size: 11px; color: var(--text-muted); }
-.tok-count b, .tok-stat b { font-size: var(--fs-md); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.tok-stat { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border-radius: var(--r-md); background: var(--surface-2); }
+.tok-stat span { font-size: 11px; color: var(--text-muted); }
+.tok-stat b { font-size: var(--fs-md); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .tok-usage-title { margin-top: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); }
 .tok-usage { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .tok-total { display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); }
@@ -87,7 +87,7 @@
 
 @media (max-width: 640px) {
   .dlg-form-2 { grid-template-columns: 1fr; }
-  .tok-counts, .tok-usage { grid-template-columns: repeat(2, 1fr); }
+  .tok-usage { grid-template-columns: repeat(2, 1fr); }
 }
 .prj-path { display: flex; gap: 8px; align-items: center; }
 .prj-path > :first-child { flex: 1; min-width: 0; }

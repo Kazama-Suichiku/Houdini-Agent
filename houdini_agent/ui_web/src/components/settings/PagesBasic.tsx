@@ -16,29 +16,24 @@ const set = (slot: string, ...a: unknown[]) => rpc(slot, ...a).catch(() => {});
 export function GeneralPage() {
   const lang = useLang();
   const confirm = useCtl<boolean>("confirmMode");
-  const memory = useCtl<boolean>("memoryEnabled");
   const [prefs, setPrefs] = useState(readPrefs);
   return (
     <>
       <Section title={t(lang, "语言", "Language")}>
-        <Row label={t(lang, "界面语言", "Interface language")} desc={t(lang, "切换后界面与助手回复语言随之改变。", "Changes the UI and the assistant's reply language.")}>
+        <Row label={t(lang, "界面语言", "Interface language")} desc={t(lang, "界面与回复语言。", "UI and reply language.")}>
           <Segmented value={lang} onChange={(k) => set("menuAction", k === "zh" ? "lang_zh" : "lang_en")}
             options={[{ key: "zh", label: "中文" }, { key: "en", label: "English" }]} />
         </Row>
       </Section>
       <Section title={t(lang, "行为", "Behavior")}>
         <Row label={t(lang, "每步操作需批准", "Ask before each action")}
-          desc={t(lang, "执行会修改场景或产生费用的工具前，逐个弹出确认卡。", "Show a confirmation card before tools that modify the scene or cost credits.")}>
+          desc={t(lang, "修改场景或花费额度前先确认。", "Confirm before changing the scene or spending credits.")}>
           <Switch checked={!!confirm} onChange={(v) => set("setConfirmMode", v)} label="confirm" />
-        </Row>
-        <Row label={t(lang, "长期记忆", "Long-term memory")}
-          desc={t(lang, "跨会话记住你的偏好与项目信息。可在「记忆」中查看与删除。", "Remember your preferences and project facts across sessions. Manage them under Memory.")}>
-          <Switch checked={!!memory} onChange={(v) => set("setMemoryEnabled", v)} label="memory" />
         </Row>
       </Section>
       <Section title={t(lang, "对话显示", "Conversation")}>
         <Row label={t(lang, "自动滚动到最新", "Auto-scroll to latest")}
-          desc={t(lang, "生成回复时自动跟随到底部；向上滚动时暂停跟随。", "Follow the reply as it streams; scrolling up pauses following.")}>
+          desc={t(lang, "向上滚动时暂停。", "Pauses when you scroll up.")}>
           <Switch checked={prefs.autoScroll} onChange={(v) => setPrefs(writePrefs({ autoScroll: v }))} label="autoscroll" />
         </Row>
       </Section>
@@ -93,7 +88,7 @@ export function AppearancePage() {
             </button>
           ))}
         </div>
-        <Row label={t(lang, "强调色", "Accent")} desc={t(lang, "选中态、指示点与主要按钮的颜色。", "Used for selection, indicators and primary actions.")}>
+        <Row label={t(lang, "强调色", "Accent")}>
           <div className="st-swatches">
             {accents.map((a) => (
               <button key={a.k} className={cx("st-swatch", accent === a.k && "is-on")} data-k={a.k} title={a.label} aria-label={a.label}
@@ -114,14 +109,14 @@ export function AppearancePage() {
             </button>
           ))}
         </div>
-        <Row label={t(lang, "界面密度", "Density")} desc={t(lang, "间距与行高的松紧，不改字号。", "Spacing and line height; text size is unchanged.")}>
+        <Row label={t(lang, "界面密度", "Density")}>
           <Segmented value={density} onChange={(k) => set("setDensityKey", k)} options={[
             { key: "compact", label: t(lang, "紧凑", "Compact") },
             { key: "normal", label: t(lang, "标准", "Standard") },
             { key: "roomy", label: t(lang, "宽松", "Roomy") },
           ]} />
         </Row>
-        <Row stack label={t(lang, "字号", "Text size")} desc={t(lang, "整个界面的字号缩放（70%–160%）。", "Scales all interface text (70%–160%).")}>
+        <Row stack label={t(lang, "字号", "Text size")}>
           <FontScaleControl scale={scale} />
           {scale !== 1 && <Button size="sm" variant="ghost" onClick={() => set("setFontScale", 1)}>{t(lang, "重置为 100%", "Reset to 100%")}</Button>}
         </Row>
@@ -144,12 +139,12 @@ export function SessionsPage() {
   useSignal("sessionsChanged", load);
   return (
     <>
-      <Section title={t(lang, "会话", "Sessions")}>
+      <Section>
         <Row label={t(lang, "删除会话前需确认", "Confirm before deleting a session")}
-          desc={t(lang, "关闭后删除会话不再弹确认框。在删除弹窗里勾选「不再询问」也会关掉这里。", "Turn off to delete without a prompt. Choosing “Don't ask again” in the dialog also turns this off.")}>
+          >
           <Switch checked={!!askDelete} onChange={(v) => set("setAskDeleteSession", v)} label="ask delete" />
         </Row>
-        <Row label={t(lang, "导出当前对话", "Export current conversation")} desc={t(lang, "把当前会话导出为 Markdown 文件。", "Save the current conversation as Markdown.")}>
+        <Row label={t(lang, "导出当前对话", "Export current conversation")} desc="Markdown">
           <Button size="sm" variant="secondary" onClick={() => set("menuAction", "export")}>{t(lang, "导出…", "Export…")}</Button>
         </Row>
       </Section>
@@ -158,16 +153,16 @@ export function SessionsPage() {
           <Button size="sm" variant="ghost" onClick={() => rpc("clearSessionAllowedTools").then(load)}>{t(lang, "全部重置", "Reset all")}</Button>
         )}>
         {allowed.length === 0 ? (
-          <div className="st-hint">{t(lang, "还没有。在确认卡上选「本会话始终允许」后会出现在这里。", "None yet. Tools you mark “Always allow this session” on a confirmation card appear here.")}</div>
+          <div className="st-hint">{t(lang, "暂无", "None")}</div>
         ) : (
           <div className="st-chips">{allowed.map((x) => <span key={x} className="st-chip kit-mono">{x}</span>)}</div>
         )}
       </Section>
       <Section title={t(lang, "工作区", "Workspace")}>
-        <Row label={t(lang, "项目工作区", "Project workspaces")} desc={t(lang, "为 .hip 工程绑定专属规范，导出/导入配置包。", "Bind instructions to .hip projects; export or import a config bundle.")}>
+        <Row label={t(lang, "项目工作区", "Project workspaces")} desc={t(lang, "按 .hip 工程绑定的规范与配置。", "Per-.hip instructions and settings.")}>
           <Button size="sm" variant="secondary" onClick={() => openDialog("project")}><FolderKanban size={13} />{t(lang, "管理", "Manage")}</Button>
         </Row>
-        <Row label={t(lang, "值班任务", "Watch tasks")} desc={t(lang, "定时巡检 Houdini、监听 Meshy 任务或定时发送提示词。", "Scheduled Houdini checks, Meshy watchers or timed prompts.")}>
+        <Row label={t(lang, "值班任务", "Watch tasks")} desc={t(lang, "定时检查、监听与定时提示。", "Scheduled checks, watchers and prompts.")}>
           <Button size="sm" variant="secondary" onClick={() => openPanel("watch")}><Timer size={13} />{t(lang, "打开", "Open")}</Button>
         </Row>
       </Section>
@@ -221,8 +216,7 @@ export function UpdatesPage() {
       </Section>
       <Section title={t(lang, "自动更新", "Automatic updates")}>
         <Row label={t(lang, "在后台下载更新", "Download updates in the background")}
-          desc={t(lang, "新版本在后台下载并校验，侧栏出现「重启以更新」；不重启的话，下次关闭应用时自动装好。",
-            "New versions download and verify in the background; relaunch from the sidebar, or they install when you next quit.")}>
+          desc={t(lang, "重启或下次退出时安装。", "Installs on relaunch or when you next quit.")}>
           <Switch checked={!!silent} onChange={(v) => set("setAutoSilentUpdate", v)} label="silent update" />
         </Row>
       </Section>
@@ -255,10 +249,10 @@ export function AboutPage() {
         </Row>
       </Section>
       <Section title={t(lang, "本地数据", "Local data")}>
-        <Row label={t(lang, "缓存位置", "Cache location")} desc={t(lang, "会话历史、Meshy 资产与日志所在目录。", "Where sessions, Meshy assets and logs are stored.")}>
+        <Row label={t(lang, "缓存位置", "Cache location")} >
           <Button size="sm" variant="secondary" onClick={() => set("menuAction", "cache")}>{t(lang, "查看", "Show")}</Button>
         </Row>
-        <Row label={t(lang, "当前工程目录", "Current project folder")} desc={t(lang, "在文件管理器中打开当前 .hip 所在目录。", "Open the current .hip folder in the file manager.")}>
+        <Row label={t(lang, "当前工程目录", "Current project folder")} >
           <Button size="sm" variant="secondary" onClick={() => set("openHipFolder")}>{t(lang, "打开", "Open")}</Button>
         </Row>
       </Section>

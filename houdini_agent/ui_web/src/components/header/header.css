@@ -89,12 +89,10 @@
 .ctx-bar span { display: block; min-width: 2px; }
 .ctx-legend { display: flex; flex-direction: column; gap: 3px; }
 .ctx-legend-row { display: grid; grid-template-columns: 10px 1fr auto 52px; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--text-2); }
-.ctx-legend-row.is-zero { opacity: 0.5; }
+.ctx-legend-n { color: var(--text-faint); }
 .ctx-dot { width: 8px; height: 8px; border-radius: 2px; }
 .ctx-legend-v, .ctx-legend-p { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 .ctx-legend-p { color: var(--text-muted); }
-.ctx-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 6px; border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-muted); }
-.ctx-counts b { color: var(--text-2); font-weight: 600; }
 .ctx-pop-empty { color: var(--text-muted); font-size: var(--fs-xs); padding: 4px 0; }
 .ctx-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .ctx-pop-compact { font-size: var(--fs-xs); color: var(--text-muted); }

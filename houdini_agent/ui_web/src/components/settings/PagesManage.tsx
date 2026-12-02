@@ -21,7 +21,7 @@ export function MemoryPage() {
   return (
     <>
       <Row label={t(lang, "长期记忆", "Long-term memory")}
-        desc={t(lang, "让助手跨会话记住你的偏好与项目信息。记忆以 Markdown 文件保存在本机。", "Let the assistant remember preferences and project facts across sessions. Stored as Markdown files on this computer.")}>
+        desc={t(lang, "跨会话记住偏好与项目信息，保存在本机。", "Remembers preferences and project facts across sessions, stored locally.")}>
         <Switch checked={!!enabled} onChange={(v) => rpc("setMemoryEnabled", v)} label="memory" />
       </Row>
       <div className="st-mgr-bar">
@@ -92,7 +92,7 @@ export function SkillsPage() {
   return (
     <>
       <Row stack label={t(lang, "用户 Skill 目录", "User skill folder")}
-        desc={t(lang, "除内置 Skill 外，再从这个目录加载你自己的 SKILL.md。", "Load your own SKILL.md files from this folder in addition to the built-in skills.")}>
+        desc={t(lang, "额外加载这个目录里的 SKILL.md。", "Also loads SKILL.md files from this folder.")}>
         <TextInput mono value={dirDraft ?? skillDir} placeholder={t(lang, "未设置，仅使用内置 Skill", "Not set — built-in skills only")}
           onChange={(e) => setDirDraft(e.target.value)} />
         <Button size="sm" variant="secondary" onClick={async () => {
