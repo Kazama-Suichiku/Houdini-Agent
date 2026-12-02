@@ -167,8 +167,12 @@ def add_socket(mesh, name, bone, location=(0, 0, 0), rotation=(0, 0, 0)):
     """Mesh socket on `bone` (location cm / rotation deg, bone space). socket_name is read-only from Python:
     the socket is added under a default name and renamed."""
     s = unreal.SkeletalMeshSocket(mesh)
-    s.set_socket_parent(mesh, bone)
-    s.set_socket_local_transform(unreal.Transform(location=list(location), rotation=list(rotation)))
+    if hasattr(s, "set_socket_parent"):                     # 5.6+
+        s.set_socket_parent(mesh, bone)
+        s.set_socket_local_transform(unreal.Transform(location=list(location), rotation=list(rotation)))
+    else:                                                   # 5.5: bone_name is read-only from Python
+        raise RuntimeError("UE 5.5: socket parent bones cannot be set from Python; add the socket in the "
+                           "Skeletal Mesh editor (5.6+ has SkeletalMeshSocket.set_socket_parent)")
     mesh.add_socket(s, False)
     SKM_EDIT.rename_socket(mesh, s.get_editor_property("socket_name"), name)
     return s
@@ -192,13 +196,15 @@ R = "/Game/SkillTest/ue-animation"
 mesh = unreal.load_asset(R + "/Char/char")
 h = bone_hierarchy(mesh)
 print(len(h), h[:4])
-add_socket(mesh, "weapon_r", "hand_r", (10, 0, 0), (0, 90, 0))
+HAS_SOCKET_API = hasattr(unreal.SkeletalMeshSocket, "set_socket_parent")      # 5.6+
+if HAS_SOCKET_API:
+    add_socket(mesh, "weapon_r", "hand_r", (10, 0, 0), (0, 90, 0))
 mi = mesh_info(mesh)
 print(mi)
 ai = anim_info(unreal.load_asset(R + "/Anims/walk"))
 print(ai)
 assert h[0][1] is None and dict(h)["spine_01"] == "pelvis" and len(h) > 50
-assert mi["lods"] >= 1 and ("weapon_r", "hand_r") in mi["sockets"]
+assert mi["lods"] >= 1 and (not HAS_SOCKET_API or ("weapon_r", "hand_r") in mi["sockets"])
 assert abs(ai["fps"] - 30) < 1e-3 and ai["frames"] > 1 and ai["length"] > 1.0
 -->
 
@@ -267,7 +273,10 @@ def make_ik_rig(mesh, path, name, chains=None, root=None, full_body_ik=False):
     full = "%s/%s" % (path, name)
     if unreal.EditorAssetLibrary.does_asset_exist(full):
         unreal.EditorAssetLibrary.delete_asset(full)
-    rig = unreal.IKRigDefinitionFactory.create_new_ik_rig_asset(path, name)
+    if hasattr(unreal.IKRigDefinitionFactory, "create_new_ik_rig_asset"):     # 5.6+
+        rig = unreal.IKRigDefinitionFactory.create_new_ik_rig_asset(path, name)
+    else:                                                                    # 5.5
+        rig = ASSET_TOOLS.create_asset(name, path, unreal.IKRigDefinition, unreal.IKRigDefinitionFactory())
     c = unreal.IKRigController.get_controller(rig)
     if not c.set_skeletal_mesh(mesh):
         raise RuntimeError("mesh not usable for an IK Rig")
@@ -294,8 +303,9 @@ def make_retargeter(source_rig, target_rig, path, name, align_target=False):
     rc = unreal.IKRetargeterController.get_controller(rtg)
     rc.set_ik_rig(SRC, source_rig)
     rc.set_ik_rig(TGT, target_rig)
-    rc.assign_ik_rig_to_all_ops(SRC, source_rig)       # without this the ops keep no rig and nothing is mapped
-    rc.assign_ik_rig_to_all_ops(TGT, target_rig)
+    if hasattr(rc, "assign_ik_rig_to_all_ops"):         # 5.6+ op stack: without this the ops keep no rig, nothing maps
+        rc.assign_ik_rig_to_all_ops(SRC, source_rig)
+        rc.assign_ik_rig_to_all_ops(TGT, target_rig)
     rc.auto_map_chains(unreal.AutoMapChainType.FUZZY, True)
     if align_target:
         rc.auto_align_all_bones(TGT)
@@ -306,8 +316,11 @@ def retarget_anims(anims, source_mesh, target_mesh, retargeter, dest, prefix="",
     """Duplicate + retarget animation assets (sequences, blend spaces, montages) onto target_mesh's skeleton.
     The copies are written next to the source assets; they are then moved to `dest`. Returns the new assets."""
     datas = [unreal.EditorAssetLibrary.find_asset_data(a.get_path_name()) for a in anims]
-    res = unreal.IKRetargetBatchOperation.duplicate_and_retarget(
-        datas, source_mesh, target_mesh, retargeter, "", "", prefix, suffix, False, True)
+    run = unreal.IKRetargetBatchOperation.duplicate_and_retarget
+    try:                                                    # 5.6+: ..., include_referenced_assets, overwrite
+        res = run(datas, source_mesh, target_mesh, retargeter, "", "", prefix, suffix, False, True)
+    except TypeError:                                       # 5.5 has no overwrite flag
+        res = run(datas, source_mesh, target_mesh, retargeter, "", "", prefix, suffix, False)
     out = []
     for d in res:
         src_path = str(d.package_name)
@@ -335,7 +348,8 @@ rc = unreal.IKRetargeterController.get_controller(rtg)
 print(rc.get_num_retarget_ops(), [str(rc.get_source_chain(c)) for c in ("LeftLeg", "Spine", "Head")])
 new = retarget_anims([src_anim], src_mesh, tgt_mesh, rtg, R + "/Retargeted")
 print([a.get_path_name() for a in new], anim_info(new[0])["length"], anim_info(src_anim)["length"])
-assert rc.get_num_retarget_ops() == 6 and str(rc.get_source_chain("LeftLeg")) == "LeftLeg"
+op_stack = hasattr(rc, "assign_ik_rig_to_all_ops")       # 5.6+: the factory adds 6 default ops; 5.5 has none
+assert (not op_stack or rc.get_num_retarget_ops() == 6) and str(rc.get_source_chain("LeftLeg")) == "LeftLeg"
 assert new[0].get_path_name().startswith(R + "/Retargeted/MM_Walk_RTG")
 assert new[0].get_editor_property("skeleton") == tgt_mesh.get_editor_property("skeleton")
 assert abs(anim_info(new[0])["length"] - anim_info(src_anim)["length"]) < 1e-3
@@ -432,7 +446,8 @@ Python can create the asset, import bones, and add / remove / reparent bones, nu
 ## Pitfalls & limits
 - An animation-only FBX imports **nothing** unless `import_only_animations` (`animations_only=True`) is set together with `skeleton`; `import_asset_tasks` reports no error.
 - Importing an animation without `skeleton` creates a new Skeleton per file; always pass the character's Skeleton.
-- `IKRetargetFactory` assets already contain the 6 default ops; `add_default_ops()` adds a second set (`FK Chains_0`...) despite its docstring.
+- UE 5.5 has no retarget op stack (`assign_ik_rig_to_all_ops`, default ops): chains map directly through `set_ik_rig` + `auto_map_chains`; sockets can't be parented from Python (`bone_name` read-only; 5.6+ `set_socket_parent`); `duplicate_and_retarget` has no overwrite flag.
+- 5.6+: `IKRetargetFactory` assets already contain the 6 default ops; `add_default_ops()` adds a second set (`FK Chains_0`...) despite its docstring.
 - `set_ik_rig` alone leaves the op stack without rigs: call `assign_ik_rig_to_all_ops` for source and target before `auto_map_chains`, or `get_source_chain` stays `None`.
 - `duplicate_and_retarget` writes next to the source asset (`/Engine` sources land in `/Game` root); `retarget_anims` moves the results. The source is not changed.
 - `SkeletalMeshSocket.socket_name` is read-only: add the socket, then `SkeletalMeshEditorSubsystem.rename_socket`.

@@ -94,7 +94,8 @@ def categorize(name, module, bases):
     if module == "Engine":
         return _engine_category(name, bases)
     if module == "HoudiniAgentUE":                 # Houdini Agent 辅助插件：地形库归地形，其余归编辑器
-        return "landscape" if "Landscape" in name else "blueprint" if "Blueprint" in name else "editor"
+        return ("landscape" if "Landscape" in name else "blueprint" if "Blueprint" in name
+                else "niagara" if "Niagara" in name else "editor")
     for key, rx in _COMPILED:
         if rx.search(module):
             return key

@@ -237,7 +237,8 @@ def run_live(skill_names, engine: Path, workdir: Path, port: int, keep: bool, gp
         c.request("execute_tool", {"name": "execute_python", "args": {"code": header + (
             "unreal.EditorLoadingAndSavingUtils.new_blank_map(False)\n"
             "if unreal.EditorAssetLibrary.does_directory_exist('/Game/SkillTest'):\n"
-            "    unreal.EditorAssetLibrary.delete_directory('/Game/SkillTest')\n")}}, timeout=120)
+            "    unreal.EditorAssetLibrary.delete_directory('/Game/SkillTest')\n"
+            "unreal.SystemLibrary.collect_garbage()\n")}}, timeout=120)   # 复用的编辑器里别留着同路径的旧资产
         bl = blocks(md)
         print("\n## %s (%d 块)" % (md.relative_to(SKILLS), len(bl)))
         waits = [w for _c, _k, w in blocks_with_wait(md)]

@@ -75,6 +75,7 @@ def test_categorize_rules():
     assert ai.categorize("HoudiniAgentLandscapeLibrary", "HoudiniAgentUE", []) == "landscape"
     assert ai.categorize("HoudiniAgentEditorLibrary", "HoudiniAgentUE", []) == "editor"
     assert ai.categorize("HoudiniAgentBlueprintLibrary", "HoudiniAgentUE", []) == "blueprint"
+    assert ai.categorize("HoudiniAgentNiagaraLibrary", "HoudiniAgentUE", []) == "niagara"
     assert ai.categorize("K2Node_CallFunction", "BlueprintGraph", []) == "blueprint"
     assert ai.categorize("SubobjectDataSubsystem", "SubobjectDataInterface", []) == "blueprint"
 

@@ -1,6 +1,6 @@
 ---
 name: ue-niagara
-description: Niagara VFX and basic audio placement from UE editor Python — find systems in the asset registry, place NiagaraActors (synchronous activation), list a system's user parameters (names, types, current values), set them per actor with type checking (float/int/bool/vectors/color/quat, static mesh and texture data interfaces), what persists in the level, push Houdini point sets into array user parameters, spawn one effect per point, attach to sockets, read simulated particles back through a sim cache, duplicate/create system assets and what Python cannot edit; plus wav import, AmbientSound with attenuation and MetaSound checks. Verified on UE 5.7.
+description: Niagara VFX and basic audio placement from UE editor Python — find systems in the asset registry, place NiagaraActors (synchronous activation), list a system's user parameters (names, types, current values), set them per actor with type checking (float/int/bool/vectors/color/quat, static mesh and texture data interfaces), what persists in the level, push Houdini point sets into array user parameters, spawn one effect per point, attach to sockets, read simulated particles back through a sim cache, duplicate/create system assets and editing a system's user parameters and typed overrides with the helper plugin, what Python cannot edit; plus wav import, AmbientSound with attenuation and MetaSound checks. Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -13,9 +13,10 @@ metadata:
 ## When to use / prerequisites
 - Place and configure existing Niagara systems in a level, drive their **user parameters** (`User.*`), feed Houdini
   points into an effect, place ambient sounds. Load `ue-editor-core` first (actors, undo, asset tools).
-- Python can **not author** Niagara content: no adding emitters/modules, no editing the stack graph, no editing a
-  system's user-parameter list or defaults (see Pitfalls). Author effects in the Niagara editor (or start from a template
-  that already exposes the parameters you need) and drive them from Python.
+- Python can **not author** Niagara content: no adding emitters/modules, no editing the stack graph. Author effects in
+  the Niagara editor (or start from a template that already exposes the parameters you need) and drive them from Python.
+  A system's **user-parameter list and defaults**, and typed (enum / object) overrides on placed components, need the
+  Houdini Agent helper plugin (`unreal.HoudiniAgentNiagaraLibrary`, recipe 3b).
 - Engine content: `/Niagara/DefaultAssets/Templates/Systems/*` (`SimpleExplosion`, `FountainLightweight`, `RadialBurst`,
   `DirectionalBurst`, ...), `/Niagara/VectorFields/VectorFieldVisualizationSystem` (bool/float/vector/quat user params).
   Plugin **ClonerEffector** (Cloners and Effectors) adds `/ClonerEffector/Systems/NS_Cloner*` with many user params incl.
@@ -35,6 +36,7 @@ metadata:
 | Object params | `comp.set_variable_static_mesh / texture / material / object / actor` (write a generic-object override; see Pitfalls) |
 | Data-interface params | `unreal.NiagaraFunctionLibrary.override_system_user_variable_static_mesh`, `set_texture_object`; `comp.get_data_interface(name)` |
 | Array params | `unreal.NiagaraDataInterfaceArrayFunctionLibrary.set_niagara_array_<float/vector/position/color/quat/int32/bool/...>(comp, name, list)` and `get_niagara_array_*` |
+| User parameters on the asset / typed overrides (helper) | `HoudiniAgentNiagaraLibrary.get_user_parameters / set_user_parameter_default / add_user_parameter / remove_user_parameter / set_component_parameter / get_component_parameter` |
 | Spawn helpers | `NiagaraFunctionLibrary.spawn_system_at_location(world, system, loc, ...)`, `spawn_system_attached(system, comp, socket, ...)` (components NOT saved with the level) |
 | Particle readback | `NiagaraSimCacheFunctionLibrary.create_niagara_sim_cache(world)` + `capture_niagara_sim_cache_immediate(...)` → `NiagaraSimCache.read_position_attribute(...)` |
 | Audio | `AssetImportTask` (.wav → `SoundWave`), `SoundAttenuationFactory`, `AmbientSound.audio_component.set_sound`, `MetaSoundSourceFactory` |
@@ -134,8 +136,9 @@ else:
 -->
 
 ### 3. User parameters: list and set
-There is no Python API that lists a system's user parameters; `niagara_user_parameter_names` reads them from a T3D
-export of the asset (0.1–7 MB temp file). Types are then probed with the component getters. `type_index` is the
+There is no Python API that lists a system's user parameters. With the helper plugin `niagara_user_parameters` asks
+it (exact types and values, UE 5.5+). Without it, `niagara_user_parameter_names` reads them from a T3D export of the
+asset (0.1–7 MB temp file) and types are probed with the component getters (`get_variable_*`, UE 5.6+). `type_index` is the
 session's Niagara type id: parameters with equal indices have the same type (used to recognise `False` bools, see
 Pitfalls). Names work with or without the `User.` prefix.
 
@@ -172,10 +175,36 @@ def niagara_user_parameter_names(system):
     return {n: int(i) for n, i in _ng_re.findall(r'Offset=\d+,Name="([^"]+)",TypeDefHandle=\(RegisteredTypeIndex=(\d+)\)', m.group(1))}
 
 
+_NG_HELPER_TYPES = {'NiagaraFloat': 'float', 'NiagaraInt32': 'int', 'NiagaraBool': 'bool', 'Vector2f': 'vec2',
+                    'Vector3f': 'vec3', 'Vector4f': 'vec4', 'LinearColor': 'color', 'Quat4f': 'quat',
+                    'NiagaraPosition': 'position', 'Matrix44f': 'matrix'}
+
+
+def _ng_params_from_helper(comp, lib):
+    out = {}
+    for line in lib.get_user_parameters(comp.get_asset()):
+        name, rest = line.split(': ', 1)
+        t = rest.split(' = ', 1)[0]
+        full = 'User.' + name
+        if t.startswith('NiagaraDataInterface'):
+            out[full] = ('di:' + t, comp.get_data_interface(full), None)
+            continue
+        kind = _NG_HELPER_TYPES.get(t, 'other')
+        v = lib.get_component_parameter(comp, name)
+        v = float(v) if kind == 'float' else int(v) if kind == 'int' else (v == 'true') if kind == 'bool' else v
+        out[full] = (kind, v, None)
+    return out
+
+
 def niagara_user_parameters(comp):
     """{'User.Name': (type, value, type_index)} for comp's system; values include this component's overrides.
     type: 'float' 'int' 'bool' 'vec2' 'vec3' 'vec4' 'color' 'quat' 'position' 'matrix', 'di:<DataInterfaceClass>'
-    (value = the component's data interface object) or 'other' (enum, UObject param such as a mesh/texture)."""
+    (value = the component's data interface object) or 'other' (enum, UObject param such as a mesh/texture).
+    With the helper plugin: exact types, values as numbers / bools / UE text, type_index None. Without it (5.6+ only):
+    types probed with the component getters."""
+    lib = getattr(unreal, 'HoudiniAgentNiagaraLibrary', None)
+    if lib is not None:
+        return _ng_params_from_helper(comp, lib)
     out = {}
     for n, idx in niagara_user_parameter_names(comp.get_asset()).items():
         if comp.get_variable_bool(n) is not None:             # only True bools are detectable this way
@@ -244,9 +273,11 @@ else:
         print(n, t, i, str(v)[:50])
     assert p['User.FieldIntensity'][0] == 'float' and p['User.FieldApplyFalloff'][0] == 'bool' and p['User.FieldRotation'][0] == 'quat'
     niagara_set_params(c, {'FieldIntensity': 2.5, 'User.FieldLocation': (0, 0, 300), 'FieldApplyFalloff': False}, p)
-    print('set ->', c.get_variable_float('User.FieldIntensity'), c.get_variable_vec3('User.FieldLocation')[0], c.get_variable_bool('User.FieldApplyFalloff'))
-    assert c.get_variable_float('User.FieldIntensity') == (2.5, True) and c.get_variable_vec3('User.FieldLocation')[0].z == 300
-    assert niagara_user_parameters(c)['User.FieldApplyFalloff'][:2] == ('bool', False)
+    p_after = niagara_user_parameters(c)
+    print('set ->', {k: p_after[k][1] for k in ('User.FieldIntensity', 'User.FieldLocation', 'User.FieldApplyFalloff')})
+    assert p_after['User.FieldIntensity'][1] == 2.5 and p_after['User.FieldApplyFalloff'][:2] == ('bool', False)
+    if hasattr(c, 'get_variable_vec3'):                                    # 5.6+
+        assert c.get_variable_float('User.FieldIntensity') == (2.5, True) and c.get_variable_vec3('User.FieldLocation')[0].z == 300
     for bad in ({'FieldIntensty': 1.0}, {'VectorField': 1.0}):
         try:
             niagara_set_params(c, bad, p); raise AssertionError('accepted %s' % bad)
@@ -261,9 +292,75 @@ else:
         niagara_set_params(c2, {'SampleMeshAsset': cube}, p2); raise AssertionError('typed object param accepted')
     except TypeError as e:
         print('rejected:', e)
-    print('int', c2.get_variable_int('User.MeshNum'), 'color', c2.get_variable_color('User.EffectorDefaultColor')[0])
+    print('int', niagara_user_parameters(c2)['User.MeshNum'][1], 'color', niagara_user_parameters(c2)['User.EffectorDefaultColor'][1])
     print('di mesh', c2.get_data_interface('User.SampleMeshStatic').get_editor_property('default_mesh').get_name())
-    assert c2.get_variable_int('User.MeshNum') == (2, True) and c2.get_data_interface('User.SampleMeshStatic').get_editor_property('default_mesh') == cube
+    assert niagara_user_parameters(c2)['User.MeshNum'][1] == 2 and c2.get_data_interface('User.SampleMeshStatic').get_editor_property('default_mesh') == cube
+-->
+
+### 3b. Edit a system's user parameters, typed overrides (helper)
+`get_user_parameters(system)` lists `Name: Type = value` (no `User.` prefix; types like `NiagaraFloat`, `Vector3f`,
+`LinearColor`, an enum name, `Object`, a data interface class). `set_user_parameter_default` / `add_user_parameter`
+change the **asset** (duplicate engine content first); `set_component_parameter` overrides one placed component with
+the parameter's own type — the only way to set **enum** and **typed object** parameters. Values are text: `'2.5'`,
+`'7'`, `'true'`, `'(X=1,Y=2,Z=3)'`, `'(R=1,G=0,B=0,A=1)'`, an enum entry (`'World'`), an asset path. Add types: `float`,
+`int`, `bool`, `vector2`, `vector`, `vector4`, `color`, `position`, `quat`, `object`, `enum:/Script/Module.EnumName`.
+Data-interface parameters are listed but not edited here (recipes 3 / 5). Errors: False + `get_last_error()`.
+
+```python
+def niagara_helper():
+    lib = getattr(unreal, 'HoudiniAgentNiagaraLibrary', None)
+    if lib is None:
+        raise RuntimeError('Houdini Agent helper plugin not loaded: reopen UE with ue_setup(action="launch")')
+    return lib
+
+
+def niagara_asset_params(system):
+    """{name: (type, value text)} of the user parameters of a system asset (helper)."""
+    out = {}
+    for line in niagara_helper().get_user_parameters(system):
+        name, rest = line.split(': ', 1)
+        t, v = rest.split(' = ', 1)
+        out[name] = (t, v)
+    return out
+
+
+def niagara_set_asset_param(system, name, value, add_type=None):
+    """Set a user parameter default on the asset; add_type ('float', 'color', 'enum:...') adds it when missing."""
+    lib = niagara_helper()
+    if add_type and name not in niagara_asset_params(system):
+        ok = lib.add_user_parameter(system, name, add_type, str(value))
+    else:
+        ok = lib.set_user_parameter_default(system, name, str(value))
+    if not ok:
+        raise RuntimeError('niagara %s: %s' % (name, unreal.HoudiniAgentLandscapeLibrary.get_last_error()))
+
+
+def niagara_override(comp, name, value):
+    """Typed override on a placed component (enum entry names, object paths, numbers, structs)."""
+    if not niagara_helper().set_component_parameter(comp, name, str(value)):
+        raise RuntimeError('niagara override %s: %s' % (name, unreal.HoudiniAgentLandscapeLibrary.get_last_error()))
+    return niagara_helper().get_component_parameter(comp, name)
+```
+<!-- ue-check:
+if getattr(unreal, 'HoudiniAgentNiagaraLibrary', None):
+    s = unreal.EditorAssetLibrary.duplicate_asset('/Niagara/VectorFields/VectorFieldVisualizationSystem', '/Game/SkillTest/ue-niagara/NS_Params')
+    print(niagara_asset_params(s)['FieldCoordinates'], niagara_asset_params(s)['FieldIntensity'])
+    niagara_set_asset_param(s, 'FieldIntensity', 3.5)
+    niagara_set_asset_param(s, 'Tint', '(R=1,G=0,B=0,A=1)', add_type='color')
+    niagara_set_asset_param(s, 'Space', 'Local', add_type='enum:/Script/Niagara.ENiagaraCoordinateSpace')
+    try:
+        niagara_set_asset_param(s, 'FieldIntensity', 'abc')
+        raise AssertionError('bad value accepted')
+    except RuntimeError as e:
+        print('bad ->', e)
+    ps = niagara_asset_params(s)
+    print({k: ps[k] for k in ('FieldIntensity', 'Tint', 'Space')})
+    assert ps['FieldIntensity'] == ('NiagaraFloat', '3.5') and ps['Space'][1] == 'Local' and ps['Tint'][0] == 'LinearColor'
+    unreal.EditorAssetLibrary.save_loaded_asset(s)
+    if rendering_available():
+        a, c = niagara_spawn('/Game/SkillTest/ue-niagara/NS_Params', unreal.Vector(0, -3000, 100), 'SKT_Typed')
+        print('override', niagara_override(c, 'FieldCoordinates', 'World'), niagara_override(c, 'Space', 'World'))
+        assert niagara_override(c, 'FieldCoordinates', 'World') == 'World'
 -->
 
 ### 4. What is saved with the level
@@ -346,14 +443,21 @@ if not rendering_available():
     print('headless editor: NiagaraActors would crash it, skipped')
 else:
     pos, yaws, scales = niagara_points_json(FIXTURES + '/points.json')
-    a, c = niagara_spawn('/ClonerEffector/Systems/NS_ClonerFreePlacement', unreal.Vector(0, 0, 0), 'SKT_HoudiniPoints')
-    niagara_set_points(c, 'SpawnPositions', pos)
+    sysp = '/ClonerEffector/Systems/NS_ClonerFreePlacement'
+    if not unreal.EditorAssetLibrary.does_asset_exist(sysp):      # 5.5 ships no FreePlacement cloner
+        sysp = '/ClonerEffector/Systems/NS_ClonerGrid'
+    a, c = niagara_spawn(sysp, unreal.Vector(0, 0, 0), 'SKT_HoudiniPoints')
     L = unreal.NiagaraDataInterfaceArrayFunctionLibrary
     L.set_niagara_array_float(c, 'User.CollisionRadii', scales)
-    back = L.get_niagara_array_vector(c, 'User.SpawnPositions')
-    print('stored', len(back), back[7], 'floats', len(L.get_niagara_array_float(c, 'User.CollisionRadii')))
-    assert len(back) == 25 and back[7] == pos[7]
-    assert 'User.SpawnPositions' in [o[0] for o in niagara_saved_overrides(a)]
+    floats = L.get_niagara_array_float(c, 'User.CollisionRadii')
+    print('floats', len(floats), floats[3])
+    assert len(floats) == 25 and abs(floats[3] - scales[3]) < 1e-4
+    if 'User.SpawnPositions' in niagara_user_parameters(c):     # 5.7 cloner (5.5's has no position array)
+        niagara_set_points(c, 'SpawnPositions', pos)
+        back = L.get_niagara_array_vector(c, 'User.SpawnPositions')
+        print('stored', len(back), back[7])
+        assert len(back) == 25 and back[7] == pos[7]
+        assert 'User.SpawnPositions' in [o[0] for o in niagara_saved_overrides(a)]
 -->
 
 ### 6. One effect per point (small counts)
@@ -555,25 +659,21 @@ if metasound_available():
 - `get_variable_bool` returns `True` or `None` — `None` for both *false* and *missing* (UE Python turns a bool return
   value into a success flag). `niagara_user_parameters` resolves false bools through the type index when the system
   has at least one true bool; otherwise they show as `'other'`.
-- **Enum user parameters cannot be set**: `set_variable_int` on an enum adds an int parameter instead.
+- **Enum user parameters cannot be set** with the Python setters: `set_variable_int` on an enum adds an int parameter
+  instead. Use the helper's `niagara_override` (recipe 3b).
 - **Typed object user parameters** (e.g. a `StaticMesh` object param such as the cloners' `User.SampleMeshAsset`):
   `set_variable_static_mesh / texture / material / object` write the override with the generic Object type, which
   differs from the parameter's type (recipe 4 shows the mismatch), so it does not target that parameter. Use a static
-  mesh / texture **data interface** parameter instead (`niagara_set_params` handles those) — or the C++ helper below.
+  mesh / texture **data interface** parameter instead (`niagara_set_params` handles those) — or `niagara_override`
+  (helper, recipe 3b) with the asset path.
 - Data-interface overrides through `NiagaraFunctionLibrary` are runtime-only (lost on level reload); value and array
   overrides persist.
 - No Python access to a system's user-parameter list or defaults (`exposed_parameters` is not a Python property) —
-  read them from T3D (`niagara_user_parameter_names`); change defaults in the Niagara editor or set them per placed actor.
+  use the helper (recipe 3b); without it read names from T3D (`niagara_user_parameter_names`).
 - No emitter/module authoring: `NiagaraEmitter` properties raise "deprecated"; `NiagaraClipboardEditorScriptingUtilities`
   only builds clipboard inputs; **never construct `unreal.NiagaraPythonEmitter()`** — `get_modules()` on it crashes the
   editor (the class only exists inside module version-upgrade scripts).
 - `NiagaraDataChannelLibrary.read/write_*` are deprecated in 5.7 and need a running game world; not covered.
 - `spawn_system_at_location` / `spawn_system_attached` create transient components (on WorldSettings / the parent) that
   are not saved; use NiagaraActors for level content.
-- C++ helper candidates (would remove the T3D workarounds and limits): `UNiagaraSystem::GetExposedParameters()
-  .ReadParameterVariables()` (names + `FNiagaraTypeDefinition`); `GetExposedParameters().SetParameterValue<T>()` /
-  `SetDataInterface()` + `UNiagaraSystem::RequestCompile()` (change defaults on a duplicated system);
-  `GetExposedParameters().AddParameter()` (new user parameters); `UNiagaraComponent::SetParameterOverride(FNiagaraVariableBase,
-  FNiagaraVariant)` with a data interface, an enum-typed or a typed-object variable (persistent DI overrides, enum
-  values, StaticMesh/Texture object params);
-  `FNiagaraSystemViewModel` + `FNiagaraStackGraphUtilities::AddScriptModuleToStack` (adding emitters/modules).
+- Data-interface defaults on the asset and adding emitters / modules need the Niagara editor (not in the helper).
