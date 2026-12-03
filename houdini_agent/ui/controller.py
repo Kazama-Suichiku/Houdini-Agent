@@ -3975,9 +3975,9 @@ class Controller(
     def _ui_think(self, t):
         self._ensure_think()
         self._think_text += t
-        # 流式期间把当前段摘要写进 exec 行的 arg（模型可直接读），节流不需要：
-        # preview 计算很轻。detail 不放全文——展开时才需要，收尾时一次性写入。
+        # 流式期间摘要（标题行）和全文都跟着更新，界面逐字显示思考；_flush 已合并到 ~25fps。
         self._think_block["arg"] = self._think_preview(self._think_text)
+        self._think_block["detail"] = self._think_text
         self._flush()
 
     @Slot(str)

@@ -473,3 +473,4 @@
 }
 .tr-jump.is-visible { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
 .tr-jump:hover { background: var(--surface-2); }
+.pr-think-text.is-tail { max-height: 9.6em; overflow: hidden; -webkit-mask-image: linear-gradient(to top, #000 70%, transparent); mask-image: linear-gradient(to top, #000 70%, transparent); }

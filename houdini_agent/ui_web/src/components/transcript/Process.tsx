@@ -1,5 +1,5 @@
 // 思考 + 工具调用的"过程"段（Claude Code 桌面端式）：一行摘要标题 + 可展开的竖向时间线。
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, BookOpen, Box, Brain, Camera, Check, ChevronRight, FileText, Globe, Image as ImageIcon,
   Link2, ListChecks, Network, Search, Settings2, Sparkles, SquareTerminal, Trash2, Wrench, X,
@@ -82,18 +82,25 @@ const ThinkRow = memo(function ThinkRow({ step, active }: { step: ThinkStep; act
   const [more, setMore] = useState(false);
   const body = step.text.trim();
   const long = body.length > 420 || body.split("\n").length > 7;
+  // 正在流式输出：只显示最新几行并贴底滚动（像 Claude 一样看到正在写的内容），写完再按开头折叠
+  const streaming = active && step.open;
+  const tailRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = tailRef.current;
+    if (streaming && el) el.scrollTop = el.scrollHeight;
+  }, [streaming, body]);
   return (
     <div className={cx("pr-step pr-think", active && "is-active")}>
       <span className="pr-dot"><Brain size={13} /></span>
       <div className="pr-think-body">
         {body ? (
-          <div className={cx("pr-think-text", long && !more && "is-clamped")}>
+          <div ref={tailRef} className={cx("pr-think-text", streaming && long && "is-tail", !streaming && long && !more && "is-clamped")}>
             <Markdown text={body} variant="compact" />
           </div>
         ) : (
           <div className={cx("pr-think-text", active && "shimmer-text")}>{step.preview || t(L, "思考中…", "Thinking…")}</div>
         )}
-        {long && (
+        {long && !streaming && (
           <button className="pr-more" onClick={() => setMore((m) => !m)}>
             {more ? t(L, "收起", "Show less") : t(L, "展开全部", "Show more")}
           </button>
