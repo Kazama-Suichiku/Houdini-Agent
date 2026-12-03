@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""UE execute_python：撤销事务按内存增长决定保留还是丢弃（不需要 UE）。"""
+"""UE execute_python：不开撤销事务（不进撤销栈）；一次调用涨内存多时结束后回收（不需要 UE）。"""
+import builtins
 import sys
 import threading
 import types
@@ -13,6 +14,7 @@ def _load(monkeypatch, mem):
         end_transaction=lambda: log.append("end") or 1,
         cancel_transaction=lambda i: log.append("cancel"),
         collect_garbage=lambda: (log.append("gc"), mem.__setitem__(0, 10.0)))
+    fake.ScopedEditorTransaction = lambda *a: log.append("scoped")
     fake.log = fake.log_warning = lambda *a: None
     monkeypatch.setitem(sys.modules, "unreal", fake)
     from houdini_agent.plugins.unreal import ue_tools
@@ -22,29 +24,27 @@ def _load(monkeypatch, mem):
     return ue_tools, log
 
 
-def test_light_call_keeps_undo(monkeypatch):
+def test_no_transaction_light_call(monkeypatch):
     mem = [10.0]
     t, log = _load(monkeypatch, mem)
     r = t.execute_python({"code": "x = 1"}, threading.Event())
-    assert r["success"] and log == ["begin", "end"]
+    assert r["success"] and log == []
 
 
-def test_heavy_call_drops_undo_and_collects(monkeypatch):
+def test_heavy_call_collects(monkeypatch):
     mem = [10.0]
     t, log = _load(monkeypatch, mem)
-    code = "import builtins\nbuiltins._m[0] = 14.0"
-    import builtins
     builtins._m = mem
     try:
-        r = t.execute_python({"code": code}, threading.Event())
+        r = t.execute_python({"code": "import builtins\nbuiltins._m[0] = 14.0"}, threading.Event())
     finally:
         del builtins._m
-    assert r["success"] and log == ["begin", "cancel", "gc"]
-    assert "撤销记录已丢弃" in r["result"]["memory_note"]
+    assert r["success"] and log == ["gc"]
+    assert "涨了 4.0 GB" in r["result"]["memory_note"]
 
 
-def test_error_still_closes_transaction(monkeypatch):
+def test_error_reported_without_transaction(monkeypatch):
     mem = [10.0]
     t, log = _load(monkeypatch, mem)
     r = t.execute_python({"code": "raise ValueError('x')"}, threading.Event())
-    assert not r["success"] and log == ["begin", "end"]
+    assert not r["success"] and "ValueError" in r["error"] and log == []

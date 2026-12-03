@@ -1,6 +1,6 @@
 ---
 name: ue-editor-core
-description: Unreal Editor Python basics for the ue_* tools — current subsystems vs deprecated libraries, units and axes, actors (find / spawn / transform with working undo), components and properties, assets (registry queries, folders, duplicate / rename / save, metadata), levels, and progress for long jobs. Load before writing ue_execute_python code. Verified on UE 5.7.
+description: Unreal Editor Python basics for the ue_* tools — current subsystems vs deprecated libraries, units and axes, actors (find / spawn / transform), components and properties, assets (registry queries, folders, duplicate / rename / save, metadata), levels, and progress for long jobs. Load before writing ue_execute_python code. Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -15,7 +15,7 @@ Use the dedicated `ue_*` tools first (list/get/spawn/modify/delete actors, asset
 ## Rules
 - UE's bundled Python has only the standard library and `unreal` — no numpy, PIL or other third-party packages (5.7). Do array / image work in Houdini (it has numpy), write files, and import or read them in UE (`struct` / `array` for binary data).
 - Code runs on UE's game thread: the editor freezes while it runs. Split very long work into several calls, and show progress (`ScopedSlowTask`, below).
-- `ue_execute_python` wraps the whole call in one editor transaction (one Ctrl+Z). Inside your own code, call `obj.modify()` before changing an actor or component; transform setters (`set_actor_location` / `_rotation` / `_scale3d`) are NOT recorded for undo otherwise.
+- Agent tools do not open editor transactions, so their changes are not on the UE undo stack (transactions copy every modified object and kept UE at tens of GB). Do not open `ScopedEditorTransaction` yourself. Call `obj.modify()` before changing an actor or component so the level is marked dirty; transform setters (`set_actor_location` / `_rotation` / `_scale3d`) do not mark it otherwise.
 - Units: centimetres, Z up, left-handed. `unreal.Rotator(pitch=, yaw=, roll=)` — always use keywords (positional order is roll, pitch, yaw). Houdini is Y-up metres: position (x, y, z) m → UE (x*100, z*100, y*100) cm for direct transfers (FBX/glTF importers do the conversion themselves — see `ue-import`).
 - Asset paths: package path `/Game/Folder/Asset`, object path `/Game/Folder/Asset.Asset`. `/Game` = the project's Content folder; `/Engine` = engine content.
 - Saving a never-saved ("Untitled", `/Temp/...`) level opens a Save As dialog and blocks. Create levels with an explicit path (`new_level`) or ask the user to save.
@@ -100,7 +100,7 @@ def spawn_mesh_actor(mesh_path, location=(0, 0, 0), yaw=0.0, scale=1.0, label=No
 
 
 def move_actor(actor, location=None, rotation=None, scale=None):
-    """Transform change that is recorded for undo (modify() first)."""
+    """Transform change that marks the level dirty (modify() first)."""
     actor.modify()
     if actor.root_component:
         actor.root_component.modify()
@@ -113,8 +113,7 @@ def move_actor(actor, location=None, rotation=None, scale=None):
         actor.set_actor_scale3d(unreal.Vector(*scale))
 ```
 <!-- ue-check:
-with unreal.ScopedEditorTransaction("skill test"):
-    a = spawn_mesh_actor("/Engine/BasicShapes/Cube.Cube", (100, 0, 50), yaw=30, label="SK_Cube", folder="SkillTest")
+a = spawn_mesh_actor("/Engine/BasicShapes/Cube.Cube", (100, 0, 50), yaw=30, label="SK_Cube", folder="SkillTest")
 move_actor(a, location=(300, 0, 50), rotation=(0, 90, 0))
 hits = find_actors(label="SK_Cube", cls=unreal.StaticMeshActor, folder="SkillTest")
 print(len(hits), hits[0].get_actor_location(), hits[0].get_actor_rotation().yaw)
@@ -129,7 +128,7 @@ ACTORS.destroy_actors(hits)
 
 ```python
 def set_mesh_component(actor, **props):
-    """Set properties on the actor's first StaticMeshComponent (with undo)."""
+    """Set properties on the actor's first StaticMeshComponent."""
     comp = actor.get_components_by_class(unreal.StaticMeshComponent)[0]
     comp.modify()
     comp.set_editor_properties(props)

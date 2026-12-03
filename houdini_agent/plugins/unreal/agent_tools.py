@@ -95,7 +95,7 @@ TOOLS = [
          "properties": {"type": "object"}, "component_properties": {"type": "object",
                                                                        "description": "{组件名: {属性: 值}}"}},
         ["actors"]),
-    _fn("ue_delete_actors", "删除 actor（可在 UE 里 Ctrl+Z 撤销）。", {"actors": _ACTORS}, ["actors"]),
+    _fn("ue_delete_actors", "删除 actor（不进 UE 撤销栈，删前确认）。", {"actors": _ACTORS}, ["actors"]),
     _fn("ue_select_actors", "在编辑器里选中 actor，focus=true（默认）时视口对准它们。",
         {"actors": _ACTORS, "focus": {"type": "boolean"}}, ["actors"]),
     _fn("ue_list_assets", "列出内容浏览器里的资产（路径与类），可按类名 / 名字过滤。",
@@ -143,7 +143,7 @@ TOOLS = [
     _fn("ue_execute_python", "在 UE 编辑器里执行 Python（已 import unreal），print 输出与 _result 变量的值会返回。"
         "UE 自带的 Python 只有标准库和 unreal，没有 numpy / PIL 等第三方库：数组、图像处理放到 Houdini 里做"
         "（execute_python，Houdini 有 numpy），写成文件再让 UE 读或导入；UE 里读二进制用 struct / array。"
-        "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。"
+        "不进 UE 撤销栈。到 timeout 或用户按停止时在下一行 Python 处中断。"
         "一次调用里 UE 不回收内存：批量导入、改主材质、重建地形这类重操作要分多次调用、每次少做一些，"
         "否则会把系统内存吃光让 UE 崩溃甚至卡死电脑（系统内存快用光时会拒绝执行或中途中断）。其它 ue_* 工具做不到时再用它；"
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "

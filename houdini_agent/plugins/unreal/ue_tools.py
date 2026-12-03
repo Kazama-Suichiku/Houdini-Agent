@@ -2,7 +2,7 @@
 """UE 侧工具实现（在游戏线程执行，只依赖标准库 + unreal）。
 
 dispatch(name, args, stop_event) -> {"success": bool, "result" | "error", ...}
-会改动场景的工具包在撤销事务里，编辑器里一次 Ctrl+Z 撤销（execute_python 涨内存太多时丢弃这次的撤销记录）。
+不开撤销事务：Agent 的改动不进 UE 撤销栈（事务会整份复制被改对象，几十 GB 的内存就是这么堆起来的）。
 """
 
 from __future__ import annotations
@@ -367,27 +367,26 @@ def spawn_actor(args, stop):
     loc = _vec(args.get("location"), unreal.Vector(0, 0, 0))
     rot = _rot(args.get("rotation"), unreal.Rotator(0, 0, 0))
     sub = _actor_sub()
-    with unreal.ScopedEditorTransaction("Houdini Agent: spawn actor"):
-        if args.get("asset_path"):
-            asset = unreal.load_asset(args["asset_path"])
-            if asset is None:
-                return _err("找不到资产 %s" % args["asset_path"])
-            actor = sub.spawn_actor_from_object(asset, loc, rot)
-        else:
-            cls = _load_class(args.get("class_name"))
-            if cls is None:
-                return _err("找不到类 %s（如 PointLight、StaticMeshActor、/Game/BP/BP_X.BP_X_C）" % args.get("class_name"))
-            actor = sub.spawn_actor_from_class(cls, loc, rot)
-        if actor is None:
-            return _err("生成失败")
-        if args.get("scale") is not None:
-            s = args["scale"]
-            actor.set_actor_scale3d(_vec([s, s, s] if isinstance(s, (int, float)) else s))
-        if args.get("label"):
-            actor.set_actor_label(str(args["label"]))
-        if args.get("folder"):
-            actor.set_folder_path(str(args["folder"]))
-        set_, errs = _set_props(actor, args.get("properties"))
+    if args.get("asset_path"):
+        asset = unreal.load_asset(args["asset_path"])
+        if asset is None:
+            return _err("找不到资产 %s" % args["asset_path"])
+        actor = sub.spawn_actor_from_object(asset, loc, rot)
+    else:
+        cls = _load_class(args.get("class_name"))
+        if cls is None:
+            return _err("找不到类 %s（如 PointLight、StaticMeshActor、/Game/BP/BP_X.BP_X_C）" % args.get("class_name"))
+        actor = sub.spawn_actor_from_class(cls, loc, rot)
+    if actor is None:
+        return _err("生成失败")
+    if args.get("scale") is not None:
+        s = args["scale"]
+        actor.set_actor_scale3d(_vec([s, s, s] if isinstance(s, (int, float)) else s))
+    if args.get("label"):
+        actor.set_actor_label(str(args["label"]))
+    if args.get("folder"):
+        actor.set_folder_path(str(args["folder"]))
+    set_, errs = _set_props(actor, args.get("properties"))
     res = {"spawned": _actor_brief(actor), "properties_set": set_}
     if errs:
         res["property_errors"] = errs
@@ -399,39 +398,37 @@ def modify_actors(args, stop):
     if not found:
         return _err("找不到 actor：%s" % ", ".join(missing))
     changed, errors = [], {}
-    with unreal.ScopedEditorTransaction("Houdini Agent: modify actors"):
-        for a in found:
-            # 变换类调用不会自己登记撤销：先 modify()，这次修改才进得了事务
-            a.modify()
-            if a.root_component is not None:
-                a.root_component.modify()
-            if args.get("location") is not None:
-                a.set_actor_location(_vec(args["location"]), False, True)
-            if args.get("offset") is not None:
-                a.set_actor_location(a.get_actor_location() + _vec(args["offset"]), False, True)
-            if args.get("rotation") is not None:
-                a.set_actor_rotation(_rot(args["rotation"]), True)
-            if args.get("scale") is not None:
-                s = args["scale"]
-                a.set_actor_scale3d(_vec([s, s, s] if isinstance(s, (int, float)) else s))
-            if args.get("label"):
-                a.set_actor_label(str(args["label"]))
-            if args.get("folder") is not None:
-                a.set_folder_path(str(args["folder"]))
-            if args.get("hidden") is not None:
-                a.set_is_temporarily_hidden_in_editor(bool(args["hidden"]))
-            label = a.get_actor_label()
-            if args.get("properties"):
-                _, errs = _set_props(a, args["properties"])
-                errors.update({"%s.%s" % (label, k): e for k, e in errs.items()})
-            for comp_name, props in (args.get("component_properties") or {}).items():
-                comps = [c for c in a.get_components_by_class(unreal.ActorComponent) if c.get_name() == comp_name]
-                if not comps:
-                    errors["%s.%s" % (label, comp_name)] = "没有这个组件（用 ue_get_actor 看组件名）"
-                    continue
-                _, errs = _set_props(comps[0], props)
-                errors.update({"%s.%s.%s" % (label, comp_name, k): e for k, e in errs.items()})
-            changed.append(_actor_brief(a))
+    for a in found:
+        a.modify()                  # 标记关卡为已修改（变换类调用自己不标）
+        if a.root_component is not None:
+            a.root_component.modify()
+        if args.get("location") is not None:
+            a.set_actor_location(_vec(args["location"]), False, True)
+        if args.get("offset") is not None:
+            a.set_actor_location(a.get_actor_location() + _vec(args["offset"]), False, True)
+        if args.get("rotation") is not None:
+            a.set_actor_rotation(_rot(args["rotation"]), True)
+        if args.get("scale") is not None:
+            s = args["scale"]
+            a.set_actor_scale3d(_vec([s, s, s] if isinstance(s, (int, float)) else s))
+        if args.get("label"):
+            a.set_actor_label(str(args["label"]))
+        if args.get("folder") is not None:
+            a.set_folder_path(str(args["folder"]))
+        if args.get("hidden") is not None:
+            a.set_is_temporarily_hidden_in_editor(bool(args["hidden"]))
+        label = a.get_actor_label()
+        if args.get("properties"):
+            _, errs = _set_props(a, args["properties"])
+            errors.update({"%s.%s" % (label, k): e for k, e in errs.items()})
+        for comp_name, props in (args.get("component_properties") or {}).items():
+            comps = [c for c in a.get_components_by_class(unreal.ActorComponent) if c.get_name() == comp_name]
+            if not comps:
+                errors["%s.%s" % (label, comp_name)] = "没有这个组件（用 ue_get_actor 看组件名）"
+                continue
+            _, errs = _set_props(comps[0], props)
+            errors.update({"%s.%s.%s" % (label, comp_name, k): e for k, e in errs.items()})
+        changed.append(_actor_brief(a))
     res = {"modified": changed, "not_found": missing}
     if errors:
         res["property_errors"] = errors
@@ -443,8 +440,7 @@ def delete_actors(args, stop):
     if not found:
         return _err("找不到 actor：%s" % ", ".join(missing))
     labels = [a.get_actor_label() for a in found]
-    with unreal.ScopedEditorTransaction("Houdini Agent: delete actors"):
-        _actor_sub().destroy_actors(found)
+    _actor_sub().destroy_actors(found)
     return _ok({"deleted": labels, "not_found": missing})
 
 
@@ -694,14 +690,12 @@ def _scene_capture(location, rotation, fov, w, h, path):
 
 # ── 内存保护：一次 Python 调用里 UE 不回收内存（导入、改主材质、重编着色器的旧数据一直堆着），
 #    连续做重操作会把系统内存吃光，UE 崩溃、整台电脑卡死（2026-12-03 实际发生过两次）。
-#    大头是撤销记录：每次调用包在一个撤销事务里，事务把被改对象（网格源数据、贴图源、几十万植被实例）
-#    整份序列化存着；引擎的 UndoBufferSize 只是存了个数，从不按它清理，GC 也动不了被事务引用的对象，
-#    于是内存只涨不降。一次调用涨得多就丢掉这次的撤销记录（这一步不能 Ctrl+Z），再回收。 ──
+#    所以不开撤销事务（事务把被改对象整份序列化存着，引擎从不按 UndoBufferSize 清理，GC 也释放不了）；
+#    一次调用涨得多就结束后回收一次。 ──
 
 MIN_FREE_GB_TO_START = 8.0      # 系统可提交内存低于它：不开始执行
 MIN_FREE_GB_WHILE_RUNNING = 5.0 # 执行中低于它：在下一行 Python 中断
 GC_AFTER_GROWTH_GB = 3.0        # 一次调用让 UE 内存涨了这么多：结束后回收一次
-DROP_UNDO_GROWTH_GB = 1.5       # 一次调用（含执行中）涨了这么多：丢掉这次调用的撤销记录
 
 
 def _free_commit_gb():
@@ -763,14 +757,6 @@ def execute_python(args, stop):
     deadline = time.time() + timeout
     last = [0.0, 0.0]          # 上次检查超时 / 停止，上次检查内存
     mem0 = _process_gb()
-    sl = unreal.SystemLibrary
-    tx = sl.begin_transaction("HoudiniAgent", "Houdini Agent: execute_python", None)
-    recording = [tx >= 0]      # 还在记录撤销
-
-    def drop_undo():
-        if recording[0]:
-            recording[0] = False
-            sl.cancel_transaction(tx)       # 只丢记录，已做的改动保留
 
     class _Interrupt(Exception):
         pass
@@ -786,8 +772,6 @@ def execute_python(args, stop):
             raise _Interrupt("用户已停止执行")
         if now - last[1] >= 1.0:
             last[1] = now
-            if recording[0] and mem0 is not None and (_process_gb() or 0) - mem0 >= DROP_UNDO_GROWTH_GB:
-                drop_undo()                 # 执行中就停止记录，后面的改动不再往撤销缓冲里堆
             free = _free_commit_gb()
             if free is not None and free < MIN_FREE_GB_WHILE_RUNNING:
                 raise _Interrupt(
@@ -814,17 +798,11 @@ def execute_python(args, stop):
         err = traceback.format_exc()[-4000:]
     mem1 = _process_gb()
     grew = (mem1 - mem0) if mem0 is not None and mem1 is not None else 0.0
-    if recording[0] and grew >= DROP_UNDO_GROWTH_GB:
-        drop_undo()
-    dropped = tx >= 0 and not recording[0]
-    if recording[0]:
-        sl.end_transaction()
     note = ""
-    if dropped or grew >= GC_AFTER_GROWTH_GB:
-        sl.collect_garbage()        # 放掉丢弃的撤销记录、旧着色器、导入中间数据
-        note = "这次调用让 UE 内存涨了 %.1f GB%s，已回收（现在 %.1f GB）。" % (
-            grew, "；为了不让撤销记录攥住内存，这一步的撤销记录已丢弃（编辑器里不能 Ctrl+Z 这一步）" if dropped else "",
-            _process_gb() or mem1 or 0)
+    if grew >= GC_AFTER_GROWTH_GB:
+        unreal.SystemLibrary.collect_garbage()      # 放掉旧着色器、导入中间数据
+        note = "这次调用让 UE 内存涨了 %.1f GB，已回收（现在 %.1f GB）。重操作请分批做。" % (
+            grew, _process_gb() or mem1 or 0)
     if err is not None:
         out = {"success": False, "error": err, "output": buf.getvalue()[-20000:]}
         if note:
