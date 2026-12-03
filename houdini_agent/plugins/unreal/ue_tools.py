@@ -572,13 +572,17 @@ def _scene_capture(location, rotation, fov, w, h, path):
     """用临时 SceneCapture2D 渲染一张图写到 path（同步）。不碰编辑器视口：
     让视口驾驶相机截图（take_high_res_screenshot 的 camera 参数 / pilot）会把相机的 FOV 留在视口上，Python 改不回来。"""
     world = _world()
-    rt = unreal.RenderingLibrary.create_render_target2d(world, w, h, unreal.TextureRenderTargetFormat.RTF_RGBA8)
+    # 和视口亮度一致的两个前提（实测：缺了画面只有视口约 1/4 亮，像夜景）：
+    # - sRGB 渲染目标：FinalColorLDR 写进线性 RGBA8 会少一次伽马；
+    # - always_persist_rendering_state：没有持久视图状态时自动曝光不生效，用的是默认曝光。
+    rt = unreal.RenderingLibrary.create_render_target2d(world, w, h, unreal.TextureRenderTargetFormat.RTF_RGBA8_SRGB)
     cap = _actor_sub().spawn_actor_from_class(unreal.SceneCapture2D, location, rotation)
     try:
         cap.capture_component2d.set_editor_properties({
             "fov_angle": float(fov), "texture_target": rt, "capture_every_frame": False, "capture_on_movement": False,
-            "capture_source": unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR})
-        cap.capture_component2d.capture_scene()
+            "capture_source": unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR, "always_persist_rendering_state": True})
+        for _ in range(2):      # 第二次用上第一次的曝光 / Lumen 历史
+            cap.capture_component2d.capture_scene()
         unreal.RenderingLibrary.export_render_target(world, rt, os.path.dirname(path), os.path.basename(path))
     finally:
         _actor_sub().destroy_actor(cap)
