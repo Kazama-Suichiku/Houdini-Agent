@@ -260,6 +260,8 @@ class BaseAgentSession:
             self._sys_ctx_sent = current
         if mode == "Ask":
             reminders.append("<system-reminder>\n%s\n</system-reminder>" % ASK_MODE_NOTE)
+        if getattr(self, "panel_reminder", ""):
+            reminders.append(self.panel_reminder)          # 当前 .hip 的场景面板概况（controller 每轮开始时刷新）
         self.last_recalled = 0
         if memory:
             try:

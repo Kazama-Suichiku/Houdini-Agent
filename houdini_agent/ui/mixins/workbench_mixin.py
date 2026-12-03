@@ -3,7 +3,6 @@
 Workbench Mixin — Claude-Desktop / Claude-Code parity capabilities for Controller:
   1. Message actions: Copy Markdown, Edit & Resend, Fork from any message,
      Checkpoint Rewind (with optional Houdini scene Undo), Regenerate, Continue, Rating
-  2. Artifacts panel: session code/VEX/Python collector + live editor + push to Houdini + save as template
   3. Granular 3-way tool permissions: Allow Once / Allow for Session / Deny
   4. Prompt Queue & Steer: queue prompts while Agent is running, or interrupt & steer
   5. Projects / .hip Workspace Binding: per-project custom instructions & directory auto-matching
@@ -33,7 +32,6 @@ class ControllerWorkbenchMixin:
         #   _queued_prompts Ctrl+Enter 排到之后的消息 [{"id","text"}]，显示在输入框上方，本轮结束后逐条发送
         self._queued_prompts = []
         self._steer_queue = []
-        self._active_artifact = None      # {"id", "title", "lang", "code"}
         self._projects = []               # [{"id", "name", "root_dir", "instructions"}]
         self._active_project_id = ""
         self._watch_tasks = []            # [{"id", "name", "kind", "interval_min", "prompt", "enabled", "last_run", "last_status"}]
@@ -276,62 +274,6 @@ class ControllerWorkbenchMixin:
         except Exception:
             pass
         self.toast.emit(self.tr("已记录正面反馈，谢谢！") if positive else self.tr("已记录改进反馈"))
-
-    # =========================================================================
-    # 2. Artifacts Collector & Editor
-    # =========================================================================
-    @Slot(result="QVariantList")
-    def artifactItems(self):
-        """汇总当前会话里所有的 VEX / Python / 代码块产物，供右侧 Artifact 面板浏览与编辑。"""
-        out = []
-        seq = 0
-        for row_idx, it in enumerate(self._model._items):
-            if it.get("type") != "ai":
-                continue
-            pay = it.get("payload") or {}
-            bm = pay.get("bm")
-            blocks = bm.to_list() if bm else (pay.get("blocks") or [])
-            for b in blocks:
-                if not isinstance(b, dict):
-                    continue
-                if b.get("kind") == "code" and b.get("code"):
-                    seq += 1
-                    lang = (b.get("lang") or "vex").lower()
-                    code = str(b.get("code") or "")
-                    first_line = ""
-                    for ln in code.splitlines():
-                        s = ln.strip().lstrip("/# ").strip()
-                        if s:
-                            first_line = s[:36]
-                            break
-                    out.append({
-                        "id": "art_%d_%d" % (row_idx, seq),
-                        "title": first_line or ("%s #%d" % (lang.upper(), seq)),
-                        "lang": lang,
-                        "code": code,
-                        "row": row_idx,
-                    })
-        return out
-
-    @Slot(str, str, str)
-    def openArtifact(self, title, lang, code):
-        self._active_artifact = {
-            "id": uuid.uuid4().hex[:8],
-            "title": (title or lang or "Artifact").strip(),
-            "lang": (lang or "vex").lower(),
-            "code": str(code or ""),
-        }
-        self.artifactsChanged.emit()
-        self.artifactOpenRequested.emit()
-
-    @Slot(result="QVariantMap")
-    def activeArtifact(self):
-        if self._active_artifact:
-            return dict(self._active_artifact)
-        items = self.artifactItems()
-        if items:
-            return dict(items[-1])
-        return {"id": "", "title": "", "lang": "vex", "code": ""}
 
     # =========================================================================
     # 3. Granular 3-Way Tool Permissions
@@ -866,7 +808,7 @@ class ControllerWorkbenchMixin:
             {"kind": "action", "val": "new_session",    "title": t("新建会话"),           "sub": t("创建空白对话"),          "tag": "Action"},
             {"kind": "action", "val": "fork_session",   "title": t("分叉当前会话 (Fork)"), "sub": t("复制历史并创建子分支"),    "tag": "Action"},
             {"kind": "action", "val": "toggle_find",    "title": t("会话内查找 (Ctrl+F)"), "sub": t("检索当前对话全部消息"),    "tag": "Action"},
-            {"kind": "action", "val": "open_artifacts", "title": t("打开 Artifacts 产物面板"), "sub": t("编辑 VEX/Python 并写入节点"), "tag": "Panel"},
+            {"kind": "action", "val": "open_panels",    "title": t("打开场景面板"),        "sub": t("用控件调当前场景"),        "tag": "Panel"},
             {"kind": "action", "val": "open_watch",     "title": t("打开值班 / 定时任务"),   "sub": t("管理定时巡检与提醒"),      "tag": "Panel"},
             {"kind": "action", "val": "open_library",   "title": t("打开 Meshy 3D 资产库"), "sub": t("云端 3D 资产一键导入"),   "tag": "Panel"},
             {"kind": "action", "val": "optimize",       "title": t("智能压缩上下文"),        "sub": t("释放 Token 空间"),        "tag": "Action"},
@@ -955,7 +897,7 @@ class ControllerWorkbenchMixin:
             elif val in ("optimize", "tokens", "export", "skills", "memory_mgr", "settings"):
                 self.menuAction(val)
             else:
-                # UI-handled actions (toggle_find, open_artifacts, open_watch, toggle_pin, toggle_mini)
+                # UI-handled actions (toggle_find, open_panels, open_watch, toggle_pin, toggle_mini)
                 self.paletteUiAction.emit(val)
 
     # =========================================================================

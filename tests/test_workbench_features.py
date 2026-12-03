@@ -199,7 +199,7 @@ def test_react_chronological_thinking_and_nodeop_grouping(ctrl):
     assert len(legacy_blocks[1]["ops"]) == 3
 
 
-def test_message_actions_checkpoints_and_artifacts(ctrl):
+def test_message_actions_and_checkpoints(ctrl):
     from houdini_agent.ui.controller_shared import BlockModel
 
     bm1 = BlockModel([
@@ -215,12 +215,6 @@ def test_message_actions_checkpoints_and_artifacts(ctrl):
         {"type": "user", "payload": {"text": "color it red", "images": []}},
         {"type": "ai", "payload": {"bm": bm2}},
     ])
-
-    # Artifacts collector finds code block
-    arts = ctrl.artifactItems()
-    assert len(arts) == 1 and arts[0]["lang"] == "vex" and "@Cd" in arts[0]["code"]
-    ctrl.openArtifact("Color VEX", "vex", "@Cd = set(0, 1, 0);")
-    assert ctrl.activeArtifact()["title"] == "Color VEX"
 
     # Markdown extraction for copy
     md = ctrl._extract_row_markdown(1)
@@ -301,8 +295,8 @@ def test_granular_permissions_queue_projects_bundle_watch_and_palette(ctrl, tmp_
     assert len(ctrl.watchItems()) == 1 and ctrl.watchItems()[0]["enabled"] is False  # imported disabled for safety
 
     # 6. Command Palette fuzzy search
-    res = ctrl.commandPaletteItems("artifact")
-    assert any(it["val"] == "open_artifacts" for it in res)
+    res = ctrl.commandPaletteItems("场景面板")
+    assert any(it["val"] == "open_panels" for it in res)
 
 
 def test_steer_read_mid_turn_lands_in_place(ctrl):

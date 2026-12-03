@@ -69,7 +69,8 @@
 
 ### 桌面界面
 
-- **布局** — 可折叠的会话侧边栏、对话列、带模型 / 实例切换的顶栏、场景上下文条，以及可选的右侧面板：**检查器**（Houdini 实例、.hip、上下文用量、连接器、后台任务）和 **Artifacts** 面板（本会话所有 VEX / Python 代码片段，可编辑、复制、一键推送到 Houdini Wrangle）。
+- **布局** — 可折叠的会话侧边栏、对话列、带模型 / 实例切换的顶栏、场景上下文条，以及可选的右侧面板：**检查器**（Houdini 实例、.hip、上下文用量、连接器、后台任务）和**场景面板**（见下条）。
+- **场景面板** — 用户操控场景的主要方式，面向不懂 Houdini 的用户：用大白话命名的滑块、开关、下拉、颜色、向量和按钮，绑定到节点 / HDA 参数，按用途分组，带预设。面板存在 .hip 里（`/obj` 的 user data），跟着场景走；侧边栏显示当前 .hip 的面板。拖动控件即修改 Houdini 里的参数（一步撤销），在 Houdini 里改了参数，面板也会同步。节点或参数没了，对应控件变灰并标出原因，其余照常可用。Agent 搭好可调的设置后按 `scene-panel` skill 建面板；每轮都会知道场景里有哪些面板、哪些绑定失效，并保持同步（`rename_node` 自动改写绑定）；改了面板覆盖的节点却没更新面板时，回合结束前会被提醒。
 - **场景反馈** — 工具调用显示为紧凑的行；节点操作列出创建 / 删除 / 修改的节点并提供 **保留 / 撤销**，参数修改显示旧值 → 新值，回复中的节点路径可点击并在 Houdini 中选中该节点。
 - **确认卡片** — 确认模式下，需确认的工具会弹出卡片：**允许一次 / 本会话始终允许 / 拒绝**。
 - **命令面板**（`Ctrl+K`）— 模糊搜索命令、会话、模型、项目和场景节点。
@@ -84,7 +85,7 @@
 
 ## 工具
 
-93 个内置工具，另有外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
+97 个内置工具，另有外部 MCP 服务器的工具。低频工具（下表标 ◇ 的：NetworkBox、节点位置读取、性能分析、跨实例工具、`find_nodes_by_param`、全部 Meshy 工具和全部外部 MCP 工具）采用**延迟加载**：模型只在 `tool_search` 的说明里看到它们的名字，需要时再加载完整定义（`select:a,b` 或关键词搜索）。Ask / Plan 模式下 `tool_search` 只加载只读工具。
 
 ### 节点操作
 
@@ -211,6 +212,15 @@
 | `run_in_houdini_instance` ◇ | 在指定实例上执行一个场景工具 |
 | `transfer_nodes_between_instances` ◇ | 在两个实例间复制节点，支持跨 Houdini 版本 |
 | `close_houdini_instance` ◇ | 关闭一个实例，默认先保存 |
+
+### 场景面板
+
+| 工具 | 说明 |
+|------|------|
+| `list_scene_panels` | 当前 .hip 的面板，含控件数与失效绑定 |
+| `get_scene_panel` | 面板定义，以及每个控件的绑定状态、类型、范围和当前值 |
+| `save_scene_panel` | 新建或替换面板；有控件的节点或参数不存在时拒绝保存 |
+| `delete_scene_panel` | 删除面板 |
 
 ### 计划与任务
 
@@ -398,7 +408,7 @@ Houdini-Agent/
     ├── ui/
     │   ├── controller.py, controller_shared.py   # Controller（QObject）+ ChatModel；工具分派、确认门
     │   ├── mixins/              # bridge、plan、Meshy、文件、程序侧工具、管理、markdown、订阅、
-    │   │                        #   更新、workbench（Artifacts、项目、值班任务、命令面板、消息操作）
+    │   │                        #   更新、workbench（项目、值班任务、命令面板、消息操作）、场景面板
     │   ├── agent_session.py     # 会话后端（AIClient + 工具 + 历史）
     │   ├── bridge_session.py    # 独立程序后端：场景工具经 Bridge 执行
     │   ├── external_app.py      # 独立程序（检测 Houdini、安装集成包、托盘、快捷窗口热键）

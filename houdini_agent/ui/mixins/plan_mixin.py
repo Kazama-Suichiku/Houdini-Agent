@@ -56,13 +56,18 @@ class ControllerPlanMixin:
         except Exception as e:
             print("[turn_guard] Stop hook 失败:", e)
         # 2) 计划 / Todo 未完成、或只宣布下一步却没行动
-        if g["nudges"] >= tg.MAX_NUDGES:
+        if g["nudges"] < tg.MAX_NUDGES:
+            msg = tg.nudge_message(final_text, self._pending_plan_steps(), self._pending_todos(),
+                                   self._running_background())
+            if msg:
+                g["nudges"] += 1
+                return msg
+        # 3) 场景面板没跟上场景（每轮最多一次）
+        try:
+            return self._panels_turn_end_nudge()
+        except Exception as e:
+            print("[turn_guard] scene panel check failed:", e)
             return None
-        msg = tg.nudge_message(final_text, self._pending_plan_steps(), self._pending_todos(),
-                               self._running_background())
-        if msg:
-            g["nudges"] += 1
-        return msg
 
     def _handle_todo(self, tool_name, kwargs):
         self._sigTodo.emit(json.dumps({

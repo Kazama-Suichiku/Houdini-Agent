@@ -1,15 +1,15 @@
 // 右侧面板（Claude 桌面端 artifact 面板式样）：产物 / 概览(Inspector) / 后台任务 / 值班 / Meshy 资产库。
 // 打开方式：本地事件 ui:open-panel {name, toggle?}、ui:close-panel；Controller 信号
-// artifactOpenRequested、paletteUiAction(open_artifacts|open_watch)；属性 libraryOpen。
+// paletteUiAction(open_panels|open_watch)；属性 libraryOpen。
 // 状态变化时广播 ui:panel-state {open, name}，供顶栏按钮显示选中态。
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Box, FileCode, Gauge, ListChecks, Timer, X } from "lucide-react";
+import { Box, Gauge, ListChecks, SlidersHorizontal, Timer, X } from "lucide-react";
 import { IconButton, cx } from "../ui";
 import { emitLocal, onEvent } from "../../bridge";
 import { useCtl } from "../../store";
 import { useSignal, t, useLang } from "../../hooks";
 import { rpc } from "../dialogs/rpc";
-import { ArtifactsTab } from "./ArtifactsTab";
+import { ScenePanelsTab } from "./ScenePanelsTab";
 import { InspectorTab } from "./InspectorTab";
 import { TasksTab } from "./TasksTab";
 import { WatchTab } from "./WatchTab";
@@ -17,9 +17,9 @@ import { LibraryPanel } from "../library/LibraryPanel";
 import "../dialogs/kit.css";
 import "./panels.css";
 
-export type PanelName = "artifacts" | "inspector" | "tasks" | "watch" | "library";
+export type PanelName = "panels" | "inspector" | "tasks" | "watch" | "library";
 const ALIASES: Record<string, PanelName> = {
-  artifact: "artifacts", artifacts: "artifacts", inspector: "inspector", overview: "inspector", context: "inspector",
+  panels: "panels", panel: "panels", artifacts: "panels", inspector: "inspector", overview: "inspector", context: "inspector",
   tasks: "tasks", bg: "tasks", background: "tasks", watch: "watch", schedule: "watch", library: "library", meshy: "library",
 };
 
@@ -36,7 +36,7 @@ const readWidth = () => {
 export function SidePanel() {
   const lang = useLang();
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<PanelName>("artifacts");
+  const [tab, setTab] = useState<PanelName>("panels");
   const [width, setWidth] = useState(readWidth);
   const libraryOpen = useCtl<boolean>("libraryOpen");
   const running = useCtl<boolean>("running");
@@ -70,7 +70,7 @@ export function SidePanel() {
   useEffect(() => onEvent((ev) => {
     if (ev.kind === "ui:open-panel") {
       const d = (ev.data || {}) as { name?: string; toggle?: boolean };
-      const name = ALIASES[String(d.name || "artifacts")] || "artifacts";
+      const name = ALIASES[String(d.name || "panels")] || "panels";
       if (d.toggle && openRef.current && tabRef.current === name) {
         setOpen(false);
         return;
@@ -86,9 +86,8 @@ export function SidePanel() {
   const openRef = useRef(open);
   openRef.current = open;
 
-  useSignal("artifactOpenRequested", () => show("artifacts"));
   useSignal("paletteUiAction", (act: string) => {
-    if (act === "open_artifacts") show("artifacts");
+    if (act === "open_panels") show("panels");
     else if (act === "open_watch") show("watch");
   });
 
@@ -120,7 +119,7 @@ export function SidePanel() {
 
   if (!open) return null;
   const tabs: { k: PanelName; label: string; icon: React.ReactNode; dot?: boolean }[] = [
-    { k: "artifacts", label: t(lang, "产物", "Artifacts"), icon: <FileCode /> },
+    { k: "panels", label: t(lang, "场景面板", "Panels"), icon: <SlidersHorizontal /> },
     { k: "inspector", label: t(lang, "概览", "Overview"), icon: <Gauge /> },
     { k: "tasks", label: t(lang, "任务", "Tasks"), icon: <ListChecks />, dot: !!running || pendingOps > 0 },
     { k: "watch", label: t(lang, "值班", "Watch"), icon: <Timer /> },
@@ -155,7 +154,7 @@ export function SidePanel() {
           <IconButton icon={<X />} label={t(lang, "关闭面板", "Close panel")} onClick={close} />
         </header>
         <div className="sp-body">
-          {tab === "artifacts" && <ArtifactsTab />}
+          {tab === "panels" && <ScenePanelsTab />}
           {tab === "inspector" && <InspectorTab onGoto={show} />}
           {tab === "tasks" && <TasksTab />}
           {tab === "watch" && <WatchTab />}

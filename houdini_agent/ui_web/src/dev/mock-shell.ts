@@ -220,7 +220,7 @@ const handlers: Record<string, (args: any[]) => any> = {
       { kind: "action", val: "new_session", title: "新建会话", sub: "创建空白对话", tag: "Action" },
       { kind: "action", val: "fork_session", title: "分叉当前会话 (Fork)", sub: "复制历史并创建子分支", tag: "Action" },
       { kind: "action", val: "toggle_find", title: "会话内查找 (Ctrl+F)", sub: "检索当前对话全部消息", tag: "Action" },
-      { kind: "action", val: "open_artifacts", title: "打开 Artifacts 产物面板", sub: "编辑 VEX/Python 并写入节点", tag: "Panel" },
+      { kind: "action", val: "open_panels", title: "打开场景面板", sub: "用控件调当前场景", tag: "Panel" },
       { kind: "action", val: "open_library", title: "打开 Meshy 3D 资产库", sub: "云端 3D 资产一键导入", tag: "Panel" },
       { kind: "action", val: "optimize", title: "智能压缩上下文", sub: "释放 Token 空间", tag: "Action" },
       { kind: "action", val: "toggle_theme", title: "切换深色 / 浅色主题", sub: "noir ↔ day 即时切换", tag: "Theme" },
@@ -234,7 +234,7 @@ const handlers: Record<string, (args: any[]) => any> = {
   },
   runPaletteItem: ([k, v]) => {
     if (k === "session") handlers.switchSession([Number(v)]);
-    else if (k === "action" && ["toggle_find", "open_artifacts", "open_watch", "toggle_pin", "toggle_mini"].includes(v)) sig("paletteUiAction", v);
+    else if (k === "action" && ["toggle_find", "open_panels", "open_watch", "toggle_pin", "toggle_mini"].includes(v)) sig("paletteUiAction", v);
     else toast(`（mock）runPaletteItem ${k}:${v}`);
   },
   keepAll: () => setCtl({ pendingOps: 0 }),

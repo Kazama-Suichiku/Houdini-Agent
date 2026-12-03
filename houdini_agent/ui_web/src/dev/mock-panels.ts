@@ -21,6 +21,36 @@ let projects = [
   { id: "p2", name: "Desert Canyon", root_dir: "", instructions: "", active: false },
 ];
 let allowed = ["create_nodes_batch", "set_node_parameter"];
+const scenePanelValues: Record<string, unknown> = { height: 220, erosion: 0.4, density: 1.2, sunpos: "morning", snow: 1, tint: [0.42, 0.55, 0.3], offset: [0, 0, 0] };
+const scenePanelState = () => ({
+  hip: "D:/projects/forest/forest.hip", error: "",
+  panels: [{ id: "forest", title: "森林地形", description: "山谷的地形、树木和小路。", scope: ["/obj/terrain", "/obj/forest"],
+    groups: [
+      { title: "地形形状", controls: [
+        { id: "height", label: "山的高度", help: "越大山越陡。", node: "/obj/terrain/hf_noise1", parm: "amp", type: "auto", min: 50, max: 600 },
+        { id: "erosion", label: "侵蚀程度", node: "/obj/terrain/erode1", parm: "erosionrate", type: "auto", min: 0, max: 1 },
+        { id: "snow", label: "山顶积雪", node: "/obj/terrain/snow1", parm: "enable", type: "auto" },
+        { id: "offset", label: "地形偏移", node: "/obj/terrain/xform1", parm: "t", type: "auto" }] },
+      { title: "植被", controls: [
+        { id: "density", label: "树木密度", help: "每 100 平方米的树木数。", node: "/obj/forest/scatter1", parm: "densityscale", type: "auto", min: 0.1, max: 5 },
+        { id: "tint", label: "树叶颜色", node: "/obj/forest/leaf_mat", parm: "basecolor", type: "auto" },
+        { id: "old", label: "灌木比例", node: "/obj/forest/shrub_old", parm: "ratio", type: "auto" },
+        { id: "rebuild", label: "重建森林", node: "/obj/forest/forest1", parm: "rebuild", type: "button" }] },
+      { title: "光照", controls: [
+        { id: "sunpos", label: "时间", node: "/obj/sun1", parm: "preset", type: "auto" }] }],
+    presets: [{ name: "稀疏", values: { density: 0.4 } }, { name: "茂密", values: { density: 3 } }] }],
+  status: {
+    height: { ok: true, kind: "float", value: scenePanelValues.height, min: 0, max: 1000 },
+    erosion: { ok: true, kind: "float", value: scenePanelValues.erosion, min: 0, max: 1 },
+    snow: { ok: true, kind: "toggle", value: scenePanelValues.snow },
+    offset: { ok: true, kind: "vector", value: scenePanelValues.offset },
+    density: { ok: true, kind: "float", value: scenePanelValues.density, min: 0, max: 10 },
+    tint: { ok: true, kind: "color", value: scenePanelValues.tint },
+    old: { ok: false, reason: "节点不存在" },
+    rebuild: { ok: true, kind: "button" },
+    sunpos: { ok: true, kind: "menu", value: scenePanelValues.sunpos, items: ["morning", "noon", "sunset"], labels: ["早晨", "正午", "黄昏"] },
+  },
+});
 
 const svgThumb = (hue: number, label: string) =>
   "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -34,8 +64,6 @@ const library = [
   { id: "a5", kind: "text-to-3d", prompt: "石砌拱桥", thumbnail: svgThumb(210, "bridge"), created_label: "11-18", credits: 20, importable: true },
 ];
 
-const VEX = "// 按坡度给松树密度\nfloat slope = volumesample(1, \"slope\", @P);\nf@density = fit(slope, 0, 35, 1, 0);\nif (f@density < 0.05) removepoint(0, @ptnum);";
-const PY = "import hou\n\nnode = hou.node('/obj/terrain/hf_erode1')\nfor p in ('erodability', 'iterations'):\n    parm = node.parm(p)\n    print(p, parm.eval() if parm else None)";
 
 export const mockHandlers: Record<string, (...a: any[]) => any> = {
   /* ---- appearance / general setters ---- */
@@ -172,16 +200,22 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   insertStarter: (b) => toast("已填入输入框：" + String(b).slice(0, 20) + "…"),
 
   /* ---- panels ---- */
-  artifactItems: () => [
-    { id: "art_1_1", title: "按坡度给松树密度", lang: "vex", code: VEX, row: 1 },
-    { id: "art_3_2", title: "import hou", lang: "python", code: PY, row: 3 },
-  ],
-  activeArtifact: () => ({ id: "art_1_1", title: "按坡度给松树密度", lang: "vex", code: VEX }),
-  openArtifact: (title, lang, code) => {
-    toast("已更新产物：" + title);
-    void lang;
-    void code;
+  refreshScenePanels: () => {
+    signal("scenePanelsData", JSON.stringify(scenePanelState()));
   },
+  setScenePanelValue: (_p: string, cid: string, v: string) => {
+    scenePanelValues[cid] = JSON.parse(v);
+    signal("scenePanelsData", JSON.stringify(scenePanelState()));
+  },
+  applyScenePanelPreset: (_p: string, name: string) => {
+    Object.assign(scenePanelValues, name === "茂密" ? { density: 3 } : { density: 0.4 });
+    signal("scenePanelsData", JSON.stringify(scenePanelState()));
+  },
+  pressScenePanelButton: () => toast("已重建森林"),
+  saveScenePanelPreset: (_p: string, name: string) => toast("已存预设：" + name),
+  deleteScenePanelPreset: () => toast("已删除预设"),
+  removeScenePanelControl: () => toast("已从面板移除"),
+  deleteScenePanel: () => toast("已删除面板"),
   inspectorState: () => {
     const c = useApp.getState().ctl;
     return {

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { Check, Copy, PanelRight, Plus } from "lucide-react";
+import { Check, Copy, Plus } from "lucide-react";
 import { call } from "../../bridge";
 import { t, useLang } from "../../hooks";
 import { Tooltip } from "../ui";
@@ -18,7 +18,6 @@ export const CodeBlock = memo(function CodeBlock({ code, lang }: { code: string;
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const isVex = n === "vex";
-  const canArtifact = isVex || n === "python" || n === "c";
 
   const onCopy = async () => {
     if (await copyText(code, false)) {
@@ -33,14 +32,6 @@ export const CodeBlock = memo(function CodeBlock({ code, lang }: { code: string;
       <div className="md-code-head">
         <span className="md-code-lang">{label}</span>
         <span className="md-code-actions">
-          {canArtifact && (
-            <Tooltip label={t(L, "在 Artifact 面板中打开（可编辑并写入节点）", "Open in Artifact panel")}>
-              <button className="md-code-btn"
-                onClick={() => call("openArtifact", `${rawLang || "code"} snippet`, rawLang || n, code).catch(() => undefined)}>
-                <PanelRight size={13} /><span>Artifact</span>
-              </button>
-            </Tooltip>
-          )}
           {isVex && (
             <Tooltip label={t(L, "用这段 VEX 新建 Attribute Wrangle 节点", "Create an Attribute Wrangle from this VEX")}>
               <button className="md-code-btn" onClick={() => call("createWrangle", code).catch(() => undefined)}>

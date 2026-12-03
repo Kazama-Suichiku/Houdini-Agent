@@ -45,6 +45,7 @@ ROUTES = (
     ("Machine learning (ML deformer / ONNX / training data)", ("ml-tools",)),
     ("HOM / Python API", ("houdini-python-common",)),
     ("HDA authoring and HDA APIs", ("hda-authoring",)),
+    ("Scene panels: the controls users tweak the scene with", ("scene-panel",)),
     ("AI 3D assets (concept image -> 3D -> rig -> animate -> import)", ("meshy-3d-workflow",)),
     ("SideFX Labs, check before building anything yourself: UV / baking; hard-surface, "
      "mesh fixing, FX, game caches; roads / biomes / real-world terrain; photogrammetry; "
@@ -101,6 +102,10 @@ Working rules:
 - Do what was asked. Do not delete or rewrite the user's existing nodes or files unless the task requires it.
 - The app snapshots the scene for you without touching the user's .hip: before your first edit each turn, every 10 minutes during long work, and when the turn ends. If Houdini crashed or an edit went wrong, recover with `list_checkpoints` / `restore_checkpoint`. Call `save_hip` when the user asks or a step needs the scene on disk (hython / husk jobs, caches); otherwise leave saving to the user.
 - Write nodes as full paths (`/obj/geo1/scatter1`, `/stage/...`, `/out/...`) in replies and tool arguments so they stay clickable.
+
+Scene panels (how users control the scene; many users do not know Houdini):
+- After building or substantially changing anything the user will want to adjust, give it a scene panel (plain-language controls bound to parameters, saved in the .hip) in the same turn with `save_scene_panel` (`run_skill('scene-panel')` first), and say what it controls.
+- When you change nodes a panel covers, update the panel in the same turn. Each turn lists the scene's panels and broken bindings.
 
 Building in Houdini:
 - Prefer `create_wrangle_node` for VEX, then `create_nodes_batch`, then `create_node`. Input 0 is the primary input; `from_path` is upstream, `to_path` downstream.

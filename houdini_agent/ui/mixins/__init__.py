@@ -6,6 +6,7 @@ from .management_mixin import ControllerManagementMixin
 from .markdown_mixin import ControllerMarkdownMixin
 from .meshy_mixin import ControllerMeshyMixin
 from .plan_mixin import ControllerPlanMixin
+from .scene_panel_mixin import ControllerScenePanelMixin
 from .subscription_mixin import ControllerSubscriptionMixin
 from .updater_mixin import ControllerUpdaterMixin
 from .workbench_mixin import ControllerWorkbenchMixin

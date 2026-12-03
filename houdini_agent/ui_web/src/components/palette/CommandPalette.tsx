@@ -112,7 +112,7 @@ export function CommandPalette() {
 
   // 后端条目里由前端处理的动作
   useSignal("paletteUiAction", (a: string) => {
-    // open_artifacts / open_watch 由 SidePanel 自己订阅处理
+    // open_panels / open_watch 由 SidePanel 自己订阅处理
     if (a === "toggle_find") emitLocal("ui:toggle-find", {});
     else if (a === "toggle_pin" && hasWindow) callWindow("togglePinOnTop").catch(() => {});
     else if (a === "toggle_mini" && hasWindow) callWindow("toggleMiniMode").catch(() => {});

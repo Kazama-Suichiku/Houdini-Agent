@@ -32,6 +32,7 @@ from .mixins import (
     ControllerMarkdownMixin,
     ControllerMeshyMixin,
     ControllerPlanMixin,
+    ControllerScenePanelMixin,
     ControllerSubscriptionMixin,
     ControllerUpdaterMixin,
     ControllerWorkbenchMixin,
@@ -46,6 +47,7 @@ class Controller(
     ControllerMarkdownMixin,
     ControllerMeshyMixin,
     ControllerPlanMixin,
+    ControllerScenePanelMixin,
     ControllerSubscriptionMixin,
     ControllerUpdaterMixin,
     ControllerWorkbenchMixin,
@@ -134,8 +136,7 @@ class Controller(
     navHistoryChanged = Signal()     # 会话前后导航栈变化
     bgTasksChanged = Signal()        # 后台任务状态变化（右侧 Inspector 实时更新）
     queueChanged = Signal()          # 运行中排队发送列表变化
-    artifactsChanged = Signal()      # 会话产物（VEX/Python/Code）变化
-    artifactOpenRequested = Signal() # 请求在右侧面板打开 Artifact 预览/编辑器
+    scenePanelsData = Signal(str)    # 场景面板：当前 .hip 的面板定义 + 控件状态 / 当前值（JSON）
     projectsChanged = Signal()       # 项目工作区（.hip 绑定）变化
     watchTasksChanged = Signal()     # 定时/值班任务变化
     paletteUiAction = Signal(str)    # 命令面板触发的纯 UI 动作
@@ -173,6 +174,7 @@ class Controller(
         self._default_image_model = ""    # ""=自动（未配 Meshy Key 且已登录 Codex 时自动走 Codex，否则 Meshy GPT Image 2.6 Flare）
         self._codex_image_refreshing = False
         self._houdini_instances = []      # 多实例列表：[{port, pid, houdini, hip_name, hip_path, path, selection, active, label}]
+        self._init_scene_panels()
         self._scanning_instances = False
         self._scene_path = "/obj"
         self._scene_sel = "no selection"
@@ -1319,7 +1321,6 @@ class Controller(
         if hasattr(self, "_session_allowed_tools"):
             self._session_allowed_tools.clear()
         self._refresh_tokens()
-        self.artifactsChanged.emit()
 
     @staticmethod
     def _new_token_stats():
@@ -2798,6 +2799,8 @@ class Controller(
             # 本轮开始时在后台线程锁定当前 Houdini 实例/场景指纹，防止中途关窗重连误写到另一份 .hip
             if getattr(self._session, "bridge", None) is not None:
                 self._turn_bridge_target = self._probe_current_bridge_target()
+            # 场景面板：读当前 .hip 的面板，概况附在本轮用户消息后；重置本轮的同步记录
+            self._panels_turn_start()
             self._session.last_recalled = 0
             result = self._session.run(
                 text, model, provider, mode,
@@ -2972,6 +2975,10 @@ class Controller(
                         _hip if isinstance(res, dict) and not res.get("success") else _hip)
         except Exception:
             pass
+        try:
+            self._panels_after_tool(tool_name, kwargs, res)     # 场景面板：记下改到的范围 / 改名时改写绑定
+        except Exception as e:
+            print("[scene_panels] after tool failed:", e)
         if not internal and isinstance(res, dict):
             try:
                 from ..core import config_hooks as _ch
@@ -3791,8 +3798,7 @@ class Controller(
         # 本轮结束后，若有已完成的后台 Meshy 任务结果在排队，投递给 agent 继续
         if self._meshy_bg_feedback:
             QTimer.singleShot(0, self._flush_bg_feedback)
-        # 刷新 Artifacts 列表 + 长任务完成发桌面托盘通知 + 自动派发排队中的下一条消息
-        self.artifactsChanged.emit()
+        # 长任务完成发桌面托盘通知 + 自动派发排队中的下一条消息
         try:
             elapsed = time.monotonic() - getattr(self, "_t0", time.monotonic())
             if elapsed >= 8.0 and not err:

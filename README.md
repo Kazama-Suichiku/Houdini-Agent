@@ -69,7 +69,8 @@ User request → model → tool calls → results → more tool calls → … �
 
 ### Desktop UI
 
-- **Layout** — collapsible session sidebar, chat column, header with model / instance switcher, scene context bar, and optional right-hand panels: an **Inspector** (Houdini instance, .hip, context usage, connectors, background tasks) and an **Artifacts** panel (every VEX / Python snippet from the session in an editable view, with copy and push to a Houdini wrangle).
+- **Layout** — collapsible session sidebar, chat column, header with model / instance switcher, scene context bar, and optional right-hand panels: an **Inspector** (Houdini instance, .hip, context usage, connectors, background tasks) and **Scene panels** (see below).
+- **Scene panels** — the main way users control their scene, made for people who do not know Houdini: plain-language sliders, toggles, menus, colors, vectors and buttons bound to node / HDA parameters, grouped by purpose, with presets. A panel is stored in the .hip (user data on `/obj`), so it travels with the scene; the side bar shows the panels of the open .hip. Moving a control sets the parameter in Houdini (one undo step) and edits made in Houdini show up on the panel. A control whose node or parameter is gone turns grey with the reason; the rest keep working. The agent builds panels with the `scene-panel` skill whenever it sets up something adjustable, is told each turn which panels the scene has and which bindings are broken, keeps them in sync (`rename_node` rewrites bindings itself), and is reminded at the end of a turn when it changed nodes a panel covers without updating it.
 - **Scene feedback** — tool calls render as compact rows; node operations show created / deleted / modified nodes with **Keep / Undo**, parameter changes show old → new values, and node paths in replies are clickable links that select the node in Houdini.
 - **Confirm cards** — in confirm mode, gated tools show a card with **Allow once / Always allow this session / Deny**.
 - **Command palette** (`Ctrl+K`) — fuzzy search over commands, sessions, models, projects and scene nodes.
@@ -84,7 +85,7 @@ User request → model → tool calls → results → more tool calls → … �
 
 ## Tools
 
-93 built-in tools, plus tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
+97 built-in tools, plus tools from external MCP servers. Rarely used tools (marked ◇ below — NetworkBox, layout readback, profiling, cross-instance tools, `find_nodes_by_param`, all Meshy tools and all external MCP tools) are **deferred**: the model sees only their names in the description of `tool_search` and loads the full definitions on demand (`select:a,b` or keyword search). In Ask / Plan, `tool_search` loads read-only tools only.
 
 ### Node Operations
 
@@ -211,6 +212,15 @@ Scheduled tasks run while the app is open; a run missed while it was closed fire
 | `run_in_houdini_instance` ◇ | Run one scene tool on a specific instance |
 | `transfer_nodes_between_instances` ◇ | Copy nodes between two instances, also across Houdini versions |
 | `close_houdini_instance` ◇ | Close an instance, saving first by default |
+
+### Scene Panels
+
+| Tool | Description |
+|------|-------------|
+| `list_scene_panels` | Panels of the open .hip with control counts and broken bindings |
+| `get_scene_panel` | A panel's definition plus each control's binding status, type, range and current value |
+| `save_scene_panel` | Create or replace a panel; refused when any control's node or parameter does not exist |
+| `delete_scene_panel` | Delete a panel |
 
 ### Plan & Tasks
 
@@ -399,7 +409,7 @@ Houdini-Agent/
     ├── ui/
     │   ├── controller.py, controller_shared.py   # Controller (QObject) + ChatModel; tool routing, confirm gate
     │   ├── mixins/              # bridge, plan, Meshy, files, app tools, management, markdown, subscription,
-    │   │                        #   updater, workbench (artifacts, projects, watch tasks, palette, message actions)
+    │   │                        #   updater, workbench (projects, watch tasks, palette, message actions), scene panels
     │   ├── agent_session.py     # Session backend (AIClient + tools + history)
     │   ├── bridge_session.py    # Standalone backend: scene tools go over the bridge
     │   ├── external_app.py      # Standalone app (Houdini detection, package install, tray, Quick Window hotkey)
