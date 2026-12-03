@@ -50,9 +50,15 @@ on the panel.
 - `get_scene_panel(panel)` — full definition plus each control's binding status, type, range, menu items, current
   value. Read it before changing a panel; it prints the JSON to edit.
 - `save_scene_panel(panel)` — create, or replace the panel with the same `id`. Every `node` + `parm` must exist or
-  nothing is saved (the error lists the bad ones). Bind vectors / colors by their tuple name (`t`, `scale`, `color`),
-  menus by the parameter (values are menu tokens). Ramps are shown but edited in Houdini. Save the .hip afterwards
-  (`save_hip`) if the user wants it on disk.
+  nothing is saved (the error lists the bad ones). Save the .hip afterwards (`save_hip`) if the user wants it on disk.
+
+Control kinds (detected from the parameter, `type` normally `auto`): float / int → slider + value; vector / color →
+bind the tuple name (`t`, `scale`, `color`) for all components or one component (`ty`); toggle; menu (≤4 short
+options show as a segmented switch; values are menu tokens); string; file path; node path (with a "show in Houdini"
+button); ramp (color or float: gradient / curve preview plus editable points); button. A parameter driven by an
+expression or keyframes is shown read-only (the panel never overwrites it) — bind the parameter that drives it
+instead. Not supported: multiparm blocks (bind the count and the instances' parameters individually), button / icon
+strips.
 - `delete_scene_panel(panel)`.
 
 ```json

@@ -152,6 +152,9 @@ def _fmt_control(c: dict, st: dict) -> str:
     if not st.get("ok", True):
         return head + "  ✗ 失效：%s" % st.get("reason", "")
     bits = [st.get("kind", "?")]
+    if st.get("driven"):
+        bits.append("只读：%s（%s）——面板改不了，要改就绑定驱动它的参数" % (
+            "表达式驱动" if st["driven"] == "expression" else "关键帧动画", st.get("driven_note", "")))
     if "value" in st:
         bits.append("当前=%s" % json.dumps(st["value"], ensure_ascii=False))
     lo, hi = c.get("min", st.get("min")), c.get("max", st.get("max"))

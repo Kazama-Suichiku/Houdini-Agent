@@ -37,7 +37,13 @@ const scenePanelState = () => ({
         { id: "old", label: "灌木比例", node: "/obj/forest/shrub_old", parm: "ratio", type: "auto" },
         { id: "rebuild", label: "重建森林", node: "/obj/forest/forest1", parm: "rebuild", type: "button" }] },
       { title: "光照", controls: [
-        { id: "sunpos", label: "时间", node: "/obj/sun1", parm: "preset", type: "auto" }] }],
+        { id: "sunpos", label: "时间", node: "/obj/sun1", parm: "preset", type: "auto" },
+        { id: "skyramp", label: "天空渐变", node: "/obj/sky1", parm: "ramp", type: "auto" }] },
+      { title: "输出", controls: [
+        { id: "falloff", label: "雾气衰减", help: "从近到远的雾气浓度。", node: "/obj/fog1", parm: "falloff", type: "auto" },
+        { id: "cache", label: "缓存文件", node: "/obj/forest/cache1", parm: "file", type: "auto" },
+        { id: "cam", label: "渲染相机", node: "/out/karma1", parm: "camera", type: "auto" },
+        { id: "wind", label: "风力", node: "/obj/forest/wind1", parm: "amp", type: "auto" }] }],
     presets: [{ name: "稀疏", values: { density: 0.4 } }, { name: "茂密", values: { density: 3 } }] }],
   status: {
     height: { ok: true, kind: "float", value: scenePanelValues.height, min: 0, max: 1000 },
@@ -48,6 +54,11 @@ const scenePanelState = () => ({
     tint: { ok: true, kind: "color", value: scenePanelValues.tint },
     old: { ok: false, reason: "节点不存在" },
     rebuild: { ok: true, kind: "button" },
+    skyramp: { ok: true, kind: "ramp", ramp: { color: true, keys: [0, 0.55, 1], values: [[0.95, 0.62, 0.38], [0.55, 0.72, 0.92], [0.18, 0.32, 0.62]], basis: ["Linear", "Linear", "Linear"] } },
+    falloff: { ok: true, kind: "ramp", ramp: { color: false, keys: [0, 0.4, 1], values: [0, 0.7, 1], basis: ["Linear", "Linear", "Linear"] } },
+    cache: { ok: true, kind: "file", value: "$HIP/cache/forest.$F4.bgeo.sc" },
+    cam: { ok: true, kind: "node", value: "/obj/cam_main" },
+    wind: { ok: true, kind: "float", value: 0.35, driven: "expression", driven_note: "sin($T*2)*0.5" },
     sunpos: { ok: true, kind: "menu", value: scenePanelValues.sunpos, items: ["morning", "noon", "sunset"], labels: ["早晨", "正午", "黄昏"] },
   },
 });

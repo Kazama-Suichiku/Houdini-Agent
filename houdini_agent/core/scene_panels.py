@@ -304,8 +304,34 @@ def _kind(_t, _size):
             return "color" if _t.namingScheme() == hou.parmNamingScheme.RGBA else "vector"
         return "float" if _tt == hou.parmTemplateType.Float else "int"
     if _tt == hou.parmTemplateType.String:
+        _st = _t.stringType()
+        if _st == hou.stringParmType.FileReference:
+            return "file"
+        if _st in (hou.stringParmType.NodeReference, hou.stringParmType.NodeReferenceList):
+            return "node"
         return "string"
     return "other"
+
+def _driven(_ps):
+    """参数被表达式或关键帧驱动时返回 ("expression"|"animation", 说明)；面板上只读，免得覆盖掉。"""
+    for _x in _ps:
+        _keys = _x.keyframes()
+        if len(_keys) > 1:
+            return "animation", "%d 个关键帧" % len(_keys)
+        if _keys:
+            try:
+                _e = _x.expression()
+            except hou.OperationFailed:
+                _e = ""
+            if _e and _e.strip() not in ("", repr(_x.eval()), str(_x.eval())):
+                return "expression", _e[:120]
+    return None, ""
+
+def _ramp(_p, _t):
+    _r = _p.evalAsRamp()
+    _bases = [str(_b).split(".")[-1] for _b in _r.basis()]
+    return {"color": bool(_r.isColor()), "keys": list(_r.keys()), "values": [list(_v) if isinstance(_v, tuple) else _v for _v in _r.values()],
+            "basis": _bases}
 
 _out = {}
 for _c in _A.get("controls") or []:
@@ -323,6 +349,11 @@ for _c in _A.get("controls") or []:
           "disabled": bool(_ps[0].isDisabled()), "node_type": _n.type().name()}
     if _k in ("float", "int", "vector", "color"):
         _d["min"], _d["max"] = _t.minValue(), _t.maxValue()
+    _how, _note = _driven(_ps)
+    if _how:
+        _d["driven"], _d["driven_note"] = _how, _note
+    if _k == "ramp":
+        _d["ramp"] = _ramp(_ps[0], _t)
     if _k == "menu":
         _d["items"], _d["labels"] = list(_t.menuItems()), list(_t.menuLabels())
         _raw = _ps[0].eval()
@@ -354,8 +385,18 @@ for _s in _A.get("sets") or []:
         _v = _s.get("value")
         _t = _ps[0].parmTemplate()
         _items = tuple(getattr(_t, "menuItems", lambda: ())() or ())
+        if not _s.get("press") and any(len(_x.keyframes()) > 0 for _x in _ps):
+            _errs.append("%s.%s 由表达式或关键帧驱动，没有改（改驱动它的参数，或先在 Houdini 里删掉表达式 / 关键帧）"
+                         % (_s.get("node"), _name))
+            continue
         if _s.get("press"):
             _ps[0].pressButton()
+        elif isinstance(_v, dict) and "keys" in _v and _t.type() == hou.parmTemplateType.Ramp:
+            _cur = _ps[0].evalAsRamp()
+            _vals = [tuple(_x) if isinstance(_x, list) else _x for _x in _v["values"]]
+            _basis = [getattr(hou.rampBasis, _b, hou.rampBasis.Linear) for _b in _v.get("basis") or []] or \
+                     [_cur.basis()[0] if _cur.basis() else hou.rampBasis.Linear] * len(_vals)
+            _ps[0].set(hou.Ramp(tuple(_basis), tuple(_v["keys"]), tuple(_vals)))
         elif isinstance(_v, list):
             for _x, _y in zip(_ps, _v):
                 _x.set(_y)
