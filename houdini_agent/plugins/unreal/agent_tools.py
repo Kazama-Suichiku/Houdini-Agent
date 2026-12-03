@@ -25,9 +25,12 @@ _ROT = {"type": "array", "items": {"type": "number"}, "description": "[pitch, ya
 # Houdini Agent 辅助插件（C++，launch 时自动带上）补的、UE Python 做不到的操作，及各自的 skill
 _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制层、导入高度 / 权重文件、地形样条（道路、小径）"
                     "（ue-landscape）；unreal.HoudiniAgentEditorLibrary 把 actor 做成 Level Instance / Packed Level Actor"
-                    "（ue-world）、读帧时间 / GPU / draw call 统计（ue-lighting-render）、给 PCG 图加用户参数（ue-pcg）；"
-                    "unreal.HoudiniAgentBlueprintLibrary 往蓝图图表里加事件 / 函数调用 / 变量节点、连线、设引脚默认值（ue-blueprint）；"
-                    "unreal.HoudiniAgentNiagaraLibrary 列出 / 增删 / 改 Niagara 系统的用户参数，给组件设枚举 / 对象类型的覆盖值（ue-niagara）。")
+                    "（ue-world）、读帧时间 / GPU / draw call 统计并关掉后台降频（ue-lighting-render）、给 PCG 图加用户参数（ue-pcg）；"
+                    "unreal.HoudiniAgentBlueprintLibrary 往蓝图图表里加事件 / 函数调用 / 变量节点、连线、设引脚默认值、"
+                    "改节点属性、编译并拿到错误信息（ue-blueprint）；"
+                    "unreal.HoudiniAgentAnimGraphLibrary 在动画蓝图里建状态机、状态、带条件的转换和动画节点（ue-animation）；"
+                    "unreal.HoudiniAgentNiagaraLibrary 列出 / 增删 / 改 Niagara 系统的用户参数，给组件设枚举 / 对象类型的覆盖值，"
+                    "增删发射器和模块、设模块输入、改渲染器、编译（ue-niagara）。")
 
 TOOLS = [
     _fn("ue_status", "UE 接入状态：本机装了哪些 UE、哪些编辑器正在运行、哪些已连上 Houdini Agent Bridge、"

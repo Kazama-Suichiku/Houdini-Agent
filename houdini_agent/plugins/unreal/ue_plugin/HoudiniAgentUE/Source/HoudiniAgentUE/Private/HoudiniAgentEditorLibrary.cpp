@@ -2,6 +2,8 @@
 
 #include "DynamicRHI.h"
 #include "Editor.h"
+#include "Editor/EditorPerformanceSettings.h"
+#include "Misc/App.h"
 #include "EditorLevelUtils.h"
 #include "LevelEditorViewport.h"
 #include "Engine/Blueprint.h"
@@ -238,6 +240,20 @@ int32 UHoudiniAgentEditorLibrary::SetViewportRealtime(bool bRealtime)
 		HoudiniAgent::GLastError = TEXT("no level viewport");
 	}
 	return Count;
+}
+
+bool UHoudiniAgentEditorLibrary::SetThrottleInBackground(bool bThrottle)
+{
+	HoudiniAgent::GLastError.Reset();
+	UEditorPerformanceSettings* Settings = GetMutableDefault<UEditorPerformanceSettings>();
+	const bool bPrevious = Settings->bThrottleCPUWhenNotForeground;
+	Settings->bThrottleCPUWhenNotForeground = bThrottle;      // read every editor tick; not saved to the user's config
+	return bPrevious;
+}
+
+bool UHoudiniAgentEditorLibrary::IsEditorFocused()
+{
+	return FApp::HasFocus();
 }
 
 FHoudiniAgentFrameStats UHoudiniAgentEditorLibrary::GetFrameStats()

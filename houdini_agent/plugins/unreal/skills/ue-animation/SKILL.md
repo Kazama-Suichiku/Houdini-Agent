@@ -1,6 +1,6 @@
 ---
 name: ue-animation
-description: UE characters and animation from Python — import rigged characters / animation FBX (new or existing Skeleton, animation-only files), inspect bones / LODs / materials / sockets / sequence length, frame rate, curves and notifies, edit sequences (notifies, float curves, root motion, compression settings), IK Rig + IK Retargeter creation with auto-generated or manual retarget chains and batch retargeting (e.g. Meshy-rigged characters onto UE Mannequin animations), SkeletalMeshActor playing an animation or an Animation Blueprint, AnimBlueprint and Control Rig asset creation and their Python limits. Verified on UE 5.7.
+description: UE characters and animation from Python — import rigged characters / animation FBX (new or existing Skeleton, animation-only files), inspect bones / LODs / materials / sockets / sequence length, frame rate, curves and notifies, edit sequences (notifies, float curves, root motion, compression settings), IK Rig + IK Retargeter creation with auto-generated or manual retarget chains and batch retargeting (e.g. Meshy-rigged characters onto UE Mannequin animations), SkeletalMeshActor playing an animation or an Animation Blueprint, AnimBlueprint and Control Rig asset creation and their Python limits; with the helper plugin, AnimGraph authoring: state machines, states playing sequences / blend spaces, transitions with rules (variable compares, bools, automatic), anim nodes, node settings, compile with error messages. Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -30,6 +30,7 @@ metadata:
 | Animation Blueprint asset | `AnimBlueprintFactory` (`target_skeleton`, `parent_class`, `preview_skeletal_mesh`) + `create_asset` |
 | play in level | `SkeletalMeshActor.skeletal_mesh_component`: `override_animation_data(anim, ...)` or `set_animation_mode(ANIMATION_BLUEPRINT)` + `set_anim_instance_class(abp.generated_class())` |
 | Control Rig | `ControlRigBlueprintFactory.create_control_rig_from_skeletal_mesh_or_skeleton(mesh)`, `crb.get_hierarchy_controller()` |
+| AnimGraph / state machines (helper) | `HoudiniAgentAnimGraphLibrary.get_anim_graph / add_state_machine / add_state / find_state / set_entry_state / add_transition / set_transition_rule / get_sub_graph / get_result_node / add_anim_node / describe_state_machine`; `HoudiniAgentBlueprintLibrary.set_node_property / compile_blueprint` |
 
 ## Recipes
 
@@ -385,7 +386,7 @@ def spawn_character(mesh, location=(0, 0, 0), anim=None, anim_class=None, label=
 
 
 def create_anim_blueprint(skeleton, path, name, preview_mesh=None, parent_class=unreal.AnimInstance):
-    """Empty Animation Blueprint for a skeleton (AnimGraph nodes cannot be added from Python)."""
+    """Empty Animation Blueprint for a skeleton (AnimGraph nodes: recipe 5b, helper plugin)."""
     f = unreal.AnimBlueprintFactory()
     f.set_editor_property("target_skeleton", skeleton)
     f.set_editor_property("parent_class", parent_class)
@@ -411,7 +412,106 @@ if rendering_available():          # a headless (-nullrhi) editor crashes on ske
     assert c2.get_editor_property("anim_class") == abp.generated_class()
 -->
 
-Inspect an existing Anim Blueprint with `ANIM.get_animation_graphs(abp)` / `ANIM.get_nodes_of_class(abp, node_class, include_child_classes)`. Building state machines / blend graphs needs the editor UI.
+Inspect an existing Anim Blueprint with `ANIM.get_animation_graphs(abp)` / `ANIM.get_nodes_of_class(abp, node_class, include_child_classes)`.
+
+### 5b. AnimGraph: state machines, states, transitions (helper)
+Plain Python cannot add AnimGraph nodes. The Houdini Agent helper plugin can
+(`unreal.HoudiniAgentAnimGraphLibrary`, wiring with `unreal.HoudiniAgentBlueprintLibrary`):
+- `add_state_machine(anim_graph, name, pos, connect_to_result)` → wired to Output Pose.
+- `add_state(machine, name, animation, pos)` → a state playing a sequence / blend space (its player node is wired to the
+  state's output); the first state becomes the entry (`set_entry_state` changes it).
+- `add_transition(from, to, rule, crossfade)` — rule `"auto"` (when the state's animation is about to end), `"true"`,
+  `"bIsFalling"`, `"!bIsFalling"`, `"Speed > 10"` (`<`, `>=`, `<=`, `==`, `!=`; int or float variables). Variables must
+  exist on the Blueprint and be compiled first. `""` leaves the rule to build yourself in `get_sub_graph(transition)`
+  with the Blueprint helper (`add_variable_node`, `add_function_call_node`, `connect_pins`; the result node is
+  `get_result_node(graph)`, pin `bCanEnterTransition`).
+- `get_sub_graph(node)` opens a machine / state / transition; `add_anim_node(graph, cls, animation, pos)` adds other
+  anim nodes (`AnimGraphNode_BlendListByBool`, `AnimGraphNode_LayeredBoneBlend`, `AnimGraphNode_Slot` ...).
+- Node settings: `HoudiniAgentBlueprintLibrary.set_node_property(node, path, text)` — e.g. a transition's
+  `CrossfadeDuration`, `BlendMode`, `PriorityOrder`; a player's `Node.PlayRate`.
+- `compile_blueprint(abp)` (Blueprint helper) returns False with the compiler errors in `get_last_error()`.
+
+```python
+BEL = unreal.BlueprintEditorLibrary
+
+
+def anim_graph_helper():
+    lib = getattr(unreal, 'HoudiniAgentAnimGraphLibrary', None)
+    if lib is None:
+        raise RuntimeError('Houdini Agent helper plugin not loaded: reopen UE with ue_setup(action="launch")')
+    return lib
+
+
+def _ag(result, what):
+    if not result:
+        raise RuntimeError('%s: %s' % (what, unreal.HoudiniAgentLandscapeLibrary.get_last_error()))
+    return result
+
+
+def abp_add_variables(abp, **types):
+    """Member variables for transition rules, e.g. Speed='real', bIsFalling='bool' ('int', 'name' ...); compiles."""
+    for name, t in types.items():
+        BEL.add_member_variable(abp, name, BEL.get_basic_type_by_name(t))
+    abp_compile(abp)
+
+
+def abp_compile(abp):
+    """Compile; raises with the compiler errors. Returns the warnings text ('' when none)."""
+    _ag(unreal.HoudiniAgentBlueprintLibrary.compile_blueprint(abp), 'compile ' + abp.get_name())
+    return unreal.HoudiniAgentLandscapeLibrary.get_last_error()
+
+
+def abp_state_machine(abp, name, states, transitions=(), entry=None):
+    """State machine wired to Output Pose.
+    states: [(state_name, animation asset or None)], transitions: [(from, to, rule[, crossfade_seconds])].
+    Returns (machine_node, {state_name: state_node}, [transition_nodes])."""
+    G = anim_graph_helper()
+    graph = _ag(G.get_anim_graph(abp), 'anim graph')
+    sm = _ag(G.add_state_machine(graph, name, unreal.Vector2D(-400, 0), True), 'state machine ' + name)
+    nodes = {}
+    for i, (state, anim) in enumerate(states):
+        nodes[state] = _ag(G.add_state(sm, state, anim, unreal.Vector2D(350 * i, 250 * (i % 2))), 'state ' + state)
+    links = []
+    for t in transitions:
+        a, b, rule = t[:3]
+        links.append(_ag(G.add_transition(nodes[a], nodes[b], rule, t[3] if len(t) > 3 else 0.2), '%s -> %s' % (a, b)))
+    if entry:
+        _ag(G.set_entry_state(sm, nodes[entry]), 'entry ' + entry)
+    return sm, nodes, links
+```
+<!-- ue-check:
+if getattr(unreal, 'HoudiniAgentAnimGraphLibrary', None):
+    R = "/Game/SkillTest/ue-animation"
+    mesh = unreal.load_asset(R + "/Char/char")
+    walk = unreal.load_asset(R + "/Retargeted/MM_Walk_RTG")
+    idle = unreal.load_asset(R + "/Idle/char_idle_Anim") or walk
+    abp = create_anim_blueprint(mesh.get_editor_property("skeleton"), R + "/ABP", "ABP_Locomotion", preview_mesh=mesh)
+    abp_add_variables(abp, Speed='real', bIsFalling='bool', Mode='int')
+    sm, st, tr = abp_state_machine(abp, 'Locomotion', [('Idle', idle), ('Walk', walk), ('Fall', idle)],
+                                   [('Idle', 'Walk', 'Speed > 10'), ('Walk', 'Idle', 'Speed <= 10', 0.3),
+                                    ('Walk', 'Fall', 'bIsFalling'), ('Fall', 'Idle', '!bIsFalling'), ('Fall', 'Walk', 'Mode == 2'),
+                                    ('Idle', 'Fall', 'auto')])
+    G, B = unreal.HoudiniAgentAnimGraphLibrary, unreal.HoudiniAgentBlueprintLibrary
+    assert not G.add_transition(st['Idle'], st['Walk'], 'NoSuchVar > 1', 0.2)
+    print('bad rule ->', unreal.HoudiniAgentLandscapeLibrary.get_last_error())
+    assert B.set_node_property(tr[0], 'CrossfadeDuration', '0.45') and B.get_node_property(tr[0], 'CrossfadeDuration').startswith('0.45')
+    player = next(n for n in B.get_graph_nodes(G.get_sub_graph(st['Walk'])) if 'Player' in n.get_class().get_name())
+    print('player', player.get_class().get_name(), B.get_node_property(player, 'Node.PlayRate'))
+    assert B.set_node_property(player, 'Node.PlayRate', '1.5') and float(B.get_node_property(player, 'Node.PlayRate')) == 1.5
+    assert G.set_entry_state(sm, st['Walk']) and G.set_entry_state(sm, st['Idle'])
+    warn = abp_compile(abp)
+    desc = list(G.describe_state_machine(sm))
+    print('\n'.join(desc), '\nwarnings:', warn[:300])
+    assert desc[0] == 'entry -> Idle' and any(l.startswith('state Walk:') for l in desc)
+    assert any(l.startswith('Idle -> Walk') and '10' in l and '0.45' in l for l in desc)
+    assert any(l.startswith('Idle -> Fall [auto]') for l in desc) and sum(' -> ' in l for l in desc) == 7
+    root = G.get_result_node(G.get_anim_graph(abp))
+    assert any('Locomotion' in p for p in B.get_node_pins(root)), list(B.get_node_pins(root))
+    unreal.EditorAssetLibrary.save_loaded_asset(abp)
+    if rendering_available():
+        a = spawn_character(mesh, (400, 0, 0), anim_class=abp, label="SM_Char")
+        assert a.skeletal_mesh_component.get_editor_property("anim_class") == abp.generated_class()
+-->
 
 ### 6. Control Rig (limited)
 ```python
@@ -452,5 +552,6 @@ Python can create the asset, import bones, and add / remove / reparent bones, nu
 - `duplicate_and_retarget` writes next to the source asset (`/Engine` sources land in `/Game` root); `retarget_anims` moves the results. The source is not changed.
 - `SkeletalMeshSocket.socket_name` is read-only: add the socket, then `SkeletalMeshEditorSubsystem.rename_socket`.
 - `SkeletalMeshComponent.set_animation` only lasts for the session; `override_animation_data` is saved with the level. `set_anim_class` / `set_skeletal_mesh` are deprecated: use `set_anim_instance_class` / `set_skinned_asset_and_update`.
-- Not possible from Python: AnimGraph / state machine editing in Anim Blueprints; Control Rig solve graphs are possible only node by node.
+- Plain Python cannot edit AnimGraphs / state machines (use the helper, recipe 5b). Control Rig solve graphs are possible only node by node.
+- Transition rules read Blueprint variables: add them (`abp_add_variables`) and compile before `add_transition`, or the rule fails ("has no variable"). The variables still need to be driven (Event Blueprint Update Animation, or a parent AnimInstance class) — the helper builds the graph, not the gameplay logic.
 - Headless (`-nullrhi`) editors (5.7): FBX **export** of skeletal meshes / animations and spawning a `SkeletalMeshActor` (with mesh / animation) crash the editor — run those in a normal editor (`rendering_available()` tells them apart). FBX import, inspection, sequence editing, IK Rig / Retargeter / batch retarget, Anim Blueprint and Control Rig asset creation work headless.

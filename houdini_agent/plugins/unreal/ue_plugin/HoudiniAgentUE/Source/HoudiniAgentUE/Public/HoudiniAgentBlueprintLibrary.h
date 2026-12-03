@@ -75,4 +75,21 @@ public:
 	/** Delete a node (and its links). */
 	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Blueprint")
 	static bool RemoveNode(UEdGraphNode* Node);
+
+	/**
+	 * A node property in Unreal text form; dotted paths reach into structs: "Node.PlayRate" / "Node.bLoopAnimation" on
+	 * an anim sequence player, "CrossfadeDuration" / "BlendMode" on a state transition, "bCommentBubbleVisible" ...
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Blueprint")
+	static bool SetNodeProperty(UEdGraphNode* Node, const FString& Path, const FString& Value);
+
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Blueprint")
+	static FString GetNodeProperty(UEdGraphNode* Node, const FString& Path);
+
+	/**
+	 * Compile a Blueprint (Animation Blueprints too) and report: False when it has errors, get_last_error() then lists
+	 * them; on success get_last_error() lists the warnings, if any.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Blueprint")
+	static bool CompileBlueprint(UBlueprint* Blueprint);
 };

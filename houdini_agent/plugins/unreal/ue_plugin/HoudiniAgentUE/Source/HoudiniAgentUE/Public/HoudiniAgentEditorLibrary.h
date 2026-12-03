@@ -76,6 +76,19 @@ public:
 	static int32 SetViewportRealtime(bool bRealtime);
 
 	/**
+	 * The editor's "Use Less CPU when in Background": while another application has keyboard focus (even with the UE
+	 * window visible), the editor drops to ~3 fps and stops viewport rendering, so frame stats are meaningless.
+	 * False keeps it running at full speed. Session only (the user's saved preference is not changed). Returns the
+	 * previous value, to restore afterwards.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static bool SetThrottleInBackground(bool bThrottle);
+
+	/** Whether the editor currently has keyboard focus (what UE counts as "foreground"). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static bool IsEditorFocused();
+
+	/**
 	 * Add a user parameter to a PCG graph (Graph Settings > User Parameters). Type: bool, int32, int64, float, double,
 	 * string, name, text, vector, vector2d, rotator, transform, color, object, soft_object, class, soft_class; object
 	 * types may name a class: "soft_object:/Script/Engine.StaticMesh". DefaultValue (optional) is UE text form

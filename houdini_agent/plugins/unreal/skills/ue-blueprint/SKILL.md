@@ -28,7 +28,7 @@ metadata:
 | Variables | `BlueprintEditorLibrary.add_member_variable(bp, name, get_basic_type_by_name('real' / 'int' / 'bool' / 'string' / 'name'))`, `get_object_reference_type(cls)`, `get_struct_type(struct)`, `get_array_type(t)`, `set_blueprint_variable_instance_editable / _expose_on_spawn` |
 | Defaults | `unreal.get_default_object(bp.generated_class())` (after compile) `.set_editor_property(...)` |
 | Graphs | `BlueprintEditorLibrary.find_event_graph(bp)`, `find_graph(bp, name)`, `add_function_graph(bp, name)`, `remove_function_graph`, `remove_unused_nodes` |
-| Nodes (helper) | `HoudiniAgentBlueprintLibrary.add_event_node / add_function_call_node / add_variable_node / connect_pins / break_pin_links / set_pin_default / get_node_pins / get_graph_nodes / get_node_title / remove_node` |
+| Nodes (helper) | `HoudiniAgentBlueprintLibrary.add_event_node / add_function_call_node / add_variable_node / connect_pins / break_pin_links / set_pin_default / get_node_pins / get_graph_nodes / get_node_title / remove_node / set_node_property / get_node_property / compile_blueprint` (False + compiler errors in `get_last_error()`) |
 
 ## Recipes
 

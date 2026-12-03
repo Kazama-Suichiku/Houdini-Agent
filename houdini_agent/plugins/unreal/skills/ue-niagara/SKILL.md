@@ -1,6 +1,6 @@
 ---
 name: ue-niagara
-description: Niagara VFX and basic audio placement from UE editor Python — find systems in the asset registry, place NiagaraActors (synchronous activation), list a system's user parameters (names, types, current values), set them per actor with type checking (float/int/bool/vectors/color/quat, static mesh and texture data interfaces), what persists in the level, push Houdini point sets into array user parameters, spawn one effect per point, attach to sockets, read simulated particles back through a sim cache, duplicate/create system assets and editing a system's user parameters and typed overrides with the helper plugin, what Python cannot edit; plus wav import, AmbientSound with attenuation and MetaSound checks. Verified on UE 5.7.
+description: Niagara VFX and basic audio placement from UE editor Python — find systems in the asset registry, place NiagaraActors (synchronous activation), list a system's user parameters (names, types, current values), set them per actor with type checking (float/int/bool/vectors/color/quat, static mesh and texture data interfaces), what persists in the level, push Houdini point sets into array user parameters, spawn one effect per point, attach to sockets, read simulated particles back through a sim cache, duplicate/create system assets; with the helper plugin: a system's user parameters and typed overrides, and authoring — add / remove emitters, add / remove / disable modules in any stage, set module inputs (constants, links to parameters, dynamic inputs), renderers and their properties, compile with error messages; plus wav import, AmbientSound with attenuation and MetaSound checks. Verified on UE 5.7.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -13,10 +13,10 @@ metadata:
 ## When to use / prerequisites
 - Place and configure existing Niagara systems in a level, drive their **user parameters** (`User.*`), feed Houdini
   points into an effect, place ambient sounds. Load `ue-editor-core` first (actors, undo, asset tools).
-- Python can **not author** Niagara content: no adding emitters/modules, no editing the stack graph. Author effects in
-  the Niagara editor (or start from a template that already exposes the parameters you need) and drive them from Python.
-  A system's **user-parameter list and defaults**, and typed (enum / object) overrides on placed components, need the
-  Houdini Agent helper plugin (`unreal.HoudiniAgentNiagaraLibrary`, recipe 3b).
+- Plain Python can **not author** Niagara content (emitters, modules, the stack). The Houdini Agent helper plugin
+  (`unreal.HoudiniAgentNiagaraLibrary`) can: build a system from emitter templates, add / remove / disable modules, set
+  module inputs, edit renderers and compile (recipe 9b); and list / edit a system's user parameters and typed (enum /
+  object) overrides on placed components (recipe 3b).
 - Engine content: `/Niagara/DefaultAssets/Templates/Systems/*` (`SimpleExplosion`, `FountainLightweight`, `RadialBurst`,
   `DirectionalBurst`, ...), `/Niagara/VectorFields/VectorFieldVisualizationSystem` (bool/float/vector/quat user params).
   Plugin **ClonerEffector** (Cloners and Effectors) adds `/ClonerEffector/Systems/NS_Cloner*` with many user params incl.
@@ -37,6 +37,7 @@ metadata:
 | Data-interface params | `unreal.NiagaraFunctionLibrary.override_system_user_variable_static_mesh`, `set_texture_object`; `comp.get_data_interface(name)` |
 | Array params | `unreal.NiagaraDataInterfaceArrayFunctionLibrary.set_niagara_array_<float/vector/position/color/quat/int32/bool/...>(comp, name, list)` and `get_niagara_array_*` |
 | User parameters on the asset / typed overrides (helper) | `HoudiniAgentNiagaraLibrary.get_user_parameters / set_user_parameter_default / add_user_parameter / remove_user_parameter / set_component_parameter / get_component_parameter` |
+| Author emitters / modules / renderers (helper) | `HoudiniAgentNiagaraLibrary.get_emitters / add_emitter / remove_emitter / set_emitter_enabled / rename_emitter / get_modules / add_module / remove_module / set_module_enabled / get_module_inputs / set_module_input / get_renderers / add_renderer / remove_renderer / set_renderer_property / get_renderer_property / compile_system` |
 | Spawn helpers | `NiagaraFunctionLibrary.spawn_system_at_location(world, system, loc, ...)`, `spawn_system_attached(system, comp, socket, ...)` (components NOT saved with the level) |
 | Particle readback | `NiagaraSimCacheFunctionLibrary.create_niagara_sim_cache(world)` + `capture_niagara_sim_cache_immediate(...)` → `NiagaraSimCache.read_position_attribute(...)` |
 | Audio | `AssetImportTask` (.wav → `SoundWave`), `SoundAttenuationFactory`, `AmbientSound.audio_component.set_sound`, `MetaSoundSourceFactory` |
@@ -580,6 +581,139 @@ except Exception as ex:
     assert 'deprecated' in str(ex)
 -->
 
+### 9b. Build and edit effects: emitters, modules, inputs, renderers (helper)
+The helper edits a system the way the Niagara editor's stack does (same view model, so module inputs, links and
+dynamic inputs behave like clicks in the panel). Address things by name:
+- **Emitter**: its name in the system (`get_emitters`); `''` = the system's own stack (System Spawn / Update).
+- **Stage**: `SystemSpawn`, `SystemUpdate`, `EmitterSpawn`, `EmitterUpdate`, `ParticleSpawn`, `ParticleUpdate`.
+- **Module**: its stack name (`CurlNoiseForce`, `ScaleColor001` — what `add_module` returns) or display name.
+- **Input values** (`set_module_input`): a constant in text form (`'2.5'`, `'true'`, `'(X=0,Y=0,Z=-980)'`,
+  `'(R=1,G=0.5,B=0,A=1)'`, an enum entry); `'=User.Speed'` / `'=Particles.Age'` links to a parameter of the same type
+  (add user parameters with recipe 3b); `'dynamic:/Niagara/.../X.X'` puts a dynamic input script on it; an asset path
+  for object inputs; `''` resets to the module default. Data-interface inputs (curves, meshes) stay editor-only.
+- **Renderers**: by index; any editable property in Unreal text form (`Material`, `Meshes`, `SortMode`, `bIsEnabled` ...).
+- Edits leave the system uncompiled: `niagara_compile` compiles, reports script errors (with the messages), saves.
+
+Emitter templates: `/Niagara/DefaultAssets/Templates/Emitters/` (`Fountain`, `SimpleSpriteBurst`, `Minimal`,
+`DirectionalBurst`, `OmnidirectionalBurst`, `HangingParticulates`, `UpwardMeshBurst`, `LocationBasedRibbon`,
+`StaticBeam` ...). Modules: `/Niagara/Modules/...` — e.g. `Update/Forces/CurlNoiseForce`, `Update/Forces/Drag`,
+`Update/Forces/GravityForce`, `Update/Color/ScaleColor`, `Spawn/Velocity/AddVelocity`, `Spawn/Location/SphereLocation`,
+`Emitter/SpawnRate` (search more with the asset registry, class `NiagaraScript`).
+
+```python
+def niagara_check(ok, what):
+    if not ok:
+        raise RuntimeError('%s: %s' % (what, unreal.HoudiniAgentLandscapeLibrary.get_last_error()))
+    return ok
+
+
+def niagara_new_system(path, emitters=()):
+    """New system asset at path ('/Game/FX/NS_Sparks') with copies of emitter assets [(emitter_path, name), ...]."""
+    folder, name = path.rsplit('/', 1)
+    s = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.NiagaraSystem, unreal.NiagaraSystemFactoryNew())
+    for emitter_path, emitter_name in emitters:
+        niagara_add_emitter(s, emitter_path, emitter_name)
+    return s
+
+
+def niagara_add_emitter(system, emitter_path, name=''):
+    """Copy an emitter asset into the system. Returns its name in the system."""
+    em = unreal.load_asset(emitter_path)
+    return niagara_check(niagara_helper().add_emitter(system, em, name), 'add emitter ' + emitter_path)
+
+
+def niagara_modules(system, emitter=''):
+    """[(stage, module, enabled)] in stack order."""
+    out = []
+    for line in niagara_helper().get_modules(system, emitter):
+        stage, rest = line.split(': ', 1)
+        out.append((stage, rest.replace(' (disabled)', ''), not rest.endswith(' (disabled)')))
+    return out
+
+
+def niagara_inputs(system, emitter, module):
+    """{input: (type, value text)} of a module."""
+    out = {}
+    for line in niagara_helper().get_module_inputs(system, emitter, module):
+        name, rest = line.split(': ', 1)
+        t, v = rest.split(' = ', 1)
+        out[name] = (t, v)
+    return out
+
+
+def niagara_set_input(system, emitter, module, name, value):
+    niagara_check(niagara_helper().set_module_input(system, emitter, module, name, str(value)), 'set %s.%s' % (module, name))
+
+
+def niagara_add_module(system, emitter, stage, module_path, index=-1, **inputs):
+    """Add a module script to a stage (index -1 = last) and set inputs by name. Returns the module's stack name."""
+    script = unreal.load_asset(module_path)
+    name = niagara_check(niagara_helper().add_module(system, emitter, stage, script, index), 'add module ' + module_path)
+    for k, v in inputs.items():
+        niagara_set_input(system, emitter, name, k, v)
+    return name
+
+
+def niagara_renderer(system, emitter, index=0, **props):
+    """Set renderer properties (Unreal text form); returns {prop: value read back}."""
+    lib = niagara_helper()
+    for k, v in props.items():
+        niagara_check(lib.set_renderer_property(system, emitter, index, k, str(v)), 'renderer %s' % k)
+    return {k: lib.get_renderer_property(system, emitter, index, k) for k in props}
+
+
+def niagara_compile(system, save=True):
+    """Compile (waits); raises with the compile errors. Saves the asset."""
+    niagara_check(niagara_helper().compile_system(system), 'compile ' + system.get_name())
+    if save:
+        unreal.EditorAssetLibrary.save_loaded_asset(system)
+    return system
+```
+<!-- ue-check:
+if getattr(unreal, 'HoudiniAgentNiagaraLibrary', None):
+    L = niagara_helper()
+    s = niagara_new_system('/Game/SkillTest/ue-niagara/NS_Authored', [('/Niagara/DefaultAssets/Templates/Emitters/Fountain', 'Sparks'),
+                                                                     ('/Niagara/DefaultAssets/Templates/Emitters/SimpleSpriteBurst', '')])
+    print('emitters', list(L.get_emitters(s)))
+    assert list(L.get_emitters(s)) == ['Sparks', 'SimpleSpriteBurst']
+    mods = niagara_modules(s, 'Sparks')
+    print('modules', mods)
+    assert any(st == 'ParticleUpdate' for st, _, _ in mods) and any(st == 'EmitterUpdate' for st, _, _ in mods)
+    curl = niagara_add_module(s, 'Sparks', 'ParticleUpdate', '/Niagara/Modules/Update/Forces/CurlNoiseForce')
+    ins = niagara_inputs(s, 'Sparks', curl)
+    print(curl, ins)
+    f = next(k for k, (t, v) in ins.items() if t == 'NiagaraFloat')
+    niagara_set_input(s, 'Sparks', curl, f, 123.5)
+    assert niagara_inputs(s, 'Sparks', curl)[f][1] == '123.5'
+    niagara_set_asset_param(s, 'NoiseAmount', 40.0, add_type='float')
+    niagara_set_input(s, 'Sparks', curl, f, '=User.NoiseAmount')
+    assert niagara_inputs(s, 'Sparks', curl)[f][1] == '=User.NoiseAmount', niagara_inputs(s, 'Sparks', curl)[f]
+    try:
+        niagara_set_input(s, 'Sparks', curl, f, 'abc'); raise AssertionError('bad value accepted')
+    except RuntimeError as e:
+        print('bad ->', e)
+    drag = niagara_add_module(s, 'Sparks', 'ParticleUpdate', '/Niagara/Modules/Update/Forces/Drag', 0)
+    assert [m for st, m, _ in niagara_modules(s, 'Sparks') if st == 'ParticleUpdate'][0] == drag
+    niagara_check(L.set_module_enabled(s, 'Sparks', drag, False), 'disable')
+    assert (('ParticleUpdate', drag, False) in niagara_modules(s, 'Sparks'))
+    niagara_check(L.remove_module(s, 'Sparks', drag), 'remove')
+    assert drag not in [m for _, m, _ in niagara_modules(s, 'Sparks')]
+    print('renderers', list(L.get_renderers(s, 'Sparks')))
+    print(niagara_renderer(s, 'Sparks', 0, SortMode='ViewDistance'))
+    assert L.add_renderer(s, 'Sparks', 'nosuch') == -1
+    mi = L.add_renderer(s, 'Sparks', 'mesh')
+    rb = niagara_renderer(s, 'Sparks', mi, Meshes='((Mesh="/Engine/BasicShapes/Cube.Cube"))')
+    print('mesh renderer', mi, rb)
+    assert mi == 1 and 'Cube' in rb['Meshes']
+    niagara_check(L.remove_emitter(s, 'SimpleSpriteBurst'), 'remove emitter')
+    assert list(L.get_emitters(s)) == ['Sparks']
+    niagara_compile(s)
+    print('compiled', s.get_path_name())
+    if rendering_available():
+        a, c = niagara_spawn('/Game/SkillTest/ue-niagara/NS_Authored', unreal.Vector(0, 3000, 100), 'SKT_Authored')
+        assert c.get_asset() == s
+-->
+
 ### 10. Audio: import a wav, place an ambient sound
 `AmbientSound` plays its `audio_component` automatically (the actor's own `play/stop/fade_*` are deprecated — call them
 on the component). Attenuation: a `SoundAttenuation` asset (reusable) or per-component `override_attenuation` +
@@ -670,10 +804,13 @@ if metasound_available():
   overrides persist.
 - No Python access to a system's user-parameter list or defaults (`exposed_parameters` is not a Python property) —
   use the helper (recipe 3b); without it read names from T3D (`niagara_user_parameter_names`).
-- No emitter/module authoring: `NiagaraEmitter` properties raise "deprecated"; `NiagaraClipboardEditorScriptingUtilities`
-  only builds clipboard inputs; **never construct `unreal.NiagaraPythonEmitter()`** — `get_modules()` on it crashes the
-  editor (the class only exists inside module version-upgrade scripts).
+- Plain Python has no emitter/module authoring (use recipe 9b): `NiagaraEmitter` properties raise "deprecated";
+  `NiagaraClipboardEditorScriptingUtilities` only builds clipboard inputs; **never construct `unreal.NiagaraPythonEmitter()`**
+  — `get_modules()` on it crashes the editor (the class only exists inside module version-upgrade scripts).
 - `NiagaraDataChannelLibrary.read/write_*` are deprecated in 5.7 and need a running game world; not covered.
 - `spawn_system_at_location` / `spawn_system_attached` create transient components (on WorldSettings / the parent) that
   are not saved; use NiagaraActors for level content.
-- Data-interface defaults on the asset and adding emitters / modules need the Niagara editor (not in the helper).
+- Still Niagara-editor-only: data-interface values (curves, mesh / texture DIs) on the asset and in module inputs,
+  event handlers, simulation stages, scratch-pad modules, lightweight (stateless) emitters' settings.
+- Linking an input (`'=User.X'`) to a parameter of another type does not convert: the compile fails and
+  `niagara_compile` reports it. Module input names come from `niagara_inputs` (they differ from the display names).

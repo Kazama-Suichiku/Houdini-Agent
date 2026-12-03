@@ -31,7 +31,7 @@ import sys
 import time
 import zlib
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "houdini_agent" / "plugins" / "unreal" / "skills"
@@ -181,7 +181,27 @@ def _client(port):
     return BridgeClient(port=port)
 
 
-def ensure_editor(engine: Path, workdir: Path, port: int, gpu: bool = False) -> None:
+def free_commit_gb() -> float:
+    """系统还能提交的内存（物理内存 + 页面文件余量），GB；非 Windows 返回很大的数。"""
+    if sys.platform != "win32":
+        return 1e9
+    import ctypes
+
+    class MemStatus(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong), ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong), ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+    m = MemStatus()
+    m.dwLength = ctypes.sizeof(MemStatus)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+    return m.ullAvailPageFile / 2 ** 30
+
+
+MIN_FREE_COMMIT_GB = 24      # 测试编辑器 + 着色器编译约 10~20 GB；提交内存耗尽时用户正开着的 UE 会以「显存不足」崩溃
+
+
+def ensure_editor(engine: Path, workdir: Path, port: int, gpu: bool = False, helper: Optional[str] = None) -> None:
     from houdini_agent.plugins.unreal import setup
     proj = workdir / "proj" / "UESkillTest.uproject"
     proj.parent.mkdir(parents=True, exist_ok=True)
@@ -190,6 +210,10 @@ def ensure_editor(engine: Path, workdir: Path, port: int, gpu: bool = False) -> 
             {"Name": n, "Enabled": True} for n in PLUGINS]}, indent="\t"), encoding="utf-8")
     if _client(port).ping(timeout=1.5):
         return
+    free = free_commit_gb()
+    if free < MIN_FREE_COMMIT_GB:
+        raise SystemExit("系统可提交内存只剩 %.1f GB（< %d GB），不启动测试编辑器，免得把别的 UE / Houdini 挤崩"
+                         % (free, MIN_FREE_COMMIT_GB))
     env = dict(os.environ)
     env.update({"UE_PYTHONPATH": str(setup.boot_dir()), "HAGENT_STATE_DIR": str(workdir / "state"),
                 "HAGENT_UE_BRIDGE_PORT": str(port), "HAGENT_REPO": str(ROOT)})
@@ -197,7 +221,7 @@ def ensure_editor(engine: Path, workdir: Path, port: int, gpu: bool = False) -> 
     rhi = "-RenderOffscreen" if gpu else "-nullrhi"
     args = [str(exe), str(proj), rhi, "-unattended", "-nosplash", "-nop4"]
     eng = next((e for e in setup.find_engines() if Path(e["path"]).resolve() == engine.resolve()), None)
-    helper = setup.helper_plugin(eng) if eng else None
+    helper = helper or (setup.helper_plugin(eng) if eng else None)
     if helper is not None:
         args.append("-PLUGIN=%s" % helper)      # 与 Agent 启动 UE 时一样带上辅助插件
     subprocess.Popen(args, env=env)
@@ -223,7 +247,8 @@ def quit_editor(port: int) -> None:
     time.sleep(5)    # 进程退出、端口释放
 
 
-def run_live(skill_names, engine: Path, workdir: Path, port: int, keep: bool, gpu: bool = False) -> int:
+def run_live(skill_names, engine: Path, workdir: Path, port: int, keep: bool, gpu: bool = False,
+             helper: Optional[str] = None) -> int:
     """每个 skill 用一个新编辑器跑，互不影响（例如合并网格后同一会话里新建的 PCG 组件不再生成）。"""
     fixtures = make_fixtures(workdir / "fixtures")
     header = "import unreal\nFIXTURES = r'%s'\n" % str(fixtures).replace("\\", "/")
@@ -232,7 +257,7 @@ def run_live(skill_names, engine: Path, workdir: Path, port: int, keep: bool, gp
     for n, md in enumerate(mds):
         if n:
             quit_editor(port)
-        ensure_editor(engine, workdir, port, gpu)
+        ensure_editor(engine, workdir, port, gpu, helper)
         c = _client(port)
         c.request("execute_tool", {"name": "execute_python", "args": {"code": header + (
             "unreal.EditorLoadingAndSavingUtils.new_blank_map(False)\n"
@@ -273,13 +298,14 @@ def main():
     ap.add_argument("--workdir", default=str(Path(os.environ.get("TEMP", ".")) / "hagent_ue_skilltest"))
     ap.add_argument("--keep", action="store_true", help="跑完不关测试编辑器（下次复用）")
     ap.add_argument("--gpu", action="store_true", help="用 -RenderOffscreen（真实 GPU 渲染、无窗口）代替 -nullrhi")
+    ap.add_argument("--helper", help="辅助插件 .uplugin 路径（默认 ue_plugin_bin 里对应版本的；那份被别的编辑器占用时用 build_ue_plugin --dest 编到别处）")
     ap.add_argument("--rebuild-names")
     a = ap.parse_args()
     if a.rebuild_names:
         rebuild_names(a.rebuild_names)
         return
     if a.live:
-        sys.exit(1 if run_live(a.skills or None, Path(a.engine), Path(a.workdir), a.port, a.keep, a.gpu) else 0)
+        sys.exit(1 if run_live(a.skills or None, Path(a.engine), Path(a.workdir), a.port, a.keep, a.gpu, a.helper) else 0)
     res = check_static()
     for k, errs in res.items():
         print("\n## " + k)

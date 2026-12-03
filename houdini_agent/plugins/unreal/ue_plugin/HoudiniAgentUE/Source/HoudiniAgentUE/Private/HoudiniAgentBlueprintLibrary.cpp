@@ -13,7 +13,13 @@
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/CompilerResultsLog.h"
+#include "Kismet2/KismetEditorUtilities.h"
 #include "ScopedTransaction.h"
+#include "Runtime/Launch/Resources/Version.h"
+#if ENGINE_MINOR_VERSION >= 6
+#include "Misc/StringOutputDevice.h"      // 5.5: in Containers/UnrealString.h
+#endif
 
 #define LOCTEXT_NAMESPACE "HoudiniAgentBlueprint"
 
@@ -398,6 +404,133 @@ bool UHoudiniAgentBlueprintLibrary::RemoveNode(UEdGraphNode* Node)
 	}
 	FScopedTransaction Transaction(LOCTEXT("Remove", "Houdini Agent: Remove Node"));
 	FBlueprintEditorUtils::RemoveNode(Blueprint, Node, true);
+	return true;
+}
+
+namespace
+{
+	/** Walk "A.B.C" from a node: the leaf property, its value address, and the node's top-level property. */
+	bool ResolvePath(UEdGraphNode* Node, const FString& Path, FProperty*& OutLeaf, void*& OutAddress, FProperty*& OutTop)
+	{
+		TArray<FString> Parts;
+		Path.ParseIntoArray(Parts, TEXT("."));
+		const UStruct* Struct = Node->GetClass();
+		void* Container = Node;
+		OutTop = nullptr;
+		for (int32 i = 0; i < Parts.Num(); ++i)
+		{
+			FProperty* Property = FindFProperty<FProperty>(Struct, *Parts[i]);
+			if (!Property)
+			{
+				GLastError = FString::Printf(TEXT("%s has no property %s"), *Struct->GetName(), *Parts[i]);
+				return false;
+			}
+			if (!OutTop)
+			{
+				OutTop = Property;
+			}
+			void* Address = Property->ContainerPtrToValuePtr<void>(Container);
+			if (i == Parts.Num() - 1)
+			{
+				OutLeaf = Property;
+				OutAddress = Address;
+				return true;
+			}
+			const FStructProperty* StructProperty = CastField<FStructProperty>(Property);
+			if (!StructProperty)
+			{
+				GLastError = FString::Printf(TEXT("%s is not a struct"), *Parts[i]);
+				return false;
+			}
+			Struct = StructProperty->Struct;
+			Container = Address;
+		}
+		GLastError = TEXT("empty property path");
+		return false;
+	}
+}
+
+bool UHoudiniAgentBlueprintLibrary::SetNodeProperty(UEdGraphNode* Node, const FString& Path, const FString& Value)
+{
+	GLastError.Reset();
+	FProperty* Leaf = nullptr;
+	FProperty* Top = nullptr;
+	void* Address = nullptr;
+	if (!Node)
+	{
+		GLastError = TEXT("no node given");
+		return false;
+	}
+	if (!ResolvePath(Node, Path, Leaf, Address, Top))
+	{
+		return false;
+	}
+	FScopedTransaction Transaction(LOCTEXT("NodeProperty", "Houdini Agent: Set Node Property"));
+	Node->Modify();
+	Node->PreEditChange(Top);
+	FStringOutputDevice Errors;
+	const TCHAR* End = Leaf->ImportText_Direct(*Value, Address, Node, PPF_None, &Errors);
+	FPropertyChangedEvent Event(Leaf, EPropertyChangeType::ValueSet);
+	Event.SetActiveMemberProperty(Top);
+	Node->PostEditChangeProperty(Event);
+	if (!End || !Errors.IsEmpty())
+	{
+		GLastError = FString::Printf(TEXT("'%s' is not a valid %s: %s"), *Value, *Path, *Errors);
+		return false;
+	}
+	Touch(Node);
+	return true;
+}
+
+FString UHoudiniAgentBlueprintLibrary::GetNodeProperty(UEdGraphNode* Node, const FString& Path)
+{
+	GLastError.Reset();
+	FProperty* Leaf = nullptr;
+	FProperty* Top = nullptr;
+	void* Address = nullptr;
+	FString Out;
+	if (!Node)
+	{
+		GLastError = TEXT("no node given");
+	}
+	else if (ResolvePath(Node, Path, Leaf, Address, Top))
+	{
+		Leaf->ExportTextItem_Direct(Out, Address, nullptr, Node, PPF_None);
+	}
+	return Out;
+}
+
+bool UHoudiniAgentBlueprintLibrary::CompileBlueprint(UBlueprint* Blueprint)
+{
+	GLastError.Reset();
+	if (!Blueprint)
+	{
+		GLastError = TEXT("no Blueprint given");
+		return false;
+	}
+	FCompilerResultsLog Results;
+	Results.bSilentMode = true;
+	Results.bLogInfoOnly = false;
+	FKismetEditorUtilities::CompileBlueprint(Blueprint, EBlueprintCompileOptions::SkipGarbageCollection, &Results);
+	TArray<FString> Errors;
+	TArray<FString> Warnings;
+	for (const TSharedRef<FTokenizedMessage>& Message : Results.Messages)
+	{
+		if (Message->GetSeverity() == EMessageSeverity::Error)
+		{
+			Errors.Add(Message->ToText().ToString());
+		}
+		else if (Message->GetSeverity() == EMessageSeverity::Warning || Message->GetSeverity() == EMessageSeverity::PerformanceWarning)
+		{
+			Warnings.Add(Message->ToText().ToString());
+		}
+	}
+	if (Errors.Num() > 0 || Blueprint->Status == BS_Error)
+	{
+		GLastError = Errors.Num() ? FString::Join(Errors, TEXT("\n")) : TEXT("compile failed");
+		return false;
+	}
+	GLastError = FString::Join(Warnings, TEXT("\n"));
 	return true;
 }
 

@@ -5,10 +5,13 @@
 #include "HoudiniAgentNiagaraLibrary.generated.h"
 
 class UNiagaraComponent;
+class UNiagaraEmitter;
+class UNiagaraScript;
 class UNiagaraSystem;
 
 /**
- * Niagara user parameters the UE Python API cannot list or edit (Python: unreal.HoudiniAgentNiagaraLibrary).
+ * Niagara editing the UE Python API cannot do (Python: unreal.HoudiniAgentNiagaraLibrary): user parameters, and the
+ * system editor's stack — emitters, modules and their inputs, renderers, compiling.
  * Parameter names are given without the "User." prefix. Values use text form: numbers ("1.5", "7"), "true" /
  * "false", structs ("(X=1,Y=2,Z=3)", "(R=1,G=0,B=0,A=1)"), enum entry names, asset paths for object parameters.
  * Data interface parameters (arrays, static mesh, texture ...) are listed but not edited here.
@@ -49,4 +52,97 @@ public:
 	/** The component's current value of a user parameter (its override, else the system default), as text. */
 	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
 	static FString GetComponentParameter(UNiagaraComponent* Component, FName Name);
+
+	// ---- Emitters, modules, renderers (the system editor's stack) ----
+	// Emitter = the emitter's name in the system; None / "" = the system's own stack (System Spawn / Update).
+	// Module = the module's name in the stack ("CurlNoiseForce", "ScaleColor001") or its display name ("Curl Noise Force").
+	// Stage = SystemSpawn, SystemUpdate, EmitterSpawn, EmitterUpdate, ParticleSpawn, ParticleUpdate.
+	// Edits leave the system uncompiled: call CompileSystem at the end, then save the asset.
+
+	/** Emitter names of the system ("Name (disabled)" for disabled ones). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static TArray<FString> GetEmitters(UNiagaraSystem* System);
+
+	/**
+	 * Add a copy of an emitter asset, e.g. /Niagara/DefaultAssets/Templates/Emitters/Fountain.Fountain or one of your own.
+	 * Name is optional (default: the asset's name, made unique). Returns the emitter's name in the system.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static FString AddEmitter(UNiagaraSystem* System, UNiagaraEmitter* Emitter, FName Name);
+
+	/** Remove an emitter from the system. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool RemoveEmitter(UNiagaraSystem* System, FName Emitter);
+
+	/** Enable / disable an emitter. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool SetEmitterEnabled(UNiagaraSystem* System, FName Emitter, bool bEnabled);
+
+	/** Rename an emitter (the name is made unique in the system). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool RenameEmitter(UNiagaraSystem* System, FName Emitter, FName NewName);
+
+	/** "Stage: Module" for every module of an emitter's stack (or the system stack), in stack order; " (disabled)" if off. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static TArray<FString> GetModules(UNiagaraSystem* System, FName Emitter);
+
+	/**
+	 * Add a module script (e.g. /Niagara/Modules/Update/Forces/CurlNoiseForce.CurlNoiseForce) to a stage.
+	 * Index: position among the stage's modules, -1 = last. Returns the module's name in the stack.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static FString AddModule(UNiagaraSystem* System, FName Emitter, const FString& Stage, UNiagaraScript* Module, int32 Index = -1);
+
+	/** Remove a module from the stack (with its input overrides). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool RemoveModule(UNiagaraSystem* System, FName Emitter, const FString& Module);
+
+	/** Enable / disable a module. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool SetModuleEnabled(UNiagaraSystem* System, FName Emitter, const FString& Module, bool bEnabled);
+
+	/**
+	 * "Input: Type = value" for every input of a module. Values: a constant, "=Namespace.Param" when linked to a
+	 * parameter, "dynamic <name>" for a dynamic input, an asset path for object inputs.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static TArray<FString> GetModuleInputs(UNiagaraSystem* System, FName Emitter, const FString& Module);
+
+	/**
+	 * Set a module input (name as in GetModuleInputs). Value: a constant in text form ("2.5", "true", "(X=0,Y=0,Z=-980)",
+	 * "(R=1,G=0.5,B=0,A=1)", an enum entry); "=User.Speed" / "=Particles.Age" ... links it to a parameter of the same
+	 * type; "dynamic:/Niagara/.../SomeDynamicInput.SomeDynamicInput" sets a dynamic input; an asset path for object
+	 * inputs; "" resets the input to the module's default.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool SetModuleInput(UNiagaraSystem* System, FName Emitter, const FString& Module, const FString& Input, const FString& Value);
+
+	/** "index: RendererClass" for every renderer of an emitter (" (disabled)" if off). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static TArray<FString> GetRenderers(UNiagaraSystem* System, FName Emitter);
+
+	/**
+	 * Add a renderer: "sprite", "mesh", "ribbon", "light", "component", "decal", "volume", or a renderer class name /
+	 * path (most renderer classes are not exposed to Python as unreal.* types). Returns its index, -1 on failure.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static int32 AddRenderer(UNiagaraSystem* System, FName Emitter, const FString& RendererType);
+
+	/** Remove the renderer at Index. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool RemoveRenderer(UNiagaraSystem* System, FName Emitter, int32 Index);
+
+	/**
+	 * A renderer property in Unreal text form, e.g. Material = "/Game/M/M_Spark.M_Spark", bIsEnabled = "false",
+	 * Meshes = "((Mesh=\"/Game/SM/SM_Rock.SM_Rock\"))", SortMode = "ViewDistance". Get returns the same form.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool SetRendererProperty(UNiagaraSystem* System, FName Emitter, int32 Index, const FString& Property, const FString& Value);
+
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static FString GetRendererProperty(UNiagaraSystem* System, FName Emitter, int32 Index, const FString& Property);
+
+	/** Compile the system and wait. False if a script failed; get_last_error() then lists the compile errors. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool CompileSystem(UNiagaraSystem* System);
 };

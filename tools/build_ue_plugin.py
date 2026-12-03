@@ -6,6 +6,7 @@ launch 启动 UE 时用 -PLUGIN= 指向对应版本，不改引擎和工程。�
   python tools/build_ue_plugin.py            # 本机装的全部 UE 5.x（Epic 启动器版）
   python tools/build_ue_plugin.py 5.7 5.6    # 只编这几个版本
   python tools/build_ue_plugin.py --check    # 只检查能否编译，不替换 ue_plugin_bin（有编辑器正占用着 DLL 时用）
+  python tools/build_ue_plugin.py 5.7 --dest=D:/tmp/helper   # 装到别处（<dest>/<版本>/HoudiniAgentUE），配合 check_ue_skills --helper
 """
 
 from __future__ import annotations
@@ -23,14 +24,35 @@ SRC = ROOT / "houdini_agent" / "plugins" / "unreal" / "ue_plugin" / "HoudiniAgen
 BIN = ROOT / "houdini_agent" / "plugins" / "unreal" / "ue_plugin_bin"
 
 
-def build(engine: dict, install: bool = True) -> bool:
+def _locked(folder: Path) -> list:
+    """folder 下正被进程占用（编辑器已加载）的 DLL。"""
+    locked = []
+    for dll in folder.rglob("*.dll") if folder.is_dir() else []:
+        try:
+            with open(dll, "r+b"):
+                pass
+        except OSError:
+            locked.append(dll)
+    return locked
+
+
+def build(engine: dict, install: bool = True, bin_root: Path = BIN) -> bool:
     from houdini_agent.plugins.unreal.setup import plugin_key
     ver = plugin_key(engine["version"])
+    dest = bin_root / ver / "HoudiniAgentUE"
+    if install and _locked(dest):
+        # 先删旧目录再失败会留下没有 .uplugin 的坏目录：被占用就不动它
+        print("UE %s: %s 里的 DLL 正被运行中的编辑器加载，没有替换；关掉那个编辑器再编，"
+              "或用 --check / --dest=其他目录" % (engine["version"], dest))
+        return False
     build_bat = Path(engine["path"]) / "Engine" / "Build" / "BatchFiles" / "Build.bat"
     # 编译工具退出后有时还占着 DLL 一会儿：清理临时目录失败不算编译失败
     with tempfile.TemporaryDirectory(prefix="hagent_ueplug_", ignore_cleanup_errors=True) as tmp:
         # 像普通工程编自己的插件那样编：临时宿主工程 + Plugins/HoudiniAgentUE，直接调 Build.bat。
         # 不用 RunUAT BuildPlugin：5.6 的 BuildPlugin 把同一个插件既放进宿主工程又用 -plugin= 再传一次，UBT 认成两份后崩溃。
+        # -MaxParallelActions=4：全核并行编译每个编译进程占 1~3 GB，和开着的 UE / Houdini 一起会把提交内存顶满，
+        #   让正在用的 UE 以「显存不足」崩溃（2026-12-03 实际发生过）；插件只有几个文件，限 4 个并行慢不了多少。
+        # -NoHotReloadFromIDE：同版本的编辑器开着 Live Coding 时 UBT 会拒绝编译；这里只编临时宿主工程，不碰引擎二进制。
         host = Path(tmp) / "Host"
         out = host / "Plugins" / "HoudiniAgentUE"
         shutil.copytree(SRC, out, ignore=shutil.ignore_patterns("Binaries", "Intermediate"))
@@ -40,7 +62,7 @@ def build(engine: dict, install: bool = True) -> bool:
         log = Path(tmp) / "build.log"
         with open(log, "wb") as f:
             rc = subprocess.call([str(build_bat), "UnrealEditor", "Win64", "Development", "-Project=%s" % (host / "Host.uproject"),
-                                  "-WaitMutex", "-NoHotReload"], stdout=f, stderr=subprocess.STDOUT)
+                                  "-WaitMutex", "-NoHotReload", "-NoHotReloadFromIDE", "-MaxParallelActions=4"], stdout=f, stderr=subprocess.STDOUT)
         dlls = list((out / "Binaries" / "Win64").glob("*.dll")) if out.is_dir() else []
         if rc != 0 or not dlls:
             text = log.read_text(encoding="mbcs" if sys.platform == "win32" else "utf-8", errors="replace")
@@ -50,7 +72,6 @@ def build(engine: dict, install: bool = True) -> bool:
         if not install:
             print("UE %s: 编译通过（--check，没有替换 ue_plugin_bin）" % engine["version"])
             return True
-        dest = BIN / ver / "HoudiniAgentUE"
         if dest.exists():
             shutil.rmtree(dest)
         (dest / "Binaries" / "Win64").mkdir(parents=True)
@@ -66,12 +87,14 @@ def main():
     from houdini_agent.plugins.unreal.setup import find_engines
     args = sys.argv[1:]
     install = "--check" not in args
+    dests = [a.split("=", 1)[1] for a in args if a.startswith("--dest=")]
+    bin_root = Path(dests[0]) if dests else BIN
     want = {a for a in args if not a.startswith("--")}
     engines = [e for e in find_engines() if e["source"] == "launcher" and e["version"].startswith("5.")
                and (not want or e["version"] in want)]
     if not engines:
         sys.exit("没有找到要编译的 UE 5.x（Epic 启动器版）")
-    ok = [build(e, install) for e in engines]
+    ok = [build(e, install, bin_root) for e in engines]
     sys.exit(0 if all(ok) else 1)
 
 

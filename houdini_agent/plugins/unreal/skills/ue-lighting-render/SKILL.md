@@ -262,16 +262,24 @@ counts too, so compare before / after a change in the same editor (e.g. a Nanite
   `LevelEditorSubsystem.editor_set_viewport_realtime(True)` does NOT do this — it only removes a temporary override
   (and trips an engine ensure when there is none). An editor without a visible viewport (`-RenderOffscreen` /
   `-nullrhi`) keeps the values of its last drawn frame; GPU time is 0 headless.
+- "Foreground" for UE means keyboard focus, not visibility. While the user types in the Agent's chat window (or any
+  other app), UE counts as background even when its window is on screen: with "Use Less CPU when in Background" on
+  (the default) it drops to ~3 fps (~333 ms frames) and stops drawing viewports. `frame_stats(realtime=True)` turns
+  that throttle off for the session (`HoudiniAgentEditorLibrary.set_throttle_in_background(False)`, not saved to the
+  user's preferences; Python cannot reach EditorPerformanceSettings) — read the stats in a later call, after a few
+  frames. Do not ask the user to bring UE to the front or change preferences for this.
 
 ```python
 def frame_stats(realtime=False):
     """{'frame_ms', 'fps', 'game_ms', 'render_ms', 'rhi_ms', 'gpu_ms', 'draw_calls', 'primitives'} (helper plugin).
-    realtime=True turns the level viewport to realtime so later calls see fresh numbers."""
+    realtime=True turns the level viewport to realtime and stops the background throttle, so later calls see fresh
+    numbers even while another window has focus."""
     E = getattr(unreal, 'HoudiniAgentEditorLibrary', None)
     if E is None:
         raise RuntimeError('Houdini Agent helper plugin not loaded: reopen UE with ue_setup(action="launch")')
     if realtime:
         E.set_viewport_realtime(True)
+        E.set_throttle_in_background(False)
     s = E.get_frame_stats()
     return {'frame_ms': round(s.frame_ms, 2), 'fps': round(s.average_fps, 1), 'game_ms': round(s.game_thread_ms, 2),
             'render_ms': round(s.render_thread_ms, 2), 'rhi_ms': round(s.rhi_thread_ms, 2), 'gpu_ms': round(s.gpu_ms, 2),
