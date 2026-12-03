@@ -257,7 +257,7 @@ def test_overflow_recovery_clears_old_tool_output_so_summary_request_fits():
     limit = 20000
     out = c._recover_from_overflow(msgs, 1, limit, model='m', provider='p')
     sent = c.summary_kwargs['messages']
-    assert c._estimate_messages_tokens(sent) <= limit - c.COMPACT_SUMMARY_TOKENS
+    assert c._estimate_messages_tokens(sent) <= limit - c._summary_out_tokens(limit)
     assert any(m.get('content') == c._CLEARED_TOOL_OUTPUT for m in sent)       # 最旧的工具输出被清掉
     assert sent[-2]['content'].startswith('output 39')                          # 最近的保留
     assert out[0]['role'] == 'system' and all(m['role'] != 'system' for m in out[1:])

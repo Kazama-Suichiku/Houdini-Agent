@@ -343,7 +343,7 @@ class AIClientContextMixin:
     # ------------------------------------------------------------------
 
     COMPACT_TAIL_RATIO = 0.15       # 压缩后原样保留的最近内容，占上下文上限的比例
-    COMPACT_SUMMARY_TOKENS = 8000   # 摘要输出上限
+    COMPACT_SUMMARY_TOKENS = 20000  # 摘要输出上限（与 Claude Code 一致；8000 时长会话摘要会被截断）
     _CLEARED_TOOL_OUTPUT = "[旧的工具输出已清除，以便生成压缩摘要]"
     _SUMMARY_HEADER = (
         "[Compacted Context Summary]\n"
@@ -424,9 +424,13 @@ class AIClientContextMixin:
             return 'deepseek-v4-flash', 'deepseek'
         return mdl or 'gpt-5.2', prov or 'openai'
 
+    def _summary_out_tokens(self, context_limit: int) -> int:
+        """摘要输出预算：通常 20k；小上下文模型按上下文的 1/4 给，留出放对话的空间。"""
+        return min(self.COMPACT_SUMMARY_TOKENS, max(4000, int(context_limit) // 4))
+
     def _fit_for_summary(self, messages: list, context_limit: int, tools: Optional[list]) -> list:
         """摘要请求本身放不进上下文时（超限恢复），从最旧的工具输出开始清成占位符，直到放得下。"""
-        budget = int(context_limit) - self.COMPACT_SUMMARY_TOKENS - 2000
+        budget = int(context_limit) - self._summary_out_tokens(context_limit) - 2000
         if self._estimate_messages_tokens(messages, tools) <= budget:
             return messages
         msgs = copy.deepcopy(messages)
@@ -454,17 +458,20 @@ class AIClientContextMixin:
         self._strip_image_content(msgs, keep_recent_user=0)
         msgs = self._fit_for_summary(msgs, context_limit, tools)
         msgs = msgs + [{'role': 'user', 'content': self.COMPACT_INSTRUCTION}]
-        attempts = [(tools, enable_thinking)]
+        full = self._summary_out_tokens(context_limit)
+        attempts = [(tools, enable_thinking, full)]
         if tools:
-            attempts.append((None, enable_thinking))      # 个别代理不接受 tool_choice=none
+            attempts.append((None, enable_thinking, full))      # 个别代理不接受 tool_choice=none
         if enable_thinking:
-            attempts.append((None, False))                # 思考把输出预算用光时
-        for a_tools, a_think in attempts:
-            chunks, failed = [], False
+            attempts.append((None, False, full))                # 思考把输出预算用光时
+        if full > 8000:
+            attempts.append((None, False, 8000))                # 输出上限低于 20k 的模型会直接 400
+        for a_tools, a_think, a_max in attempts:
+            chunks, failed, finish = [], False, ''
             try:
                 for ch in self.chat_stream(
                     messages=msgs, model=model, provider=provider, temperature=0.1,
-                    max_tokens=self.COMPACT_SUMMARY_TOKENS + (8000 if a_think else 0),
+                    max_tokens=a_max + (8000 if a_think else 0),
                     tools=a_tools, tool_choice='none' if a_tools else None,
                     enable_thinking=a_think,
                 ):
@@ -474,6 +481,7 @@ class AIClientContextMixin:
                     if t == 'content':
                         chunks.append(ch.get('content', ''))
                     elif t == 'done':
+                        finish = str(ch.get('finish_reason') or '')
                         u = ch.get('usage')
                         if isinstance(u, dict) and u:
                             usage_out.clear()
@@ -492,8 +500,11 @@ class AIClientContextMixin:
                                        provider=provider, with_tools=bool(a_tools), thinking=a_think)
             text = ''.join(chunks)
             text = re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
+            if not failed and (not text or finish in ('length', 'max_tokens')):
+                agent_events.log_event("compaction_summary_incomplete", finish=finish, chars=len(text),
+                                       with_tools=bool(a_tools), thinking=a_think)
             if text and not failed:
-                if a_tools is not tools or a_think != enable_thinking:
+                if a_tools is not tools or a_think != enable_thinking or a_max != full:
                     agent_events.log_event("compaction_summary_fallback", with_tools=bool(a_tools), thinking=a_think)
                 return text
         return None
