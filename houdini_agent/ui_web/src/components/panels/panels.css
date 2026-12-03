@@ -117,7 +117,8 @@ body.sp-resizing { cursor: col-resize; user-select: none; }
 .watch-actions { display: flex; gap: 2px; flex-shrink: 0; }
 
 /* ---------------- 场景面板 ---------------- */
-.spn { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 24px; }
+.spn { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 24px; }
+.spn > * { flex-shrink: 0; }
 .spn-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .spn-title { margin: 0; flex: 1; font-size: var(--fs-lg); font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
 .spn-tabs { flex: 1; display: flex; gap: 2px; padding: 2px; background: var(--surface-2); border-radius: var(--r-md); overflow-x: auto; }
