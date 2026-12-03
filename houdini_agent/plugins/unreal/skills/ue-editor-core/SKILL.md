@@ -51,8 +51,28 @@ print(editor_world().get_name(), len(ACTORS.get_all_level_actors()))
 ## Actors
 
 ```python
+def wp_load(label=None, cls_name=None):
+    """World Partition: load the unloaded actors with this label / class name first — get_all_level_actors() only
+    sees actors in loaded cells, so a lookup would miss them (and a get-or-spawn would duplicate them)."""
+    try:
+        descs = unreal.WorldPartitionBlueprintLibrary.get_actor_descs() or []
+    except Exception:
+        return
+    guids = []
+    for d in descs:
+        cls = d.get_editor_property("native_class")
+        if (label is None or str(d.get_editor_property("label")) == label) and \
+                (cls_name is None or (cls is not None and cls.get_name() == cls_name)):
+            guids.append(d.get_editor_property("guid"))
+    if guids:
+        unreal.WorldPartitionBlueprintLibrary.load_actors(guids)
+
+
 def find_actors(label=None, cls=None, folder=None):
-    """Actors in the current level filtered by exact label, class (unreal class or name) and outliner folder prefix."""
+    """Actors in the current level filtered by exact label, class (unreal class or name) and outliner folder prefix.
+    In World Partition levels matching actors in unloaded cells are loaded first (wp_load)."""
+    if label is not None or cls is not None:
+        wp_load(label, cls if isinstance(cls, str) or cls is None else cls.__name__)
     out = []
     for a in ACTORS.get_all_level_actors():
         if label is not None and a.get_actor_label() != label:
@@ -207,7 +227,8 @@ print(for_each_with_progress(list(range(5)), acc.append, "Test"), acc)
 
 ## Pitfalls
 - `unreal.EditorLevelLibrary` and `unreal.EditorStaticMeshLibrary` still exist but are deprecated; old examples online use them. Prefer the subsystems above.
-- `get_all_level_actors()` returns actors of the persistent level and loaded sublevels / World Partition cells only (see `ue-world`).
+- **Memory: split heavy work across calls.** UE frees nothing during one `ue_execute_python` call (no garbage collection while Python runs), so importing many meshes (Nanite builds), editing master materials (every change recompiles shaders and re-registers every mesh / foliage instance using them) or rebuilding landscapes in one call piles up memory until UE crashes or the whole machine freezes. Do a few items per call, save between batches, and change a master material once (all edits, then one recompile) instead of edit-save-edit-save. The bridge refuses to start a call when the system is nearly out of memory and interrupts one that gets there; if that happens, save and ask the user to restart UE.
+- `get_all_level_actors()` returns actors of the persistent level and loaded sublevels / World Partition cells only (see `ue-world`). Look-ups by label or class must load matching unloaded actors first (`wp_load`), or a "get or spawn" helper creates duplicates.
 - Never run debug console commands from Python (`unreal.SystemLibrary.execute_console_command`): `FreezeRendering` left the 5.7 editor in a broken state and the next call crashed it; `debug crash` / `assert` / `hang`, `gpucrash` crash it on purpose. `ue_run_console_command` refuses them. Do not quit the editor yourself either.
 - Never delete the level that is open (or its folder): UE crashes. Switch first with `unreal.EditorLoadingAndSavingUtils.new_blank_map(False)` or `LEVELS.load_level(...)`.
 - Labels are not unique; names (`get_name()`) are. Look up actors by label + class + folder.

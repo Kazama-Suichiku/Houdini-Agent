@@ -208,7 +208,25 @@ def pcg_spawn_volume(label, location, size_cm, graph):
     return v, comp
 
 
+def wp_load(label=None, cls_name=None):
+    """World Partition: load the unloaded actors with this label / class name first — get_all_level_actors() only
+    sees actors in loaded cells, so a lookup would miss them (and a get-or-spawn would duplicate them)."""
+    try:
+        descs = unreal.WorldPartitionBlueprintLibrary.get_actor_descs() or []
+    except Exception:
+        return
+    guids = []
+    for d in descs:
+        cls = d.get_editor_property("native_class")
+        if (label is None or str(d.get_editor_property("label")) == label) and \
+                (cls_name is None or (cls is not None and cls.get_name() == cls_name)):
+            guids.append(d.get_editor_property("guid"))
+    if guids:
+        unreal.WorldPartitionBlueprintLibrary.load_actors(guids)
+
+
 def pcg_find_component(label):
+    wp_load(label)          # World Partition: the actor may be in an unloaded cell
     for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
         if a.get_actor_label() == label:
             return a.get_component_by_class(unreal.PCGComponent)

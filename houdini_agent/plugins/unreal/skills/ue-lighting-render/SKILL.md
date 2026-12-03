@@ -33,8 +33,26 @@ def rendering_available():
 SUN_CLASSES = (unreal.DirectionalLight, unreal.SkyAtmosphere, unreal.SkyLight, unreal.ExponentialHeightFog)
 
 
+def wp_load(label=None, cls_name=None):
+    """World Partition: load the unloaded actors with this label / class name first — get_all_level_actors() only
+    sees actors in loaded cells, so a lookup would miss them (and a get-or-spawn would duplicate them)."""
+    try:
+        descs = unreal.WorldPartitionBlueprintLibrary.get_actor_descs() or []
+    except Exception:
+        return
+    guids = []
+    for d in descs:
+        cls = d.get_editor_property("native_class")
+        if (label is None or str(d.get_editor_property("label")) == label) and \
+                (cls_name is None or (cls is not None and cls.get_name() == cls_name)):
+            guids.append(d.get_editor_property("guid"))
+    if guids:
+        unreal.WorldPartitionBlueprintLibrary.load_actors(guids)
+
+
 def _get_or_spawn(cls, label, folder="Lighting"):
     """The level's actor of this class (first found) or a new one; keeps the rig idempotent."""
+    wp_load(cls_name=cls.__name__)
     for a in ACTORS.get_all_level_actors():
         if type(a) is cls:
             return a
@@ -123,6 +141,7 @@ print(r.get_component_by_class(unreal.RectLightComponent).get_editor_property("s
 def global_post_process(exposure_ev=None, gi=None, reflections=None, bloom=None, saturation=None, vignette=None):
     """One unbound PostProcessVolume (created once). exposure_ev: manual exposure bias (fixes the auto-exposure
     flicker between screenshots); gi / reflections: 'LUMEN' | 'SCREEN_SPACE' | 'NONE'; saturation: 1.0 = neutral."""
+    wp_load(cls_name="PostProcessVolume")
     vol = next((a for a in ACTORS.get_all_level_actors() if isinstance(a, unreal.PostProcessVolume)
                 and a.get_editor_property("unbound")), None)
     if vol is None:

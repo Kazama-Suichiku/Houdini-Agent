@@ -180,17 +180,65 @@ def _all_actors():
     return list(_actor_sub().get_all_level_actors() or [])
 
 
+# ── World Partition：编辑器只加载视口附近的 actor，get_all_level_actors 只返回已加载的 ──
+
+def _wp_descs():
+    """World Partition 关卡里全部 actor 的描述（已加载和未加载）；不是 WP 关卡时为空。"""
+    try:
+        return list(unreal.WorldPartitionBlueprintLibrary.get_actor_descs() or [])
+    except Exception:
+        return []
+
+
+def _guid_key(g):
+    return g.export_text() if g is not None else ""     # Python 里 Guid 的 == 恒为 False
+
+
+def _unloaded_descs(descs=None):
+    descs = _wp_descs() if descs is None else descs
+    if not descs:
+        return []
+    loaded = set()
+    for a in _all_actors():
+        try:
+            loaded.add(_guid_key(a.get_editor_property("actor_guid")))
+        except Exception:
+            pass
+    return [d for d in descs if _guid_key(d.get_editor_property("guid")) not in loaded]
+
+
+def _desc_brief(d):
+    cls = d.get_editor_property("native_class")
+    b = d.get_editor_property("bounds")
+    c = (b.min + b.max) * 0.5
+    return {"label": str(d.get_editor_property("label")), "name": str(d.get_editor_property("name")),
+            "class": cls.get_name() if cls else "", "location": _js(c), "loaded": False}
+
+
 def _find_actors(ids):
-    """按 label / 名字 / 完整路径找 actor；返回 (找到的, 没找到的 id)。"""
+    """按 label / 名字 / 完整路径找 actor；返回 (找到的, 没找到的 id)。
+    World Partition 关卡里没加载的 actor 也找：按描述匹配后加载它（和在大纲里双击未加载的 actor 一样）。"""
     ids = [str(x) for x in (ids or []) if str(x).strip()]
-    actors = _all_actors()
-    found, missing = [], []
-    for i in ids:
-        hit = [a for a in actors if a.get_actor_label() == i or a.get_name() == i or a.get_path_name() == i]
-        if hit:
-            found.extend(x for x in hit if x not in found)
-        else:
-            missing.append(i)
+
+    def search(actors, wanted):
+        found, missing = [], []
+        for i in wanted:
+            hit = [a for a in actors if a.get_actor_label() == i or a.get_name() == i or a.get_path_name() == i]
+            if hit:
+                found.extend(x for x in hit if x not in found)
+            else:
+                missing.append(i)
+        return found, missing
+
+    found, missing = search(_all_actors(), ids)
+    if missing:
+        unloaded = _unloaded_descs()
+        guids = [d.get_editor_property("guid") for d in unloaded
+                 if str(d.get_editor_property("label")) in missing or str(d.get_editor_property("name")) in missing]
+        if guids:
+            unreal.WorldPartitionBlueprintLibrary.load_actors(guids)
+            more, missing = search(_all_actors(), missing)
+            found.extend(x for x in more if x not in found)
     return found, missing
 
 
@@ -211,6 +259,15 @@ def _load_class(name):
 
 
 # ─────────────────────────── 工具 ───────────────────────────
+
+def _wp_state():
+    descs = _wp_descs()
+    if not descs:
+        return {}
+    return {"world_partition": {"actors": len(descs), "unloaded": len(_unloaded_descs(descs)),
+                                "note": "World Partition 关卡：actor_count 只算已加载的。ue_list_actors(include_unloaded=true) 列出全部；"
+                                        "按名字操作未加载的 actor 时会自动加载它"}}
+
 
 def get_editor_state(args, stop):
     sel = list(_actor_sub().get_selected_level_actors() or [])
@@ -236,6 +293,7 @@ def get_editor_state(args, stop):
         "project": unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path()),
         "level": world.get_path_name() if world else "",
         "actor_count": len(_all_actors()),
+        **_wp_state(),
         "selected": [_actor_brief(a) for a in sel[:50]],
         "play_in_editor": pie,
         "viewport_camera": cam,
@@ -250,16 +308,29 @@ def list_actors(args, stop):
     limit = min(int(args.get("limit") or 200), MAX_LIST)
     src = _actor_sub().get_selected_level_actors() if args.get("selected_only") else _all_actors()
     out = []
+
+    def keep(b):
+        if cls and cls not in b["class"].lower():
+            return False
+        if name and name not in b["label"].lower() and name not in b["name"].lower():
+            return False
+        return not folder or b.get("folder", "").startswith(folder)
+
     for a in src or []:
         b = _actor_brief(a)
-        if cls and cls not in b["class"].lower():
-            continue
-        if name and name not in b["label"].lower() and name not in b["name"].lower():
-            continue
-        if folder and not b["folder"].startswith(folder):
-            continue
-        out.append(b)
-    return _ok({"count": len(out), "actors": out[:limit], "truncated": len(out) > limit})
+        if keep(b):
+            out.append(b)
+    res = {"count": len(out), "actors": out[:limit], "truncated": len(out) > limit}
+    if not args.get("selected_only"):
+        unloaded = [b for b in map(_desc_brief, _unloaded_descs()) if keep(b)]
+        if unloaded:
+            res["unloaded_count"] = len(unloaded)
+            if args.get("include_unloaded"):
+                res["unloaded"] = unloaded[:limit]
+            else:
+                res["note"] = ("World Partition：另有 %d 个符合条件的 actor 在未加载的区域（include_unloaded=true 列出；"
+                               "按名字操作时会自动加载）" % len(unloaded))
+    return _ok(res)
 
 
 def get_actor(args, stop):
@@ -454,6 +525,9 @@ def get_asset(args, stop):
 
 
 def import_files(args, stop):
+    refusal = _memory_refusal()
+    if refusal:
+        return _err(refusal)
     files = [str(f) for f in (args.get("files") or [])]
     if not files:
         return _err("需要 files")
@@ -488,12 +562,42 @@ def open_level(args, stop):
     return _ok({"level": _world().get_path_name()})
 
 
+def _save_wp_landscapes():
+    """World Partition 地形改过（主地形或任一分块的包未保存）时，用辅助插件把它完整保存：加载全部分块、
+    等编辑层合并完再存。只存关卡会留下没同步的分块，下次打开关卡时 UE 修补它们可能崩溃。"""
+    lib = getattr(unreal, "HoudiniAgentLandscapeLibrary", None)
+    descs = _wp_descs()
+    if lib is None or not descs or not hasattr(lib, "save_landscape"):
+        return []
+    dirty = set()
+    for pk in list(unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages() or []):
+        dirty.add(pk.get_name())
+    touched = False
+    for d in descs:
+        cls = d.get_editor_property("native_class")
+        if cls and cls.get_name() in ("Landscape", "LandscapeStreamingProxy", "LandscapeProxy")                 and str(d.get_editor_property("actor_package")) in dirty:
+            touched = True
+            break
+    out = []
+    for land in [a for a in _all_actors() if isinstance(a, unreal.Landscape)]:
+        if touched:
+            out.append({"landscape": land.get_actor_label(), "saved_packages": lib.save_landscape(land),
+                        "error": lib.get_last_error() or None})
+    return out
+
+
 def save(args, stop):
+    landscapes = _save_wp_landscapes()
     if args.get("current_level_only"):
         ok = _level_sub().save_current_level()
     else:
         ok = unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-    return _ok({"saved": bool(ok)}) if ok else _err("保存失败（可能有只读文件或被取消）")
+    if not ok:
+        return _err("保存失败（可能有只读文件或被取消）")
+    res = {"saved": True}
+    if landscapes:
+        res["landscapes"] = landscapes
+    return _ok(res)
 
 
 def run_console_command(args, stop):
@@ -588,13 +692,73 @@ def _scene_capture(location, rotation, fov, w, h, path):
         _actor_sub().destroy_actor(cap)
 
 
+# ── 内存保护：一次 Python 调用里 UE 不回收内存（导入、改主材质、重编着色器的旧数据一直堆着），
+#    连续做重操作会把系统内存吃光，UE 崩溃、整台电脑卡死（2026-12-03 实际发生过两次）。 ──
+
+MIN_FREE_GB_TO_START = 8.0      # 系统可提交内存低于它：不开始执行
+MIN_FREE_GB_WHILE_RUNNING = 5.0 # 执行中低于它：在下一行 Python 中断
+GC_AFTER_GROWTH_GB = 3.0        # 一次调用让 UE 内存涨了这么多：结束后回收一次
+
+
+def _free_commit_gb():
+    """系统还能提交的内存（物理内存 + 页面文件余量），GB；拿不到时返回 None。"""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    class _MS(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong), ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong), ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+    m = _MS()
+    m.dwLength = ctypes.sizeof(_MS)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+        return None
+    return m.ullAvailPageFile / 2 ** 30
+
+
+def _process_gb():
+    """UE 进程自己的已提交内存（Private Bytes），GB；拿不到时返回 None。"""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class _PMC(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+            (n, ctypes.c_size_t) for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                                           "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage",
+                                           "PagefileUsage", "PeakPagefileUsage", "PrivateUsage")]
+    c = _PMC()
+    c.cb = ctypes.sizeof(_PMC)
+    get = ctypes.windll.psapi.GetProcessMemoryInfo
+    get.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+    if not get(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(c), c.cb):
+        return None
+    return c.PrivateUsage / 2 ** 30
+
+
+def _memory_refusal():
+    free = _free_commit_gb()
+    if free is not None and free < MIN_FREE_GB_TO_START:
+        return ("系统内存快用光了（可提交内存只剩 %.1f GB，UE 占 %.1f GB），没有执行，免得 UE 崩溃或卡死电脑。"
+                "先保存（ue_save），再请用户关掉不用的程序或重启 UE；之后把重操作（批量导入、改主材质、重编着色器）"
+                "拆成多次调用。" % (free, _process_gb() or 0))
+    return None
+
+
 def execute_python(args, stop):
     code = str(args.get("code") or "")
     if not code.strip():
         return _err("代码为空")
+    refusal = _memory_refusal()
+    if refusal:
+        return _err(refusal)
     timeout = max(5.0, float(args.get("timeout") or 60))
     deadline = time.time() + timeout
-    last = [0.0]
+    last = [0.0, 0.0]          # 上次检查超时 / 停止，上次检查内存
+    mem0 = _process_gb()
 
     class _Interrupt(Exception):
         pass
@@ -608,6 +772,14 @@ def execute_python(args, stop):
             raise _Interrupt("代码执行超时（%.0fs），已中断。需要更久请加大 timeout。" % timeout)
         if stop.is_set():
             raise _Interrupt("用户已停止执行")
+        if now - last[1] >= 1.0:
+            last[1] = now
+            free = _free_commit_gb()
+            if free is not None and free < MIN_FREE_GB_WHILE_RUNNING:
+                raise _Interrupt(
+                    "系统内存快用光了（可提交内存只剩 %.1f GB，UE 占 %.1f GB），已中断这段代码，免得 UE 崩溃或卡死电脑。"
+                    "已执行的部分仍然生效。一次调用里 UE 不回收内存：把批量导入、改主材质、重编着色器这类重操作拆成"
+                    "多次调用，每次少做一些；继续前先 ue_save。" % (free, _process_gb() or 0))
         return tracer
 
     buf = io.StringIO()
@@ -630,6 +802,11 @@ def execute_python(args, stop):
     res = {"output": buf.getvalue()[-20000:], "execution_time": round(time.time() - t0, 2)}
     if "_result" in g:
         res["value"] = _js(g["_result"])
+    mem1 = _process_gb()
+    if mem0 is not None and mem1 is not None and mem1 - mem0 >= GC_AFTER_GROWTH_GB:
+        unreal.SystemLibrary.collect_garbage()      # 放掉这次调用里堆下的旧着色器 / 导入中间数据
+        res["memory_note"] = "这次调用让 UE 内存涨了 %.1f GB，已回收一次（现在 %.1f GB）。重操作请分批做。" % (
+            mem1 - mem0, _process_gb() or mem1)
     return _ok(res)
 
 

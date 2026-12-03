@@ -1,6 +1,7 @@
 #include "HoudiniAgentLandscapeLibrary.h"
 
 #include "Editor.h"
+#include "FileHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Landscape.h"
 #include "LandscapeEdit.h"
@@ -12,11 +13,16 @@
 #include "LandscapeSplineControlPoint.h"
 #include "LandscapeSplineSegment.h"
 #include "LandscapeSplinesComponent.h"
+#include "LandscapeStreamingProxy.h"
 #include "LandscapeSubsystem.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Runtime/Launch/Resources/Version.h"
 #include "ScopedTransaction.h"
+#include "WorldPartition/LoaderAdapter/LoaderAdapterActorList.h"
+#include "WorldPartition/WorldPartition.h"
+#include "WorldPartition/WorldPartitionActorDescInstance.h"
+#include "WorldPartition/WorldPartitionHelpers.h"
 
 #include "HoudiniAgentError.h"
 
@@ -144,8 +150,52 @@ namespace
 		return Out;
 	}
 
+	/**
+	 * World Partition: keep every landscape streaming proxy and landscape spline actor of the world loaded while the agent edits landscapes.
+	 * The editor only loads the cells around the view; edits through ULandscapeInfo (heights, weights, extent)
+	 * would silently skip unloaded proxies, and proxies loaded later must be fixed up and re-saved (UE then merges
+	 * them on load and can hit a not-yet-streamed texture). Released when the world is cleaned up.
+	 */
+	TMap<TWeakObjectPtr<UWorld>, TSharedPtr<FLoaderAdapterActorList>> GProxyLoaders;
+
+	void LoadAllProxies(ALandscape* Landscape)
+	{
+		UWorld* World = Landscape ? Landscape->GetWorld() : nullptr;
+		UWorldPartition* Partition = World ? World->GetWorldPartition() : nullptr;
+		if (!Partition)
+		{
+			return;
+		}
+		static bool bHooked = false;
+		if (!bHooked)
+		{
+			bHooked = true;
+			FWorldDelegates::OnWorldCleanup.AddLambda([](UWorld* Cleaned, bool, bool) { GProxyLoaders.Remove(Cleaned); });
+		}
+		TArray<FGuid> Guids;
+		auto Collect = [&Guids](const FWorldPartitionActorDescInstance* Desc)
+		{
+			Guids.Add(Desc->GetGuid());
+			return true;
+		};
+		FWorldPartitionHelpers::ForEachActorDescInstance<ALandscapeStreamingProxy>(Partition, Collect);
+		FWorldPartitionHelpers::ForEachActorDescInstance<ALandscapeSplineActor>(Partition, Collect);     // splines live in their own actors
+		if (Guids.Num() == 0)
+		{
+			return;
+		}
+		TSharedPtr<FLoaderAdapterActorList>& Loader = GProxyLoaders.FindOrAdd(World);
+		if (!Loader.IsValid())
+		{
+			Loader = MakeShared<FLoaderAdapterActorList>(World);
+		}
+		Loader->AddActors(Guids);
+		Loader->Load();
+	}
+
 	bool Extent(ALandscape* Landscape, int32& MinX, int32& MinY, int32& MaxX, int32& MaxY, FString& Error)
 	{
+		LoadAllProxies(Landscape);
 		ULandscapeInfo* Info = Landscape ? Landscape->GetLandscapeInfo() : nullptr;
 		if (!Info || !Info->GetLandscapeExtent(MinX, MinY, MaxX, MaxY))
 		{
@@ -158,7 +208,7 @@ namespace
 
 FString UHoudiniAgentLandscapeLibrary::GetVersion()
 {
-	return TEXT("1.4");
+	return TEXT("1.5");
 }
 
 FString UHoudiniAgentLandscapeLibrary::GetLastError()
@@ -272,6 +322,7 @@ ULandscapeLayerInfoObject* UHoudiniAgentLandscapeLibrary::AddPaintLayer(ALandsca
 		Error = TEXT("need a valid landscape and a layer name");
 		return nullptr;
 	}
+	LoadAllProxies(Landscape);
 	if (ULandscapeLayerInfoObject* Existing = Info->GetLayerInfoByName(LayerName))
 	{
 		return Existing;
@@ -326,12 +377,81 @@ bool UHoudiniAgentLandscapeLibrary::ImportWeightmap(ALandscape* Landscape, FName
 	return true;
 }
 
+int32 UHoudiniAgentLandscapeLibrary::SaveLandscape(ALandscape* Landscape)
+{
+	FString& Error = GLastError;
+	Error.Reset();
+	ULandscapeInfo* Info = Landscape ? Landscape->GetLandscapeInfo() : nullptr;
+	if (!Info)
+	{
+		Error = TEXT("not a valid landscape");
+		return -1;
+	}
+	LoadAllProxies(Landscape);
+	// Merge the edit layers now, waiting for every heightmap / weightmap to stream in (the per-frame merge does not
+	// wait, and saving before it ran would write the old final textures).
+	Landscape->ForceUpdateLayersContent();
+	TSet<UPackage*> Packages;
+	for (UPackage* Package : Info->GetModifiedPackages())
+	{
+		Packages.Add(Package);
+	}
+	Info->ForEachLandscapeProxy([&Packages](ALandscapeProxy* Proxy)
+	{
+		if (UPackage* Package = Proxy ? Proxy->GetPackage() : nullptr)
+		{
+			if (Package->IsDirty())
+			{
+				Packages.Add(Package);
+			}
+		}
+		return true;
+	});
+	for (const FLandscapeInfoLayerSettings& Layer : Info->Layers)
+	{
+		UPackage* Package = Layer.LayerInfoObj ? Layer.LayerInfoObj->GetPackage() : nullptr;
+		if (Package && Package->IsDirty())
+		{
+			Packages.Add(Package);
+		}
+	}
+	if (UPackage* Package = Landscape->GetPackage())
+	{
+		if (Package->IsDirty())
+		{
+			Packages.Add(Package);
+		}
+	}
+	TArray<UPackage*> ToSave = Packages.Array();
+	ToSave.RemoveAll([](UPackage* Package) { return Package == nullptr || Package->HasAnyFlags(RF_Transient) || Package == GetTransientPackage(); });
+	if (ToSave.Num() == 0)
+	{
+		return 0;
+	}
+	if (!UEditorLoadingAndSavingUtils::SavePackages(ToSave, false))
+	{
+		Error = TEXT("saving the landscape packages failed (read-only files / source control?)");
+		return -1;
+	}
+	return ToSave.Num();
+}
+
+FIntVector4 UHoudiniAgentLandscapeLibrary::GetLandscapeExtent(ALandscape* Landscape)
+{
+	FString& Error = GLastError;
+	Error.Reset();
+	int32 MinX = 0, MinY = 0, MaxX = -1, MaxY = -1;
+	Extent(Landscape, MinX, MinY, MaxX, MaxY, Error);
+	return FIntVector4(MinX, MinY, MaxX, MaxY);
+}
+
 TArray<ULandscapeSplineControlPoint*> UHoudiniAgentLandscapeLibrary::AddSplinePath(ALandscape* Landscape,
 	const TArray<FVector>& WorldPoints, float Width, float SideFalloff, float EndFalloff, FName PaintLayer, bool bRaiseTerrain,
 	bool bLowerTerrain, bool bClosed, UStaticMesh* Mesh)
 {
 	FString& Error = GLastError;
 	Error.Reset();
+	LoadAllProxies(Landscape);
 	TArray<ULandscapeSplineControlPoint*> Points;
 	ULandscapeInfo* Info = Landscape ? Landscape->GetLandscapeInfo() : nullptr;
 	UWorld* World = Landscape ? Landscape->GetWorld() : nullptr;
@@ -434,6 +554,7 @@ TArray<ULandscapeSplineControlPoint*> UHoudiniAgentLandscapeLibrary::AddSplinePa
 
 int32 UHoudiniAgentLandscapeLibrary::UpdateSplines(ALandscape* Landscape)
 {
+	LoadAllProxies(Landscape);
 	FString& Error = GLastError;
 	Error.Reset();
 	if (!Landscape || !Landscape->GetLandscapeInfo())
@@ -463,6 +584,7 @@ int32 UHoudiniAgentLandscapeLibrary::UpdateSplines(ALandscape* Landscape)
 
 TArray<ULandscapeSplineSegment*> UHoudiniAgentLandscapeLibrary::GetSplineSegments(ALandscape* Landscape)
 {
+	LoadAllProxies(Landscape);
 	GLastError.Reset();
 	TArray<ULandscapeSplineSegment*> Segments;
 	if (!Landscape)
@@ -485,6 +607,7 @@ TArray<ULandscapeSplineSegment*> UHoudiniAgentLandscapeLibrary::GetSplineSegment
 
 TArray<ULandscapeSplineControlPoint*> UHoudiniAgentLandscapeLibrary::GetSplineControlPoints(ALandscape* Landscape)
 {
+	LoadAllProxies(Landscape);
 	GLastError.Reset();
 	TArray<ULandscapeSplineControlPoint*> Points;
 	if (!Landscape)

@@ -67,11 +67,15 @@ TOOLS = [
          "disable": {"type": "array", "items": {"type": "string"}},
          "restart": {"type": "boolean", "description": "改完后重启编辑器使其生效，默认 true"},
          "project": {"type": "string", "description": "没有连着的 UE 时，直接给 .uproject 路径（只改文件，不重启）"}}),
-    _fn("ue_get_editor_state", "UE 编辑器当前状态：引擎版本、工程、当前关卡、actor 数、选中的 actor、是否在 PIE、视口相机、未保存的包。"),
-    _fn("ue_list_actors", "列出当前关卡的 actor（label、类、位置、大纲文件夹），可按类名 / 名字 / 文件夹过滤。",
+    _fn("ue_get_editor_state", "UE 编辑器当前状态：引擎版本、工程、当前关卡、actor 数、选中的 actor、是否在 PIE、视口相机、未保存的包；"
+        "World Partition 关卡另给全部 / 未加载的 actor 数。"),
+    _fn("ue_list_actors", "列出当前关卡的 actor（label、类、位置、大纲文件夹），可按类名 / 名字 / 文件夹过滤。"
+        "World Partition 关卡里编辑器只加载视口附近的 actor：结果另报 unloaded_count，include_unloaded=true 时列出它们"
+        "（loaded=false）；按名字查看 / 修改 / 删除未加载的 actor 时会自动加载它。",
         {"class_filter": {"type": "string", "description": "类名包含此文本，如 StaticMeshActor、Light"},
          "name_filter": {"type": "string"}, "folder": {"type": "string", "description": "大纲文件夹前缀"},
-         "selected_only": {"type": "boolean"}, "limit": {"type": "integer", "description": "默认 200，最多 500"}}),
+         "selected_only": {"type": "boolean"}, "include_unloaded": {"type": "boolean", "description": "World Partition：也列出未加载的 actor"},
+         "limit": {"type": "integer", "description": "默认 200，最多 500"}}),
     _fn("ue_get_actor", "一个 actor 的详情：变换、包围盒、组件（静态网格与材质），以及 properties 里点名的属性值。",
         {"actor": {"type": "string"}, "properties": {"type": "array", "items": {"type": "string"},
                                                       "description": "要读的属性名（snake_case，如 mobility、intensity）"}},
@@ -108,7 +112,8 @@ TOOLS = [
          "replace": {"type": "boolean", "description": "覆盖同名资产，默认 true"},
          "save": {"type": "boolean", "description": "导入后保存资产，默认 true"}}, ["files"]),
     _fn("ue_open_level", "打开关卡（如 /Game/Maps/Forest）。", {"level_path": {"type": "string"}}, ["level_path"]),
-    _fn("ue_save", "保存：默认保存全部未保存的关卡与资产；current_level_only=true 只存当前关卡。",
+    _fn("ue_save", "保存：默认保存全部未保存的关卡与资产；current_level_only=true 只存当前关卡。"
+        "World Partition 关卡里地形有改动时，先用辅助插件加载地形全部分块、合并后一起保存（只存加载着的分块会让下次打开关卡时 UE 修补分块而崩溃）。",
         {"current_level_only": {"type": "boolean"}}),
     _fn("ue_run_console_command", "执行 UE 控制台命令（如 stat fps、r.ScreenPercentage 50）。会弄崩或卡死编辑器的调试命令"
         "（FreezeRendering、debug crash / assert / hang、gpucrash 等）和退出编辑器的命令会被拒绝。",
@@ -138,7 +143,9 @@ TOOLS = [
     _fn("ue_execute_python", "在 UE 编辑器里执行 Python（已 import unreal），print 输出与 _result 变量的值会返回。"
         "UE 自带的 Python 只有标准库和 unreal，没有 numpy / PIL 等第三方库：数组、图像处理放到 Houdini 里做"
         "（execute_python，Houdini 有 numpy），写成文件再让 UE 读或导入；UE 里读二进制用 struct / array。"
-        "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。其它 ue_* 工具做不到时再用它；"
+        "整段是一个撤销事务。到 timeout 或用户按停止时在下一行 Python 处中断。"
+        "一次调用里 UE 不回收内存：批量导入、改主材质、重建地形这类重操作要分多次调用、每次少做一些，"
+        "否则会把系统内存吃光让 UE 崩溃甚至卡死电脑（系统内存快用光时会拒绝执行或中途中断）。其它 ue_* 工具做不到时再用它；"
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
         "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
         "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片 / "

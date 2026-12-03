@@ -47,6 +47,9 @@ quads_per_section, material, label, grid_size_in_components)` builds it like Lan
   sections 1 or 2): 253 = 4×(1×63)+1, 505 = 4×(2×63)+1, 1009 = 8×126+1, 2017 = 16×126+1.
 - `location` is the corner (vertex 0,0); `scale` = (cm per quad X, Y, Z scale) — see recipe 4.
 - World Partition levels: split into streaming proxies of `grid_size_in_components` (2 is what Landscape mode uses).
+  The editor loads only the proxies around the view. The helper's landscape calls (layers, heights, weights,
+  splines, `get_landscape_extent`) first load **all** proxies of the level, so they cover the whole landscape; after
+  changing a landscape, save it with `ls_save` (recipe 1f) — not just the level.
 - Every call returns its result (None / False on failure); `get_last_error()` says why.
 Without the helper (`spawn_actor_from_class(unreal.Landscape)` only gives a useless `LandscapePlaceholder`): a new
 level from the `OpenWorld` template contains a 2017×2017 World Partition landscape (1 `Landscape` + 64
@@ -114,8 +117,15 @@ def ls_new_level_with_landscape(level_path):
 
 
 def ls_info(landscape=None):
-    """Size in vertices from the proxies' bounds, location, scale, tile count."""
+    """Size in vertices (whole landscape, loaded or not), location, scale, tile count."""
     landscape = landscape or ls_find_landscape()
+    lib = getattr(unreal, 'HoudiniAgentLandscapeLibrary', None)
+    if lib is not None:
+        e = lib.get_landscape_extent(landscape)        # loads every World Partition proxy first
+        s = landscape.get_actor_scale3d()
+        return {'verts_x': e.z - e.x + 1, 'verts_y': e.w - e.y + 1, 'location': landscape.get_actor_location(),
+                'scale': s, 'proxies': len(ls_proxies()) - 1,
+                'components': sum(len(p.get_components_by_class(unreal.LandscapeComponent)) for p in ls_proxies())}
     lo, hi = None, None
     for p in ls_proxies():
         o, e = p.get_actor_bounds(False)
@@ -289,6 +299,51 @@ assert len(pts) == 3 and ls_update_splines(land) == 3
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level('/Game/SkillTest/ue-landscape/Maps/LS_SkillTest')
 -->
 <!-- ue-wait: 5 -->
+
+### 1f. Save a landscape (World Partition: all proxies)
+In a World Partition level the landscape is the parent `Landscape` plus one `LandscapeStreamingProxy` package per
+tile, and the editor only loads the tiles around the view. Changing the material or layers on the parent and then
+saving the level leaves the unloaded tiles with the old settings: the next time UE opens the level it fixes them up
+("shared properties out of sync … resave"), re-merges their edit layers while their textures are still streaming in,
+and can crash (`LandscapeEditLayers.cpp` assertion `IsFullyStreamedIn`). `save_landscape` loads every tile, merges
+the edit layers waiting for all textures, and saves the landscape, every changed tile and new layer info assets
+(no dialogs). Call it after any landscape change: material, paint layers, heights, weights, splines.
+
+```python
+def ls_save(landscape=None):
+    """Load all proxies, merge, save landscape + changed proxies + layer infos. Returns the number of packages saved."""
+    landscape = landscape or ls_find_landscape()
+    n = ls_helper().save_landscape(landscape)
+    if n < 0:
+        raise RuntimeError('save_landscape: ' + ls_helper().get_last_error())
+    return n
+```
+<!-- ue-check:
+WP = '/Game/SkillTest/ue-landscape/Maps/LS_WPSave'
+land = ls_new_level_with_landscape(WP)
+unreal.EditorLoadingAndSavingUtils.save_current_level()
+unreal.EditorLoadingAndSavingUtils.load_map(WP)
+land = ls_find_landscape()
+at_open = len(ls_actors(unreal.LandscapeStreamingProxy))
+info = ls_info(land)
+print('tiles loaded at open', at_open, '-> after get_landscape_extent', len(ls_actors(unreal.LandscapeStreamingProxy)), info['verts_x'], info['verts_y'])
+assert info['verts_x'] == 2017 and len(ls_actors(unreal.LandscapeStreamingProxy)) == 64
+ls_add_paint_layers(land, ['Grass'])
+w = os.path.join(tempfile.gettempdir(), 'ls_skill_grass.r8')
+with open(w, 'wb') as f:
+    f.write(bytes([200]) * (2017 * 2017))
+ls_import_weights(land, {'Grass': w})
+land.set_editor_property('landscape_material', unreal.load_asset('/Engine/EngineMaterials/WorldGridMaterial'))
+saved = ls_save(land)
+print('saved packages', saved)
+assert saved > 0
+unreal.EditorLoadingAndSavingUtils.load_map(WP)
+land = ls_find_landscape()
+again = ls_save(land)
+mats = {p.get_editor_property('landscape_material').get_name() for p in ls_actors(unreal.LandscapeStreamingProxy)}
+print('after reopening: packages to save', again, 'tile materials', mats)
+assert mats == {'WorldGridMaterial'}
+-->
 
 ### 2. Read heights and convert height values
 Heightmap values are uint16; `32768` is local Z = 0. `world_z = actor_z + (h - 32768) / 128 * scale_z`
@@ -572,7 +627,11 @@ assert ls_find_landscape() is None
 - `editor_apply_spline` with the default `edit_layer_name=None` fails on edit-layer landscapes (all 5.7
   landscapes) — pass the edit layer name (template: `'Layer'`).
 - WP landscapes: parent `Landscape` has 0 components; MID parameter setters and per-component reads must loop
-  over `LandscapeStreamingProxy` actors. `landscape_material` set on the parent propagates.
+  over `LandscapeStreamingProxy` actors. `landscape_material` set on the parent propagates — to loaded tiles only;
+  save with `ls_save` (recipe 1f) so the other tiles get it too.
+- WP landscapes: the editor loads only the tiles near the view, so sizes from the loaded proxies' bounds, and
+  `ULandscapeInfo` edits, cover part of the landscape. The helper loads all tiles first; `get_landscape_extent`
+  gives the whole size.
 - Line traces also hit water bodies and other meshes — pass ignore lists.
 - `spawn_actor_from_class(unreal.Landscape)` → `LandscapePlaceholder`, useless from Python.
 - PCG in headless (`-nullrhi`) editors only: after an `AssetImportTask` import or `merge_static_mesh_actors`, PCG components created later in that session never generate (`generated` and `generation_in_progress` stay False; older components keep working). A normal editor (D3D12) is not affected — verified.

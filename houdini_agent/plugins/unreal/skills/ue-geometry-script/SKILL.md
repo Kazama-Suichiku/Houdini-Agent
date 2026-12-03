@@ -373,6 +373,11 @@ def preview_actor(mesh, label="GS_Preview", loc=(0, 0, 0), material=None):
     if "-nullrhi" in unreal.SystemLibrary.get_command_line().lower():
         raise RuntimeError("DynamicMeshActor crashes UE 5.7 under -nullrhi; bake_static_mesh() instead")
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    try:        # World Partition: load an unloaded actor with this label instead of spawning a second one
+        unreal.WorldPartitionBlueprintLibrary.load_actors([d.get_editor_property("guid") for d in unreal.WorldPartitionBlueprintLibrary.get_actor_descs() or []
+                                                           if str(d.get_editor_property("label")) == label])
+    except Exception:
+        pass
     actor = next((a for a in actors.get_all_level_actors() if a.get_actor_label() == label), None)
     if actor is None:
         actor = actors.spawn_actor_from_class(unreal.DynamicMeshActor, unreal.Vector(*loc))

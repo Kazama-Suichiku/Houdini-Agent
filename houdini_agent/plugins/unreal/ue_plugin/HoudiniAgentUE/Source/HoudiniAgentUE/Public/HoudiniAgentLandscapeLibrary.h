@@ -59,6 +59,20 @@ public:
 	static bool ImportWeightmap(ALandscape* Landscape, FName LayerName, const FString& WeightFile);
 
 	/**
+	 * Save a landscape completely: in a World Partition level, first load all of its streaming proxies (the editor
+	 * only loads the cells around the view, and unloaded proxies keep their old material / layers until they are
+	 * re-saved), wait for the edit layers to merge with every texture streamed in, then save the landscape, every
+	 * proxy that changed and new layer info assets — without dialogs. Returns the number of packages saved (-1 on
+	 * failure). Call it after changing a landscape's material, layers, heights or weights.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Landscape")
+	static int32 SaveLandscape(ALandscape* Landscape);
+
+	/** The whole landscape extent in vertices "MinX MinY MaxX MaxY" (all proxies, loaded or not). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Landscape")
+	static FIntVector4 GetLandscapeExtent(ALandscape* Landscape);
+
+	/**
 	 * Add a landscape spline (road / path / river bed) through WorldPoints, like the Splines tool: one control point
 	 * per point, joined in order (bClosed also joins last → first), rotations and tangents auto-computed.
 	 * Width / falloffs are in cm. PaintLayer (optional) is painted under the spline; bRaiseTerrain / bLowerTerrain
