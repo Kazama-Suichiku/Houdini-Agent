@@ -6,6 +6,7 @@ import { App } from "./App";
 import { QuickWindow } from "./quick/QuickWindow";
 import { HoudiniPicker } from "./picker/HoudiniPicker";
 import { ThemeSync } from "./ThemeSync";
+import { TitleTooltips } from "./components/ui";
 import { connect, onEvent } from "./bridge";
 import { useApp } from "./store";
 
@@ -22,6 +23,7 @@ if (route) document.documentElement.classList.add(`route-${route}`);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeSync />
+    <TitleTooltips />
     {route === "quick" ? <QuickWindow /> : route === "picker" ? <HoudiniPicker /> : <App />}
   </StrictMode>,
 );

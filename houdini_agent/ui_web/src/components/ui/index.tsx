@@ -9,6 +9,85 @@ import "./ui.css";
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export { cx };
 
+/* ---------------- 原生 title → 主题提示 ---------------- */
+// 浏览器原生 title 提示是系统白底样式，和界面不搭。全局接管：悬停到带 title 的元素时先把 title
+// 挪走（不让原生提示出来），延迟后用 .ui-tip 显示；离开时还原。新代码直接写 title 也会自动统一。
+export function TitleTooltips() {
+  const [tip, setTip] = useState<{ text: string; x: number; y: number; b: number } | null>(null);
+  useEffect(() => {
+    let timer = 0;
+    let cur: HTMLElement | null = null;
+    const restore = () => {
+      if (cur && cur.dataset.hTitle !== undefined) {
+        cur.setAttribute("title", cur.dataset.hTitle);
+        delete cur.dataset.hTitle;
+      }
+      cur = null;
+    };
+    const close = () => {
+      window.clearTimeout(timer);
+      setTip(null);
+    };
+    const over = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t || !(t instanceof Element)) return;
+      if (cur && cur.contains(t)) return;
+      const el = t.closest("[title]") as HTMLElement | null;
+      close();
+      restore();
+      const text = el?.getAttribute("title") || "";
+      if (!el || !text.trim()) return;
+      cur = el;
+      el.dataset.hTitle = text;
+      el.removeAttribute("title");
+      timer = window.setTimeout(() => {
+        if (cur !== el || !el.isConnected) return;
+        const r = el.getBoundingClientRect();
+        setTip({ text, x: r.left + r.width / 2, y: r.top, b: r.bottom });
+      }, 400);
+    };
+    const out = (e: MouseEvent) => {
+      if (cur && !(e.relatedTarget instanceof Node && cur.contains(e.relatedTarget))) {
+        close();
+        restore();
+      }
+    };
+    document.addEventListener("mouseover", over, true);
+    document.addEventListener("mouseout", out, true);
+    document.addEventListener("mousedown", close, true);
+    document.addEventListener("scroll", close, true);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("mouseover", over, true);
+      document.removeEventListener("mouseout", out, true);
+      document.removeEventListener("mousedown", close, true);
+      document.removeEventListener("scroll", close, true);
+      window.removeEventListener("blur", close);
+      close();
+      restore();
+    };
+  }, []);
+  return tip ? <FloatingTip {...tip} /> : null;
+}
+
+/** 贴着锚点上方显示；左右超出窗口时挪回来，上方放不下时翻到下方。 */
+function FloatingTip({ text, x, y, b }: { text: string; x: number; y: number; b: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [st, setSt] = useState<CSSProperties>({ left: x, top: y, visibility: "hidden" });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const w = el.offsetWidth, h = el.offsetHeight, m = 8;
+    const left = Math.min(Math.max(x - w / 2, m), window.innerWidth - w - m);
+    const top = y - h - 6 >= m ? y - h - 6 : b + 6;
+    setSt({ left, top });
+  }, [x, y, b, text]);
+  return createPortal(
+    <div ref={ref} className="ui-tip ui-tip-wrap" style={st} role="tooltip"><span>{text}</span></div>,
+    document.body,
+  );
+}
+
 /* ---------------- Tooltip ---------------- */
 
 type Side = "top" | "bottom" | "left" | "right";

@@ -8,6 +8,7 @@
   box-shadow: var(--shadow-md);
   animation: ui-fade var(--dur-fast) var(--ease);
 }
+.ui-tip-wrap { white-space: pre-line; overflow-wrap: anywhere; }
 .ui-tip-top { transform: translate(-50%, calc(-100% - 6px)); }
 .ui-tip-bottom { transform: translate(-50%, 6px); }
 .ui-tip-left { transform: translate(calc(-100% - 6px), -50%); }

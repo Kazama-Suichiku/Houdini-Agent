@@ -141,9 +141,9 @@ function ControlRow({ c, st, lang, onSet, onPress, onRemove }: {
   const where = `${c.node} · ${c.parm}`;
   if (st && !st.ok) {
     return (
-      <div className="spn-row is-broken" title={where}>
+      <div className="spn-row is-broken">
         <div className="spn-line">
-          <span className="spn-label">{c.label}</span>
+          <Tooltip label={where}><span className="spn-label">{c.label}</span></Tooltip>
           <button className="spn-link" onClick={onRemove}>{t(lang, "移除", "Remove")}</button>
         </div>
         <div className="spn-help spn-warn"><AlertTriangle size={11} />{st.reason} · {where}</div>
@@ -152,17 +152,17 @@ function ControlRow({ c, st, lang, onSet, onPress, onRemove }: {
   }
   if (kind === "button") {
     return (
-      <div className="spn-row" title={where}>
-        <button className="spn-action" onClick={onPress} disabled={!st || st.disabled}><Play size={12} />{c.label}</button>
+      <div className="spn-row">
+        <Tooltip label={where}><button className="spn-action" onClick={onPress} disabled={!st || st.disabled}><Play size={12} />{c.label}</button></Tooltip>
         {c.help && <div className="spn-help">{c.help}</div>}
       </div>
     );
   }
   if (st?.driven) {
     return (
-      <div className="spn-row is-driven" title={where}>
+      <div className="spn-row is-driven">
         <div className="spn-line">
-          <span className="spn-label">{c.label}</span>
+          <Tooltip label={where}><span className="spn-label">{c.label}</span></Tooltip>
           <span className="spn-readonly">{fmtValue(st.value)}</span>
         </div>
         <div className="spn-help"><Lock size={11} />{st.driven === "expression"
@@ -173,9 +173,9 @@ function ControlRow({ c, st, lang, onSet, onPress, onRemove }: {
   }
   const inline = kind === "toggle" || kind === "color";
   return (
-    <div className={cx("spn-row", st?.disabled && "is-disabled")} title={where}>
+    <div className={cx("spn-row", st?.disabled && "is-disabled")}>
       <div className="spn-line">
-        <span className="spn-label">{c.label}</span>
+        <Tooltip label={where}><span className="spn-label">{c.label}</span></Tooltip>
         {st && inline && <Widget kind={kind} c={c} st={st} lang={lang} onSet={onSet} />}
         {st && (kind === "float" || kind === "int") && <ValueField st={st} isInt={kind === "int"} onSet={onSet} />}
         {!st && <span className="spn-help">…</span>}
