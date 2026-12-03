@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Any, Dict
 
@@ -35,7 +36,9 @@ _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制�
 TOOLS = [
     _fn("ue_status", "UE 接入状态：本机装了哪些 UE、哪些编辑器正在运行、哪些已连上 Houdini Agent Bridge、"
         "UE_PYTHONPATH 是否已配置。连不上 UE 时先调它，按 advice 用 ue_setup。"
-        "做 UE 里的任务前先 run_skill('ue-editor-core')（UE Python 的基础约定与已弃用接口）。"),
+        "做 UE 里的任务前先 run_skill('ue-editor-core')（UE Python 的基础约定与已弃用接口）。"
+        "result.debug 给出工程日志、崩溃报告、本机引擎源码目录：UE 出错、崩溃、行为异常时 run_skill('ue-debug')，"
+        "从源码层面找原因。"),
     _fn("ue_setup", "让 UE 接入 Houdini Agent。action=launch：用合适的引擎打开工程（只给这个进程加载 Bridge）；"
         "工程路径不知道时先看 ue_status 的 recent_projects（最近打开过的工程），不要在磁盘上搜。"
         "action=list_templates：列出引擎自带的纯蓝图工程模板；action=create_project：从模板新建工程"
@@ -149,7 +152,7 @@ TOOLS = [
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
         "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
         "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片 / "
-        "ue-blueprint 蓝图 / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频），"
+        "ue-blueprint 蓝图 / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频 / ue-debug 出错时查日志与引擎源码），"
         "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。"
         "UE Python 本身做不到的操作用 Houdini Agent 辅助插件（ue_status 显示它是否已加载）：" + _HELPER_FEATURES,
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
@@ -192,6 +195,37 @@ _NOT_CONNECTED = ("没有连上 UE 编辑器（没有带 Houdini Agent Bridge �
                   "再用 ue_setup：action=launch 打开工程，或 action=install_env 后让用户重新打开 UE。")
 
 
+def _debug_paths(engines, bridges, recent) -> Dict[str, Any]:
+    """排查 UE 问题要看的地方（不依赖 UE 在运行，崩溃后也能用）：工程日志、崩溃报告、引擎源码、编辑器调试符号。
+    工程取当前连着的 UE，没有就取最近打开的工程。"""
+    act = next((b for b in bridges if b.get("active")), bridges[0] if bridges else None)
+    project = str((act or {}).get("project") or (recent[0]["path"] if recent else ""))
+    ver = str((act or {}).get("engine") or (recent[0].get("engine") if recent else "") or "")
+    ver = ".".join(ver.split("-")[0].split(".")[:2])
+    if not project:
+        return {}
+    project = os.path.normpath(project)
+    pdir = os.path.dirname(project)
+    out: Dict[str, Any] = {"project": project, "logs_dir": os.path.join(pdir, "Saved", "Logs")}
+    crash_root = os.path.join(pdir, "Saved", "Crashes")
+    try:
+        crashes = sorted((e for e in os.scandir(crash_root) if e.is_dir()), key=lambda e: e.stat().st_mtime, reverse=True)
+        out["recent_crashes"] = [{"dir": e.path, "time": time.strftime("%Y-%m-%d %H:%M", time.localtime(e.stat().st_mtime))}
+                                 for e in crashes[:5]]
+    except OSError:
+        out["recent_crashes"] = []
+    eng = next((e for e in engines if e.get("version") == ver and e.get("source") == "launcher"), None) or \
+        next((e for e in engines if e.get("version") == ver), None)
+    if eng:
+        src = os.path.join(eng["path"], "Engine", "Source")
+        out["engine_source"] = src if os.path.isdir(src) else ""
+        out["editor_symbols"] = os.path.isfile(os.path.join(eng["path"], "Engine", "Binaries", "Win64",
+                                                            "UnrealEditor-UnrealEd.pdb"))
+    out["how"] = ("怀疑是引擎 bug 或想知道引擎为什么这样做时：run_skill('ue-debug')，"
+                  "按日志里的报错原文在 engine_source 里 grep_files 定位到源码，再读相关函数下结论。")
+    return out
+
+
 def _status() -> Dict[str, Any]:
     from houdini_agent.plugins.unreal import client, setup
     engines = setup.find_engines()
@@ -225,9 +259,11 @@ def _status() -> Dict[str, Any]:
     if not engines:
         advice.append("没找到 UE 5.x 安装。")
     from houdini_agent.plugins.unreal import projects
+    recent = projects.recent_projects(10)
     return {"success": True, "result": {
         "connected": bridges, "running_editor_pids": running,
-        "recent_projects": projects.recent_projects(10),
+        "debug": _debug_paths(engines, bridges, recent),
+        "recent_projects": recent,
         "engines": [{k: e[k] for k in ("version", "path", "source")} for e in engines],
         "ue_pythonpath_installed": env_ok, "bridge_dir": str(setup.boot_dir()), "advice": " ".join(advice)}}
 
