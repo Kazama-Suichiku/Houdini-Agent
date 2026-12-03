@@ -1,5 +1,5 @@
-// 链接与剪贴板：节点路径 → focusNode；外链 → 系统浏览器（openExternalUrl）。
-import { call, mockMode } from "../../bridge";
+// 链接与剪贴板：节点路径 → focusNode；hagent://panel/<id> → 打开场景面板；外链 → 系统浏览器（openExternalUrl）。
+import { call, emitLocal, mockMode } from "../../bridge";
 import { pushToast } from "../ui";
 
 export const NODE_PATH_RE = /^\/(?:obj|out|mat|stage|ch|shop|tasks|img)(?:\/[\w.\-]+)+\/?$/;
@@ -14,9 +14,23 @@ export function focusNode(path: string) {
   call("focusNode", path.trim()).catch(() => undefined);
 }
 
+/** Agent 回复里的面板直达链接：hagent://panel/<面板 id 或标题>，hagent://panels 打开面板页 */
+export const PANEL_LINK_RE = /^hagent:\/\/panels?(?:\/(.*))?$/i;
+
 export function openLink(href: string) {
   if (!href) return;
   if (isNodePath(href)) return focusNode(href);
+  const pm = PANEL_LINK_RE.exec(href);
+  if (pm) {
+    let id = pm[1] || "";
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      /* 保持原样 */
+    }
+    emitLocal("ui:open-panel", { name: "panels", panel: id.replace(/\/+$/, "") });
+    return;
+  }
   if (/^(https?:|mailto:)/i.test(href)) {
     call("openExternalUrl", href).catch(() => window.open(href, "_blank", "noopener"));
   }

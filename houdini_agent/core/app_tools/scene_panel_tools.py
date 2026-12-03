@@ -218,8 +218,10 @@ def _save(ctx, kw) -> dict:
         return {"success": False, "error": "写入场景失败：" + serr}
     _notify(ctx, spec, norm["id"])
     n = len(sp.controls_of(norm))
-    msg = "%s面板《%s》（%d 个控件），已存进当前场景的定义里；用户在侧边栏「场景面板」里就能用。记得保存 .hip。" % (
-        "已更新" if old else "已新建", norm["title"], n)
+    msg = ("%s面板《%s》（%d 个控件），已存进当前场景的定义里。记得保存 .hip。\n"
+           "在回复里原样附上这个链接，用户点一下就能打开面板调参数：%s\n"
+           "（也可以点顶栏的滑块按钮或按 Ctrl+Shift+P 打开。）") % (
+        "已更新" if old else "已新建", norm["title"], n, sp.panel_link(norm))
     if ramps:
         msg += "\n注意：%s 是 ramp / 特殊参数，面板上只显示、需在 Houdini 里编辑。" % "、".join(ramps)
     return {"success": True, "result": msg}

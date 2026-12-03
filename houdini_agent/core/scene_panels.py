@@ -207,6 +207,12 @@ def rewrite_paths(spec: dict, old: str, new: str) -> int:
 
 # ─────────────────────────── 给模型的文本 ───────────────────────────
 
+def panel_link(panel: dict) -> str:
+    """回复里的面板直达链接（Markdown）：用户点一下就打开侧边栏并选中这个面板。"""
+    from urllib.parse import quote
+    return "[打开《%s》面板](hagent://panel/%s)" % (panel.get("title") or panel.get("id"), quote(str(panel.get("id") or ""), safe=""))
+
+
 def summary_text(spec: dict, status: Optional[Dict[str, dict]] = None) -> str:
     """每轮附在用户消息后的面板概况（无面板时返回空串）。status: {控件 id: {"ok": bool, "reason"}}。"""
     panels = (spec or {}).get("panels") or []
@@ -216,14 +222,16 @@ def summary_text(spec: dict, status: Optional[Dict[str, dict]] = None) -> str:
     for p in panels:
         ctls = controls_of(p)
         broken = [c for c in ctls if status and not (status.get(c["id"]) or {}).get("ok", True)]
-        line = "- 《%s》(id=%s) 覆盖 %s，%d 个控件" % (p.get("title"), p.get("id"), ", ".join(p.get("scope") or []) or "?", len(ctls))
+        line = "- 《%s》(id=%s) 覆盖 %s，%d 个控件，链接 %s" % (p.get("title"), p.get("id"), ", ".join(p.get("scope") or []) or "?",
+                                                       len(ctls), panel_link(p))
         if broken:
             line += "，%d 个失效：%s" % (len(broken), "; ".join(
                 "%s（%s.%s：%s）" % (c["label"], c["node"], c["parm"], (status.get(c["id"]) or {}).get("reason", "失效"))
                 for c in broken[:6]))
         lines.append(line)
     lines.append("改到这些范围里的节点时，同一轮里用 get_scene_panel / save_scene_panel 保持面板同步（增删控件、修复失效绑定），"
-                 "并在回复里告诉用户面板有什么变化。")
+                 "并在回复里告诉用户面板有什么变化。让用户去调某个效果时，附上对应面板的链接（原样照抄上面的 Markdown），"
+                 "用户点一下就能打开面板。")
     return "\n".join(lines)
 
 

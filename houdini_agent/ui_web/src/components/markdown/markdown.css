@@ -116,3 +116,5 @@
 }
 @keyframes md-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 @media (prefers-reduced-motion: reduce) { .shimmer-text { animation: none; color: var(--text-muted); } }
+.md a.md-panel-link { text-decoration: none; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); white-space: nowrap; }
+.md a.md-panel-link:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }

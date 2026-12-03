@@ -24,7 +24,7 @@ type Lang = ReturnType<typeof useLang>;
 const POLL_MS = 2000;
 const AXES = ["X", "Y", "Z", "W"];
 
-export function ScenePanelsTab() {
+export function ScenePanelsTab({ focus }: { focus?: { id: string; n: number } }) {
   const lang = useLang();
   const [data, setData] = useState<Data | null>(null);
   const [sel, setSel] = useState("");
@@ -50,6 +50,14 @@ export function ScenePanelsTab() {
   }, []);
 
   const panels = data?.panels || [];
+  // 回复里的面板链接：按 id 或标题选中对应面板（面板数据晚到时也会再选一次）
+  useEffect(() => {
+    const want = (focus?.id || "").trim().toLowerCase();
+    if (!want) return;
+    const hit = panels.find((p) => p.id.toLowerCase() === want || p.title.trim().toLowerCase() === want);
+    if (hit) setSel(hit.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.n, panels.length]);
   const panel = panels.find((p) => p.id === sel) || panels[0];
   const status = data?.status || {};
 

@@ -1,5 +1,5 @@
 // 右侧面板（Claude 桌面端 artifact 面板式样）：产物 / 概览(Inspector) / 后台任务 / 值班 / Meshy 资产库。
-// 打开方式：本地事件 ui:open-panel {name, toggle?}、ui:close-panel；Controller 信号
+// 打开方式：本地事件 ui:open-panel {name, toggle?, panel?}（panel = 场景面板 id / 标题）、ui:close-panel；Controller 信号
 // paletteUiAction(open_panels|open_watch)；属性 libraryOpen。
 // 状态变化时广播 ui:panel-state {open, name}，供顶栏按钮显示选中态。
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -38,6 +38,7 @@ export function SidePanel() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<PanelName>("panels");
   const [width, setWidth] = useState(readWidth);
+  const [focus, setFocus] = useState<{ id: string; n: number }>({ id: "", n: 0 });
   const libraryOpen = useCtl<boolean>("libraryOpen");
   const running = useCtl<boolean>("running");
   const pendingOps = useCtl<number>("pendingOps") || 0;
@@ -69,13 +70,14 @@ export function SidePanel() {
 
   useEffect(() => onEvent((ev) => {
     if (ev.kind === "ui:open-panel") {
-      const d = (ev.data || {}) as { name?: string; toggle?: boolean };
+      const d = (ev.data || {}) as { name?: string; toggle?: boolean; panel?: string };
       const name = ALIASES[String(d.name || "panels")] || "panels";
       if (d.toggle && openRef.current && tabRef.current === name) {
         setOpen(false);
         return;
       }
       show(name);
+      if (name === "panels" && d.panel) setFocus((f) => ({ id: String(d.panel), n: f.n + 1 }));
       if (name === "library") rpc("setLibraryOpen", true).catch(() => {});
     } else if (ev.kind === "ui:close-panel") {
       setOpen(false);
@@ -154,7 +156,7 @@ export function SidePanel() {
           <IconButton icon={<X />} label={t(lang, "关闭面板", "Close panel")} onClick={close} />
         </header>
         <div className="sp-body">
-          {tab === "panels" && <ScenePanelsTab />}
+          {tab === "panels" && <ScenePanelsTab focus={focus} />}
           {tab === "inspector" && <InspectorTab onGoto={show} />}
           {tab === "tasks" && <TasksTab />}
           {tab === "watch" && <WatchTab />}

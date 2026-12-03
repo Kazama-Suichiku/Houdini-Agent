@@ -1,12 +1,12 @@
 // 助手正文 Markdown 渲染：GFM 表格/任务列表 + KaTeX 公式 + 高亮代码卡 + 节点路径链接。
 import { memo, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { CodeBlock } from "./CodeBlock";
-import { NODE_PATH_SCAN, isNodePath, openLink, focusNode } from "./links";
+import { NODE_PATH_SCAN, PANEL_LINK_RE, isNodePath, openLink, focusNode } from "./links";
 import "./markdown.css";
 
 type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
@@ -57,8 +57,10 @@ const components: Components = {
   a({ href, children }) {
     const h = href || "";
     const node = isNodePath(h);
+    const panel = PANEL_LINK_RE.test(h);
     return (
-      <a href={h} className={node ? "md-node-link" : "md-link"} title={node ? "在 Houdini 中定位节点" : h}
+      <a href={h} className={node ? "md-node-link" : panel ? "md-link md-panel-link" : "md-link"}
+        title={node ? "在 Houdini 中定位节点" : panel ? "打开场景面板" : h}
         onClick={(e) => {
           e.preventDefault();
           openLink(h);
@@ -101,6 +103,8 @@ const components: Components = {
 
 const remarkPlugins = [remarkGfm, remarkMath, remarkNodeLinks] as any[];
 const rehypePlugins = [[rehypeKatex, { throwOnError: false, strict: false }]] as any[];
+/** 默认会把非 http 协议的链接清空；保留面板直达链接 */
+const urlTransform = (u: string) => (PANEL_LINK_RE.test(u) ? u : defaultUrlTransform(u));
 
 /** 正文（衬线体）或紧凑（UI 字体，思考 / 卡片内）两种排版 */
 export const Markdown = memo(function Markdown({ text, variant = "prose", className }: {
@@ -108,7 +112,7 @@ export const Markdown = memo(function Markdown({ text, variant = "prose", classN
 }) {
   return (
     <div className={`md md-${variant}${className ? " " + className : ""}`}>
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={urlTransform}>
         {text}
       </ReactMarkdown>
     </div>

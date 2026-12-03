@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3, Box, ChevronDown, ChevronLeft, ChevronRight, Command, Download, Eraser, FolderOpen, GitFork,
-  HardDrive, Layers, MoreHorizontal, PanelLeft, PanelRight, Plus, RefreshCw, Rocket, Search, Settings, Shrink, Undo2,
+  HardDrive, Layers, MoreHorizontal, PanelLeft, PanelRight, Plus, RefreshCw, Rocket, Search, Settings, Shrink, SlidersHorizontal, Undo2,
   Check, ExternalLink,
 } from "lucide-react";
-import { emitLocal } from "../../bridge";
+import { emitLocal, onEvent } from "../../bridge";
 import { useApp, useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Button, IconButton, Menu, Popover, Tooltip, cx, type MenuItem } from "../ui";
@@ -49,9 +49,36 @@ export function ChatHeader({ sidebarOpen, onToggleSidebar }: { sidebarOpen: bool
         <PendingOps lang={lang} />
         <HoudiniChip lang={lang} />
         {!empty && <ContextIndicator />}
+        <PanelsButton lang={lang} />
         <OverflowMenu lang={lang} empty={empty} />
       </div>
     </header>
+  );
+}
+
+/* ---------- 场景面板（常驻入口，Ctrl+Shift+P） ---------- */
+
+function PanelsButton({ lang }: { lang: Lang }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => onEvent((ev) => {
+    if (ev.kind === "ui:panel-state") {
+      const d = (ev.data || {}) as { open?: boolean; name?: string };
+      setOn(!!d.open && d.name === "panels");
+    }
+  }), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        openPanel("panels", { toggle: true });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <IconButton icon={<SlidersHorizontal />} label={t(lang, "场景面板", "Scene panels")} shortcut="Ctrl+Shift+P" side="bottom"
+      active={on} onClick={() => openPanel("panels", { toggle: true })} />
   );
 }
 
