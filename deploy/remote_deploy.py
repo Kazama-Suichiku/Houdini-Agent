@@ -7,15 +7,17 @@ Houdini Agent 主页 — 远程部署脚本（通过 paramiko，密码从环境�
         HA_SSH_PASS='密码' python deploy/remote_deploy.py
     仅更新网页内容（跳过 Nginx/证书/配置，快）：
         HA_SSH_PASS='密码' HA_DEPLOY_MODE=content python deploy/remote_deploy.py
+    仅更换 SSL 证书（续期后用；先核对证书与私钥匹配，旧证书留 .bak，nginx -t 不过自动换回）：
+        HA_DEPLOY_MODE=cert python deploy/remote_deploy.py
 
-密码只从环境变量 HA_SSH_PASS 读取，不写进文件。
+密码从环境变量 HA_SSH_PASS 读取；没设时在终端里提示输入（不回显），都不写进文件。
 网页目录 website/ 会被整体递归同步到服务器 webroot。
 """
 import os, sys, paramiko, posixpath
 
 HOST   = os.environ.get("HA_SSH_HOST", "43.160.222.28")
 USER   = os.environ.get("HA_SSH_USER", "ubuntu")
-PASS   = os.environ["HA_SSH_PASS"]
+PASS   = os.environ.get("HA_SSH_PASS") or __import__("getpass").getpass(f"SSH password for {os.environ.get('HA_SSH_USER', 'ubuntu')}@{os.environ.get('HA_SSH_HOST', '43.160.222.28')}: ")
 MODE   = os.environ.get("HA_DEPLOY_MODE", "full")   # full | content
 DOMAIN = "houdini-agent.com"
 WEBROOT= "/var/www/houdini-agent"
@@ -52,6 +54,32 @@ def run(cmd, timeout=600, allow_fail=False):
 sftp = c.open_sftp()
 def put(local, remote):
     sftp.put(local, remote); print(f"  [up] {posixpath.basename(remote)}")
+
+# ---------------- cert only ----------------
+if MODE == "cert":
+    for p in (LOCAL_CRT, LOCAL_KEY):
+        if not os.path.isfile(p): sys.exit("missing local file: " + p)
+    print("== 更换证书 ==")
+    run("rm -rf /tmp/ha_cert && mkdir -p /tmp/ha_cert && chmod 700 /tmp/ha_cert")
+    put(LOCAL_CRT, "/tmp/ha_cert/cert.crt")
+    put(LOCAL_KEY, "/tmp/ha_cert/cert.key")
+    _, a, _ = run("openssl x509 -in /tmp/ha_cert/cert.crt -noout -pubkey | sha256sum")
+    _, b, _ = run("openssl pkey -in /tmp/ha_cert/cert.key -pubout | sha256sum")
+    if a.split()[0] != b.split()[0]:
+        run("rm -rf /tmp/ha_cert"); c.close(); sys.exit("证书和私钥不配对，没有替换")
+    run("openssl x509 -in /tmp/ha_cert/cert.crt -noout -subject -enddate")
+    crt, key = f"{SSLDIR}/{DOMAIN}.crt", f"{SSLDIR}/{DOMAIN}.key"
+    run(f"sudo cp -p {crt} {crt}.bak && sudo cp -p {key} {key}.bak")
+    run(f"sudo cp /tmp/ha_cert/cert.crt {crt} && sudo cp /tmp/ha_cert/cert.key {key} && sudo chmod 600 {key}")
+    run("rm -rf /tmp/ha_cert")
+    if run("sudo nginx -t", allow_fail=True)[0] != 0:
+        run(f"sudo cp -p {crt}.bak {crt} && sudo cp -p {key}.bak {key}")
+        c.close(); sys.exit("nginx -t 失败，已换回旧证书")
+    run("sudo systemctl reload nginx")
+    run("echo | openssl s_client -connect 127.0.0.1:443 -servername " + DOMAIN + " 2>/dev/null | openssl x509 -noout -enddate", allow_fail=True)
+    sftp.close(); c.close()
+    print("\n证书已更换。")
+    sys.exit(0)
 
 # ---------------- structural steps (full mode only) ----------------
 if MODE != "content":
