@@ -132,6 +132,34 @@ def _await_file(res, timeout):
     return {"success": False, "error": "截图没有在 %.0f 秒内写出（编辑器窗口最小化或在后台时可能不渲染）" % float(timeout or 20)}
 
 
+_HOT_MODULES = ("houdini_agent.plugins.unreal.api_index", "houdini_agent.plugins.unreal.ue_tools")
+_HOT_MTIME = {}
+
+
+def _reload_changed():
+    """UE 端的工具代码在磁盘上变了（Agent 更新、改代码）就重新载入：UE 常开不关，
+    否则一直跑启动时载入的旧代码，只重启 Agent 不生效。在游戏线程、工具执行前调用。"""
+    import importlib
+    import sys
+    for name in _HOT_MODULES:
+        mod = sys.modules.get(name)
+        path = getattr(mod, "__file__", None)
+        if not path:
+            continue
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        seen = _HOT_MTIME.setdefault(name, mtime)
+        if mtime != seen:
+            try:
+                importlib.reload(mod)
+                _HOT_MTIME[name] = mtime
+                _log("reloaded %s (changed on disk)" % name)
+            except Exception as exc:        # 新代码有错：留着旧模块继续用
+                _log("reload of %s failed: %r" % (name, exc))
+
+
 def _execute_tool(payload):
     name = str((payload or {}).get("name") or "")
     args = (payload or {}).get("args") or {}
@@ -148,6 +176,7 @@ def _execute_tool(payload):
 
     def run():
         from houdini_agent.plugins.unreal import ue_tools
+        _reload_changed()
         return ue_tools.dispatch(name, args, _STOP)
 
     try:
