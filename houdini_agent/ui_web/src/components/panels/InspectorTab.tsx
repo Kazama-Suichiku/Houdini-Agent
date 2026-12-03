@@ -8,6 +8,7 @@ import { useSignal, t, useLang } from "../../hooks";
 import { Badge, Progress } from "../dialogs/kit";
 import { openDialog, rpc, rpcSafe } from "../dialogs/rpc";
 import type { PanelName } from "./SidePanel";
+import { phaseText } from "./phase";
 
 export interface InspState {
   houdiniConnected?: boolean; instanceLabel?: string; instanceCount?: number; hipName?: string; hipPath?: string; hipDir?: string;
@@ -15,10 +16,12 @@ export interface InspState {
   meshyBalance?: number; skillsCount?: number; connectorCount?: number; running?: boolean;
   statusPhase?: string; pendingOps?: number; bgRunning?: { op: string; label: string; stage: string; progress: number }[];
   bgDone?: number; bgFail?: number; bgHistory?: BgHistory[];
+  /** Agent 在后台跑的命令（execute_shell run_in_background / run_rop） */
+  shellRunning?: { id: string; label: string; command: string; started: number }[];
 }
 
 /** inspectorState 的共享钩子（概览与任务页共用） */
-export type BgHistory = { op: string; label: string; tool: string; stage: string; ok: boolean; summary: string; started: number; ended: number };
+export type BgHistory = { op: string; label: string; tool: string; stage: string; ok: boolean; summary: string; started: number; ended: number; command?: string };
 
 export function useInspector() {
   const [st, setSt] = useState<InspState>({});
@@ -126,7 +129,7 @@ export function InspectorTab({ onGoto }: { onGoto: (p: PanelName) => void }) {
         </button>
         <div className="insp-row is-sub">
           <span className="insp-main kit-muted">
-            {running ? (st.statusPhase || t(lang, "Agent 执行中…", "Agent running…"))
+            {running ? phaseText(st.statusPhase || "", lang)
               : bgN > 0 ? t(lang, `${bgN} 个进行中`, `${bgN} running`)
               : (st.pendingOps || 0) > 0 ? t(lang, `${st.pendingOps} 个场景变更待确认`, `${st.pendingOps} scene changes to review`)
               : (st.bgDone || 0) > 0 ? t(lang, `${st.bgDone} 个已结束`, `${st.bgDone} finished`)

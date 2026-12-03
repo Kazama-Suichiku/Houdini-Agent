@@ -204,6 +204,8 @@ class Controller(
         self._meshy_account_busy = False
         # Meshy 后台任务
         self._meshy_bg = {}             # op -> 任务进度 dict（供 meshy_task_status 查询）
+        from ..core.app_tools import bg_jobs as _bg_jobs
+        _bg_jobs.manager().subscribe(self.bgTasksChanged.emit)   # 后台命令开始 / 结束 → 任务页刷新
         self._meshy_ledger_loaded = False
         self._meshy_bg_requests = {}    # op -> threading.Event（请求转入后台）
         self._meshy_bg_feedback = []    # 已完成、待投递给 agent 的结果文本
@@ -1810,6 +1812,33 @@ class Controller(
         except Exception:
             pass
 
+        shell_running = []
+        try:
+            from ..core.app_tools import bg_jobs as _bg_jobs
+            done_jobs = 0
+            for j in _bg_jobs.manager().list():
+                if j.running:
+                    shell_running.append({"id": j.id, "label": j.label, "command": j.command[:400],
+                                          "started": j.started})
+                    continue
+                if (j.ended or 0) <= getattr(self, "_bg_cleared_at", 0):
+                    continue
+                done_jobs += 1
+                if done_jobs > 20:
+                    continue
+                st = j.status()
+                bg_done += 1
+                if st != "ok":
+                    bg_fail += 1
+                bg_history.append({
+                    "op": j.id, "label": j.label, "tool": "execute_shell",
+                    "stage": {"ok": "", "stopped": "已停止", "timeout": "超时"}.get(st, "退出码 %s" % j.returncode),
+                    "ok": st == "ok", "summary": j.tail(3000), "started": j.started, "ended": j.ended or 0,
+                    "command": j.command[:400],
+                })
+        except Exception as e:
+            print("[inspector] 读取后台命令失败:", e)
+
         return {
             "houdiniConnected": h_conn,
             "instanceLabel": self._get_active_instance_label(),
@@ -1830,10 +1859,26 @@ class Controller(
             "statusPhase": self._status_phase,
             "pendingOps": self._pending_ops,
             "bgRunning": bg_running,
+            "shellRunning": shell_running,
             "bgDone": bg_done,
             "bgFail": bg_fail,
             "bgHistory": sorted(bg_history, key=lambda x: -(x["ended"] or x["started"])),
         }
+
+    @Slot(str, result=bool)
+    def stopBgJob(self, job_id):
+        """任务页「停止」：终止一个后台命令（连同子进程树）。"""
+        from ..core.app_tools import bg_jobs as _bg_jobs
+        ok = _bg_jobs.manager().stop(job_id)
+        self.bgTasksChanged.emit()
+        return ok
+
+    @Slot(str, result=str)
+    def bgJobOutput(self, job_id):
+        """任务页展开一条后台命令：输出尾部。"""
+        from ..core.app_tools import bg_jobs as _bg_jobs
+        j = _bg_jobs.manager().get(job_id)
+        return j.tail(20000) if j else ""
 
     @Slot()
     def openHipFolder(self):

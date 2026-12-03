@@ -145,6 +145,18 @@ class JobManager:
     def __init__(self):
         self._jobs: Dict[str, Job] = {}
         self._lock = threading.Lock()
+        self._listeners: List[Callable[[], None]] = []
+
+    def subscribe(self, fn: Callable[[], None]) -> None:
+        """任务开始 / 结束 / 被停止时回调（界面的任务列表据此刷新）。"""
+        self._listeners.append(fn)
+
+    def _changed(self) -> None:
+        for fn in list(self._listeners):
+            try:
+                fn()
+            except Exception as e:
+                print("[bg_jobs] listener 失败:", e)
 
     def start(self, command: str, cwd: Optional[str] = None, env: Optional[dict] = None,
               label: str = "", timeout: Optional[float] = None,
@@ -170,6 +182,7 @@ class JobManager:
             for j in sorted(done, key=lambda j: j.started)[:-50]:
                 self._jobs.pop(j.id, None)
         threading.Thread(target=self._pump, args=(job, timeout), daemon=True).start()
+        self._changed()
         return job
 
     def _pump(self, job: Job, timeout: Optional[float]):
@@ -210,6 +223,7 @@ class JobManager:
                 cb(job)
             except Exception as e:
                 print("[bg_jobs] on_done 回调失败:", e)
+        self._changed()
 
     def get(self, job_id: str) -> Optional[Job]:
         with self._lock:

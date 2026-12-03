@@ -16,6 +16,7 @@ import { ModelPicker } from "./ModelPicker";
 import { useComposer, type Mode } from "./store";
 import { QueueBand, type QueuedMsg } from "./QueueBand";
 import "./composer.css";
+import { phaseText } from "../panels/phase";
 
 type Lang = "zh" | "en";
 interface CItem { text: string; sub: string; args?: string; skill?: boolean }
@@ -582,12 +583,8 @@ function StatusLine({ lang }: { lang: Lang }) {
   if (!phase && !stopping) return null;
   let label: ReactNode = "";
   if (stopping) label = t(lang, "正在停止…", "Stopping…");
-  else if (phase === "thinking") label = t(lang, "思考中…", "Thinking…");
-  else if (phase === "generating") label = t(lang, "生成中…", "Generating…");
-  else if (phase === "planning") label = t(lang, "规划中…", "Planning…");
-  else if (phase === "compacting") label = t(lang, "正在压缩会话…", "Compacting session…");
   else if (phase.startsWith("tool:")) label = <><span className="cp-status-tool">{phase.slice(5)}</span> …</>;
-  else label = phase;
+  else label = phaseText(phase, lang);
   return (
     <div className="cp-status">
       <span className="cp-status-dot" />

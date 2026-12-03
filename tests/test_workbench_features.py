@@ -104,7 +104,9 @@ def test_session_history_back_forward_and_delete_prune(ctrl):
     assert ctrl.canGoForward is False
 
 
-def test_direct_toggles_and_inspector_state(ctrl):
+def test_direct_toggles_and_inspector_state(ctrl, monkeypatch):
+    from houdini_agent.core.app_tools import bg_jobs
+    monkeypatch.setattr(bg_jobs, "_MANAGER", bg_jobs.JobManager())   # 别的测试留下的后台命令不算
     ctrl.setConfirmMode(True)
     assert ctrl.confirmMode is True
     ctrl.setConfirmMode(False)

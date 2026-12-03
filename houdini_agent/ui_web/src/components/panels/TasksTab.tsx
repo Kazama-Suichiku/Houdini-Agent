@@ -1,13 +1,16 @@
-// 后台任务：Agent 运行状态、Meshy 后台任务进度、待确认的场景变更。
-// 数据：inspectorState()（bgTasksChanged 驱动）。对应 QML InspectorPanel 的「后台任务与变更」段。
-import { useState } from "react";
-import { Box, CheckCheck, ChevronRight, CircleCheck, CircleX, ListChecks, Square, Trash2, Undo2 } from "lucide-react";
+// 任务（对齐 Claude 桌面端任务面板）：本会话 Agent 运行状态、其他正在跑的会话、Agent 起的后台命令
+// （运行时长 / 实时输出 / 停止）、Meshy 后台任务进度、待确认的场景变更、已结束记录。
+// 数据：inspectorState()（bgTasksChanged 驱动：后台命令开始 / 结束、Meshy 进度）+ 会话列表。
+import { useEffect, useState } from "react";
+import { Box, CheckCheck, ChevronRight, CircleCheck, CircleX, ListChecks, MessageSquare, Square, SquareTerminal, Trash2, Undo2 } from "lucide-react";
 import { Button, IconButton, Spinner, cx } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Badge, Empty, Progress } from "../dialogs/kit";
 import { rpc } from "../dialogs/rpc";
-import { useInspector, type BgHistory } from "./InspectorTab";
+import { useInspector, type BgHistory, type InspState } from "./InspectorTab";
+import { act, useSessions } from "../sidebar/rpc";
+import { phaseText } from "./phase";
 
 export function TasksTab() {
   const lang = useLang();
@@ -16,16 +19,18 @@ export function TasksTab() {
   const stopping = useCtl<boolean>("stopping");
   const phase = useCtl<string>("statusPhase");
   const bg = st.bgRunning || [];
+  const shells = st.shellRunning || [];
+  const others = useSessions().filter((s) => s.running && !s.active);
   const pending = st.pendingOps || 0;
   const history = st.bgHistory || [];
-  const nothing = !running && bg.length === 0 && pending === 0 && history.length === 0;
+  const nothing = !running && bg.length === 0 && shells.length === 0 && others.length === 0 && pending === 0 && history.length === 0;
   return (
     <div className="tasks">
       {running && (
         <div className="task-card is-live">
           <span className="task-pulse" />
           <div className="task-main">
-            <div className="task-title">{phase || t(lang, "Agent 执行中…", "Agent running…")}</div>
+            <div className="task-title">{phaseText(phase || "", lang)}</div>
             <div className="task-sub">{t(lang, "当前会话", "Current conversation")}</div>
           </div>
           <Button size="sm" variant="secondary" disabled={!!stopping} onClick={() => rpc("stop")}>
@@ -33,6 +38,21 @@ export function TasksTab() {
           </Button>
         </div>
       )}
+
+      {others.map((s) => (
+        <div key={s.id} className="task-card is-live">
+          <span className="task-pulse" />
+          <div className="task-main">
+            <div className="task-title">{s.title || t(lang, "新对话", "New chat")}</div>
+            <div className="task-sub">{t(lang, "另一个会话 · 运行中", "Another chat · running")}</div>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => act("switchSession", s.idx)}>
+            <MessageSquare size={12} />{t(lang, "查看", "Open")}
+          </Button>
+        </div>
+      ))}
+
+      {shells.map((j) => <ShellJobCard key={j.id} job={j} />)}
 
       {bg.map((b) => (
         <div key={b.op} className="task-card">
@@ -63,7 +83,8 @@ export function TasksTab() {
 
       {nothing && (
         <Empty icon={<ListChecks />} title={t(lang, "当前无后台任务", "No background tasks")}
-          desc={t(lang, "耗时较久的 Meshy 生成可在卡片上「转入后台」，进度会显示在这里。", "Long Meshy generations can be moved to the background; their progress shows up here.")} />
+          desc={t(lang, "Agent 在后台跑的命令（导出、渲染等）和转入后台的 Meshy 生成会显示在这里，可以看输出、随时停止。",
+            "Commands the agent runs in the background (exports, renders) and background Meshy generations show up here.")} />
       )}
 
       {history.length > 0 && <History items={history} fail={st.bgFail || 0} />}
@@ -72,6 +93,46 @@ export function TasksTab() {
 }
 
 const PAGE = 10;
+
+type ShellJob = NonNullable<InspState["shellRunning"]>[number];
+
+/** 后台命令：标题 + 命令 + 已运行时长；展开看实时输出（1.5 秒刷新）；可停止。 */
+function ShellJobCard({ job }: { job: ShellJob }) {
+  const lang = useLang();
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  const [open, setOpen] = useState(false);
+  const [out, setOut] = useState("");
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const load = () => rpc<string>("bgJobOutput", job.id).then((s) => setOut(String(s || ""))).catch(() => {});
+    load();
+    const id = window.setInterval(load, 1500);
+    return () => window.clearInterval(id);
+  }, [open, job.id]);
+  return (
+    <div className="task-card task-shell">
+      <span className="task-icon"><SquareTerminal size={15} /></span>
+      <div className="task-main">
+        <button className="task-shell-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <ChevronRight size={14} className={cx("task-chev", open && "is-open")} />
+          <span className="task-title">{job.label}</span>
+          <span className="task-row-meta">{fmtDur(job.started, now, lang) || t(lang, "刚开始", "Just started")}</span>
+        </button>
+        <code className="task-cmd" title={job.command}>{job.command}</code>
+        {open && <pre className="task-out">{out || t(lang, "还没有输出", "No output yet")}</pre>}
+      </div>
+      <Button size="sm" variant="secondary" disabled={stopping}
+        onClick={() => { setStopping(true); rpc("stopBgJob", job.id).catch(() => {}); }}>
+        {stopping ? <Spinner size={12} /> : <Square size={12} />}{t(lang, "停止", "Stop")}
+      </Button>
+    </div>
+  );
+}
 
 /** 已结束的后台任务：可折叠分组，每条点开看状态、时间、任务号和结果。 */
 function History({ items, fail }: { items: BgHistory[]; fail: number }) {
@@ -107,6 +168,7 @@ function History({ items, fail }: { items: BgHistory[]; fail: number }) {
                   {h.started > 0 && <><dt>{t(lang, "开始", "Started")}</dt><dd>{fmtTime(h.started)}</dd></>}
                   {h.ended > 0 && <><dt>{t(lang, "结束", "Ended")}</dt><dd>{fmtTime(h.ended)}</dd></>}
                   {h.tool && <><dt>{t(lang, "工具", "Tool")}</dt><dd className="kit-mono">{h.tool}</dd></>}
+                  {h.command && <><dt>{t(lang, "命令", "Command")}</dt><dd className="kit-mono">{h.command}</dd></>}
                   <dt>{t(lang, "任务号", "Task id")}</dt><dd className="kit-mono">{h.op}</dd>
                 </dl>
                 {h.summary

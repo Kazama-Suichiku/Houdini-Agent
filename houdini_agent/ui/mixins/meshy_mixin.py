@@ -693,6 +693,7 @@ class ControllerMeshyMixin:
         for k in [k for k, v in self._meshy_bg.items() if isinstance(v, dict) and v.get("done")]:
             self._meshy_bg.pop(k, None)
         self._meshy_ledger_save()
+        self._bg_cleared_at = time.time()      # 已结束的后台命令也不再列出（Agent 仍可按 job_id 查）
         self.bgTasksChanged.emit()
 
     def _meshy_ledger_path(self):

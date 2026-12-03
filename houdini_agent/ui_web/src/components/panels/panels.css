@@ -282,3 +282,7 @@ body.sp-resizing { cursor: col-resize; user-select: none; }
 .spn-ramp-pt .spn-num { text-align: left; }
 .spn-ramp-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
 .spn-ramp-add:hover { color: var(--text); }
+.task-shell-head { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; min-width: 0; }
+.task-shell-head .task-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-cmd { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-shell .task-out { margin-top: 4px; }

@@ -242,6 +242,8 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   deleteScenePanelPreset: () => toast("已删除预设"),
   removeScenePanelControl: () => toast("已从面板移除"),
   deleteScenePanel: () => toast("已删除面板"),
+  bgJobOutput: () => "[cliffs] 读取 forest_scene_v2.hip\n[cliffs] 336 块崖壁\n[cliffs] 写 FBX 120/336…",
+  stopBgJob: () => true,
   clearBgHistory: () => { bgHist = []; signal("bgTasksChanged"); },
   inspectorState: () => {
     const c = useApp.getState().ctl;
@@ -250,7 +252,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
       hipPath: "D:/projects/forest/forest.hip", hipDir: "D:/projects/forest", scenePath: c.scenePath, sceneSelection: c.sceneSelection,
       ctxPct: 0.091, ctxText: c.ctxText, tokenText: c.tokenText, meshyConnected: true, meshyBalance: 1240,
       skillsCount: 2, connectorCount: 3, running: c.running, statusPhase: c.statusPhase, pendingOps: 3,
-      bgRunning: [{ op: "op1", label: "Meshy · 文生3D 松树", stage: "生成贴图", progress: 62 }], bgDone: bgHist.length, bgFail: bgHist.filter((h) => !h.ok).length, bgHistory: bgHist,
+      bgRunning: [{ op: "op1", label: "Meshy · 文生3D 松树", stage: "生成贴图", progress: 62 }], shellRunning: [{ id: "j1", label: "导出崖壁 FBX", command: "hython D:/Houdini21/scripts/ue_export/ue_cliffs.py --out D:/export/cliffs", started: Date.now() / 1000 - 95 }], bgDone: bgHist.length, bgFail: bgHist.filter((h) => !h.ok).length, bgHistory: bgHist,
     };
   },
   houdiniInstanceItems: () => [
