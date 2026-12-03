@@ -3,6 +3,7 @@
 web_bridge.WebBridge (mixins under houdini_agent/ui/mixins/)."""
 
 import base64
+import collections
 import copy
 import hashlib
 import json
@@ -25,6 +26,9 @@ from .controller_shared import (
     _BRIDGE_LOST_MSG, _app_tools, _is_readonly_tool, _meshy, tool_bucket,
 )
 from ..bridge.client import BridgeBusyError
+from ..bridge import lanes as _lanes
+from . import session_runtime as _srt
+from .controller_shared import ChatModel
 from .mixins import (
     ControllerAppToolsMixin,
     ControllerBridgeMixin,
@@ -76,20 +80,10 @@ class Controller(
     askDeleteSessionChanged = Signal()
     customProvidersChanged = Signal()
     appearanceChanged = Signal()
-    _sigConfirm = Signal(str, str, str)   # cid, tool_name, arg_preview
-    _sigAskQ = Signal(str, str)           # qid, questions_json
-    _sigResolveCard = Signal(str, str)    # cid/qid, new_state  (decided UI)
-    _sigImage = Signal(str)               # data-uri -> append an image block
-    _sigTodo = Signal(str)                # json -> add/update a todo card
-    _sigShell = Signal(str)               # json -> add a python/system shell block
-    _sigStatus = Signal(str)              # phase -> status bar (queued from worker)
-    _sigPreview = Signal(str, str)        # tool_name, 参数累计 JSON -> 过程组里先出现运行中的工具行
-    _sigPlanStream = Signal(str)          # accumulated create_plan json -> live plan card
     _sigInfo = Signal(str, str)           # title, body -> info dialog
     _sigSub = Signal(str, str)            # worker -> main: ChatGPT 订阅状态事件 (kind, json)
     _sigModels = Signal(str)              # worker -> main: 模型目录刷新结果 (json -> _on_models_refreshed)
     _sigOptimizeDone = Signal(str)        # worker -> main: 手动上下文压缩结果 (json -> _on_optimize_done)
-    _sigCompaction = Signal(str)          # worker -> main: 自动上下文压缩提示 (json -> _ui_compaction)
     tokensChanged = Signal()
     pendingOpsChanged = Signal()
     batchResolved = Signal(str)           # "kept"/"reverted" -> resolve all pending node-op rows
@@ -121,18 +115,15 @@ class Controller(
     codexImageRefreshingChanged = Signal()
     _sigCodexImageRefresh = Signal(str)   # worker -> main: Codex 生图模型同步结果 JSON
 
-    # worker -> main thread (queued)
-    _sigThink = Signal(str)
-    _sigContent = Signal(str)
-    _sigSteered = Signal(list)   # 模型读到的运行中消息 [{"text", "images": [file URL]}]
-    _sigToolCall = Signal(str, str)
-    _sigToolResult = Signal(str, bool, str)
-    _sigToolProgress = Signal(str, str)   # tool_name, 一句进度 -> 运行中的工具行
-    _sigDone = Signal(str, bool)
-    _sigNodeOp = Signal(str)   # opId -> append a node-operation row
-    _sigPlan = Signal(str)     # plan payload json -> append a plan card row
-    _sigPlanStep = Signal(str) # {step_id,status,summary} json -> update plan step
-    _sigMeshyProgress = Signal(str)  # json -> create/update a Meshy generation card
+    # worker -> main thread：本轮的流式输出 / 卡片 / 结束等走 RoutedSignal（__init__ 里创建，
+    # 带上发出它的会话运行时，见 session_runtime）；_sigRouted 只负责把排队的调用唤到主线程。
+    _ROUTED_SIGNALS = (
+        "_sigThink", "_sigContent", "_sigSteered", "_sigToolCall", "_sigToolResult",
+        "_sigToolProgress", "_sigDone", "_sigNodeOp", "_sigPlan", "_sigPlanStep",
+        "_sigConfirm", "_sigAskQ", "_sigResolveCard", "_sigImage", "_sigTodo", "_sigShell",
+        "_sigStatus", "_sigPreview", "_sigPlanStream", "_sigCompaction", "_sigMeshyProgress",
+    )
+    _sigRouted = Signal()
     _sigMeshyAccount = Signal(str)   # json {connected, balance, error} -> main thread
     _sigDeliverBg = Signal()         # a backgrounded Meshy task finished -> feed agent
     # 画廊已移除：无 _sigShowBgGallery（后台生图完成走 _enqueue_bg_feedback → MeshyCard）
@@ -158,6 +149,18 @@ class Controller(
 
     def __init__(self, model, parent=None):
         super().__init__(parent)
+        # 会话运行时：先于任何 RUN_ATTRS 字段建立（见 session_runtime）
+        _srt.install_thread_context()
+        self._view_model = model          # 界面绑定的聊天行模型（始终显示前台会话）
+        self._bg_rts = {}                 # 会话 id -> 转入后台仍在跑的运行时
+        self._backend_pool = []           # 空闲的后端会话（AIClient + 历史容器），新运行时复用
+        self._primary_backend = None
+        self._routed = collections.deque()
+        self._routed_lock = threading.Lock()
+        self._sigRouted.connect(self._drain_routed)
+        for _n in self._ROUTED_SIGNALS:
+            setattr(self, _n, _srt.RoutedSignal(self))
+        self._fg_rt = self._new_rt(None)
         self._model = model
         self._provider = "duojie"
         self._model_name = MODEL_MAP["duojie"][0]
@@ -285,6 +288,7 @@ class Controller(
         self._nav_history = []
         self._nav_pos = -1
         self._add_session()
+        self._fg_rt.sid = self._sessions[0]["id"]
         self._push_nav(self._sessions[0]["id"])
         self._bind_usage(self._sessions[0])
         self._init_workbench()
@@ -352,10 +356,6 @@ class Controller(
         # coalesce UI flushes to ~25fps (avoids O(N^2) re-render on long runs)
         self._library_init()
         self._suggest_init()
-        self._flush_timer = QTimer(self)
-        self._flush_timer.setSingleShot(True)
-        self._flush_timer.setInterval(40)
-        self._flush_timer.timeout.connect(self._do_flush)
         self._answer_dirty = False
 
         # per-run state
@@ -383,7 +383,9 @@ class Controller(
 
     def attach_backend_session(self, session, announce=True):
         """Attach a late-created backend session, used by the external launcher.
-        announce=False：启动时静默挂载（此时 Bridge 未必已连上，不该提示"已连接"）。"""
+        announce=False：启动时静默挂载（此时 Bridge 未必已连上，不该提示"已连接"）。
+        它挂给前台会话；之后其它会话的运行时按它的类型另建后端（_acquire_backend）。"""
+        self._primary_backend = session
         self._session = session
         try:
             self._session.set_tool_executor(self._tool_executor)
@@ -405,6 +407,176 @@ class Controller(
         self._refresh_tokens()      # 后端是异步挂上的：之前算出的上下文是 0，这里补算
         if announce:
             self.toast.emit("已连接 Houdini Bridge")
+
+    # ---- 会话运行时（多个会话同时运行，见 session_runtime） ----
+    def _cur_rt(self):
+        rt = _srt.current()
+        if rt is not None and rt.owner is self:
+            return rt
+        fg = self.__dict__.get("_fg_rt")
+        if fg is None:
+            fg = self.__dict__["_fg_rt"] = _srt.SessionRuntime(self)
+        return fg
+
+    def foreground_scope(self):
+        """在这段代码里，代理字段读写前台会话（界面读属性时用，见 web_bridge）。"""
+        return _srt.use(None)
+
+    def _new_rt(self, sid, inherit=None):
+        rt = _srt.SessionRuntime(self, sid)
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(40)          # 合并刷新 ~25fps（长回复不做 O(N^2) 重绘）
+        timer.timeout.connect(lambda rt=rt: self._run_in(rt, self._do_flush))
+        rt.vals.update({
+            "_session": None, "_model": self._view_model, "_flush_timer": timer,
+            "_running": False, "_stopping": False, "_status_phase": "",
+            "_bm": None, "_ai_row": None, "_steer_queue": [], "_queued_prompts": [],
+            "_session_allowed_tools": set(), "_plan_phase": "idle", "_plan_row": None,
+            "_plan_payload": None, "_plan_idmap": {}, "_pending_plan_confirm": False,
+            "_plan_revision_mode": False, "_token_stats": self._new_token_stats(),
+            "_ctx_anchor": None, "_ctx_ratio": 1.0, "_last_attached_images": [],
+            "_panels_turn": {"touched": set(), "updated": set(), "created": [], "nudged": False},
+        })
+        if inherit is not None:
+            for n in _srt.INHERITED_ATTRS:
+                if n in inherit.vals:
+                    rt.vals[n] = inherit.vals[n]
+        with _srt.use(rt):
+            self._reset_run_state()
+        return rt
+
+    def _run_in(self, rt, fn, *args):
+        if not rt.alive:
+            return None
+        with _srt.use(rt):
+            return fn(*args)
+
+    def _later(self, ms, fn):
+        """QTimer.singleShot，但回调在排定它的会话运行时里执行；期间该运行时不会被回收或改作他用。"""
+        rt = self._cur_rt()
+        sid = rt.sid
+        rt.pending += 1
+
+        def fire():
+            rt.pending -= 1
+            if rt.alive and rt.sid == sid:
+                self._run_in(rt, fn)
+            self._maybe_retire(rt)
+        QTimer.singleShot(ms, fire)
+
+    def _post_routed(self, slots, args):
+        rt = self._cur_rt()
+        if threading.current_thread() is threading.main_thread():
+            with _srt.use(rt):
+                _srt.run_slots(slots, args)
+            return
+        with self._routed_lock:
+            self._routed.append((rt, slots, args))
+        self._sigRouted.emit()
+
+    @Slot()
+    def _drain_routed(self):
+        while True:
+            with self._routed_lock:
+                if not self._routed:
+                    return
+                rt, slots, args = self._routed.popleft()
+            if rt.alive:
+                with _srt.use(rt):
+                    _srt.run_slots(slots, args)
+
+    def _acquire_backend(self):
+        """新运行时的后端会话：优先复用空闲的，否则按已挂载后端的类型新建（共享同一个 Bridge 客户端）。"""
+        if self._backend_pool:
+            return self._backend_pool.pop()
+        prim = self._primary_backend
+        if prim is None:
+            return None
+        try:
+            bridge = getattr(prim, "bridge", None)
+            b = type(prim)(bridge=bridge) if bridge is not None else type(prim)()
+            b.set_tool_executor(self._tool_executor)
+            return b
+        except Exception as e:
+            print("[controller] backend for new session failed:", e)
+            return None
+
+    def _drop_rt(self, rt):
+        rt.alive = False
+        t = rt.vals.get("_flush_timer")
+        if t is not None:
+            t.stop()
+            t.deleteLater()
+        b = rt.vals.get("_session")
+        if b is not None and len(self._backend_pool) < 2:
+            self._backend_pool.append(b)
+        rt.vals.clear()
+
+    def _maybe_retire(self, rt):
+        """后台会话跑完、没有待发消息：存盘后回收它的运行时（再切回来时从会话记录加载）。"""
+        if rt is self._fg_rt or self._bg_rts.get(rt.sid) is not rt or rt.busy():
+            return
+        self._run_in(rt, self._snapshot_active)
+        del self._bg_rts[rt.sid]
+        self._drop_rt(rt)
+        self._save_all()
+        self.sessionsChanged.emit()
+
+    def _stop_all_sessions(self):
+        for rt in [self._fg_rt] + list(self._bg_rts.values()):
+            b = rt.vals.get("_session")
+            if rt.running and b is not None:
+                b.stop()
+
+    def _notify_background_wait(self):
+        """后台会话停在确认卡 / 提问卡上：提示用户切过去处理。"""
+        rt = self._cur_rt()
+        if rt is self._fg_rt:
+            return
+        title = (self._rt_session(rt) or {}).get("title") or ""
+        msg = self.tr("「%s」在等你确认，切到该会话处理") % title
+        self.toast.emit(msg)
+        self.desktopNotify.emit(title or "Houdini Agent", msg)
+
+    def _running_sids(self):
+        out = {rt.sid for rt in self._bg_rts.values() if rt.running}
+        if self._fg_rt.running:
+            out.add(self._fg_rt.sid)
+        return out
+
+    def _any_running(self):
+        return bool(self._running_sids())
+
+    def _rt_session(self, rt=None):
+        """运行时所属会话的记录（没有绑定会话的裸控制器退回当前会话）。"""
+        sid = (rt or self._cur_rt()).sid
+        if sid is None:
+            return self._sessions[self._active] if self._sessions else None
+        for s in self._sessions:
+            if s["id"] == sid:
+                return s
+        return None
+
+    def _snapshot_all(self):
+        self._snapshot_active()
+        for rt in list(self._bg_rts.values()):
+            self._run_in(rt, self._snapshot_active)
+
+    def _other_runs_on_hip(self, hip):
+        """除当前会话外，正在跑、且目标是同一个 .hip 的会话标题。"""
+        if not hip:
+            return []
+        me = self._cur_rt()
+        out = []
+        for rt in [self._fg_rt] + list(self._bg_rts.values()):
+            if rt is me or not rt.running:
+                continue
+            b = rt.vals.get("_session")
+            if b is not None and os.path.normcase(str(getattr(b, "active_hip", "") or "")) == os.path.normcase(hip):
+                s = self._rt_session(rt)
+                out.append((s or {}).get("title") or rt.sid)
+        return out
 
     @staticmethod
     def _log_external(msg):
@@ -1109,9 +1281,10 @@ class Controller(
         return out
 
     def _snapshot_active(self):
-        if not self._sessions:
+        """把当前运行时（默认前台）的聊天行与历史写回它所属会话的记录。"""
+        s = self._rt_session()
+        if s is None:
             return
-        s = self._sessions[self._active]
         s["rows"] = self._serialize_rows()
         s["history"] = copy.deepcopy(self._session.history) if self._session else []
         if self._session:
@@ -1293,10 +1466,55 @@ class Controller(
         if len(merged) != len(blocks):
             blocks[:] = merged
 
+    def _switch_fg_rt(self, sid):
+        """前台换成会话 sid 的运行时。返回 True = 该会话正在后台跑，已把它的实时状态放回界面
+        （不再从会话记录加载）；False = 前台运行时已就位，调用方从记录加载。"""
+        old = self._fg_rt
+        if old.sid == sid:
+            return False
+        if old.busy():
+            # 还在跑：带着自己的聊天行（同一批 BlockModel）转入不连界面的模型继续写
+            priv = ChatModel()
+            priv._items = self._view_model._items
+            old.vals["_model"] = priv
+            self._bg_rts[old.sid] = old
+        bg = self._bg_rts.pop(sid, None)
+        if bg is not None:
+            if not old.busy():
+                self._drop_rt(old)
+            self._view_model.load(bg.vals["_model"]._items)
+            bg.vals["_model"] = self._view_model
+            self._fg_rt = bg
+            return True
+        if old.busy():
+            rt = self._new_rt(sid, inherit=old)
+            rt.vals["_session"] = self._acquire_backend()
+            self._fg_rt = rt
+        else:
+            old.sid = sid
+        return False
+
+    def _after_fg_change(self, prev_provider, prev_model):
+        """前台会话换了：按新会话刷新界面上的运行状态 / 队列 / 供应商与模型 / 用量。"""
+        if self._provider != prev_provider:
+            self.providerChanged.emit()
+        if self._model_name != prev_model:
+            self.modelChanged.emit()
+        self.runningChanged.emit()
+        self.stoppingChanged.emit()
+        self.statusChanged.emit()
+        self.queueChanged.emit()
+        self._refresh_tokens()
+
     def _load_active(self):
+        s = self._sessions[self._active]
+        s.pop("unread", None)
+        prev_provider, prev_model = self._provider, self._model_name
+        if self._switch_fg_rt(s["id"]):
+            self._after_fg_change(prev_provider, prev_model)
+            return
         # 切换/新建会话时清掉上一会话残留的附带图片，避免它泄漏到新会话的图生图里。
         self._last_attached_images = []
-        s = self._sessions[self._active]
         rows = copy.deepcopy(s.get("rows", []))
         self._sanitize_rows(rows)
         for it in rows:
@@ -1331,7 +1549,7 @@ class Controller(
         self._plan_idmap = {}
         if hasattr(self, "_session_allowed_tools"):
             self._session_allowed_tools.clear()
-        self._refresh_tokens()
+        self._after_fg_change(self._provider, self._model_name)
 
     @staticmethod
     def _new_token_stats():
@@ -1377,6 +1595,7 @@ class Controller(
 
         out = []
         visited = set()
+        running = self._running_sids()
 
         def emit_item(i, depth):
             if i in visited:
@@ -1394,6 +1613,8 @@ class Controller(
                 "parent_id": s.get("parent_id") or "",
                 "depth": depth,
                 "has_children": bool(children_by_parent.get(s["id"])),
+                "running": s["id"] in running,
+                "unread": bool(s.get("unread")),
             })
             for ci in children_by_parent.get(s["id"], []):
                 emit_item(ci, min(depth + 1, 2))
@@ -1407,9 +1628,7 @@ class Controller(
 
     @Slot(int)
     def switchSession(self, idx):
-        if self._running:
-            self.toast.emit("当前正在运行，不能切换会话")
-            return
+        """运行中也可以切换：当前会话转入后台继续跑（session_runtime）。"""
         if idx < 0 or idx >= len(self._sessions) or idx == self._active:
             return
         self._snapshot_active()
@@ -1421,7 +1640,7 @@ class Controller(
 
     @Slot()
     def navSessionBack(self):
-        if self._running or self._nav_pos <= 0:
+        if self._nav_pos <= 0:
             return
         target_id = self._nav_history[self._nav_pos - 1]
         for i, s in enumerate(self._sessions):
@@ -1438,7 +1657,7 @@ class Controller(
 
     @Slot()
     def navSessionForward(self):
-        if self._running or self._nav_pos >= len(self._nav_history) - 1:
+        if self._nav_pos >= len(self._nav_history) - 1:
             return
         target_id = self._nav_history[self._nav_pos + 1]
         for i, s in enumerate(self._sessions):
@@ -1455,9 +1674,6 @@ class Controller(
 
     @Slot()
     def newSession(self):
-        if self._running:
-            self.toast.emit("当前正在运行，不能新建会话")
-            return
         self._snapshot_active()
         self._add_session()
         self._active = len(self._sessions) - 1
@@ -1469,11 +1685,11 @@ class Controller(
     @Slot(int)
     def forkSession(self, idx):
         """分叉会话（Claude Desktop Fork）：复制全部历史与上下文，并挂在原会话下形成父子关系。"""
-        if self._running:
-            self.toast.emit(self.tr("当前正在运行，不能分叉会话"))
-            return
         if idx < 0 or idx >= len(self._sessions):
             idx = self._active
+        if self._sessions[idx]["id"] in self._running_sids():
+            self.toast.emit(self.tr("该会话正在运行，不能分叉会话"))
+            return
         self._snapshot_active()
         src = self._sessions[idx]
         base_title = src.get("title") or "新对话"
@@ -1654,11 +1870,12 @@ class Controller(
 
     @Slot(int)
     def deleteSession(self, idx):
-        """删除一个会话（不再弹内置确认——确认由前端删除弹窗负责）。"""
-        if self._running:
-            self.toast.emit(self.tr("当前正在运行，不能关闭会话"))
-            return
+        """删除一个会话（不再弹内置确认——确认由前端删除弹窗负责）。正在跑的会话要先停止。"""
         if idx < 0 or idx >= len(self._sessions) or len(self._sessions) <= 1:
+            return
+        sid = self._sessions[idx]["id"]
+        if sid in self._running_sids() or sid in self._bg_rts:
+            self.toast.emit(self.tr("该会话正在运行，请先停止再删除"))
             return
         self._close_session_now(idx)
 
@@ -2606,8 +2823,9 @@ class Controller(
             self.openSubscriptionDialog.emit()
             return False
         # name the session from its first user message
-        if self._sessions and self._sessions[self._active]["title"] == "新对话":
-            self._sessions[self._active]["title"] = text[:14]
+        sess = self._rt_session()
+        if sess is not None and sess["title"] == "新对话":
+            sess["title"] = text[:14]
             self.sessionsChanged.emit()
         supports_vision = self._current_model_supports_vision()
         attached = (attachments or self._take_attachments())[0]
@@ -2668,16 +2886,21 @@ class Controller(
         initial_ctx = int(self._anchored_ctx() or 0)
         state_ctx = self._active_task_state_summary()
         self._session.active_hip = self.app_active_hip()
+        others = self._other_runs_on_hip(self._session.active_hip)
+        if others:
+            note = self._hip_conflict_note(self._session.active_hip, others)
+            state_ctx = (state_ctx + "\n\n" + note) if state_ctx else note
         # 供 app_tools（子代理等）复用本轮的模型路由
         self._run_model_info = {
             "model": self._model_name, "provider": prov_arg, "context_limit": ctx_limit,
             "supports_vision": supports_vision, "mode": self._mode,
         }
+        rt = self._cur_rt()
         threading.Thread(
-            target=self._worker,
-            args=(user_text, self._model_name, prov_arg, self._mode, tools, max_iter,
+            target=self._run_in,
+            args=(rt, self._worker, user_text, self._model_name, prov_arg, self._mode, tools, max_iter,
                   images, supports_vision, ctx_limit, initial_ctx, state_ctx),
-            daemon=True,
+            daemon=True, name="hagent-run-%s" % (rt.sid or ""),
         ).start()
 
     def _planning_tools(self):
@@ -2728,6 +2951,7 @@ class Controller(
         if on != self._running:
             self._running = on
             self.runningChanged.emit()
+            self.sessionsChanged.emit()     # 侧栏的运行中标记
 
     def _get_stopping(self):
         return bool(getattr(self, "_stopping", False))
@@ -2907,7 +3131,9 @@ class Controller(
         anchor = {"tokens": int(last["input_tokens"]) + out,
                   "hist_len": len(getattr(self._session, "history", []) or [])}
         self._ctx_anchor = anchor
-        self._sessions[self._active].setdefault("usage", {})["ctx"] = anchor
+        sess = self._rt_session()
+        if sess is not None:
+            sess.setdefault("usage", {})["ctx"] = anchor
 
     # ---- tool executor (called by AIClient on the worker thread) ----
     _CONNECTION_TOOLS = frozenset({
@@ -3071,40 +3297,81 @@ class Controller(
                 except Exception:
                     pass
             return res
-        if getattr(self._session, "bridge", None) is not None:
-            # 断连自愈 + 多实例/场景写锁：自动重连保留，但如果目标 PID 或 .hip 文件已变，
-            # 拦截写操作以防把 A.hip 的修改误发到 B.hip。
-            ok, guard_err = self._check_bridge_write_target(tool_name)
-            if not ok:
-                return guard_err
+        bridge = getattr(self._session, "bridge", None)
+        if bridge is not None:
+            # 多个会话同时运行：同一个 Houdini 的请求在 App 侧排队（检查 + 执行整体拿住通道），
+            # 另一个会话的请求做完再发，不会撞出 busy。
             try:
-                res = self._session.mcp.execute_tool(tool_name, kwargs)
-                # 场景台账：成功的写操作记入本 hip 的账本（压缩/重启后的状态锚点）
-                if isinstance(res, dict) and res.get("success"):
-                    try:
-                        from ..core import task_ledger
-                        hip = ""
-                        for inst in (self._houdini_instances or []):
-                            if inst.get("active") and inst.get("hip_path"):
-                                hip = inst["hip_path"]
-                                break
-                        if hip:
-                            task_ledger.record_from_result(hip, tool_name, res)
-                    except Exception:
-                        pass
-                # save_hip 会在同一 Houdini 进程内改变 .hip 路径，成功后刷新目标锁
-                if tool_name == "save_hip" and isinstance(res, dict) and res.get("success"):
-                    updated = self._probe_current_bridge_target()
-                    if updated:
-                        self._turn_bridge_target = updated
-                return res
-            except BridgeBusyError as e:
-                # 主线程忙（模态框/长 cook）被 server 互斥拒绝：连接是好的，
-                # 不能按断连处理（ping/自愈都是浪费且误导模型）。
-                return {"success": False, "error": str(e), "busy": True}
-            except Exception as e:
-                return self._after_bridge_error(e)
+                with _lanes.hold(bridge.host, bridge.port, should_stop=self.app_stop_requested):
+                    res = self._bridge_dispatch(tool_name, kwargs)
+            except _lanes.LaneStopped:
+                return {"success": False, "error": "stopped"}
+            except _lanes.LaneWaitTimeout as e:
+                return {"success": False, "busy": True, "error": str(e)}
+            return self._note_hip_conflict(tool_name, res)
         return {"success": False, "error": _BRIDGE_LOST_MSG}
+
+    def _bridge_dispatch(self, tool_name, kwargs):
+        # 断连自愈 + 多实例/场景写锁：自动重连保留，但如果目标 PID 或 .hip 文件已变，
+        # 拦截写操作以防把 A.hip 的修改误发到 B.hip。
+        ok, guard_err = self._check_bridge_write_target(tool_name)
+        if not ok:
+            return guard_err
+        try:
+            res = self._session.mcp.execute_tool(tool_name, kwargs)
+            # 场景台账：成功的写操作记入本 hip 的账本（压缩/重启后的状态锚点）
+            if isinstance(res, dict) and res.get("success"):
+                try:
+                    from ..core import task_ledger
+                    hip = ""
+                    for inst in (self._houdini_instances or []):
+                        if inst.get("active") and inst.get("hip_path"):
+                            hip = inst["hip_path"]
+                            break
+                    if hip:
+                        task_ledger.record_from_result(hip, tool_name, res)
+                except Exception:
+                    pass
+            # save_hip 会在同一 Houdini 进程内改变 .hip 路径，成功后刷新目标锁
+            if tool_name == "save_hip" and isinstance(res, dict) and res.get("success"):
+                updated = self._probe_current_bridge_target()
+                if updated:
+                    self._turn_bridge_target = updated
+            return res
+        except BridgeBusyError as e:
+            # 主线程忙（模态框/长 cook）被 server 互斥拒绝：连接是好的，
+            # 不能按断连处理（ping/自愈都是浪费且误导模型）。
+            return {"success": False, "error": str(e), "busy": True}
+        except Exception as e:
+            return self._after_bridge_error(e)
+
+    @staticmethod
+    def _hip_conflict_note(hip, titles):
+        return ("[多会话提醒] 另有会话（%s）正在同时修改同一个 Houdini 场景 %s。动手前先重新读取要改的节点，"
+                "不要假设场景还是你上次看到的样子；避免与对方改同一批节点，必要时先问用户怎么分工。"
+                % ("、".join("「%s」" % t for t in titles), hip))
+
+    def _note_hip_conflict(self, tool_name, res):
+        """改场景的工具成功后，若别的会话也正在改同一个 .hip，在结果里提醒模型（每轮每个对方提醒一次）。"""
+        if not (isinstance(res, dict) and res.get("success")):
+            return res
+        try:
+            from ..core.app_tools import checkpoints as _cp
+            if tool_name not in _cp.MUTATING_TOOLS:
+                return res
+        except Exception:
+            return res
+        hip = str(getattr(self._session, "active_hip", "") or "")
+        others = self._other_runs_on_hip(hip)
+        guard = self._turn_guard if isinstance(getattr(self, "_turn_guard", None), dict) else {}
+        seen = guard.setdefault("hip_conflict_seen", set())
+        fresh = [t for t in others if t not in seen]
+        if not fresh:
+            return res
+        seen.update(fresh)
+        res = dict(res)
+        res["result"] = (str(res.get("result") or "") + "\n\n" + self._hip_conflict_note(hip, others)).strip()
+        return res
 
     # ---- node-operation rows + Keep/Undo ----
 
@@ -3446,6 +3713,8 @@ class Controller(
         return str(int(n))
 
     def _refresh_tokens(self):
+        if self._cur_rt() is not self._fg_rt:
+            return          # 底部用量条只显示前台会话；后台会话切回来时再算
         limit = self._context_limit()
         s = self._token_stats
         self._ctx_text = "%s / %s" % (self._fmt_k(self._estimate_ctx()), self._fmt_k(limit))
@@ -3803,23 +4072,33 @@ class Controller(
         if self._pending_plan_confirm:
             self._pending_plan_confirm = False
             if not err and self._plan_phase == "awaiting":
-                QTimer.singleShot(0, self._begin_plan_execution)
-        # 本轮结束后，若有已完成的后台 Meshy 任务结果在排队，投递给 agent 继续
-        if self._meshy_bg_feedback:
+                self._later(0, self._begin_plan_execution)
+        rt = self._cur_rt()
+        foreground = rt is self._fg_rt
+        # 本轮结束后，若有已完成的后台 Meshy 任务结果在排队，投递给 agent 继续（投给前台会话）
+        if foreground and self._meshy_bg_feedback:
             QTimer.singleShot(0, self._flush_bg_feedback)
-        # 长任务完成发桌面托盘通知 + 自动派发排队中的下一条消息
+        # 长任务 / 后台会话完成：桌面托盘通知 + 侧栏标记
+        sess = self._rt_session()
+        title = (sess or {}).get("title") or "Houdini Agent"
         try:
             elapsed = time.monotonic() - getattr(self, "_t0", time.monotonic())
-            if elapsed >= 8.0 and not err:
-                title = self._sessions[self._active]["title"] if self._sessions else "Houdini Agent"
+            if (elapsed >= 8.0 or not foreground) and not err and not stopped:
                 self.desktopNotify.emit(title, self.tr("任务已完成（用时 %.1f 秒）") % elapsed)
         except Exception:
             pass
+        if not foreground and sess is not None:
+            sess["unread"] = True
+            self.toast.emit(self.tr("「%s」已完成") % title if not err and not stopped
+                            else self.tr("「%s」已结束") % title)
+            self.sessionsChanged.emit()
         if not stopped and hasattr(self, "_drain_next_queued"):
             self._drain_next_queued()
         # 正常结束、没有接着要发的消息：后台预测用户下一句
-        if not stopped and not err and not self._running:
+        if foreground and not stopped and not err and not self._running:
             self._suggest_after_turn()
+        if not foreground:
+            QTimer.singleShot(0, lambda rt=rt: self._maybe_retire(rt))
 
     # ---- markdown + code rendering of the final answer ----
 
@@ -3835,3 +4114,5 @@ class Controller(
             self._do_flush(); self._set_running(False)
 
         QTimer.singleShot(200, step_done)
+
+_srt.bind_attrs(Controller)

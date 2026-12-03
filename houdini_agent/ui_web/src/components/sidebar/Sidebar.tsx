@@ -53,7 +53,6 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   const lang = useLang();
   const sessions = useSessions();
   const hasWindow = useApp((st) => !!st.win);
-  const running = !!useCtl<boolean>("running");
   const askDelete = useCtl<boolean>("askDeleteSession") !== false;
   const [q, setQ] = useState("");
   const [renaming, setRenaming] = useState<number | null>(null);
@@ -139,7 +138,7 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
               <ChevronDown className={cx("sb-group-chev", collapsed[g.key] && "is-collapsed")} />
             </button>
             {!collapsed[g.key] && g.items.map((it) => (
-              <SessionRow key={it.id} it={it} lang={lang} running={running && it.active}
+              <SessionRow key={it.id} it={it} lang={lang}
                 canDelete={sessions.length > 1}
                 renaming={renaming === it.idx}
                 onRename={() => setRenaming(it.idx)}
@@ -185,9 +184,9 @@ function relTime(ts: number | undefined, lang: Lang): string {
   return new Date(ts * 1000).toLocaleDateString(zh ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
-/** 会话行悬停提示：多久之前；标题被截断时先给出完整标题 */
-function SessionTip({ title, ts, lang, titleRef }: {
-  title: string; ts?: number; lang: Lang; titleRef: React.RefObject<HTMLSpanElement | null>;
+/** 会话行悬停提示：运行状态、多久之前；标题被截断时先给出完整标题 */
+function SessionTip({ title, ts, lang, titleRef, status }: {
+  title: string; ts?: number; lang: Lang; titleRef: React.RefObject<HTMLSpanElement | null>; status?: string;
 }) {
   const el = titleRef.current;
   const cut = !!el && el.scrollWidth > el.clientWidth + 1;
@@ -195,13 +194,14 @@ function SessionTip({ title, ts, lang, titleRef }: {
   return (
     <span className="sb-tip">
       {cut && <span className="sb-tip-title">{title}</span>}
+      {status && <span className="sb-tip-time">{status}</span>}
       {when && <span className="sb-tip-time">{when}</span>}
     </span>
   );
 }
 
-function SessionRow({ it, lang, running, renaming, canDelete, onRename, onRenameDone, onDelete }: {
-  it: SessionItem; lang: Lang; running: boolean; renaming: boolean; canDelete: boolean;
+function SessionRow({ it, lang, renaming, canDelete, onRename, onRenameDone, onDelete }: {
+  it: SessionItem; lang: Lang; renaming: boolean; canDelete: boolean;
   onRename: () => void; onRenameDone: (title: string | null) => void; onDelete: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -222,7 +222,8 @@ function SessionRow({ it, lang, running, renaming, canDelete, onRename, onRename
     { key: "del", label: t(lang, "删除", "Delete"), icon: <Trash2 />, danger: true, disabled: !canDelete, onSelect: onDelete },
   ];
   return (
-    <Tooltip side="right" delay={500} disabled={renaming || menuOpen} label={<SessionTip title={title} ts={it.updated} lang={lang} titleRef={titleRef} />}>
+    <Tooltip side="right" delay={500} disabled={renaming || menuOpen} label={<SessionTip title={title} ts={it.updated} lang={lang} titleRef={titleRef}
+      status={it.running ? t(lang, "运行中", "Running") : it.unread && !it.active ? t(lang, "已完成", "Finished") : ""} />}>
     <div className={cx("sb-row", it.active && "is-active", menuOpen && "is-menu")}
       style={{ paddingLeft: 10 + it.depth * 16 }}
       onClick={() => !renaming && !it.active && act("switchSession", it.idx)}
@@ -237,7 +238,11 @@ function SessionRow({ it, lang, running, renaming, canDelete, onRename, onRename
       ) : (
         <span className="sb-row-title" ref={titleRef}>{title}</span>
       )}
-      {running && <span className="sb-row-run"><Spinner size={11} /></span>}
+      {it.running ? (
+        <span className="sb-row-run" aria-label={t(lang, "运行中", "Running")}><Spinner size={11} /></span>
+      ) : it.unread && !it.active ? (
+        <span className="sb-row-done" aria-label={t(lang, "已完成，未查看", "Finished, unread")} />
+      ) : null}
       {!renaming && (
         <button ref={moreRef} className="sb-row-more" aria-label={t(lang, "更多", "More")}
           onClick={(e) => {

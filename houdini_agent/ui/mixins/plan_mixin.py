@@ -571,6 +571,7 @@ class ControllerPlanMixin:
         self._blocks.append({"kind": "confirm", "cid": cid, "name": tool_name,
                              "arg": arg, "state": "pending"})
         self._flush()
+        self._notify_background_wait()
 
     @Slot(str, str)
     def _ui_askq(self, qid, questions_json):
@@ -580,6 +581,7 @@ class ControllerPlanMixin:
             questions = []
         self._blocks.append({"kind": "askq", "qid": qid, "questions": questions, "state": "pending"})
         self._flush()
+        self._notify_background_wait()
 
     @Slot(str, str)
     def _ui_resolve_card(self, cid, state):

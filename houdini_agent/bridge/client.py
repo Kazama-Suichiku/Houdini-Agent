@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import uuid
+from houdini_agent.bridge import lanes
 from houdini_agent.utils.app_dirs import data_path
 
 
@@ -121,7 +122,25 @@ class BridgeClient:
     def port(self):
         return self._fixed_port if self._fixed_port is not None else resolve_port()
 
+    # Bridge 在 socket 线程直接回答、不占主线程的动作：不排队（停止必须随时能发出去）
+    _UNQUEUED = frozenset({"ping", "stop"})
+
     def request(self, action, payload=None, timeout=None):
+        """发一个请求。除 ping / stop 外，同一个 Houdini 实例的请求在 App 内排队（lanes），
+        多个会话同时运行时不会互相撞出 busy。"""
+        if action in self._UNQUEUED:
+            return self._request(action, payload, timeout, self.port)
+        port = self.port
+        wait = float(timeout or self.request_timeout)
+        # 短请求（如 2 秒的 scene_context）排队也只等这么久；正常请求最多等 15 分钟
+        queue_wait = wait if wait <= 5.0 else max(900.0, wait * 2)
+        try:
+            with lanes.hold(self.host, port, timeout=queue_wait):
+                return self._request(action, payload, timeout, port)
+        except lanes.LaneWaitTimeout as e:
+            raise BridgeBusyError(str(e))
+
+    def _request(self, action, payload, timeout, port):
         msg = {
             "id": uuid.uuid4().hex,
             "action": action,
@@ -136,7 +155,7 @@ class BridgeClient:
         for attempt in (0, 1):
             try:
                 # 建连阶段（无副作用，可安全重试）
-                sock = socket.create_connection((self.host, self.port), timeout=ct)
+                sock = socket.create_connection((self.host, port), timeout=ct)
                 break
             except (ConnectionRefusedError, socket.timeout) as e:
                 last_err = e

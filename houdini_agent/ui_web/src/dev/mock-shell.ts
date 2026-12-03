@@ -19,6 +19,10 @@ let sessions = [
   { id: "g8", title: "VEX 曲线等距重采样", updated: now() - 40 * D, pinned: false, parent_id: "" },
 ];
 let active = 0;
+// 多会话同时运行：会话 id -> 正在跑；unread = 在后台跑完、还没切回去看
+const runs = new Map<string, ReturnType<typeof setTimeout>>();
+const unread = new Set<string>();
+const MOCK_RUN_MS = 6000;
 let queued: { id: string; text: string }[] = [
   { id: "q1", text: "完成后把雪线 mask 导出成 EXR" },
   { id: "q2", text: "再给松树加一点随机旋转和缩放" },
@@ -50,6 +54,7 @@ function sessionItems() {
     out.push({
       idx: i, id: s.id, title: s.title, active: i === active, time: rel(s.updated), pinned: s.pinned,
       parent_id: s.parent_id, depth, has_children: !!kids.get(s.id), updated: s.updated,
+      running: runs.has(s.id), unread: unread.has(s.id),
     });
     (kids.get(s.id) || []).forEach((c) => emit(c, Math.min(depth + 1, 2)));
   };
@@ -61,6 +66,32 @@ const sig = (name: string, ...args: any[]) => setTimeout(() => emitLocal("signal
 const setCtl = (values: Record<string, any>) => setTimeout(() => emitLocal("state", { target: "controller", values }), 0);
 const toast = (t: string) => sig("toast", t);
 const ctl = () => useApp.getState().ctl;
+
+/** 前台换了会话：运行状态跟着前台会话走 */
+function syncFgRunning() {
+  const id = sessions[active]?.id;
+  unread.delete(id);
+  setCtl({ running: runs.has(id), stopping: false, statusPhase: runs.has(id) ? "generating" : "" });
+}
+function finishRun(id: string, stopped = false) {
+  const h = runs.get(id);
+  if (h) clearTimeout(h);
+  runs.delete(id);
+  const s = sessions.find((x) => x.id === id);
+  if (s && sessions[active]?.id !== id) {
+    unread.add(id);
+    toast(stopped ? `「${s.title}」已结束` : `「${s.title}」已完成`);
+  }
+  if (s) s.updated = now();
+  syncFgRunning();
+  sig("sessionsChanged");
+}
+function startRun() {
+  const id = sessions[active].id;
+  runs.set(id, setTimeout(() => finishRun(id), MOCK_RUN_MS));
+  syncFgRunning();
+  sig("sessionsChanged");
+}
 
 const PROVIDERS: Record<string, { label: string; models: string[]; sub?: boolean }> = {
   claude_sub: { label: "Claude 订阅", models: ["claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5"], sub: true },
@@ -88,11 +119,12 @@ const NODES = ["/obj/terrain", "/obj/terrain/heightfield1", "/obj/terrain/hf_noi
 
 const handlers: Record<string, (args: any[]) => any> = {
   sessionItems: () => sessionItems(),
-  switchSession: ([i]) => { if (i !== active) { active = i; sig("sessionsChanged"); } },
+  switchSession: ([i]) => { if (i !== active) { active = i; syncFgRunning(); sig("sessionsChanged"); } },
   togglePinSession: ([i]) => { sessions[i].pinned = !sessions[i].pinned; sig("sessionsChanged"); },
   renameSession: ([i, t]) => { sessions[i].title = t; sig("sessionsChanged"); },
   deleteSession: ([i]) => {
     if (sessions.length <= 1) return;
+    if (runs.has(sessions[i].id)) { toast("该会话正在运行，请先停止再删除"); return; }
     sessions.splice(i, 1);
     if (active >= sessions.length) active = sessions.length - 1;
     sig("sessionsChanged");
@@ -101,10 +133,16 @@ const handlers: Record<string, (args: any[]) => any> = {
     const src = sessions[i < 0 ? active : i];
     sessions.push({ id: Math.random().toString(16).slice(2, 10), title: src.title + " (fork)", updated: now(), pinned: false, parent_id: src.id });
     active = sessions.length - 1;
+    syncFgRunning();
     sig("sessionsChanged");
     toast("已分叉会话");
   },
-  newSession: () => toast("（mock）新建会话"),
+  newSession: () => {
+    sessions.push({ id: mid(), title: "新对话", updated: now(), pinned: false, parent_id: "" });
+    active = sessions.length - 1;
+    syncFgRunning();
+    sig("sessionsChanged");
+  },
   navSessionBack: () => toast("（mock）后退"),
   navSessionForward: () => toast("（mock）前进"),
   providerItems: () => Object.entries(PROVIDERS).map(([k, p]) => ({ label: p.label, val: k, checked: k === ctl().provider })),
@@ -203,11 +241,18 @@ const handlers: Record<string, (args: any[]) => any> = {
   },
   send: ([t]) => {
     if (ctl().running) { steers.push({ id: mid(), text: String(t) }); sig("queueChanged"); return true; }
-    toast("（mock）发送：" + String(t).slice(0, 30));
+    const s = sessions[active];
+    if (s.title === "新对话") s.title = String(t).slice(0, 14);
     setCtl({ promptSuggestion: "" });
+    startRun();         // 模拟跑 6 秒；期间可以切到别的会话再发
     return true;
   },
-  stop: () => { setCtl({ stopping: true }); setTimeout(() => setCtl({ running: false, stopping: false, statusPhase: "" }), 1500); },
+  stop: () => {
+    const id = sessions[active].id;
+    if (!runs.has(id)) return;
+    setCtl({ stopping: true });
+    setTimeout(() => finishRun(id, true), 800);
+  },
   pendingImageUris: () => [],
   slashCommands: () => [
     { cmd: "/clear", args: "", desc: "开始一个空白会话（当前会话保留在列表里）", kind: "builtin", aliases: ["new"] },

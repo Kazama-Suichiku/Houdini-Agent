@@ -193,12 +193,11 @@ class ControllerUpdaterMixin:
     def updateNow(self):
         """仍然更新：停止 Agent，停下后立即重启更新（Meshy 后台任务不再等）。"""
         self._update_force = True
-        if self._running and self._session:
-            self._session.stop()
+        self._stop_all_sessions()
         self._proceed_update()
 
     def _agent_busy(self):
-        if self._running:
+        if self._any_running():
             return True
         if getattr(self, "_update_force", False):
             return False
@@ -308,7 +307,7 @@ class ControllerUpdaterMixin:
     def _quit_for_update(self):
         """保存会话后退出，让更新器替换文件（完成后由更新器重启应用）。"""
         try:
-            self._snapshot_active()
+            self._snapshot_all()
             self._save_all()
         except Exception:
             pass

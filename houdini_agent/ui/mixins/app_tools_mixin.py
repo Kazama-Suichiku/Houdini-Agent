@@ -24,28 +24,39 @@ class ControllerAppToolsMixin:
             return {"success": False, "error": "没有可用的 Agent 会话", "stdout": "", "value": None}
         bridge = getattr(sess, "bridge", None)
         if bridge is not None:
-            # 与 Houdini 工具同一道检查：主线程忙就等，卡住就直接报，绝不把代码排进主线程队列干等
-            state, p = self._wait_main_thread(bridge)
-            if state != "ok":
-                err = {"lost": "Houdini 未连接", "stopped": "用户已停止"}.get(state)
-                if state == "stalled":
-                    err = self._stalled_result(p)["error"]
-                elif state == "busy":
-                    err = self._busy_text(p)
-                return {"success": False, "busy": state in ("busy", "stalled"), "error": err, "stdout": "", "value": None}
+            from houdini_agent.bridge import lanes
+            # 多会话：与 Houdini 工具同一个按实例排队的通道（检查 + 执行整体拿住）
             try:
-                res = bridge.app_exec(code, timeout=timeout or 120.0, undo_label=undo_label)
-            except BridgeBusyError as e:
+                with lanes.hold(bridge.host, bridge.port, should_stop=self.app_stop_requested):
+                    return self._app_houdini_python_locked(bridge, code, timeout, undo_label)
+            except lanes.LaneStopped:
+                return {"success": False, "error": "用户已停止", "stdout": "", "value": None}
+            except lanes.LaneWaitTimeout as e:
                 return {"success": False, "busy": True, "error": str(e), "stdout": "", "value": None}
-            except Exception as e:
-                msg = str(e)
-                if "unknown action" in msg:
-                    msg = ("Houdini 侧集成包版本过旧，不支持该功能。请让用户重启 Houdini"
-                           "（或调用 repair_houdini_connection(action='reinstall_package') 后重启）。")
-                return {"success": False, "error": msg, "stdout": "", "value": None}
-            return res if isinstance(res, dict) else {
-                "success": False, "error": "bridge 返回异常", "stdout": "", "value": None}
         return {"success": False, "error": "Houdini 未连接", "stdout": "", "value": None}
+
+    def _app_houdini_python_locked(self, bridge, code, timeout, undo_label):
+        # 与 Houdini 工具同一道检查：主线程忙就等，卡住就直接报，绝不把代码排进主线程队列干等
+        state, p = self._wait_main_thread(bridge)
+        if state != "ok":
+            err = {"lost": "Houdini 未连接", "stopped": "用户已停止"}.get(state)
+            if state == "stalled":
+                err = self._stalled_result(p)["error"]
+            elif state == "busy":
+                err = self._busy_text(p)
+            return {"success": False, "busy": state in ("busy", "stalled"), "error": err, "stdout": "", "value": None}
+        try:
+            res = bridge.app_exec(code, timeout=timeout or 120.0, undo_label=undo_label)
+        except BridgeBusyError as e:
+            return {"success": False, "busy": True, "error": str(e), "stdout": "", "value": None}
+        except Exception as e:
+            msg = str(e)
+            if "unknown action" in msg:
+                msg = ("Houdini 侧集成包版本过旧，不支持该功能。请让用户重启 Houdini"
+                       "（或调用 repair_houdini_connection(action='reinstall_package') 后重启）。")
+            return {"success": False, "error": msg, "stdout": "", "value": None}
+        return res if isinstance(res, dict) else {
+            "success": False, "error": "bridge 返回异常", "stdout": "", "value": None}
 
     # ---- 后台完成 → 投递给 Agent ----
     def app_enqueue_feedback(self, text, label=""):

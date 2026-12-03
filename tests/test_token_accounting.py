@@ -20,6 +20,7 @@ def _fake(history):
     f = SimpleNamespace(_session=SimpleNamespace(history=history, client=_Client()),
                         _sessions=[sess], _active=0, _pending_images=[], _ctx_anchor=None,
                         _ctx_ratio=1.0, _new_token_stats=Controller._new_token_stats)
+    f._rt_session = lambda rt=None: sess
     return f, sess
 
 

@@ -14,6 +14,7 @@
 前端协议见 houdini_agent/ui_web/PROTOCOL.md。
 """
 
+import contextlib
 import json
 import traceback
 
@@ -70,11 +71,14 @@ class _Reflected:
 
     def read(self, names=None):
         out = {}
-        for n in (names or self.props):
-            try:
-                out[n] = json.loads(_dumps(self.obj.property(n)))
-            except Exception:
-                out[n] = None
+        # 后台会话的处理函数里也会触发 notify：界面属性一律按前台会话读
+        scope = getattr(self.obj, "foreground_scope", None)
+        with (scope() if scope is not None else contextlib.nullcontext()):
+            for n in (names or self.props):
+                try:
+                    out[n] = json.loads(_dumps(self.obj.property(n)))
+                except Exception:
+                    out[n] = None
         return out
 
 

@@ -132,6 +132,8 @@ pytest.importorskip("PySide6")
 
 
 class FakeBridge:
+    host, port = "127.0.0.1", 1      # 多会话排队通道按 (host, port) 区分实例
+
     def __init__(self, pings):
         self.pings = list(pings)
 

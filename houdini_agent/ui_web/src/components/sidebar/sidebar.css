@@ -75,6 +75,8 @@ body.is-col-resizing { cursor: col-resize; user-select: none; }
   text-overflow: clip;
 }
 .sb-row-run { display: inline-flex; flex-shrink: 0; }
+/* 后台会话跑完、还没切回去看 */
+.sb-row-done { width: 7px; height: 7px; margin: 0 4px; flex-shrink: 0; border-radius: var(--r-full); background: var(--accent); }
 .sb-row-more {
   display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0;
   border: none; background: transparent; color: var(--text-muted); border-radius: var(--r-sm); cursor: pointer;

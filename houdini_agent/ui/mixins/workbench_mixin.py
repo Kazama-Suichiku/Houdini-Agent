@@ -456,7 +456,7 @@ class ControllerWorkbenchMixin:
         else:
             self._queued_prompts.pop(0)
         self.queueChanged.emit()
-        QTimer.singleShot(80, lambda m=nxt: self._send_msg(m))
+        self._later(80, lambda m=nxt: self._send_msg(m))   # 在这个会话的运行时里发（它可能已转入后台）
 
     # =========================================================================
     # 5. Projects / .hip Workspace Binding

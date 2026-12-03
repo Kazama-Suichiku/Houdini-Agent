@@ -95,6 +95,8 @@ export function isTyping(e: KeyboardEvent | Event): boolean {
 export interface SessionItem {
   idx: number; id: string; title: string; active: boolean; time: string; pinned: boolean;
   parent_id: string; depth: number; has_children: boolean; updated?: number;
+  /** 正在运行（前台或后台）；unread = 在后台跑完、还没切回去看 */
+  running?: boolean; unread?: boolean;
 }
 
 /** 会话列表（sessionsChanged 时刷新）。多个组件共用一次读取。 */
