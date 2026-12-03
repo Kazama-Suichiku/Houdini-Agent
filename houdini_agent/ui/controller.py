@@ -353,6 +353,9 @@ class Controller(
 
         # per-run state
         self._ai_row = None
+        self._compaction_block = None   # 进行中的自动压缩状态行（_ui_compaction）
+        self._opt_block = None          # 手动压缩的状态行与它所在行的 BlockModel
+        self._opt_bm = None
         self._bm = None
         self._reset_run_state()
 
@@ -1769,7 +1772,13 @@ class Controller(
         tools = list(getattr(sess, "tools", None) or []) or None
 
         self._optimizing = True
-        self.toast.emit("正在智能压缩上下文...")
+        # 手动压缩与自动压缩一样落在对话里：一行状态（压缩中 → 已压缩 / 压缩失败）
+        self._opt_bm = BlockModel()
+        self._opt_block = {"kind": "compaction"}
+        self._set_compaction_block(self._opt_block, "running", {})
+        self._model.append({"type": "ai", "payload": {"bm": self._opt_bm, "ts": time.time()}})
+        self._opt_bm.sync([self._opt_block])
+        self._ui_status("compacting")
 
         def work():
             try:
@@ -1836,37 +1845,56 @@ class Controller(
 
     @Slot(str)
     def _ui_compaction(self, raw):
+        """自动压缩（回复进行中）：对话里一行状态，压缩中 → 已压缩 / 压缩失败（同 Claude，不弹 toast）。"""
         try:
             d = json.loads(raw)
         except Exception:
             return
-        before_k = self._fmt_k(d.get("before_tokens", 0))
-        after_k = self._fmt_k(d.get("after_tokens", 0))
-        used_llm = bool(d.get("used_llm", False))
-        label = "%s → %s tokens%s" % (before_k, after_k, " · LLM" if used_llm else "")
-        self._blocks.append({
-            "kind": "compaction",
-            "before": before_k,
-            "after": after_k,
-            "used_llm": used_llm,
-            "label": label,
-        })
+        state = d.get("state") or "done"
+        blk = self._compaction_block
+        if state == "running" or blk is None:
+            blk = {"kind": "compaction"}
+            self._blocks.append(blk)
+            self._compaction_block = blk
+        self._set_compaction_block(blk, state, d)
+        if state == "running":
+            self._ui_status("compacting")
+        else:
+            self._compaction_block = None
+            if self._status_phase == "compacting":
+                self._ui_status("thinking")
         self._flush()
-        self.toast.emit("已自动压缩上下文：%s" % label)
+
+    @staticmethod
+    def _set_compaction_block(blk, state, d):
+        blk["state"] = state
+        blk["before_tokens"] = int(d.get("before_tokens") or blk.get("before_tokens") or 0)
+        blk["after_tokens"] = int(d.get("after_tokens") or 0) if state == "done" else 0
+        blk["ineffective"] = bool(d.get("ineffective", False))
+        blk["reason"] = str(d.get("reason") or "")
+
+    def _finish_opt_block(self, state, d):
+        blk, bm = self._opt_block, self._opt_bm
+        if blk is not None and bm is not None:
+            self._set_compaction_block(blk, state, d)
+            bm.sync([blk])
+        self._opt_block = self._opt_bm = None
+        if self._status_phase == "compacting" and not self._running:
+            self._ui_status("")
 
     def _on_optimize_done(self, raw):
         self._optimizing = False
         try:
             data = json.loads(raw)
         except Exception:
-            self.toast.emit("上下文压缩失败")
-            return
+            data = {"ok": False, "error": "结果无法解析"}
         if not data.get("ok"):
-            self.toast.emit("压缩失败：%s" % (data.get("error") or "未知错误"))
+            self._finish_opt_block("failed", {"reason": str(data.get("error") or "")})
             return
         # 若压缩期间用户切走了会话或发起了新请求，则丢弃过时结果
         cur_id = self._sessions[self._active]["id"] if self._sessions else ""
         if self._running or not self._session or data.get("session_id") != cur_id:
+            self._finish_opt_block("failed", {"reason": "会话已切换或已有新请求，结果已丢弃"})
             return
         stats = data.get("stats") or {}
         # 将手动压缩的 LLM 摘要 token 计入会话统计
@@ -1874,17 +1902,15 @@ class Controller(
         if isinstance(u, dict) and u:
             self._accumulate_usage({"usage": u, "call_records": []})
         if not stats.get("compressed"):
-            self.toast.emit(stats.get("reason") or "上下文无需压缩")
+            self._finish_opt_block("failed", {"reason": str(stats.get("reason") or "没有可压缩的内容")})
             return
         self._session.history = data.get("history") or []
         self._ctx_anchor = None     # 真实用量对应的是压缩前的 history
         self._sessions[self._active].setdefault("usage", {}).pop("ctx", None)
+        self._finish_opt_block("done", {"before_tokens": stats.get("before_tokens", 0),
+                                        "after_tokens": stats.get("after_tokens", 0)})
         self._refresh_tokens()
         self._save_all()
-        before_k = self._fmt_k(stats.get("before_tokens", 0))
-        after_k = self._fmt_k(stats.get("after_tokens", 0))
-        mode_tag = "（LLM 摘要）" if stats.get("used_llm") else ""
-        self.toast.emit("已压缩上下文%s：%s → %s tokens" % (mode_tag, before_k, after_k))
 
     # ---- overflow helpers ----
 
@@ -2665,6 +2691,7 @@ class Controller(
     # ---- run state ----
     def _reset_run_state(self):
         self._blocks = []
+        self._compaction_block = None
         self._think_block = None   # exec 块内的当前思考行（state:"think"）
         self._think_t0 = None
         self._answer_blocks = []   # 当前正文段解析出的 prose/code 块（流式中原位更新）
@@ -2743,11 +2770,13 @@ class Controller(
                     self._sigImage.emit("data:%s;base64,%s" % (mt, img))
 
         def cb_compaction(meta):
+            m = meta or {}
             try:
                 self._sigCompaction.emit(json.dumps({
-                    "before_tokens": int((meta or {}).get("before_tokens") or 0),
-                    "after_tokens": int((meta or {}).get("after_tokens") or 0),
-                    "used_llm": bool((meta or {}).get("used_llm", False)),
+                    "state": str(m.get("state") or "done"),
+                    "before_tokens": int(m.get("before_tokens") or 0),
+                    "after_tokens": int(m.get("after_tokens") or 0),
+                    "ineffective": bool(m.get("ineffective", False)),
                 }, ensure_ascii=False))
             except Exception:
                 pass

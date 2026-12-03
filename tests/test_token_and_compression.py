@@ -581,8 +581,8 @@ def test_compaction_preserves_state_accounts_usage_notifies_and_guards_loop():
         on_compaction=lambda m: events.append(m),
     )
     assert res['ok'] is True
-    assert len(events) == 1
-    assert events[0]['used_llm'] is True
+    assert [e['state'] for e in events] == ['running', 'done']      # UI: 一行状态，压缩中 → 已压缩
+    assert events[1]['used_llm'] is True and events[1]['after_tokens'] < events[1]['before_tokens']
     # Compaction's own 500+80 tokens accounted in total_usage & call_records!
     assert res['usage']['prompt_tokens'] == 500 + 1200
     assert res['usage']['completion_tokens'] == 80 + 60

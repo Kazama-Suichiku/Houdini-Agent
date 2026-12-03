@@ -193,6 +193,15 @@ class AIClientAgentMixin:
         }
 
     @staticmethod
+    def _emit_compaction(on_compaction, meta):
+        """自动压缩事件给 UI：state = running / done / failed（done 带 before / after_tokens、ineffective）。"""
+        if on_compaction:
+            try:
+                on_compaction(meta)
+            except Exception:
+                pass
+
+    @staticmethod
     def _notice(on_notice, text):
         """重试等过程提示：交给界面状态栏，不写进回复正文。"""
         if on_notice:
@@ -596,7 +605,8 @@ class AIClientAgentMixin:
             cur_tokens = max(_last_actual_tokens, est_tokens)
             if _compact_thresh and cur_tokens >= _compact_thresh and not _compaction_disabled:
                 print(f"[AI Client] ⚠️ 上下文 ~{cur_tokens} tokens（阈值 {_compact_thresh}），触发自动压缩")
-                self._notice(on_notice, "上下文接近上限，正在压缩较早的对话…")
+                # 压缩反馈与 Claude 对齐：running → done / failed 三态，UI 显示成对话里的一行状态
+                self._emit_compaction(on_compaction, {'state': 'running', 'before_tokens': cur_tokens})
                 _cmp_meta: Dict[str, Any] = {}
                 compressed_wm = self._smart_compress_in_loop(
                     working_messages, context_limit, supports_vision, effective_tools,
@@ -616,16 +626,12 @@ class AIClientAgentMixin:
                     _a_tok = int(_cmp_meta.get('after_tokens') or self._estimate_messages_tokens(working_messages, effective_tools))
                     if _a_tok >= _compact_thresh:
                         _compaction_disabled = True
-                    if on_compaction:
-                        try:
-                            on_compaction(_cmp_meta or {
-                                'before_tokens': _b_tok, 'after_tokens': _a_tok,
-                                'used_llm': False,
-                            })
-                        except Exception:
-                            pass
+                    self._emit_compaction(on_compaction, dict(
+                        _cmp_meta or {'before_tokens': _b_tok, 'after_tokens': _a_tok, 'used_llm': False},
+                        state='done', ineffective=_a_tok >= _compact_thresh))
                 else:
                     _compaction_disabled = True
+                    self._emit_compaction(on_compaction, {'state': 'failed', 'before_tokens': cur_tokens})
 
             # 旧截图分批淡出（改动写回历史，之后每轮发出的内容一致，缓存只断这一次）
             if self._age_out_images(working_messages):
@@ -1673,7 +1679,8 @@ class AIClientAgentMixin:
             cur_tokens = max(_last_actual_tokens, est_tokens)
             if _compact_thresh and cur_tokens >= _compact_thresh and not _compaction_disabled:
                 print(f"[AI Client] ⚠️ JSON模式上下文 ~{cur_tokens} tokens（阈值 {_compact_thresh}），触发自动压缩")
-                self._notice(on_notice, "上下文接近上限，正在压缩较早的对话…")
+                # 压缩反馈与 Claude 对齐：running → done / failed 三态，UI 显示成对话里的一行状态
+                self._emit_compaction(on_compaction, {'state': 'running', 'before_tokens': cur_tokens})
                 _cmp_meta_j: Dict[str, Any] = {}
                 compressed_wm = self._smart_compress_in_loop(
                     working_messages, context_limit, supports_vision,
@@ -1692,16 +1699,12 @@ class AIClientAgentMixin:
                     _a_tok = int(_cmp_meta_j.get('after_tokens') or self._estimate_messages_tokens(working_messages, effective_tools))
                     if _a_tok >= _compact_thresh:
                         _compaction_disabled = True
-                    if on_compaction:
-                        try:
-                            on_compaction(_cmp_meta_j or {
-                                'before_tokens': _b_tok, 'after_tokens': _a_tok,
-                                'used_llm': False,
-                            })
-                        except Exception:
-                            pass
+                    self._emit_compaction(on_compaction, dict(
+                        _cmp_meta_j or {'before_tokens': _b_tok, 'after_tokens': _a_tok, 'used_llm': False},
+                        state='done', ineffective=_a_tok >= _compact_thresh))
                 else:
                     _compaction_disabled = True
+                    self._emit_compaction(on_compaction, {'state': 'failed', 'before_tokens': cur_tokens})
 
             # 旧截图分批淡出（改动写回历史，之后每轮发出的内容一致，缓存只断这一次）
             if self._age_out_images(working_messages):

@@ -109,7 +109,8 @@ export function ContextBreakdown({ st, onClose }: { st: TokenStats; onClose: () 
       )}
       <div className="ctx-pop-foot">
         <span className="ctx-pop-compact">
-          {fmtK(Number(st.until_compact) || 0)} {t(lang, "后自动压缩", "until auto-compact")}
+          {(Number(st.ctx_used) || 0) > 0 && (Number(st.until_compact) || 0) < 30000 ? t(lang, "即将自动压缩", "Auto-compacts soon")
+            : <>{fmtK(Number(st.until_compact) || 0)} {t(lang, "后自动压缩", "until auto-compact")}</>}
         </span>
         <div className="ctx-pop-btns">
           <Button size="sm" variant="ghost" onClick={() => { onClose(); openDialog("token"); }}>

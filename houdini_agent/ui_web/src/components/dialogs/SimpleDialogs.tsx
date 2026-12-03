@@ -223,7 +223,8 @@ export function TokenDialog({ open, onClose }: { open: boolean; onClose: () => v
       footer={(
         <>
           <div className="kit-foot-left kit-muted">
-            {fmtK(s.until_compact)} {t(lang, "后自动压缩", "until auto-compact")}
+            {(Number(s.ctx_used) || 0) > 0 && (Number(s.until_compact) || 0) < 30000 ? t(lang, "即将自动压缩", "Auto-compacts soon")
+              : <>{fmtK(Number(s.until_compact) || 0)} {t(lang, "后自动压缩", "until auto-compact")}</>}
           </div>
           <Button variant="secondary" onClick={() => {
             onClose();

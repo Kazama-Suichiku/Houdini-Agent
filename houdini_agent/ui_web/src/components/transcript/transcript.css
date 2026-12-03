@@ -321,9 +321,12 @@
 .tr-ask-free:focus { border-bottom-color: var(--accent); }
 
 /* ---------------- 压缩分隔 ---------------- */
-.tr-compaction { display: flex; align-items: center; gap: 12px; color: var(--text-faint); font-size: var(--fs-xs); padding: 4px 0; }
-.tr-compaction-line { flex: 1; height: 1px; background: var(--border); }
-.tr-compaction-label { white-space: nowrap; }
+/* 上下文压缩：和过程行同一档的一行灰字（Claude 式状态行） */
+.tr-compaction { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; color: var(--text-muted); font-size: var(--fs-sm); }
+.tr-compaction-line { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.tr-compaction-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tr-compaction.is-failed .tr-compaction-line { color: var(--danger); }
+.tr-compaction-hint { color: var(--text-faint); font-size: var(--fs-xs); }
 
 /* ---------------- 运行中发出的消息 ---------------- */
 /* 已读：助手回复里的用户气泡，后续输出接在下面 */

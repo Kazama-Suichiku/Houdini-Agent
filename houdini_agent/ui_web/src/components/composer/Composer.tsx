@@ -526,6 +526,7 @@ function StatusLine({ lang }: { lang: Lang }) {
   else if (phase === "thinking") label = t(lang, "思考中…", "Thinking…");
   else if (phase === "generating") label = t(lang, "生成中…", "Generating…");
   else if (phase === "planning") label = t(lang, "规划中…", "Planning…");
+  else if (phase === "compacting") label = t(lang, "正在压缩会话…", "Compacting session…");
   else if (phase.startsWith("tool:")) label = <><span className="cp-status-tool">{phase.slice(5)}</span> …</>;
   else label = phase;
   return (

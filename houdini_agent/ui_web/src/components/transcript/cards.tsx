@@ -1,4 +1,4 @@
-// 回复内的各类卡片：节点变更、清单、图片、Meshy、确认、提问、压缩分隔、实时代码、提示条、兜底。
+// 回复内的各类卡片：节点变更、清单、图片、Meshy、确认、提问、压缩状态行、实时代码、提示条、兜底。
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   AlertCircle, ArrowRight, Check, ChevronRight, CircleDashed, CircleDot, CornerUpLeft, Image as ImageIcon,
@@ -519,18 +519,37 @@ export const AskCard = memo(function AskCard({ block }: { block: Block }) {
   );
 });
 
-/* ---------------- 上下文压缩分隔 ---------------- */
+/* ---------------- 上下文压缩 ---------------- */
+// 与 Claude 一致：对话里一行状态，不是分隔线、不弹 toast。压缩中 → 已压缩会话 · 节省 N tokens / 压缩失败。
+// 旧会话里存的块没有 state（只有 label），按"已压缩"显示。
 
-export const CompactionDivider = memo(function CompactionDivider({ block }: { block: Block }) {
+function compactK(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "")}K` : String(n);
+}
+
+export const CompactionRow = memo(function CompactionRow({ block }: { block: Block }) {
   const L = useLang();
+  const state = String(block.state || "done");
+  const before = Number(block.before_tokens) || 0;
+  const after = Number(block.after_tokens) || 0;
+  let label: string;
+  if (state === "running") label = t(L, "正在压缩…", "Compacting…");
+  else if (state === "failed") label = t(L, "压缩失败", "Compaction failed");
+  else if (before > after && after > 0) label = t(L, `已压缩会话 · 节省 ${compactK(before - after)} tokens`, `Compacted session · saved ${compactK(before - after)} tokens`);
+  else if (before > 0) label = t(L, `已压缩会话 · 原 ${compactK(before)} tokens`, `Compacted session · from ${compactK(before)} tokens`);
+  else if (block.label) label = t(L, `已压缩会话 · ${block.label}`, `Compacted session · ${block.label}`);
+  else label = t(L, "已压缩会话", "Compacted session");
+  const hint = state === "failed"
+    ? (block.reason ? String(block.reason) : t(L, "没能腾出空间。再发一条消息重试，或新开会话。", "Couldn’t free up space. Send a message to try again, or start a new session."))
+    : block.ineffective ? t(L, "自动压缩没起作用：可以再压缩一次，或新开会话。", "Compacting automatically didn’t help. Compact again, or start a new session.")
+    : "";
   return (
-    <div className="tr-compaction" role="separator">
-      <span className="tr-compaction-line" />
-      <span className="tr-compaction-label">
-        {t(L, "上下文已压缩", "Context compacted")}
-        {block.label ? <span className="tr-mono"> · {block.label}</span> : null}
-      </span>
-      <span className="tr-compaction-line" />
+    <div className={cx("tr-compaction", state === "failed" && "is-failed")} role="status">
+      <div className="tr-compaction-line">
+        <span className={cx("tr-compaction-label", state === "running" && "shimmer-text")}>{label}</span>
+        {state === "running" ? <Spinner size={11} /> : state === "failed" ? <X size={12} /> : null}
+      </div>
+      {hint && <div className="tr-compaction-hint">{hint}</div>}
     </div>
   );
 });

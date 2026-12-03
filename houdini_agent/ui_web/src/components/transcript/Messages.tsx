@@ -10,7 +10,7 @@ import { CodeBlock } from "../markdown/CodeBlock";
 import { copyText, fileUrl } from "../markdown/links";
 import { ProcessSection } from "./Process";
 import {
-  AskCard, CompactionDivider, ConceptCard, ConfirmCard, FallbackBlock, ImageCard, MeshyCard,
+  AskCard, CompactionRow, ConceptCard, ConfirmCard, FallbackBlock, ImageCard, MeshyCard,
   NodeOpCard, NodeOpGroupCard, ProseBlock, TodoCard,
 } from "./cards";
 import { PlanCard, PlanStreamCard } from "./Plan";
@@ -133,7 +133,7 @@ function renderBlock(b: Block): ReactNode {
     case "meshy": return <MeshyCard block={b} />;
     case "confirm": return <ConfirmCard block={b} />;
     case "askq": return <AskCard block={b} />;
-    case "compaction": return <CompactionDivider block={b} />;
+    case "compaction": return <CompactionRow block={b} />;
     case "steer": return <SteerBubble block={b} />;
     // 旧会话里的插队记录：已被模型读到的（pos 0）照常显示为用户气泡，其余不显示
     case "queued": return Number(b.pos) === 0 ? <SteerBubble block={b} /> : null;
@@ -172,6 +172,8 @@ export const AiMessage = memo(function AiMessage({ row, live, running }: { row: 
   };
 
   if (!segs.length && !live) return null;
+  // 手动压缩单独占一行：只有压缩状态，没有回复操作（评价 / 复制 / 重新生成）
+  const markerOnly = blocks.length > 0 && blocks.every((b) => b?.kind === "compaction");
   return (
     <div className={cx("msg-ai", live && "is-live")}>
       {segs.map((s, i) => {
@@ -181,7 +183,7 @@ export const AiMessage = memo(function AiMessage({ row, live, running }: { row: 
         }
         return <div key={s.key} className={cx("msg-seg", `is-${s.block?.kind || "unknown"}`)}><BlockView block={s.block} /></div>;
       })}
-      {!live && segs.length > 0 && (
+      {!live && segs.length > 0 && !markerOnly && (
         <div className={cx("msg-actions is-ai", rated !== 0 && "has-rating")}>
           <IconButton size="sm" icon={<ThumbsUp />} label={t(L, "好回答", "Good response")} active={rated === 1}
             className={cx(rated === 1 && "is-rated")} onClick={() => rate(1)} />
