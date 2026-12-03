@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -383,10 +384,16 @@ def _execute_shell(ctx, kw: dict) -> dict:
     out = _clip_output(job.read_all().rstrip(), job.log_path)
     elapsed = (job.ended or time.time()) - job.started
     footer = "\n[退出码: %s, 耗时: %.2fs]" % (job.returncode, elapsed)
+    if job.returncode == 1 and not out.strip() and _NO_MATCH_CMD.search(command):
+        # grep / findstr / Select-String 等没找到时退出码是 1：这是正常结果，不是失败
+        return {"success": True, "result": ("（没有匹配的内容）" + footer).strip()}
     res = {"success": job.returncode == 0, "result": (out + footer).strip()}
     if job.returncode != 0:
         res["error"] = (out[-4000:] + footer).strip()
     return res
+
+
+_NO_MATCH_CMD = re.compile(r"\b(findstr|grep|egrep|fgrep|rg|select-string|sls)\b", re.I)
 
 
 def handle(ctx, name: str, kw: dict):

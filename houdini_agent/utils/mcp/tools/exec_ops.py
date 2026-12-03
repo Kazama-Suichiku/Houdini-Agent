@@ -37,6 +37,9 @@ def _format_exec_error(exc, code):
             parts.append("出错位置: 第 %d 行: %s" % (loc_no, src))
     if tb is not None:
         parts.append("".join(traceback.format_exception(type(exc), exc, tb)).rstrip())
+    if isinstance(exc, NameError):
+        parts.append("提示：之前 execute_python 里定义的变量和 import 会保留，但 Houdini 重启后清空；"
+                     "这个名字当前不存在，请在这段代码里导入或重新定义它。")
     return "\n".join(parts)
 
 
@@ -126,14 +129,11 @@ class ExecOpsMixin:
             sys.stdout = captured_output
             sys.stderr = captured_error
 
-            # 准备执行环境：globals 与 locals 必须是同一个 dict。
-            # exec(code, globals, locals) 用两个分离命名空间时，模块级赋值进 locals，
-            # 但代码内定义的函数绑定的 __globals__ 是 exec_globals ——
-            # 函数体看不到顶层定义的变量（NameError: name 'xxx' is not defined）。
-            exec_ns = {
-                'hou': hou,
-                '__builtins__': __builtins__,
-            }
+            # 执行环境：同一个 dict 同时当 globals 和 locals（分开会让代码里定义的函数看不到顶层变量），
+            # 并且在多次调用之间保留（像 Jupyter）：模型习惯在上一段里定义 geo / np / 辅助函数、下一段接着用，
+            # 每次都新建命名空间时这是 execute_python 失败的头号原因（NameError）。Houdini 重启后清空。
+            exec_ns = self._python_namespace()
+            keys_before = set(exec_ns)
 
             # ★ 安装超时 trace
             sys.settrace(_trace_timeout)
@@ -166,11 +166,10 @@ class ExecOpsMixin:
                     result["execution_time"] = time.time() - start_time
                     return False, result
 
-                # 尝试获取最后一个赋值的值
-                if exec_ns:
-                    last_var = list(exec_ns.keys())[-1]
-                    if not last_var.startswith('_'):
-                        result["return_value"] = self._safe_repr(exec_ns[last_var])
+                # 本次新定义的最后一个变量作为返回值（之前调用留下的不算）
+                new_keys = [k for k in exec_ns if k not in keys_before and not k.startswith('_')]
+                if new_keys:
+                    result["return_value"] = self._safe_repr(exec_ns[new_keys[-1]])
 
             result["output"] = captured_output.getvalue()
 
@@ -199,6 +198,21 @@ class ExecOpsMixin:
             sys.settrace(old_trace)
             sys.stdout = old_stdout
             sys.stderr = old_stderr
+
+    def _python_namespace(self) -> Dict[str, Any]:
+        ns = getattr(self, "_py_ns", None)
+        if ns is None:
+            ns = {'hou': hou, '__builtins__': __builtins__, '__name__': '__houdini_agent__'}
+            try:
+                import numpy
+                ns['np'] = numpy
+            except Exception:
+                pass
+            self._py_ns = ns
+        return ns
+
+    def reset_python_namespace(self) -> None:
+        self._py_ns = None
 
     def _safe_repr(self, value: Any, max_length: int = 1000) -> str:
         """安全地获取对象的字符串表示"""

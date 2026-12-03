@@ -164,7 +164,71 @@ class AIClientStreamingMixin:
             else:
                 merged.append(m)
 
-        return system_text, merged
+        return system_text, AIClientStreamingMixin._repair_tool_pairing(merged)
+
+    @staticmethod
+    def _repair_tool_pairing(msgs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """发请求前的最后一道保证（Anthropic 对此直接 400，整轮就断了）：
+        - 每条 assistant 的每个 tool_use，紧跟的 user 消息里都要有对应 tool_result，缺的补一条错误结果；
+        - tool_result 必须排在那条 user 消息最前面；
+        - 对不上任何 tool_use 的 tool_result 丢掉（转成文字说明）。"""
+        out: List[Dict[str, Any]] = []
+        repaired = 0
+        i = 0
+        while i < len(msgs):
+            m = msgs[i]
+            out.append(m)
+            if m.get('role') != 'assistant' or not isinstance(m.get('content'), list):
+                if m.get('role') == 'user' and isinstance(m.get('content'), list):
+                    prev_ids = set()
+                    if len(out) >= 2 and out[-2].get('role') == 'assistant' and isinstance(out[-2].get('content'), list):
+                        prev_ids = {b.get('id') for b in out[-2]['content'] if isinstance(b, dict) and b.get('type') == 'tool_use'}
+                    kept = []
+                    for b in m['content']:
+                        if isinstance(b, dict) and b.get('type') == 'tool_result' and b.get('tool_use_id') not in prev_ids:
+                            repaired += 1
+                            kept.append({'type': 'text', 'text': '[一个工具结果已丢失对应的调用]'})
+                        else:
+                            kept.append(b)
+                    m['content'] = kept or [{'type': 'text', 'text': '继续'}]
+                i += 1
+                continue
+            ids = [b.get('id') for b in m['content'] if isinstance(b, dict) and b.get('type') == 'tool_use']
+            if not ids:
+                i += 1
+                continue
+            nxt = msgs[i + 1] if i + 1 < len(msgs) else None
+            if nxt is None:
+                i += 1
+                continue                    # 最后一条 assistant（预填）不需要结果
+            if nxt.get('role') != 'user':
+                nxt = {'role': 'user', 'content': []}
+                msgs.insert(i + 1, nxt)
+            content = nxt.get('content')
+            if isinstance(content, str):
+                content = [{'type': 'text', 'text': content}] if content.strip() else []
+            results = {b.get('tool_use_id'): b for b in content
+                       if isinstance(b, dict) and b.get('type') == 'tool_result'}
+            others = [b for b in content if not (isinstance(b, dict) and b.get('type') == 'tool_result'
+                                                 and b.get('tool_use_id') in ids)]
+            ordered = []
+            for tid in ids:
+                if tid in results:
+                    ordered.append(results[tid])
+                else:
+                    repaired += 1
+                    ordered.append({'type': 'tool_result', 'tool_use_id': tid, 'is_error': True,
+                                    'content': '工具结果缺失（执行被中断或记录丢失），请按需要重新调用。'})
+            # 剩下的（含对不上的 tool_result）交给下一轮 user 分支处理
+            nxt['content'] = ordered + others
+            i += 1
+        if repaired:
+            try:
+                from houdini_agent.utils import agent_events
+                agent_events.log_event("tool_pairing_repaired", count=repaired)
+            except Exception:
+                pass
+        return out
 
     @staticmethod
     def _convert_tools_to_anthropic(tools: List[dict]) -> List[dict]:

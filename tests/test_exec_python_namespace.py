@@ -71,3 +71,22 @@ def test_runtime_error_still_reports(monkeypatch):
     assert not ok
     assert "ValueError" in res.get("error", "")
     assert "boom" in res.get("error", "")
+
+
+def test_namespace_persists_between_calls(monkeypatch):
+    """模型在上一段定义、下一段接着用（以前是 NameError 的头号来源）。"""
+    import houdini_agent.utils.mcp.tools.exec_ops as eo
+    monkeypatch.setattr(eo, "hou", object(), raising=False)
+    m = _Bare()
+    m._stop_event = None
+    ok, res = m.execute_python("geo = 5\ndef twice(v):\n    return v * 2", timeout=10)
+    assert ok, res.get("error")
+    ok, res = m.execute_python("print(twice(geo))", timeout=10)
+    assert ok and "10" in res["output"]
+    ok, res = m.execute_python("for _i in range(1):\n    pass", timeout=10)
+    assert ok and res["return_value"] is None          # 旧变量不当本次的返回值
+    ok, res = m.execute_python("print(undefined_thing)", timeout=10)
+    assert not ok and "重新定义" in res["error"]
+    m.reset_python_namespace()
+    ok, res = m.execute_python("print(geo)", timeout=10)
+    assert not ok

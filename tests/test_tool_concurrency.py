@@ -49,3 +49,22 @@ def test_run_parallel_app_side_serial_lanes():
 def test_unknown_tools_are_not_parallel():
     assert not tc.is_safe("meshy_text_to_3d") and not tc.is_safe("ue_execute_python")
     assert tc.lane("ue_list_actors") == "ue" and tc.lane("capture_viewport") == "houdini"
+
+
+def test_anthropic_tool_pairing_repaired():
+    """tool_use 缺结果 / 结果被插话隔开 / 孤立结果：发请求前修好，不再 400。"""
+    from houdini_agent.utils.ai_client_streaming import AIClientStreamingMixin as M
+    msgs = [{"role": "user", "content": "hi"},
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": i, "function": {"name": "t", "arguments": "{}"}} for i in ("a", "b")]},
+            {"role": "tool", "tool_call_id": "a", "content": "ra"},
+            {"role": "user", "content": "插话"},
+            {"role": "tool", "tool_call_id": "zz", "content": "orphan"},
+            {"role": "assistant", "content": "ok"},
+            {"role": "user", "content": "next"}]
+    _, out = M._convert_messages_to_anthropic(msgs)
+    u = out[2]["content"]
+    assert [b.get("tool_use_id") for b in u[:2]] == ["a", "b"] and u[1]["is_error"]
+    assert not any(b.get("tool_use_id") == "zz" for b in u if isinstance(b, dict))
+    roles = [m["role"] for m in out]
+    assert roles == ["user", "assistant", "user", "assistant", "user"]

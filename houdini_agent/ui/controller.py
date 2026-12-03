@@ -3151,6 +3151,18 @@ class Controller(
             res = self._dispatch_skill_tool(tool_name, kwargs)
             if res is not None:
                 return res
+        # 模型偶尔把 skill 当成工具直接调（skill_kinefx / kinefx）：按 run_skill 处理，而不是报"工具不存在"
+        alias = tool_name[6:] if tool_name.startswith("skill_") else tool_name
+        if tool_name.startswith("skill_") or "-" in tool_name:
+            try:
+                from houdini_agent.skills import _load_all, _registry
+                _load_all()
+                if alias in _registry:
+                    res = self._dispatch_skill_tool("run_skill", {"skill_name": alias})
+                    if res is not None:
+                        return res
+            except Exception:
+                pass
         # 读图/读文件/列目录（app 侧本地执行）
         file_res = self._dispatch_file_tool(tool_name, kwargs)
         if file_res is not None:
@@ -3208,7 +3220,7 @@ class Controller(
             _obs.record(tool_name,
                         bool(isinstance(res, dict) and res.get("success")),
                         (time.monotonic() - _t0) * 1000.0,
-                        "" if isinstance(res, dict) else "non-dict result",
+                        str(res.get("error") or "") if isinstance(res, dict) else "non-dict result",
                         _hip if isinstance(res, dict) and not res.get("success") else _hip)
         except Exception:
             pass
