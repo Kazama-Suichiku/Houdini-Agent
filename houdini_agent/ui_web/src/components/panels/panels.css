@@ -85,6 +85,27 @@ body.sp-resizing { cursor: col-resize; user-select: none; }
 .task-title { font-size: var(--fs-sm); font-weight: 500; color: var(--text); }
 .task-sub { font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.5; }
 .task-actions { display: flex; gap: 6px; margin-top: 6px; }
+.task-hist { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.task-hist-head { display: flex; align-items: center; justify-content: space-between; }
+.task-hist-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 4px 2px; }
+.task-hist-toggle:hover { color: var(--text); }
+.task-chev { transition: transform var(--dur-fast); color: var(--text-faint); flex-shrink: 0; }
+.task-chev.is-open { transform: rotate(90deg); }
+.task-row { border-radius: var(--r-md); background: var(--surface-2); overflow: hidden; flex-shrink: 0; }
+.task-row-head { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); padding: 9px 12px 9px 10px; cursor: pointer; text-align: left; }
+.task-row-head:hover { background: var(--surface-hover); }
+.task-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-row-meta { font-size: var(--fs-xs); color: var(--text-faint); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.task-ok { color: var(--ok); flex-shrink: 0; }
+.task-bad { color: var(--danger); flex-shrink: 0; }
+.task-row-body { padding: 2px 12px 12px 34px; display: flex; flex-direction: column; gap: 8px; }
+.task-kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: var(--fs-xs); }
+.task-kv dt { color: var(--text-faint); }
+.task-kv dd { margin: 0; color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
+.task-out { margin: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--bg); color: var(--text-2); font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.task-row.is-fail .task-out { color: var(--danger); }
+.task-more { align-self: flex-start; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 4px 2px; }
+.task-more:hover { color: var(--text); }
 .task-summary { display: flex; align-items: center; gap: 8px; padding: 4px 4px; font-size: var(--fs-xs); color: var(--text-muted); }
 
 /* ---- watch ---- */
@@ -204,12 +225,36 @@ body.sp-resizing { cursor: col-resize; user-select: none; }
 .spn-axis span { font-size: 10px; font-weight: 600; color: var(--text-faint); }
 .spn-axis .spn-num { flex: 1; width: 100%; padding: 5px 8px 5px 4px; }
 
-/* 颜色：色块 + 十六进制 */
-.spn-color { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 2px 4px; border-radius: var(--r-sm); }
-.spn-color:hover { background: var(--surface-hover); }
-.spn-swatch { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+/* 颜色：色块 + 十六进制（点开主题内的调色板） */
+.spn-color { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 3px 8px 3px 4px; border: 1px solid transparent;
+  border-radius: var(--r-full); background: transparent; color: inherit; font: inherit; }
+.spn-color:hover, .spn-color.is-open { background: var(--surface-2); border-color: var(--border); }
+.spn-swatch { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18), 0 0 0 1px rgba(255, 255, 255, .06); flex-shrink: 0; }
+.spn-swatch.is-lg { width: 28px; height: 28px; border-radius: var(--r-sm); }
 .spn-hex { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2); }
-.spn-color input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.spn-picker-pop { padding: 12px; }
+.spn-picker { width: 232px; display: flex; flex-direction: column; gap: 12px; }
+.spn-sv { position: relative; height: 150px; border-radius: var(--r-md); cursor: crosshair; touch-action: none;
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent) !important; background-blend-mode: normal; }
+.spn-sv { background-image: linear-gradient(to top, #000, rgba(0, 0, 0, 0)), linear-gradient(to right, #fff, rgba(255, 255, 255, 0)); }
+.spn-sv-dot, .spn-hue-dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%);
+  border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .3), 0 1px 4px rgba(0, 0, 0, .35); pointer-events: none; }
+.spn-hue { position: relative; height: 10px; border-radius: 999px; cursor: pointer; touch-action: none;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.spn-hue-dot { top: 50%; }
+.spn-picker-fields { display: grid; grid-template-columns: 28px 1fr repeat(3, 40px); gap: 6px; align-items: start; }
+.spn-picker-fields .spn-num { width: 100%; background: var(--surface-2); padding: 5px 4px; text-align: center; }
+.spn-hex-input { text-transform: uppercase; }
+.spn-rgb { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.spn-rgb span { font-size: 10px; color: var(--text-faint); font-weight: 600; }
+
+/* 下拉：主题内菜单 */
+.spn-dropdown { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; font: inherit; font-size: var(--fs-sm);
+  color: var(--text); background: var(--surface-2); border: 1px solid transparent; border-radius: var(--r-md); padding: 6px 8px 6px 10px; cursor: pointer; }
+.spn-dropdown svg { color: var(--text-faint); transition: transform var(--dur-fast); }
+.spn-dropdown:hover { background: var(--surface-hover); }
+.spn-dropdown.is-open { border-color: var(--accent); background: var(--bg); }
+.spn-dropdown.is-open svg { transform: rotate(180deg); }
 
 /* 按钮控件 */
 .spn-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 30px; border-radius: var(--r-md);

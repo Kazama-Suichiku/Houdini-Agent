@@ -1,8 +1,8 @@
 // 场景面板：当前 .hip 里存的控制面板（用户操控场景的主要入口）。控件绑定节点参数；拖动 = 设参数（一步撤销），
 // Houdini 里的改动经轮询同步回来。数据：refreshScenePanels() → scenePanelsData(JSON)；写操作的 Slot 见 scene_panel_mixin。
-import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Crosshair, Lock, MoreHorizontal, Play, Plus, SlidersHorizontal, X } from "lucide-react";
-import { MenuButton, Switch, Tooltip, cx } from "../ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, Check, ChevronDown, Crosshair, Lock, MoreHorizontal, Play, Plus, SlidersHorizontal, X } from "lucide-react";
+import { MenuButton, Popover, Switch, Tooltip, cx } from "../ui";
 import { t, useLang, useSignal } from "../../hooks";
 import { Empty } from "../dialogs/kit";
 import { rpc } from "../dialogs/rpc";
@@ -202,10 +202,13 @@ function Widget({ kind, c, st, lang, onSet }: { kind: string; c: Control; st: St
         </div>
       );
     }
+    const cur = items.indexOf(String(st.value ?? ""));
     return (
-      <select className="spn-select" value={String(st.value ?? "")} onChange={(e) => onSet(e.target.value)}>
-        {items.map((it, i) => <option key={it} value={it}>{label(i)}</option>)}
-      </select>
+      <MenuButton placement="bottom-start" trigger={({ onClick, ref, open }) => (
+        <button ref={ref} className={cx("spn-dropdown", open && "is-open")} onClick={onClick}>
+          <span>{cur >= 0 ? label(cur) : String(st.value ?? "")}</span><ChevronDown size={14} />
+        </button>
+      )} items={items.map((it, i) => ({ key: it, label: label(i), checked: it === st.value, onSelect: () => onSet(it) }))} />
     );
   }
   if (kind === "string") return <TextField value={String(st.value ?? "")} onCommit={onSet} />;
@@ -304,15 +307,112 @@ function TextField({ value, onCommit, mono }: { value: string; onCommit: (v: str
 }
 
 function ColorField({ value, onSet }: { value: number[]; onSet: (v: unknown) => void }) {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const hex = toHex(value);
+  const close = useCallback(() => setOpen(false), []);
   return (
-    <label className="spn-color">
-      <span className="spn-swatch" style={{ background: hex }} />
-      <span className="spn-hex">{hex.toUpperCase()}</span>
-      <input type="color" value={hex} onChange={(e) => onSet([...fromHex(e.target.value), ...value.slice(3)])} />
-    </label>
+    <>
+      <button ref={setAnchor} className={cx("spn-color", open && "is-open")} onClick={() => setOpen((o) => !o)}>
+        <span className="spn-swatch" style={{ background: hex }} />
+        <span className="spn-hex">{hex.toUpperCase()}</span>
+      </button>
+      <Popover open={open} onClose={close} anchor={anchor} placement="bottom-end" className="spn-picker-pop">
+        <ColorPicker rgb={value.slice(0, 3)} onChange={(rgb) => onSet([...rgb, ...value.slice(3)])} />
+      </Popover>
+    </>
   );
 }
+
+/** 饱和度 / 明度方块 + 色相条 + 十六进制 / RGB 输入；拖动中节流写回，松手时再写一次。 */
+function ColorPicker({ rgb, onChange }: { rgb: number[]; onChange: (rgb: number[], done: boolean) => void }) {
+  const [hsv, setHsv] = useState(() => rgbToHsv(rgb));
+  const last = useRef(0);
+  const dragging = useRef(false);
+  useEffect(() => {
+    if (!dragging.current) setHsv(rgbToHsv(rgb));
+  }, [rgb.join(",")]);
+  const emit = (next: [number, number, number], done = false) => {
+    setHsv(next);
+    const now = Date.now();
+    if (done || now - last.current > 120) {
+      last.current = now;
+      onChange(hsvToRgb(next), done);
+    }
+  };
+  const drag = (e: React.PointerEvent<HTMLDivElement>, fn: (x: number, y: number) => [number, number, number]) => {
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    const at = (ev: { clientX: number; clientY: number }) =>
+      fn(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)));
+    dragging.current = true;
+    el.setPointerCapture(e.pointerId);
+    emit(at(e));
+    const move = (ev: PointerEvent) => emit(at(ev));
+    const up = (ev: PointerEvent) => {
+      dragging.current = false;
+      emit(at(ev), true);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  };
+  const [h, sv, v] = hsv;
+  const cur = hsvToRgb(hsv);
+  const hex = toHex(cur);
+  return (
+    <div className="spn-picker">
+      <div className="spn-sv" style={{ background: `hsl(${h * 360}, 100%, 50%)` }}
+        onPointerDown={(e) => drag(e, (x, y) => [h, x, 1 - y])}>
+        <i className="spn-sv-dot" style={{ left: `${sv * 100}%`, top: `${(1 - v) * 100}%`, background: hex }} />
+      </div>
+      <div className="spn-hue" onPointerDown={(e) => drag(e, (x) => [x, sv, v])}>
+        <i className="spn-hue-dot" style={{ left: `${h * 100}%`, background: `hsl(${h * 360}, 100%, 50%)` }} />
+      </div>
+      <div className="spn-picker-fields">
+        <span className="spn-swatch is-lg" style={{ background: hex }} />
+        <HexInput value={hex} onCommit={(x) => { const c = fromHex(x); emit(rgbToHsv(c), true); }} />
+        {cur.map((c, i) => (
+          <label key={i} className="spn-rgb">
+            <NumberText isInt value={Math.round(c * 255)} onCommit={(n) => {
+              const next = cur.slice();
+              next[i] = Math.min(255, Math.max(0, n)) / 255;
+              emit(rgbToHsv(next), true);
+            }} />
+            <span>{"RGB"[i]}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function HexInput({ value, onCommit }: { value: string; onCommit: (hex: string) => void }) {
+  const [text, setText] = useState(value.toUpperCase());
+  useEffect(() => setText(value.toUpperCase()), [value]);
+  const commit = () => {
+    const m = text.trim().replace(/^#?/, "#");
+    if (/^#[0-9a-fA-F]{6}$/.test(m)) onCommit(m.toLowerCase());
+    else setText(value.toUpperCase());
+  };
+  return <input className="spn-num spn-hex-input" value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onBlur={commit}
+    onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />;
+}
+
+const rgbToHsv = ([r, g, b]: number[]): [number, number, number] => {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [((h / 6) + 1) % 1, mx ? d / mx : 0, mx];
+};
+const hsvToRgb = ([h, s, v]: number[]) => {
+  const f = (n: number) => {
+    const k = (n + h * 6) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  return [f(5), f(3), f(1)];
+};
 
 const toHex = (v: number[]) => "#" + v.slice(0, 3).map((x) => Math.round(Math.min(1, Math.max(0, Number(x) || 0)) * 255).toString(16).padStart(2, "0")).join("");
 const fromHex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);

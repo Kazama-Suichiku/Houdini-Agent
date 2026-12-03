@@ -4,6 +4,7 @@
 import json
 import os
 import threading
+import time
 from PySide6.QtCore import Slot
 
 from ..controller_shared import MESHY_LABELS, _MESHY_URLS, _MESHY_UTM, _meshy
@@ -138,7 +139,7 @@ class ControllerMeshyMixin:
         self._meshy_bg_requests[op] = bg_evt
         self._meshy_bg[op] = {"op": op, "tool": tool_name, "label": label,
                               "stage": "提交", "progress": 0, "status": "PENDING",
-                              "done": False, "ok": None, "summary": ""}
+                              "done": False, "ok": None, "summary": "", "started": time.time()}
 
         def emit(stage, progress, status, done=False, ok=True, thumb="", summary="",
                  background=False):
@@ -250,6 +251,8 @@ class ControllerMeshyMixin:
         if t is not None:
             t["done"] = True
             t["ok"] = ok
+            t["summary"] = summary or t.get("summary", "")
+            t.setdefault("ended", time.time())
         self._enqueue_bg_feedback(text, label)
 
     def _await_or_background(self, op, runnable, on_bg_complete):
@@ -381,7 +384,7 @@ class ControllerMeshyMixin:
         self._meshy_bg_requests[token] = bg_evt
         self._meshy_bg[token] = {"op": token, "tool": tool_name, "label": label,
                                  "stage": "生成图片", "progress": 0,
-                                 "status": "IN_PROGRESS", "done": False, "ok": None, "summary": ""}
+                                 "status": "IN_PROGRESS", "done": False, "ok": None, "summary": "", "started": time.time()}
 
         def emit(**fields):
             t = self._meshy_bg.get(token)
@@ -526,7 +529,7 @@ class ControllerMeshyMixin:
         self._meshy_bg_requests[token] = bg_evt
         self._meshy_bg[token] = {"op": token, "tool": tool_name, "label": label,
                                  "stage": "生成", "progress": 0, "status": "IN_PROGRESS",
-                                 "done": False, "ok": None, "summary": ""}
+                                 "done": False, "ok": None, "summary": "", "started": time.time()}
 
         def show(**fields):
             # MeshyCard 进度卡（画廊卡已移除）：按 op 建/更新一张 kind:"meshy" 卡
@@ -659,6 +662,8 @@ class ControllerMeshyMixin:
             t.update(stage=block["stage"], progress=int(block.get("progress", 0) or 0),
                      status=block["status"], done=block["done"], ok=block["ok"],
                      summary=block["summary"])
+            if block["done"]:
+                t.setdefault("ended", time.time())
         self._meshy_ledger_save()
         self._flush()
         self.bgTasksChanged.emit()
@@ -680,6 +685,15 @@ class ControllerMeshyMixin:
                         self._meshy_bg[k] = v
         except Exception:
             pass
+
+    @Slot()
+    def clearBgHistory(self):
+        """清掉已结束的后台任务记录（运行中的保留）。"""
+        self._meshy_ledger_ensure()
+        for k in [k for k, v in self._meshy_bg.items() if isinstance(v, dict) and v.get("done")]:
+            self._meshy_bg.pop(k, None)
+        self._meshy_ledger_save()
+        self.bgTasksChanged.emit()
 
     def _meshy_ledger_path(self):
         try:

@@ -76,6 +76,14 @@ const library = [
 ];
 
 
+const _now = Date.now() / 1000;
+let bgHist = [
+  { op: "a1f3c9d2e8", label: "文生3D", tool: "meshy_text_to_3d", stage: "完成", ok: true, summary: "模型已生成：pine_tree_v2.glb（PBR，12.4k 面）\n已下载到 D:/projects/forest/meshy/pine_tree_v2.glb", started: _now - 900, ended: _now - 812 },
+  { op: "img3", label: "图片生成", tool: "meshy_text_to_image", stage: "完成", ok: true, summary: "生成 4 张参考图", started: _now - 1400, ended: _now - 1371 },
+  { op: "batch2", label: "重打材质", tool: "meshy_retexture", stage: "失败", ok: false, summary: "Meshy 返回 402：余额不足（需要 10 credits）", started: _now - 3000, ended: _now - 2995 },
+  { op: "b77e01aa90", label: "图生3D", tool: "meshy_image_to_3d", stage: "完成", ok: true, summary: "模型已生成：rock_cluster.glb", started: _now - 86400, ended: _now - 86100 },
+];
+
 export const mockHandlers: Record<string, (...a: any[]) => any> = {
   /* ---- appearance / general setters ---- */
   setAppTheme: (v) => setProp({ appTheme: v }),
@@ -227,6 +235,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   deleteScenePanelPreset: () => toast("已删除预设"),
   removeScenePanelControl: () => toast("已从面板移除"),
   deleteScenePanel: () => toast("已删除面板"),
+  clearBgHistory: () => { bgHist = []; signal("bgTasksChanged"); },
   inspectorState: () => {
     const c = useApp.getState().ctl;
     return {
@@ -234,7 +243,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
       hipPath: "D:/projects/forest/forest.hip", hipDir: "D:/projects/forest", scenePath: c.scenePath, sceneSelection: c.sceneSelection,
       ctxPct: 0.091, ctxText: c.ctxText, tokenText: c.tokenText, meshyConnected: true, meshyBalance: 1240,
       skillsCount: 2, connectorCount: 3, running: c.running, statusPhase: c.statusPhase, pendingOps: 3,
-      bgRunning: [{ op: "op1", label: "Meshy · 文生3D 松树", stage: "生成贴图", progress: 62 }], bgDone: 4, bgFail: 1,
+      bgRunning: [{ op: "op1", label: "Meshy · 文生3D 松树", stage: "生成贴图", progress: 62 }], bgDone: bgHist.length, bgFail: bgHist.filter((h) => !h.ok).length, bgHistory: bgHist,
     };
   },
   houdiniInstanceItems: () => [

@@ -14,10 +14,12 @@ export interface InspState {
   scenePath?: string; sceneSelection?: string; ctxPct?: number; ctxText?: string; tokenText?: string; meshyConnected?: boolean;
   meshyBalance?: number; skillsCount?: number; connectorCount?: number; running?: boolean;
   statusPhase?: string; pendingOps?: number; bgRunning?: { op: string; label: string; stage: string; progress: number }[];
-  bgDone?: number; bgFail?: number;
+  bgDone?: number; bgFail?: number; bgHistory?: BgHistory[];
 }
 
 /** inspectorState 的共享钩子（概览与任务页共用） */
+export type BgHistory = { op: string; label: string; tool: string; stage: string; ok: boolean; summary: string; started: number; ended: number };
+
 export function useInspector() {
   const [st, setSt] = useState<InspState>({});
   const key = useApp((s) => [

@@ -1,12 +1,13 @@
 // 后台任务：Agent 运行状态、Meshy 后台任务进度、待确认的场景变更。
 // 数据：inspectorState()（bgTasksChanged 驱动）。对应 QML InspectorPanel 的「后台任务与变更」段。
-import { Box, Check, CheckCheck, ListChecks, Square, Undo2 } from "lucide-react";
-import { Button, Spinner } from "../ui";
+import { useState } from "react";
+import { Box, CheckCheck, ChevronRight, CircleCheck, CircleX, ListChecks, Square, Trash2, Undo2 } from "lucide-react";
+import { Button, IconButton, Spinner, cx } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Badge, Empty, Progress } from "../dialogs/kit";
 import { rpc } from "../dialogs/rpc";
-import { useInspector } from "./InspectorTab";
+import { useInspector, type BgHistory } from "./InspectorTab";
 
 export function TasksTab() {
   const lang = useLang();
@@ -16,7 +17,8 @@ export function TasksTab() {
   const phase = useCtl<string>("statusPhase");
   const bg = st.bgRunning || [];
   const pending = st.pendingOps || 0;
-  const nothing = !running && bg.length === 0 && pending === 0;
+  const history = st.bgHistory || [];
+  const nothing = !running && bg.length === 0 && pending === 0 && history.length === 0;
   return (
     <div className="tasks">
       {running && (
@@ -64,13 +66,76 @@ export function TasksTab() {
           desc={t(lang, "耗时较久的 Meshy 生成可在卡片上「转入后台」，进度会显示在这里。", "Long Meshy generations can be moved to the background; their progress shows up here.")} />
       )}
 
-      {((st.bgDone || 0) > 0 || (st.bgFail || 0) > 0) && (
-        <div className="task-summary">
-          <Check size={13} />
-          <span>{t(lang, `${st.bgDone || 0} 个已结束`, `${st.bgDone || 0} finished`)}</span>
-          {(st.bgFail || 0) > 0 && <Badge tone="danger">{st.bgFail} {t(lang, "失败", "failed")}</Badge>}
-        </div>
+      {history.length > 0 && <History items={history} fail={st.bgFail || 0} />}
+    </div>
+  );
+}
+
+const PAGE = 10;
+
+/** 已结束的后台任务：可折叠分组，每条点开看状态、时间、任务号和结果。 */
+function History({ items, fail }: { items: BgHistory[]; fail: number }) {
+  const lang = useLang();
+  const [open, setOpen] = useState(true);
+  const [shown, setShown] = useState(PAGE);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  return (
+    <div className="task-hist">
+      <div className="task-hist-head">
+        <button className="task-hist-toggle" onClick={() => setOpen((o) => !o)}>
+          <ChevronRight size={14} className={cx("task-chev", open && "is-open")} />
+          <span>{t(lang, `已完成 ${items.length}`, `Finished ${items.length}`)}</span>
+          {fail > 0 && <Badge tone="danger">{fail} {t(lang, "失败", "failed")}</Badge>}
+        </button>
+        <IconButton size="sm" icon={<Trash2 size={14} />} label={t(lang, "清空记录", "Clear history")} onClick={() => rpc("clearBgHistory")} />
+      </div>
+      {open && items.slice(0, shown).map((h) => {
+        const isOpen = expanded === h.op;
+        return (
+          <div key={h.op} className={cx("task-row", isOpen && "is-open", !h.ok && "is-fail")}>
+            <button className="task-row-head" onClick={() => setExpanded(isOpen ? null : h.op)}>
+              <ChevronRight size={14} className={cx("task-chev", isOpen && "is-open")} />
+              {h.ok ? <CircleCheck size={15} className="task-ok" /> : <CircleX size={15} className="task-bad" />}
+              <span className="task-row-title">{h.label}</span>
+              <span className="task-row-meta">{fmtDur(h.started, h.ended, lang)}</span>
+            </button>
+            {isOpen && (
+              <div className="task-row-body">
+                <dl className="task-kv">
+                  <dt>{t(lang, "状态", "Status")}</dt>
+                  <dd>{h.ok ? t(lang, "成功", "Succeeded") : t(lang, "失败", "Failed")}{h.stage ? ` · ${h.stage}` : ""}</dd>
+                  {h.started > 0 && <><dt>{t(lang, "开始", "Started")}</dt><dd>{fmtTime(h.started)}</dd></>}
+                  {h.ended > 0 && <><dt>{t(lang, "结束", "Ended")}</dt><dd>{fmtTime(h.ended)}</dd></>}
+                  {h.tool && <><dt>{t(lang, "工具", "Tool")}</dt><dd className="kit-mono">{h.tool}</dd></>}
+                  <dt>{t(lang, "任务号", "Task id")}</dt><dd className="kit-mono">{h.op}</dd>
+                </dl>
+                {h.summary
+                  ? <pre className="task-out">{h.summary}</pre>
+                  : <div className="task-sub">{t(lang, "没有输出", "No output")}</div>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {open && items.length > shown && (
+        <button className="task-more" onClick={() => setShown((n) => n + PAGE)}>{t(lang, "显示更多", "Show more")}</button>
       )}
     </div>
   );
+}
+
+function fmtDur(a: number, b: number, lang: ReturnType<typeof useLang>) {
+  if (!a || !b || b < a) return "";
+  const s = Math.round(b - a);
+  if (s < 60) return t(lang, `${s}秒`, `${s}s`);
+  const m = Math.floor(s / 60);
+  if (m < 60) return t(lang, `${m}分钟 ${s % 60}秒`, `${m}m ${s % 60}s`);
+  return t(lang, `${Math.floor(m / 60)}小时 ${m % 60}分钟`, `${Math.floor(m / 60)}h ${m % 60}m`);
+}
+
+function fmtTime(ts: number) {
+  const d = new Date(ts * 1000);
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : d.toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }

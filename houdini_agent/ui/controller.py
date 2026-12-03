@@ -1553,7 +1553,9 @@ class Controller(
         bg_running = []
         bg_done = 0
         bg_fail = 0
+        bg_history = []
         try:
+            self._meshy_ledger_ensure()
             for t in list(self._meshy_bg.values()):
                 if not isinstance(t, dict):
                     continue
@@ -1561,6 +1563,16 @@ class Controller(
                     bg_done += 1
                     if t.get("ok") is False:
                         bg_fail += 1
+                    bg_history.append({
+                        "op": str(t.get("op") or ""),
+                        "label": str(t.get("label") or t.get("tool") or "Meshy"),
+                        "tool": str(t.get("tool") or ""),
+                        "stage": str(t.get("stage") or ""),
+                        "ok": t.get("ok") is not False,
+                        "summary": str(t.get("summary") or "")[:4000],
+                        "started": float(t.get("started") or 0),
+                        "ended": float(t.get("ended") or 0),
+                    })
                 else:
                     bg_running.append({
                         "op": str(t.get("op") or ""),
@@ -1593,6 +1605,7 @@ class Controller(
             "bgRunning": bg_running,
             "bgDone": bg_done,
             "bgFail": bg_fail,
+            "bgHistory": sorted(bg_history, key=lambda x: -(x["ended"] or x["started"])),
         }
 
     @Slot()
