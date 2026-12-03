@@ -965,9 +965,6 @@ class AIClientAgentMixin:
             })
             _DEDUP_TOOLS = _STATIC_DEDUP_TOOLS | _SCENE_DEDUP_TOOLS
 
-            # 分离可并行工具（web + shell）和 Houdini 工具（需主线程串行）
-            _ASYNC_TOOL_NAMES = frozenset({'web_search', 'fetch_webpage', 'execute_shell'})
-
             # 结果槽位：保持原始顺序
             results_ordered = [None] * len(parsed_calls)
             dedup_flags = [False] * len(parsed_calls)  # 标记哪些是缓存命中
@@ -988,13 +985,6 @@ class AIClientAgentMixin:
                     dedup_flags[idx] = True
                     print(f"[AI Client] ♻️ 同轮去重命中: {tname}({json.dumps(targs, ensure_ascii=False, default=str)[:80]})")
 
-            # 分离未缓存的调用
-            uncached_async = [(i, pc) for i, pc in enumerate(parsed_calls)
-                             if pc[1] in _ASYNC_TOOL_NAMES and not dedup_flags[i] and results_ordered[i] is None]
-            uncached_houdini = [(i, pc) for i, pc in enumerate(parsed_calls)
-                               if pc[1] not in _ASYNC_TOOL_NAMES and not dedup_flags[i] and results_ordered[i] is None]
-
-            # --- 并行执行未缓存的 async 工具（web + shell） ---
             import re as _re
 
             def _safe_exec(tid, tname, targs):
@@ -1002,6 +992,10 @@ class AIClientAgentMixin:
                 **targs 与形参冲突（TypeError: multiple values），异常一旦逃出
                 就把整轮 agent run 炸掉。这里兜底成失败结果。"""
                 try:
+                    if tname == 'web_search':
+                        return self._stoppable(self._execute_web_search, targs)
+                    if tname == 'fetch_webpage':
+                        return self._stoppable(self._execute_fetch_webpage, targs)
                     return self._stoppable(self._tool_executor, tname, **targs)
                 except TypeError as e:
                     if 'multiple values' in str(e) or 'unexpected keyword' in str(e):
@@ -1011,64 +1005,18 @@ class AIClientAgentMixin:
                 except Exception as e:
                     return {"success": False, "error": "工具执行异常: %s" % e}
 
-            # --- 并行执行未缓存的 async 工具（web + shell） ---
-            if len(uncached_async) > 1:
-                import concurrent.futures
-                def _exec_async(idx_pc):
-                    idx, (tid, tname, targs, _tc) = idx_pc
-                    if tname == 'web_search':
-                        return idx, self._stoppable(self._execute_web_search, targs)
-                    elif tname == 'fetch_webpage':
-                        return idx, self._stoppable(self._execute_fetch_webpage, targs)
-                    else:  # execute_shell
-                        return idx, _safe_exec(tid, tname, targs)
-                with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(uncached_async))) as pool:
-                    for idx, result in pool.map(_exec_async, uncached_async):
-                        results_ordered[idx] = result
-            elif len(uncached_async) == 1:
-                idx, (tid, tname, targs, _tc) = uncached_async[0]
-                if tname == 'web_search':
-                    results_ordered[idx] = self._stoppable(self._execute_web_search, targs)
-                elif tname == 'fetch_webpage':
-                    results_ordered[idx] = self._stoppable(self._execute_fetch_webpage, targs)
-                else:  # execute_shell
-                    results_ordered[idx] = _safe_exec(tid, tname, targs)
+            # --- 执行：连续的只读调用并行，其余按原顺序逐个执行（utils/tool_concurrency） ---
+            from houdini_agent.utils import tool_concurrency as _tc_mod
+            pending = [(i, parsed_calls[i][1]) for i in range(len(parsed_calls)) if results_ordered[i] is None]
 
-            # --- 执行未缓存的 Houdini 工具（需主线程） ---
-            # ★ 只读工具批量执行：减少 N 次信号往返为 1 次
-            _BATCH_READONLY = frozenset({
-                'get_network_structure', 'get_node_parameters', 'list_children',
-                'read_selection', 'search_node_types',
-                'find_nodes_by_param', 'get_node_inputs', 'check_errors',
-                'search_local_doc', 'get_houdini_node_doc', 'list_skills',
-                'get_node_positions', 'list_network_boxes',
-                'perf_start_profile', 'perf_stop_and_report',
-            })
-            # 分离只读和写入工具
-            readonly_batch = [(i, pc) for i, pc in uncached_houdini if pc[1] in _BATCH_READONLY]
-            mutating_calls = [(i, pc) for i, pc in uncached_houdini if pc[1] not in _BATCH_READONLY]
+            def _exec_idx(i):
+                if self._stop_event.is_set():
+                    return {"success": False, "_not_run": True, "error": "已停止，未执行"}
+                tid, tname, targs, _tc = parsed_calls[i]
+                return _safe_exec(tid, tname, targs)
 
-            # 批量执行只读工具（如果有 batch executor 且 >1 个只读调用）
-            if len(readonly_batch) > 1 and getattr(self, '_batch_tool_executor', None):
-                batch_input = [(tname, targs) for _, (_, tname, targs, _) in readonly_batch]
-                try:
-                    batch_results = self._stoppable(self._batch_tool_executor, batch_input)
-                    if isinstance(batch_results, dict):        # 停止：整批算中断
-                        batch_results = [batch_results] * len(readonly_batch)
-                    for (idx, _), result in zip(readonly_batch, batch_results):
-                        results_ordered[idx] = result
-                except Exception as e:
-                    print(f"[AI Client] 批量执行失败，回退串行: {e}")
-                    for idx, (tid, tname, targs, _tc) in readonly_batch:
-                        results_ordered[idx] = _safe_exec(tid, tname, targs)
-            else:
-                # 单个只读工具或无 batch executor → 串行
-                for idx, (tid, tname, targs, _tc) in readonly_batch:
-                    results_ordered[idx] = _safe_exec(tid, tname, targs)
-
-            # 写入工具始终串行（有副作用，顺序敏感）
-            for idx, (tid, tname, targs, _tc) in mutating_calls:
-                results_ordered[idx] = _safe_exec(tid, tname, targs)
+            for i, r in _tc_mod.run(pending, _exec_idx).items():
+                results_ordered[i] = r
 
             # 用户停止：已完成的工具照常给结果；执行中被打断 / 没来得及执行的按 Claude Code 的说法告诉模型
             if self._stop_event.is_set():
@@ -1872,10 +1820,6 @@ class AIClientAgentMixin:
             # 执行工具调用（web 工具并行，Houdini 工具串行）
             tool_results = []
 
-            _ASYNC_TOOL_NAMES_JSON = frozenset({'web_search', 'fetch_webpage', 'execute_shell'})
-            async_tc = [(i, tc) for i, tc in enumerate(tool_calls) if tc['name'] in _ASYNC_TOOL_NAMES_JSON]
-            houdini_tc = [(i, tc) for i, tc in enumerate(tool_calls) if tc['name'] not in _ASYNC_TOOL_NAMES_JSON]
-
             # 结果槽位
             exec_results = [None] * len(tool_calls)
             blocked_flags = [False] * len(tool_calls)
@@ -1889,86 +1833,25 @@ class AIClientAgentMixin:
                     blocked_flags[i] = True
                     print(f"[AI Client] 🛑 JSON模式重复失败保护: {tc.get('name', '')}")
 
-            # 并行 async 工具（web + shell）
-            if len(async_tc) > 1:
-                import concurrent.futures
-                def _exec_async_json(idx_tc):
-                    idx, tc = idx_tc
-                    if exec_results[idx] is not None:
-                        return idx, exec_results[idx]
-                    tname, targs = tc['name'], tc['arguments']
-                    if tname == 'web_search':
-                        return idx, self._execute_web_search(targs)
-                    elif tname == 'fetch_webpage':
-                        return idx, self._execute_fetch_webpage(targs)
-                    else:  # execute_shell
-                        return idx, self._stoppable(self._tool_executor, tname, **targs)
-                with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(async_tc))) as pool:
-                    for idx, res in pool.map(_exec_async_json, async_tc):
-                        exec_results[idx] = res
-            elif len(async_tc) == 1:
-                idx, tc = async_tc[0]
-                if exec_results[idx] is None:
-                    tname, targs = tc['name'], tc['arguments']
-                    if tname == 'web_search':
-                        exec_results[idx] = self._execute_web_search(targs)
-                    elif tname == 'fetch_webpage':
-                        exec_results[idx] = self._execute_fetch_webpage(targs)
-                    else:  # execute_shell
-                        exec_results[idx] = self._stoppable(self._tool_executor, tname, **targs)
+            # 执行：连续的只读调用并行，其余按原顺序逐个执行（utils/tool_concurrency）
+            from houdini_agent.utils import tool_concurrency as _tc_mod
 
-            # Houdini 工具（只读批量 / 写入串行）
-            _BATCH_READONLY_JSON = frozenset({
-                'get_network_structure', 'get_node_parameters', 'list_children',
-                'read_selection', 'search_node_types',
-                'find_nodes_by_param', 'get_node_inputs', 'check_errors',
-                'search_local_doc', 'get_houdini_node_doc', 'list_skills',
-                'get_node_positions', 'list_network_boxes',
-                'perf_start_profile', 'perf_stop_and_report',
-            })
-            readonly_batch_j = [(i, tc) for i, tc in houdini_tc if tc['name'] in _BATCH_READONLY_JSON]
-            mutating_calls_j = [(i, tc) for i, tc in houdini_tc if tc['name'] not in _BATCH_READONLY_JSON]
-
-            if len(readonly_batch_j) > 1 and self._batch_tool_executor:
-                pending_readonly = [(i, tc) for i, tc in readonly_batch_j if exec_results[i] is None]
-                batch_input = [(tc['name'], tc['arguments']) for _, tc in pending_readonly]
+            def _exec_json(idx):
+                tname, targs = tool_calls[idx]['name'], tool_calls[idx]['arguments']
                 try:
-                    batch_results = self._batch_tool_executor(batch_input)
-                    for (idx, _), result in zip(pending_readonly, batch_results):
-                        exec_results[idx] = result
-                except Exception as e:
-                    print(f"[AI Client] JSON模式批量执行失败，回退串行: {e}")
-                    for idx, tc in pending_readonly:
-                        tname, targs = tc['name'], tc['arguments']
-                        try:
-                            exec_results[idx] = self._stoppable(self._tool_executor, tname, **targs)
-                        except Exception as ex:
-                            exec_results[idx] = {"success": False, "error": str(ex)}
-            else:
-                for idx, tc in readonly_batch_j:
-                    if exec_results[idx] is not None:
-                        continue
-                    tname, targs = tc['name'], tc['arguments']
+                    if tname == 'web_search':
+                        return self._execute_web_search(targs)
+                    if tname == 'fetch_webpage':
+                        return self._execute_fetch_webpage(targs)
                     if not self._tool_executor:
-                        exec_results[idx] = {"success": False, "error": f"工具执行器未设置: {tname}"}
-                    else:
-                        try:
-                            exec_results[idx] = self._stoppable(self._tool_executor, tname, **targs)
-                        except Exception as e:
-                            exec_results[idx] = {"success": False, "error": str(e)}
+                        return {"success": False, "error": f"工具执行器未设置: {tname}"}
+                    return self._stoppable(self._tool_executor, tname, **targs)
+                except Exception as e:
+                    return {"success": False, "error": f"工具执行异常: {e}"}
 
-            for idx, tc in mutating_calls_j:
-                if exec_results[idx] is not None:
-                    continue
-                tname, targs = tc['name'], tc['arguments']
-                if not self._tool_executor:
-                    exec_results[idx] = {"success": False, "error": f"工具执行器未设置: {tname}"}
-                else:
-                    try:
-                        exec_results[idx] = self._stoppable(self._tool_executor, tname, **targs)
-                    except Exception as e:
-                        import traceback
-                        exec_results[idx] = {"success": False, "error": f"工具执行异常: {str(e)}\n{traceback.format_exc()[:200]}"}
+            pending_j = [(i, tc['name']) for i, tc in enumerate(tool_calls) if exec_results[i] is None]
+            for i, r in _tc_mod.run(pending_j, _exec_json).items():
+                exec_results[i] = r
 
             # 统一处理结果
             should_break_limit = False

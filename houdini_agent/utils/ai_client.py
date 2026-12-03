@@ -956,7 +956,6 @@ class AIClient(AIClientContextMixin, AIClientProvidersMixin, AIClientStreamingMi
         }
         self._web_searcher = WebSearcher()
         self._tool_executor: Optional[Callable[[str, dict], dict]] = None
-        self._batch_tool_executor: Optional[Callable[[list], list]] = None
 
         # 网络配置
         self._max_retries = 3

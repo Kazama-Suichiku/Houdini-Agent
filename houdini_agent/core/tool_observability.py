@@ -16,10 +16,12 @@ jsonl，审计时直接出统计——"失败率最高的工具"一目了然。
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
 _MAX_BYTES = 5 * 1024 * 1024
+_LOCK = threading.Lock()          # 同轮只读工具并行执行时多线程同时记录
 
 _REDACT_KEYS = ("api_key", "apikey", "token", "secret", "password")
 
@@ -46,6 +48,11 @@ def err_class(error_text) -> str:
 
 def record(tool_name: str, ok: bool, ms: float, error_text: str = "",
            hip: str = "") -> None:
+    with _LOCK:
+        _record(tool_name, ok, ms, error_text, hip)
+
+
+def _record(tool_name, ok, ms, error_text, hip):
     try:
         p = _log_path()
         try:

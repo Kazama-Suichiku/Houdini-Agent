@@ -408,7 +408,8 @@ class AIClientStreamingMixin:
                             block_info = _content_blocks.get(idx, {})
 
                             if delta_type == 'text_delta':
-                                text = delta.get('text', '')
+                                # 上游偶尔在工具调用前吐一个孤立的 U+FFFD（替换字符），界面上显示成带问号的菱形
+                                text = (delta.get('text') or '').replace('�', '')
                                 if text:
                                     results.append({"type": "content", "content": text})
 
@@ -890,8 +891,9 @@ class AIClientStreamingMixin:
                                 results.append({"type": "thinking", "content": _thinking_text})
 
                         # 普通内容
-                        if 'content' in delta and delta['content']:
-                            results.append({"type": "content", "content": delta['content']})
+                        _txt = (delta.get('content') or '').replace('�', '') if isinstance(delta.get('content'), str) else ''
+                        if _txt:
+                            results.append({"type": "content", "content": _txt})
 
                         # 工具调用
                         if delta.get('tool_calls'):

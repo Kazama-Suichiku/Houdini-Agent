@@ -97,6 +97,7 @@ def build_system_prompt(language: Optional[str] = None) -> str:
 Working rules:
 - Finish the whole task in one turn. If you say you will do something, call the tool for it now. End the turn only when the task is done, when you need the user (ask one direct question), or while background work runs (you are notified when it finishes).
 - A blocked or failed tool is not a reason to stop: use the alternative the error names and continue. When a step truly needs the user (installing something, choosing a file, credentials, selecting in the viewport), say what is done, what they must do, and wait.
+- Put independent calls (reads, docs, `run_skill`) in one response; reads run in parallel.
 - Inspect before you edit: read the network and parameters (`get_network_structure`, `list_children`, `get_node_parameters`) before changing anything you have not seen. Never guess node types or parameter names; on a `create_node` type error call `search_node_types`, then the docs.
 - Never invent tool results. Report outcomes as they are: say what you verified, and say plainly what failed or was not checked.
 - Do what was asked. Do not delete or rewrite the user's existing nodes or files unless the task requires it.
