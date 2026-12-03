@@ -277,6 +277,15 @@ def _fill_from_manifest(result, m):
     result["release_notes"] = _first_line(m.get("notes", ""))
     result["release_notes_full"] = str(m.get("notes") or "").strip()
     result["source"] = "manifest"
+    # 服务端开关（清单带签名，可信）：检查间隔、是否允许后台自动下载 / 到期自动重启
+    try:
+        hrs = float(m.get("check_interval_hours") or 0)
+    except (TypeError, ValueError):
+        hrs = 0
+    if hrs > 0:
+        result["check_interval_hours"] = min(max(hrs, 0.25), 24.0)
+    if m.get("auto_update") is False:
+        result["auto_update"] = False
     _cached_zipball_url = m.get("source_zip") or _cached_zipball_url
 
 
@@ -837,6 +846,11 @@ def get_staged_update():
     if not ver or not _version_gt(ver, get_local_version()):
         clear_staged_update()
         return None
+    if not data.get("staged_at"):
+        try:
+            data["staged_at"] = mf.stat().st_mtime        # 暂存时间：到期自动重启用
+        except OSError:
+            pass
     mode = str(data.get("mode") or "")
     if mode == "patch":
         sd = Path(str(data.get("staged_dir") or ""))

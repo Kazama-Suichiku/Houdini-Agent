@@ -13,12 +13,53 @@
 界面：侧栏底部的更新卡片（侧栏收起时标题栏小按钮）；点击时 Agent 正在工作 → 前端弹窗
 选择 取消 / 等它完成（updateAfterTasks）/ 仍然更新（updateNow）。
 升级后首次启动用 whatsNew() 展示这一版的更新说明。
+
+和 Claude 桌面版一样的后台行为：
+- 定时检查（默认 4 小时，官网清单 check_interval_hours 可调），有新版本就静默下载暂存；
+- 已暂存的版本落后时，下载更新的版本替换它；
+- 后台下载失败不打扰用户（记日志，下次检查再试），只有用户点了更新才显示失败；
+- 更新暂存超过 AUTO_RESTART_HOURS 仍没重启：等 Agent 没在工作、用户 10 分钟没操作电脑时，
+  自动保存并重启到新版（会话、当前会话、窗口位置都会恢复）；需要管理员授权的安装包不自动重启；
+- 清单 auto_update=false 是总开关：只提示有新版本，不自动下载、不自动重启。
+每一步都记到 agent_events.log（app_update 事件）。
 """
 
 import json
 import sys
 import threading
+import time
 from PySide6.QtCore import QTimer, Slot
+
+DEFAULT_CHECK_HOURS = 4.0
+AUTO_RESTART_HOURS = 72.0
+AUTO_RESTART_IDLE_S = 600
+
+
+def _user_idle_seconds():
+    """系统级无操作时长（秒）；拿不到返回 None（此时不自动重启）。"""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _LII(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+        info = _LII()
+        info.cbSize = ctypes.sizeof(_LII)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return None
+        return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000.0
+    except Exception:
+        return None
+
+
+def _update_log(event, **kw):
+    try:
+        from houdini_agent.utils import agent_events
+        agent_events.log_event("app_update", event=event, **kw)
+    except Exception:
+        pass
 
 
 class ControllerUpdaterMixin:
@@ -45,14 +86,51 @@ class ControllerUpdaterMixin:
 
     @Slot()
     def silentUpdateCheck(self):
-        """启动后与每 4 小时一次：后台检查；开启静默更新时直接下载校验，就绪后提示重启。"""
+        """启动后与定时（默认 4 小时）：后台检查；开启静默更新时直接下载校验，就绪后提示重启。"""
         if getattr(self, "_periodic_update_timer", None) is None:
             t = QTimer(self)
-            t.setInterval(4 * 3600 * 1000)
+            t.setInterval(int(DEFAULT_CHECK_HOURS * 3600 * 1000))
             t.timeout.connect(self.silentUpdateCheck)
             t.start()
             self._periodic_update_timer = t
+            # 到期自动重启：半小时看一次（只在有暂存更新时才可能动作）
+            self._update_timer("_update_restart_timer", 30 * 60 * 1000, self._maybe_auto_restart).start()
         self._run_update_check(manual=False)
+
+    def _apply_update_policy(self, policy):
+        """UI 线程：清单里的检查间隔 / 总开关。"""
+        self._update_auto_allowed = policy.get("auto_update", True) is not False
+        hrs = float(policy.get("check_interval_hours") or DEFAULT_CHECK_HOURS)
+        t = getattr(self, "_periodic_update_timer", None)
+        ms = int(hrs * 3600 * 1000)
+        if t is not None and t.interval() != ms:
+            t.setInterval(ms)
+
+    def _maybe_auto_restart(self):
+        """更新暂存超过 AUTO_RESTART_HOURS 还没重启：Agent 不忙、用户离开时自动重启到新版。"""
+        if self._update_state != "staged" or not getattr(sys, "frozen", False):
+            return
+        if not self._auto_silent_update or not getattr(self, "_update_auto_allowed", True):
+            return
+        try:
+            from houdini_agent.utils.updater import can_apply_silently_on_exit, get_staged_update
+            st = self._staged_update or get_staged_update()
+        except Exception:
+            return
+        if not st or not st.get("staged_at"):
+            return
+        hours = (time.time() - float(st["staged_at"])) / 3600.0
+        if hours < AUTO_RESTART_HOURS:
+            return
+        if not can_apply_silently_on_exit(st):
+            return                       # 要管理员授权的安装包：不在无人值守时弹 UAC
+        if self._agent_busy():
+            return _update_log("auto_restart_deferred", reason="working", pending_hours=round(hours, 1))
+        idle = _user_idle_seconds()
+        if idle is None or idle < AUTO_RESTART_IDLE_S:
+            return _update_log("auto_restart_deferred", reason="user_active", pending_hours=round(hours, 1))
+        _update_log("auto_restart", version=st.get("version"), pending_hours=round(hours, 1))
+        self._proceed_update()
 
     @Slot()
     def checkForUpdates(self):
@@ -72,14 +150,29 @@ class ControllerUpdaterMixin:
 
         def work():
             try:
-                from houdini_agent.utils.updater import check_update, failed_update, get_staged_update
+                from houdini_agent.utils.updater import (
+                    _version_gt, check_update, failed_update, get_staged_update)
                 staged = get_staged_update()
-                if staged:
-                    self._sigUpdateState.emit("staged", 100, json.dumps(staged, ensure_ascii=False))
-                    return
                 failed = failed_update()
+                _update_log("check_started", manual=bool(manual), staged=(staged or {}).get("version"))
                 r = check_update()
-                if not isinstance(r, dict) or r.get("error"):
+                ok = isinstance(r, dict) and not r.get("error")
+                if ok and r.get("source") == "manifest":
+                    self._sigUpdateState.emit("policy", 0, json.dumps({
+                        "auto_update": r.get("auto_update", True),
+                        "check_interval_hours": r.get("check_interval_hours") or DEFAULT_CHECK_HOURS}))
+                can_auto = auto_stage and not (ok and r.get("auto_update") is False)
+                if staged:
+                    rver = str(r.get("remote_version") or "") if ok else ""
+                    if can_auto and rver and _version_gt(rver, str(staged.get("version") or "")):
+                        # 暂存的版本已经落后：下载更新的版本替换它（和 Claude 一样）
+                        _update_log("replacing_staged", staged=staged.get("version"), latest=rver)
+                        self._download_update(rver)
+                    else:
+                        self._sigUpdateState.emit("staged", 100, json.dumps(staged, ensure_ascii=False))
+                    return
+                if not ok:
+                    _update_log("error", stage="check", error=str((r or {}).get("error") or "")[:200])
                     if failed:
                         self._sigUpdateState.emit("failed", 0, json.dumps(failed, ensure_ascii=False))
                     elif manual:
@@ -87,6 +180,7 @@ class ControllerUpdaterMixin:
                     return
                 rver = str(r.get("remote_version") or "")
                 if not r.get("has_update"):
+                    _update_log("not_available", local=r.get("local_version"), remote=rver)
                     if manual:
                         self._sigUpdateState.emit("uptodate", 100, str(r.get("local_version") or ""))
                     return
@@ -94,7 +188,8 @@ class ControllerUpdaterMixin:
                     # 这个版本上次没装成功：等用户手动重试，不自动再下
                     self._sigUpdateState.emit("failed", 0, json.dumps(failed, ensure_ascii=False))
                     return
-                if auto_stage:
+                _update_log("available", remote=rver, auto=bool(can_auto))
+                if can_auto:
                     self._download_update(rver)
                 else:
                     self._sigUpdateState.emit("available", 0, rver)
@@ -119,15 +214,39 @@ class ControllerUpdaterMixin:
         prog(0)
         r = stage_update(progress_callback=prog)
         if r.get("success") and r.get("staged"):
+            _update_log("downloaded", version=r["staged"].get("version"), mode=r["staged"].get("mode"))
             self._sigUpdateState.emit("staged", 100, json.dumps(r["staged"], ensure_ascii=False))
         elif r.get("up_to_date"):
             self._sigUpdateState.emit("uptodate", 100, "")
         else:
-            self._sigUpdateState.emit("download_error", 0, r.get("error") or "下载失败")
+            err = r.get("error") or "下载失败"
+            _update_log("error", stage="download", version=version, error=str(err)[:200])
+            if self._update_go:
+                self._sigUpdateState.emit("download_error", 0, err)
+            else:
+                # 后台静默下载失败：不打扰用户，回到原状态（还有旧的暂存就保留），下次检查再试
+                from houdini_agent.utils.updater import get_staged_update
+                st = get_staged_update()
+                self._sigUpdateState.emit("bg_download_error", 0, json.dumps(st or {}, ensure_ascii=False))
 
     def _on_update_state(self, state, percent, message):
         """UI 线程：工作线程发来的状态。"""
-        if state == "downloading":
+        if state == "policy":
+            try:
+                self._apply_update_policy(json.loads(message) or {})
+            except (ValueError, TypeError):
+                pass
+        elif state == "bg_download_error":
+            try:
+                st = json.loads(message) if message else {}
+            except ValueError:
+                st = {}
+            if st:
+                self._staged_update = st
+                self._set_update_state("staged", version=st.get("version", ""), progress=100)
+            else:
+                self._set_update_state("", progress=0)
+        elif state == "downloading":
             self._set_update_state("downloading", version=message or None, progress=percent)
         elif state == "available":
             self._set_update_state("available", version=message, progress=0)
@@ -246,6 +365,7 @@ class ControllerUpdaterMixin:
         self._begin_install()
 
     def _install_failed(self, reason):
+        _update_log("install_failed", version=self._update_version, reason=str(reason)[:200])
         self._update_applying = False
         self._update_go = False
         self._update_force = False
@@ -263,6 +383,7 @@ class ControllerUpdaterMixin:
             self._install_failed("应用更新失败：%s" % (res.get("error") or "未知错误"))
             return
         self._update_applying = True
+        _update_log("install_started", version=(st or {}).get("version"), mode=res.get("mode"))
         self._set_update_state("installing", progress=100)
         if not res.get("needs_watch"):
             # 免安装程序原子替换 / 无 UAC 静默安装：保存并退出，随后以新版重启

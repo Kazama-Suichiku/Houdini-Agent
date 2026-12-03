@@ -38,6 +38,8 @@ def main():
     ap.add_argument("--name", default="")
     ap.add_argument("--app-zip", default="", help="可选：全量静默更新包 HoudiniAgent-App-<ver>.zip 路径")
     ap.add_argument("--patch-zip", default="", help="可选：轻量化增量补丁包 HoudiniAgent-Patch-<ver>.zip 路径")
+    ap.add_argument("--check-interval-hours", type=float, default=0, help="可选：客户端检查更新间隔（小时，默认 4）")
+    ap.add_argument("--no-auto-update", action="store_true", help="总开关：客户端只提示新版本，不自动下载 / 到期自动重启")
     ap.add_argument("--runtime-hash", default="", help="可选：冻结运行时指纹（默认从 dist/Houdini Agent/_internal/RUNTIME_HASH 读取）")
     a = ap.parse_args()
 
@@ -76,6 +78,10 @@ def main():
         "source_zip": "%s/archive/refs/tags/v%s.zip" % (REPO_URL, ver),
         "release_page": "%s/releases/tag/v%s" % (REPO_URL, ver),
     }
+    if a.check_interval_hours > 0:
+        manifest["check_interval_hours"] = a.check_interval_hours
+    if a.no_auto_update:
+        manifest["auto_update"] = False
 
     # 若同目录存在静默更新包 HoudiniAgent-App-<ver>.zip 且线上已上传同大小文件，则写入 app_zip 字段
     app_zip_path = a.app_zip or os.path.join(os.path.dirname(os.path.abspath(path)),
