@@ -23,6 +23,8 @@ STATIC_DEFERRED = {
     "find_nodes_by_param",
 }
 MESHY_PREFIX = "meshy_"
+# 资产库是生成之前的第一步（先找能复用的），Agent 不用先 tool_search 就能看到
+ALWAYS_LOADED_PREFIX = "meshy_library_"
 MESHY_EXTRA = {"import_rigged_character", "export_node_to_glb", "import_3d_asset"}
 
 
@@ -60,7 +62,7 @@ def split(tools: List[dict]) -> Tuple[List[dict], Dict[str, dict]]:
     active, deferred = [], {}
     for t in tools:
         n = _name(t)
-        if n and (n in names or n.startswith(MESHY_PREFIX) or n in MESHY_EXTRA):
+        if n and (n in names or (n.startswith(MESHY_PREFIX) and not n.startswith(ALWAYS_LOADED_PREFIX)) or n in MESHY_EXTRA):
             deferred[n] = t
         else:
             active.append(t)

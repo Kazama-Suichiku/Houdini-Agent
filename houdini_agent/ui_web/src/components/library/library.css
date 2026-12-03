@@ -11,7 +11,15 @@
 .lib-acct-sub { font-size: var(--fs-xs); color: var(--text-muted); margin-top: 2px; }
 .lib-acct-sub b { color: var(--text); font-weight: 600; }
 .lib-acct-sub b.is-low { color: var(--warn); }
-.lib-tools { display: flex; align-items: center; gap: 4px; padding: 0 16px 10px; }
+.lib-tools { display: flex; align-items: center; gap: 4px; padding: 0 16px 8px; }
+.lib-filters { padding: 0 16px 6px; }
+.lib-filters .kit-seg { width: 100%; }
+.lib-filters .kit-seg > * { flex: 1; }
+.lib-filters i { font-style: normal; margin-left: 5px; color: var(--text-faint); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.lib-sync { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px 18px; font-size: 11px; color: var(--text-faint); }
+.lib-sync > span:first-child { white-space: nowrap; }
+.lib-sync-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.lib-sync-err { color: var(--warn); }
 .lib-search {
   flex: 1; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; margin-right: 4px;
   border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
@@ -43,8 +51,13 @@
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
 .lib-meta { font-size: 10.5px; color: var(--text-faint); font-family: var(--font-mono); min-height: 14px; }
-.lib-actions { margin-top: 4px; display: flex; }
-.lib-actions .ui-btn { width: 100%; }
+.lib-actions { margin-top: 4px; display: flex; gap: 4px; }
+.lib-actions .ui-btn { flex: 1; min-width: 0; }
+.lib-more-btn { flex-shrink: 0; width: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-md);
+  background: var(--surface-2); color: var(--text-muted); cursor: pointer; }
+.lib-more-btn:hover { background: var(--surface-hover); color: var(--text); }
+.lib-card.is-expired .lib-thumb img { filter: grayscale(.85); opacity: .55; }
+.lib-status .kit-badge { display: inline-flex; align-items: center; gap: 3px; }
 .lib-stage { font-size: var(--fs-xs); color: var(--text-muted); padding: 5px 0; }
 .lib-more { display: flex; justify-content: center; padding: 14px 0 4px; }
 .lib-foot { display: flex; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); }

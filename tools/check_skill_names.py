@@ -94,22 +94,28 @@ class Names:
 
     @staticmethod
     def _tool_names() -> Set[str]:
-        out = set()
+        """工具名 + 工具参数名（skill 里常单独写参数名，如 `model_path`）。"""
+        schemas = []
         try:
             from houdini_agent.core import app_tools
-            out |= {t["function"]["name"] for t in app_tools.all_schemas(include_deferred=True)}
+            schemas += app_tools.all_schemas(include_deferred=True)
         except Exception:
             pass
         try:
             from houdini_agent.utils.ai_client import HOUDINI_TOOLS
-            out |= {t["function"]["name"] for t in HOUDINI_TOOLS}
+            schemas += HOUDINI_TOOLS
         except Exception:
             pass
         try:
             from houdini_agent.meshy import MESHY_TOOLS
-            out |= {t["function"]["name"] for t in MESHY_TOOLS}
+            schemas += MESHY_TOOLS
         except Exception:
             pass
+        out = set()
+        for t in schemas:
+            fn = t.get("function") or {}
+            out.add(fn.get("name", ""))
+            out |= set(((fn.get("parameters") or {}).get("properties") or {}).keys())
         return out
 
     def node_ok(self, t: str) -> bool:

@@ -125,7 +125,6 @@ class Controller(
     _sigPlan = Signal(str)     # plan payload json -> append a plan card row
     _sigPlanStep = Signal(str) # {step_id,status,summary} json -> update plan step
     _sigMeshyProgress = Signal(str)  # json -> create/update a Meshy generation card
-    _sigLibrary = Signal(str)        # json {items, append} -> store on main thread
     _sigMeshyAccount = Signal(str)   # json {connected, balance, error} -> main thread
     _sigDeliverBg = Signal()         # a backgrounded Meshy task finished -> feed agent
     # 画廊已移除：无 _sigShowBgGallery（后台生图完成走 _enqueue_bg_feedback → MeshyCard）
@@ -188,10 +187,7 @@ class Controller(
         self._int_seq = 0
         # Meshy 云资产库（侧滑抽屉）
         self._library_open = False
-        self._library_items = []
         self._library_loading = False
-        self._library_page = 1
-        self._library_busy = False
         # Meshy 账号（API Key 即登录凭证）
         self._meshy_balance = -1        # -1 = 未知/未校验
         self._meshy_account_busy = False
@@ -308,7 +304,6 @@ class Controller(
         self._sigImage.connect(self._ui_image)
         self._sigTodo.connect(self._ui_todo)
         self._sigMeshyProgress.connect(self._ui_meshy_progress)
-        self._sigLibrary.connect(self._ui_library)
         self._sigMeshyAccount.connect(self._ui_meshy_account)
         self._sigDeliverBg.connect(self._flush_bg_feedback)
         self._sigShell.connect(self._ui_shell)
@@ -347,6 +342,7 @@ class Controller(
         self._sigUpdateState.connect(self._on_update_state)
 
         # coalesce UI flushes to ~25fps (avoids O(N^2) re-render on long runs)
+        self._library_init()
         self._flush_timer = QTimer(self)
         self._flush_timer.setSingleShot(True)
         self._flush_timer.setInterval(40)
@@ -3066,12 +3062,10 @@ class Controller(
             # 只缓存成功结果：取消/失败不缓存，便于用户重试；交互工具不缓存。
             if cache is not None and meshy_sig and isinstance(res, dict) and res.get("success"):
                 cache[meshy_sig] = res
-            # 生成成功后若资产库开着，自动刷新（新模型已落到 Meshy 云端）
-            if (isinstance(res, dict) and res.get("success")
-                    and self._library_open and tool_name != "meshy_balance"
-                    and not self._library_busy):
+            # 生成成功后增量同步资产库（新结果已在 Meshy 云端）
+            if isinstance(res, dict) and res.get("success") and tool_name != "meshy_balance":
                 try:
-                    self.refreshLibrary()
+                    self._library_auto_sync()
                 except Exception:
                     pass
             return res

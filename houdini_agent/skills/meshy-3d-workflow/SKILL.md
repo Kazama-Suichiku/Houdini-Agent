@@ -20,6 +20,25 @@ metadata:
 3. **Text→3D 没有直接工具**：走 `meshy_text_to_image`（并行多张）→ 你挑最好的
    → `meshy_image_to_3d(image="<本地路径>")` → `import_3d_asset`。
 
+## 资产库（先复用，再生成）
+
+账号下所有 Meshy 生成结果（3D 模型和图片）都在本地资产库索引里：后台每 30 分钟同步一次，只下载缩略图和
+生成的图片；模型用到时才下载。
+
+- **生成前先搜**：`meshy_library_search(query, kind="3d"|"image"|...)`。用户要的东西可能生成过，复用不花 credits。
+  "上次那个宝箱""昨天生成的树"类指代也从这里找。
+- **看图挑选**：`meshy_library_view(ids=[...])`——详细信息 + 缩略图（最多 8 个），自己看图判断能不能用。
+- **拉下来用**：`meshy_library_fetch(id, formats=[...], dest_dir=?)`——下载模型（+PBR 贴图），返回本地路径：
+  - Houdini：`import_3d_asset(glb_path, texture_dir)`
+  - UE：`ue_import_files(files=[fbx 或 glb])`（UE 推荐 fbx）
+  - Blender / 其它软件 / 交给用户：`dest_dir` 复制到指定目录（含 textures/）
+- **复用为输入**：本地路径可直接当 `meshy_retexture` / `meshy_remesh` / `meshy_rig` 的 `model_path`；
+  图片资产（view 里有本地路径）可当 `meshy_image_to_3d` 的 `image`。
+- **云端只保留 3 天**：标「云端已过期」且本地没有的只能看图——要用就按它的提示词 / 图片重新生成。
+  同步时会把 48 小时内就要过期的模型先下载到本地。
+- 用户刚在 Meshy 网页上生成、或搜不到刚做的东西：`meshy_library_sync()`。
+- id 是完整 UUID，前几位经常相同，引用时用完整 id。
+
 ## 主工作流（文生 3D 资产）
 
 ```
@@ -80,8 +99,7 @@ import_rigged_character(...)      # 带骨骼导入，建 subnet
 
 - 3D 生成是异步的：提交后**不需要死轮询** `meshy_task_status`——后台任务完成会
   自动投递结果。要进度快照时查一次即可。
-- 任务台账：`cache/meshy/index.json`（跨轮记住生成过什么、task_id、本地路径）。
-  "上次生成的那个宝箱"类指代从这里查。
+- 后台任务记录：`cache/meshy/index.json`（本 app 发起过的任务与进度）；找以前的资产用资产库工具。
 - 批量任务在 app 后台并行（≤4），结果自动投递；本轮结束前若仍在跑，会转入后台
   并在完成时通知。
 

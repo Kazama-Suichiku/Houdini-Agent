@@ -5,7 +5,7 @@ import json
 import os
 import threading
 import time
-from PySide6.QtCore import Slot
+from PySide6.QtCore import QSettings, QTimer, Slot
 
 from ..controller_shared import MESHY_LABELS, _MESHY_URLS, _MESHY_UTM, _meshy
 
@@ -724,166 +724,168 @@ class ControllerMeshyMixin:
         self._library_open = on
         self.libraryOpenChanged.emit()
         if on:
-            # 每次打开都校验账号（拉余额）并重新拉取资产，保证看到的是最新状态
+            # 每次打开都校验账号（拉余额）并增量同步资产（列表先用本地索引立即显示）
             self.syncMeshyAccount()
-            if not self._library_busy:
-                self.refreshLibrary()
+            self._library_auto_sync()
 
-    @Slot(result="QVariantList")
-    def libraryItems(self):
-        return list(self._library_items)
+    # ---------------- 资产库（本地索引 meshy/library：定期同步图片，模型按需下载） ----------------
 
-    @Slot()
-    def refreshLibrary(self):
-        self._library_page = 1
-        self._load_library(page=1, append=False)
+    def _library_init(self):
+        self._lib_jobs = {}             # id -> 正在进行的操作文字（下载中… / 导入中…）
+        self._lib_syncing = False
+        self._lib_timer = QTimer(self)
+        self._lib_timer.setInterval(int(_meshy.library.SYNC_INTERVAL * 1000) if _meshy else 1800000)
+        self._lib_timer.timeout.connect(self._library_auto_sync)
+        self._lib_timer.start()
+        QTimer.singleShot(20000, self._library_auto_sync)     # 启动后先同步一次
 
-    @Slot()
-    def loadMoreLibrary(self):
-        self._load_library(page=self._library_page + 1, append=True)
+    def app_library_changed(self):
+        self.libraryChanged.emit()
 
-    def _load_library(self, page, append):
-        if _meshy is None:
-            self.toast.emit(self.tr("Meshy 集成不可用"))
+    def _library_auto_sync(self):
+        if _meshy is not None and _meshy.has_api_key():
+            self._library_sync(full=False, quiet=True)
+
+    def _library_sync(self, full=False, quiet=False):
+        if _meshy is None or self._lib_syncing:
             return
-        if self._library_busy:
-            # 已有加载在飞：记一个挂起刷新标记，本次加载结束后补做一次整表刷新
-            # （否则生成成功触发的自动刷新会被静默吞掉，新资产不显示）。
-            if not append:
-                self._library_refresh_pending = True
-            return
-        try:
-            from houdini_agent.meshy import config as _mcfg
-            if not _mcfg.has_api_key():
+        if not _meshy.has_api_key():
+            if not quiet:
                 self.toast.emit(self.tr("请先配置 Meshy API Key"))
-                return
-        except Exception:
-            pass
-        self._library_busy = True
+            return
+        self._lib_syncing = True
         self._library_loading = True
         self.libraryLoadingChanged.emit()
 
         def work():
-            items, err = [], ""
+            err = ""
             try:
-                items = _meshy.list_library(page_num=page, page_size=40)
+                r = _meshy.library.sync(full=full)
+                if r["errors"]:
+                    err = "; ".join(r["errors"])
             except Exception as e:
                 err = str(e)
-            try:
-                self._sigLibrary.emit(json.dumps(
-                    {"items": items, "append": append, "page": page, "error": err},
-                    default=str))
-            except Exception:
-                pass
+            self._lib_syncing = False
+            self._library_loading = False
+            self.libraryLoadingChanged.emit()
+            self.libraryChanged.emit()
+            if err and not quiet:
+                self.toast.emit(self.tr("资产库同步失败") + ": " + err[:120])
 
         threading.Thread(target=work, daemon=True).start()
 
-    @Slot(str)
-    def _ui_library(self, js):
-        try:
-            d = json.loads(js)
-        except Exception:
-            d = {}
-        self._library_busy = False
-        if self._library_loading:
-            self._library_loading = False
-            self.libraryLoadingChanged.emit()
-        err = d.get("error")
-        if err:
-            self.toast.emit(self.tr("资产库加载失败") + ": " + str(err)[:120])
-            return
-        items = d.get("items") or []
-        if d.get("append"):
-            seen = set(x.get("id") for x in self._library_items)
-            added = 0
-            for it in items:
-                if it.get("id") not in seen:
-                    self._library_items.append(it)
-                    added += 1
-            if added:
-                self._library_page = int(d.get("page") or self._library_page)
-            else:
-                self.toast.emit(self.tr("没有更多了"))
-        else:
-            # 整表替换时，把仍在导入中的条目的状态按 id 迁移到新对象，
-            # 避免刷新使正在导入的卡片丢失进度/cached 标记（item 变孤儿）。
-            old_by_id = {x.get("id"): x for x in self._library_items}
-            for it in items:
-                old = old_by_id.get(it.get("id"))
-                if old:
-                    for k in ("importing", "import_stage", "cached", "local_glb"):
-                        if old.get(k):
-                            it[k] = old[k]
-            self._library_items = items
-            self._library_page = int(d.get("page") or 1)
-        self.libraryChanged.emit()
-        # 导入/生成期间被推迟的刷新：本次加载结束后补做一次。
-        if getattr(self, "_library_refresh_pending", False) and not self._library_busy:
-            self._library_refresh_pending = False
-            self.refreshLibrary()
-
-    @Slot(str)
-    def importLibraryItem(self, task_id):
+    @Slot(result="QVariantList")
+    def libraryItems(self):
         if _meshy is None:
+            return []
+        lib = _meshy.library
+        out = []
+        for r in lib.items():
+            out.append({
+                "id": r["id"], "kind": r["kind"], "prompt": r.get("prompt") or "",
+                "isImage": r["kind"] in lib.KINDS_IMAGE,
+                "thumbnail": r.get("thumb") if r.get("thumb") and os.path.isfile(r["thumb"]) else "",
+                "images": [x for x in r.get("images") or [] if os.path.isfile(x)],
+                "created": r.get("created_at") or 0, "expires": r.get("expires_at") or 0,
+                "credits": r.get("credits"), "formats": [f for f in r.get("formats") or [] if f != "mtl"],
+                "local": bool(r.get("local")), "expired": bool(r.get("expired")),
+                "job": self._lib_jobs.get(r["id"], ""),
+            })
+        return out
+
+    @Slot(result="QVariantMap")
+    def libraryStatus(self):
+        st = _meshy.library.status() if _meshy is not None else {"count": 0, "synced_at": 0, "last_error": ""}
+        return {**st, "syncing": bool(self._lib_syncing)}
+
+    @Slot()
+    def refreshLibrary(self):
+        self._library_sync(full=False)
+
+    @Slot()
+    def fullSyncLibrary(self):
+        self._library_sync(full=True)
+
+    def _library_job(self, asset_id, label, fn):
+        """后台跑 fn()，卡片上显示 label；fn 返回 (ok, 提示)。"""
+        if asset_id in self._lib_jobs:
             return
-        if not hasattr(self, "_importing_ids"):
-            self._importing_ids = set()
-        # 用 id 级别去重，而非依赖 item["importing"]——刷新会换掉 item 对象、丢掉该标记，
-        # 否则刷新后可对同一资产重复点击触发双重下载/导入。
-        if task_id in self._importing_ids:
-            return
-        item = next((x for x in self._library_items if x.get("id") == task_id), None)
-        if not item:
-            self.toast.emit(self.tr("找不到该资产"))
-            return
-        self._importing_ids.add(task_id)
-
-        def _cur():
-            # 始终取"当前列表里这个 id"的对象（刷新后是新对象），取不到回退到原 item。
-            return next((x for x in self._library_items if x.get("id") == task_id), item)
-
-        def stage(label):
-            it = _cur()
-            it["importing"] = True
-            it["import_stage"] = label
-            self.libraryChanged.emit()
-
-        def finish(ok, msg=""):
-            it = _cur()
-            it["importing"] = False
-            it["import_stage"] = ""
-            self._importing_ids.discard(task_id)
-            self.libraryChanged.emit()
-            if msg:
-                (self.toast.emit if ok else
-                 (lambda m: self._sigInfo.emit(self.tr("导入失败"), m)))(msg)
-
-        stage(self.tr("下载中…"))
+        self._lib_jobs[asset_id] = label
+        self.libraryChanged.emit()
 
         def work():
             try:
-                data = _meshy.fetch_library_asset(item)
+                ok, msg = fn()
             except Exception as e:
-                finish(False, str(e)[:600])
-                return
-            glb = data.get("glb")
-            if not glb:
-                finish(False, self.tr("未获得 glb（云端链接可能已过期）"))
-                return
-            stage(self.tr("导入中…"))
-            args = {"glb_path": glb}
-            if data.get("texture_dir"):
-                args["texture_dir"] = data["texture_dir"]
-            res = self._exec_houdini_tool("import_3d_asset", args)
-            if isinstance(res, dict) and res.get("success"):
-                it = _cur()
-                it["cached"] = True
-                it["local_glb"] = glb
-                finish(True, self.tr("已导入") + ": " + os.path.basename(glb))
-            else:
-                finish(False, str((res or {}).get("error", "未知错误"))[:600])
+                ok, msg = False, str(e)
+            self._lib_jobs.pop(asset_id, None)
+            self.libraryChanged.emit()
+            if msg:
+                if ok:
+                    self.toast.emit(msg)
+                else:
+                    self._sigInfo.emit(self.tr("资产库"), msg[:800])
 
         threading.Thread(target=work, daemon=True).start()
+
+    @Slot(str)
+    def importLibraryItem(self, asset_id):
+        """下载（如需）并导入 Houdini。"""
+        def run():
+            got = _meshy.library.ensure_model(asset_id, "glb")
+            self._lib_jobs[asset_id] = self.tr("导入中…")
+            self.libraryChanged.emit()
+            args = {"glb_path": got["model"]}
+            if got["texture_dir"]:
+                args["texture_dir"] = got["texture_dir"]
+            res = self._exec_houdini_tool("import_3d_asset", args)
+            if isinstance(res, dict) and res.get("success"):
+                return True, self.tr("已导入 Houdini")
+            return False, str((res or {}).get("error") or "导入失败")
+        self._library_job(asset_id, self.tr("下载中…"), run)
+
+    @Slot(str, str)
+    def exportLibraryItem(self, asset_id, fmt):
+        """选一个目录，把模型（指定格式）+ 贴图（或图片资产的图片）复制过去。"""
+        from PySide6.QtWidgets import QFileDialog
+        last = QSettings().value("library/export_dir", "") or os.path.expanduser("~")
+        dest = QFileDialog.getExistingDirectory(None, self.tr("导出到…"), str(last))
+        if not dest:
+            return
+        QSettings().setValue("library/export_dir", dest)
+
+        def run():
+            out = _meshy.library.export(asset_id, dest, formats=[fmt or "glb"])
+            try:
+                os.startfile(out["dir"])
+            except Exception:
+                pass
+            return True, self.tr("已导出到") + " " + out["dir"]
+        self._library_job(asset_id, self.tr("导出中…"), run)
+
+    @Slot(str)
+    def revealLibraryItem(self, asset_id):
+        r = _meshy.library.get(asset_id) if _meshy is not None else None
+        if r is None:
+            return
+        d = _meshy.config.asset_path(r["id"])
+        if os.path.isdir(d):
+            try:
+                os.startfile(d)
+            except Exception as e:
+                self.toast.emit(str(e))
+
+    @Slot(str)
+    def useLibraryItemInChat(self, asset_id):
+        """把资产引用放进输入框，让 Agent 接着用（导入到别处 / 改材质 / 重拓扑 / 以它为参考重新生成）。"""
+        r = _meshy.library.get(asset_id) if _meshy is not None else None
+        if r is None:
+            return
+        label = _meshy.library.KIND_LABELS.get(r["kind"], r["kind"])
+        prompt = (r.get("prompt") or "").strip()
+        text = self.tr("用资产库里的%s %s%s：") % (label, r["id"], "（%s）" % prompt[:60] if prompt else "")
+        self.composePrefill(text)
+        self.setLibraryOpen(False)
 
     @Slot(result="QVariantMap")
     def meshyAccount(self):
@@ -962,8 +964,8 @@ class ControllerMeshyMixin:
             except Exception as e:
                 print("[controller] meshy logout failed:", e)
         self._meshy_balance = -1
-        self._library_items = []
-        self._library_page = 1
+        if _meshy is not None:
+            _meshy.library.reset()
         self.meshyAccountChanged.emit()
         self.libraryChanged.emit()
         self.toast.emit(self.tr("已退出 Meshy 账号"))

@@ -28,13 +28,13 @@ from .network_ops import (
     run_network, run_network_parallel, generate_concepts, concepts_to_3d,
     parse_image_model, MESHY_IMAGE_MODELS,
     run_animations, search_animations,
-    list_library, fetch_library_asset, LIBRARY_KINDS,
     BATCH_TOOLS, MAX_PARALLEL,
 )
 from .config import (
     has_api_key, set_api_key, get_api_key, masked_key, clear_api_key,
 )
 from . import telemetry
+from . import library
 
 __all__ = [
     "MESHY_TOOLS", "NETWORK_TOOLS", "HOUDINI_TOOLS", "CONFIRM_TOOLS",
@@ -43,7 +43,7 @@ __all__ = [
     "run_network", "run_network_parallel", "generate_concepts", "concepts_to_3d",
     "parse_image_model", "MESHY_IMAGE_MODELS",
     "run_animations", "search_animations",
-    "list_library", "fetch_library_asset", "LIBRARY_KINDS",
+    "library",
     "has_api_key", "set_api_key", "get_api_key", "masked_key", "clear_api_key",
     "telemetry",
     "houdini_handler",

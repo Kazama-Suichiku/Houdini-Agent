@@ -67,12 +67,13 @@ const svgThumb = (hue: number, label: string) =>
   "data:image/svg+xml;utf8," + encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='160'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${hue},28%,72%)'/><stop offset='1' stop-color='hsl(${hue + 30},22%,38%)'/></linearGradient></defs><rect width='200' height='160' fill='url(#g)'/><ellipse cx='100' cy='120' rx='54' ry='10' fill='rgba(0,0,0,.18)'/><path d='M70 112 L100 46 L130 112 Z' fill='rgba(255,255,255,.55)'/><text x='12' y='150' font-family='sans-serif' font-size='11' fill='rgba(255,255,255,.8)'>${label}</text></svg>`);
 
+const _t = Date.now() / 1000;
 const library = [
-  { id: "a1", kind: "text-to-3d", prompt: "低多边形风格的松树，带积雪", thumbnail: svgThumb(140, "pine"), created_label: "今天 10:12", credits: 20, importable: true, cached: true },
-  { id: "a2", kind: "image-to-3d", prompt: "中世纪木质宝箱，金属包边，写实 PBR 材质", thumbnail: svgThumb(30, "chest"), created_label: "昨天", credits: 30, importable: true },
-  { id: "a3", kind: "retexture", prompt: "风化砂岩岩石，适合沙漠峡谷", thumbnail: svgThumb(20, "rock"), created_label: "11-28", credits: 10, importable: true, importing: true, import_stage: "下载中…" },
-  { id: "a4", kind: "remesh", prompt: "科幻货箱", thumbnail: "", created_label: "11-20", credits: 5, importable: false, expired: true },
-  { id: "a5", kind: "text-to-3d", prompt: "石砌拱桥", thumbnail: svgThumb(210, "bridge"), created_label: "11-18", credits: 20, importable: true },
+  { id: "01a237b4-eca9-77a9-b30f-279da556e924", kind: "text-to-3d", prompt: "低多边形风格的松树，带积雪", isImage: false, thumbnail: svgThumb(140, "pine"), images: [], created: _t - 3600, expires: _t + 2.9 * 86400, credits: 20, formats: ["glb", "fbx", "obj", "usdz"], local: true, expired: false, job: "" },
+  { id: "01a237b2-1b1b-77ab-94a6-93aa1a5bd1a4", kind: "image-to-3d", prompt: "中世纪木质宝箱，金属包边，写实 PBR 材质", isImage: false, thumbnail: svgThumb(30, "chest"), images: [], created: _t - 2.6 * 86400, expires: _t + 0.4 * 86400, credits: 30, formats: ["glb", "fbx", "obj", "usdz"], local: false, expired: false, job: "" },
+  { id: "01a22bb6-5146-727c-9b1e-7bc3d8249c07", kind: "retexture", prompt: "风化砂岩岩石，适合沙漠峡谷", isImage: false, thumbnail: svgThumb(20, "rock"), images: [], created: _t - 86400, expires: _t + 2 * 86400, credits: 10, formats: ["glb", "fbx"], local: false, expired: false, job: "下载中…" },
+  { id: "93a9e750-c357-532d-96ac-fc14de2659aa", kind: "image-to-3d", prompt: "", isImage: false, thumbnail: svgThumb(260, "crate"), images: [], created: _t - 20 * 86400, expires: _t - 17 * 86400, credits: 5, formats: ["glb"], local: false, expired: true, job: "" },
+  { id: "01a23a39-0000-7000-8000-000000000001", kind: "image-to-image", prompt: "石砌拱桥概念图，晨雾", isImage: true, thumbnail: svgThumb(210, "bridge"), images: ["D:/x/image_0.png"], created: _t - 7200, expires: _t + 2.9 * 86400, credits: 3, formats: [], local: true, expired: false, job: "" },
 ];
 
 
@@ -168,6 +169,12 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   codexImageModelOptions: () => [{ key: "codex:gpt-image-1", label: "gpt-image-1" }, { key: "codex:gpt-image-1.5", label: "gpt-image-1.5" }],
   meshyAccount: () => ({ connected: true, key: "msy_****8f2a", balance: 1240 }),
   libraryItems: () => library,
+  libraryStatus: () => ({ count: library.length, synced_at: _t - 600, last_error: "", syncing: false }),
+  refreshLibrary: () => toast("同步中…"),
+  importLibraryItem: () => toast("已导入 Houdini"),
+  exportLibraryItem: (_id: string, f: string) => toast("已导出 " + (f || "图片")),
+  revealLibraryItem: () => toast("打开文件夹"),
+  useLibraryItemInChat: () => toast("已放进输入框"),
   setLibraryOpen: (v) => setProp({ libraryOpen: !!v }),
   toggleLibrary: () => setProp({ libraryOpen: !useApp.getState().ctl.libraryOpen }),
 

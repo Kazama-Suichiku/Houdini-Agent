@@ -46,7 +46,7 @@ ROUTES = (
     ("HOM / Python API", ("houdini-python-common",)),
     ("HDA authoring and HDA APIs", ("hda-authoring",)),
     ("Scene panels: the controls users tweak the scene with", ("scene-panel",)),
-    ("AI 3D assets (concept image -> 3D -> rig -> animate -> import)", ("meshy-3d-workflow",)),
+    ("AI 3D assets (reuse the Meshy asset library first; concept image -> 3D -> rig -> animate -> import)", ("meshy-3d-workflow",)),
     ("SideFX Labs, check before building anything yourself: UV / baking; hard-surface, "
      "mesh fixing, FX, game caches; roads / biomes / real-world terrain; photogrammetry; "
      "materials / Karma / flowmaps; TOPs caching / pipeline; per-version Labs node index",

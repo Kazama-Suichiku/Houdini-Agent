@@ -43,6 +43,7 @@ _MODULE_NAMES = (
     "skill_tools",     # create_skill
     "schedule_tools",  # schedule_task / list / cancel
     "scene_panel_tools",  # list / get / save / delete_scene_panel（跟着 .hip 走的场景面板）
+    "meshy_library_tools",  # meshy_library_search / view / fetch / sync（Meshy 资产库本地索引）
     "tool_search",     # tool_search（延迟加载）
 )
 
