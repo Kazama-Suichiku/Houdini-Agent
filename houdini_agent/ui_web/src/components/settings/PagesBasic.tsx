@@ -16,6 +16,7 @@ const set = (slot: string, ...a: unknown[]) => rpc(slot, ...a).catch(() => {});
 export function GeneralPage() {
   const lang = useLang();
   const confirm = useCtl<boolean>("confirmMode");
+  const suggestOn = useCtl<boolean>("promptSuggestionEnabled");
   const [prefs, setPrefs] = useState(readPrefs);
   return (
     <>
@@ -29,6 +30,11 @@ export function GeneralPage() {
         <Row label={t(lang, "每步操作需批准", "Ask before each action")}
           desc={t(lang, "修改场景或花费额度前先确认。", "Confirm before changing the scene or spending credits.")}>
           <Switch checked={!!confirm} onChange={(v) => set("setConfirmMode", v)} label="confirm" />
+        </Row>
+        <Row label={t(lang, "预测下一句", "Suggest what to type next")}
+          desc={t(lang, "回复结束后在输入框里灰字提示你可能要说的话：Tab 填入，Enter 直接发送。每次会多一个很小的模型请求。",
+            "After each reply, show a likely next message in the input: Tab fills it, Enter sends it. Costs one small extra request.")}>
+          <Switch checked={!!suggestOn} onChange={(v) => set("setPromptSuggestionEnabled", v)} label="prompt suggestion" />
         </Row>
       </Section>
       <Section title={t(lang, "对话显示", "Conversation")}>

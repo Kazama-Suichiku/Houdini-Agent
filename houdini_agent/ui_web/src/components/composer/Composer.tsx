@@ -10,6 +10,7 @@ import { useCtl } from "../../store";
 import { t, useLang, useSignal } from "../../hooks";
 import { Button, Dialog, Menu, Popover, Spinner, Tooltip, cx, pushToast, type MenuItem } from "../ui";
 import { act, query, useLocalEvent, useQuery } from "../sidebar/rpc";
+import { emitLocal } from "../../bridge";
 import { ContextIndicator } from "../header/ContextUsage";
 import { ModelPicker } from "./ModelPicker";
 import { useComposer, type Mode } from "./store";
@@ -17,7 +18,7 @@ import { QueueBand, type QueuedMsg } from "./QueueBand";
 import "./composer.css";
 
 type Lang = "zh" | "en";
-interface CItem { text: string; sub: string }
+interface CItem { text: string; sub: string; args?: string; skill?: boolean }
 
 const MODES: Mode[] = ["Agent", "Ask", "Plan"];
 
@@ -76,6 +77,7 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   const lang = useLang();
   const running = !!useCtl<boolean>("running");
   const stopping = !!useCtl<boolean>("stopping");
+  const suggestion = (useCtl<string>("promptSuggestion") || "").trim();
   const imageCount = Number(useCtl<number>("imageCount")) || 0;
   const confirmMode = !!useCtl<boolean>("confirmMode");
   const { mode, setMode, draft, setDraft } = useComposer();
@@ -148,10 +150,43 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
 
   /* ---------- 发送 ---------- */
 
+  /** 执行斜杠命令；后端返回要前端做的动作 / 要发出的文字 / 留在输入框的文字。 */
+  const runSlash = async (cmd: string) => {
+    const r = await act<{ ok: boolean; ui?: string; send?: string; keep?: string }>("runSlash", cmd).catch(() => null);
+    if (!r || !r.ok) return false;
+    const ui = r.ui || "";
+    if (ui.startsWith("mode:")) {
+      const m = ui.slice(5) as Mode;
+      const ok = await act("setMode", m);
+      if (ok !== false) setMode(m);
+    } else if (ui === "open_palette") emitLocal("ui:open-palette", {});
+    else if (ui === "toggle_find") emitLocal("ui:toggle-find", {});
+    else if (ui === "open_tasks") emitLocal("ui:open-panel", { name: "tasks" });
+    else if (ui === "open_panels") emitLocal("ui:open-panel", { name: "panels" });
+    else if (ui === "open_watch") emitLocal("ui:open-panel", { name: "watch" });
+    if (r.keep !== undefined) {
+      setText(r.keep);
+      requestAnimationFrame(() => { const ta = taRef.current; ta?.focus(); ta?.setSelectionRange(r.keep!.length, r.keep!.length); });
+    } else setText("");
+    if (r.send) await act("send", r.send);
+    return true;
+  };
+
   const submit = async (queue = false) => {
     const v = text;
-    if (!v.trim()) return;
+    if (!v.trim()) {
+      if (suggestion && !running) {
+        // 空输入框按 Enter：直接发出预测的那句
+        const ok = await act<boolean>("send", suggestion);
+        if (ok !== false) setText("");
+      }
+      return;
+    }
     setComp(null);
+    if (v.trim().startsWith("/") && !queue && await query<boolean>("isSlashCommand", v.trim()).catch(() => false)) {
+      await runSlash(v.trim());
+      return;
+    }
     if (queue && running) {
       await act("enqueuePrompt", v);
       setText("");
@@ -175,10 +210,14 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
       return nodes.filter((n) => n.toLowerCase().includes(p)).slice(0, 20).map((n) => ({ text: n, sub: "" }));
     }
     if (!cache.current.slash) {
-      const r = await query<{ cmd: string; desc: string }[]>("slashCommands").catch(() => []);
-      cache.current.slash = (r || []).map((x) => ({ text: x.cmd, sub: x.desc }));
+      const r = await query<{ cmd: string; desc: string; args: string; kind: string; aliases: string[] }[]>("slashCommands").catch(() => []);
+      cache.current.slash = (r || []).map((x) => ({ text: x.cmd, sub: x.desc, args: x.args, skill: x.kind === "skill" }));
     }
-    return cache.current.slash.filter((c) => !p || c.text.startsWith("/" + p));
+    const all = cache.current.slash;
+    // 前缀命中优先，其次是名字 / 说明里包含
+    const head = all.filter((c) => !p || c.text.slice(1).toLowerCase().startsWith(p));
+    const rest = p ? all.filter((c) => !head.includes(c) && (c.text.toLowerCase().includes(p) || c.sub.toLowerCase().includes(p))) : [];
+    return [...head, ...rest].slice(0, 40);
   };
 
   const updateCompleter = async (value: string, pos: number) => {
@@ -205,9 +244,17 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
     const ta = taRef.current;
     const end = ta ? ta.selectionStart : text.length;
     if (comp.trig === "/") {
-      setText(text.slice(0, comp.start) + text.slice(end));
+      const it = comp.items.find((x) => x.text === val);
       setComp(null);
-      act("runSlash", val);
+      if (it?.args) {
+        // 带参数的命令：先把命令名放进输入框，等用户填参数后 Enter
+        const nv = val + " ";
+        setText(nv);
+        requestAnimationFrame(() => { ta?.focus(); ta?.setSelectionRange(nv.length, nv.length); });
+        return;
+      }
+      setText(text.slice(0, comp.start) + text.slice(end));
+      runSlash(val);
       return;
     }
     const nv = text.slice(0, comp.start) + val + " " + text.slice(end);
@@ -256,6 +303,13 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
         setComp(null);
         return;
       }
+    }
+    if (e.key === "Tab" && !e.shiftKey && !text && suggestion) {
+      // Tab：把预测的那句填进输入框（可以再改）
+      e.preventDefault();
+      setText(suggestion);
+      requestAnimationFrame(() => { const ta = taRef.current; ta?.setSelectionRange(suggestion.length, suggestion.length); });
+      return;
     }
     if (e.key === "Escape" && running && !stopping) {
       // Claude 语义：有未读消息时先收回到输入框，再按一次才停止（后端 stop 处理）
@@ -354,9 +408,13 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
               ))}
             </div>
           )}
-          <textarea ref={taRef} className="cp-input" rows={1} value={text}
-            placeholder={placeholder(lang, mode, running)}
+          {suggestion && !running && !text && (
+            <span className="cp-suggest-hint">{t(lang, "Tab 填入 · Enter 发送", "Tab to fill · Enter to send")}</span>
+          )}
+          <textarea ref={taRef} className={cx("cp-input", suggestion && !running && !text && "has-suggestion")} rows={1} value={text}
+            placeholder={suggestion && !running ? suggestion : placeholder(lang, mode, running)}
             onChange={(e) => {
+              if (suggestion && e.target.value && e.target.value !== suggestion) act("dismissSuggestion");
               setText(e.target.value);
               updateCompleter(e.target.value, e.target.selectionStart);
             }}
@@ -508,7 +566,8 @@ function CompleterPopover({ anchor, comp, onPick, onHover }: {
           <button key={it.text} className={cx("cp-comp-item", i === comp.sel && "is-sel")}
             onMouseDown={(e) => { e.preventDefault(); onPick(it.text); }}
             onMouseEnter={() => onHover(i)}>
-            <span className="cp-comp-text">{it.text}</span>
+            <span className="cp-comp-text">{it.text}{it.args && <i className="cp-comp-args"> {it.args}</i>}</span>
+            {it.skill && <span className="cp-comp-tag">Skill</span>}
             {it.sub && <span className="cp-comp-sub">{it.sub}</span>}
           </button>
         ))}

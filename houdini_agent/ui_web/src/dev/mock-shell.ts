@@ -204,12 +204,30 @@ const handlers: Record<string, (args: any[]) => any> = {
   send: ([t]) => {
     if (ctl().running) { steers.push({ id: mid(), text: String(t) }); sig("queueChanged"); return true; }
     toast("（mock）发送：" + String(t).slice(0, 30));
+    setCtl({ promptSuggestion: "" });
     return true;
   },
   stop: () => { setCtl({ stopping: true }); setTimeout(() => setCtl({ running: false, stopping: false, statusPhase: "" }), 1500); },
   pendingImageUris: () => [],
-  slashCommands: () => [{ cmd: "/clear", desc: "清空对话" }, { cmd: "/new", desc: "新建会话" }],
-  runSlash: ([c]) => toast("（mock）" + c),
+  slashCommands: () => [
+    { cmd: "/clear", args: "", desc: "开始一个空白会话（当前会话保留在列表里）", kind: "builtin", aliases: ["new"] },
+    { cmd: "/compact", args: "", desc: "压缩上下文：把目前的对话总结成摘要，释放空间", kind: "builtin", aliases: [] },
+    { cmd: "/model", args: "[模型名]", desc: "切换模型（不带参数打开选择列表）", kind: "builtin", aliases: [] },
+    { cmd: "/plan", args: "", desc: "切到计划模式：先出计划，确认后再动手", kind: "builtin", aliases: [] },
+    { cmd: "/rename", args: "<名字>", desc: "重命名当前会话", kind: "builtin", aliases: [] },
+    { cmd: "/tasks", args: "", desc: "打开任务面板（后台任务与历史）", kind: "builtin", aliases: [] },
+    { cmd: "/meshy-3d-workflow", args: "[要求]", desc: "AI 3D 资产：先复用资产库，再生成", kind: "skill", aliases: [] },
+  ],
+  isSlashCommand: ([t]) => /^\/(clear|new|compact|model|plan|rename|tasks|meshy-3d-workflow)/.test(String(t)),
+  runSlash: ([c]) => {
+    const t = String(c);
+    if (t.startsWith("/plan")) return { ok: true, ui: "mode:Plan" };
+    if (t.startsWith("/tasks")) return { ok: true, ui: "open_tasks" };
+    if (t === "/rename") return { ok: true, keep: "/rename " };
+    toast("（mock）" + t);
+    return { ok: true };
+  },
+  dismissSuggestion: () => setCtl({ promptSuggestion: "" }),
   nodePaths: () => NODES,
   starterMeshy: () => JSON.stringify(MESHY),
   starterHou: () => JSON.stringify(HOU),

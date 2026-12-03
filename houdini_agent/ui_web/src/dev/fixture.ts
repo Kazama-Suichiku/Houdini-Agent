@@ -8,7 +8,7 @@ const ctl: Record<string, any> = {
   appVersion: "2.1.8", memoryEnabled: true, imageCount: 0, fontScale: 1, appTheme: "graphite",
   accentKey: "clay", fontFamilyKey: "editorial", densityKey: "standard", defaultImageModel: "gpt-image-2-6-flare",
   codexLoggedIn: false, codexImageRefreshing: false, lang: "zh", ctxText: "18.2k / 200.0k",
-  tokenText: "41.3k tokens", statusPhase: "", pendingOps: 0, updateState: "staged", updateVersion: "2.2.0", updateDetail: "", updateProgress: 100,
+  tokenText: "41.3k tokens", statusPhase: "", promptSuggestion: "截图看看效果", promptSuggestionEnabled: true, pendingOps: 0, updateState: "staged", updateVersion: "2.2.0", updateDetail: "", updateProgress: 100,
   libraryOpen: false, libraryLoading: false, modelsRefreshing: false,
   modelsUpdatedAt: "10:02", scenePath: "/obj/terrain", sceneSelection: "heightfield_noise1",
   activeInstanceLabel: "H21.0 · forest.hip", houdiniInstanceCount: 1, houdiniConnected: true, stopping: false,

@@ -12,7 +12,7 @@
 .cp-card {
   display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 10px 14px;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl);
-  box-shadow: var(--shadow-md); cursor: text;
+  box-shadow: var(--shadow-md); cursor: text; position: relative;
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 .cp-card:hover { border-color: var(--border-strong); }
@@ -230,3 +230,11 @@
   .cp-bar-l { gap: 2px; }
   .cp-foot { display: none; }
 }
+
+/* 斜杠命令：参数提示、Skill 标记 */
+.cp-comp-args { font-style: normal; color: var(--text-faint); font-weight: 400; }
+.cp-comp-tag { flex-shrink: 0; font-size: 10px; padding: 1px 6px; border-radius: var(--r-full); background: var(--surface-2); color: var(--text-muted); }
+
+/* 预测下一句：占位符里的灰字 + 右上角操作提示 */
+.cp-input.has-suggestion::placeholder { color: var(--text-muted); }
+.cp-suggest-hint { position: absolute; right: 14px; top: 10px; font-size: 11px; color: var(--text-faint); pointer-events: none; }

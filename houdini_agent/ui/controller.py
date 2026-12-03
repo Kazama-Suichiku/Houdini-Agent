@@ -33,7 +33,9 @@ from .mixins import (
     ControllerMeshyMixin,
     ControllerPlanMixin,
     ControllerScenePanelMixin,
+    ControllerSlashMixin,
     ControllerSubscriptionMixin,
+    ControllerSuggestMixin,
     ControllerUpdaterMixin,
     ControllerWorkbenchMixin,
 )
@@ -48,7 +50,9 @@ class Controller(
     ControllerMeshyMixin,
     ControllerPlanMixin,
     ControllerScenePanelMixin,
+    ControllerSlashMixin,
     ControllerSubscriptionMixin,
+    ControllerSuggestMixin,
     ControllerUpdaterMixin,
     ControllerWorkbenchMixin,
     QObject,
@@ -56,6 +60,9 @@ class Controller(
     providerChanged = Signal()
     modelChanged = Signal()
     effortChanged = Signal()       # 推理强度可选项 / 当前值变化（换供应商、换模型、手动选择）
+    promptSuggestionChanged = Signal()          # 输入框占位符里的"预测下一句"
+    promptSuggestionEnabledChanged = Signal()
+    _sigSuggest = Signal(str, int)              # (预测文本, 生成代号) → 主线程
     sceneChanged = Signal()
     runningChanged = Signal()
     stoppingChanged = Signal()   # 已请求停止、等待生效的过渡态
@@ -343,6 +350,7 @@ class Controller(
 
         # coalesce UI flushes to ~25fps (avoids O(N^2) re-render on long runs)
         self._library_init()
+        self._suggest_init()
         self._flush_timer = QTimer(self)
         self._flush_timer.setSingleShot(True)
         self._flush_timer.setInterval(40)
@@ -596,6 +604,12 @@ class Controller(
 
     def _get_running(self): return self._running
     running = Property(bool, _get_running, notify=runningChanged)
+
+    def _get_suggestion(self): return self._suggest_text
+    promptSuggestion = Property(str, _get_suggestion, notify=promptSuggestionChanged)
+
+    def _get_suggest_enabled(self): return self._suggest_enabled
+    promptSuggestionEnabled = Property(bool, _get_suggest_enabled, notify=promptSuggestionEnabledChanged)
 
     def _get_confirm(self): return self._confirm_mode
     confirmMode = Property(bool, _get_confirm, notify=confirmModeChanged)
@@ -2294,20 +2308,6 @@ class Controller(
         self._nodepaths_cache = list(out) if isinstance(out, list) else []
         return self._nodepaths_cache
 
-    @Slot(result="QVariantList")
-    def slashCommands(self):
-        return [
-            {"cmd": "/clear", "desc": self.tr("清空对话")},
-            {"cmd": "/new", "desc": self.tr("新建会话")},
-        ]
-
-    @Slot(str)
-    def runSlash(self, cmd):
-        if cmd == "/clear":
-            self.clearChat()
-        elif cmd == "/new":
-            self.newSession()
-
     # ---- 多自定义供应商：数据模型 / 持久化 / 运行时应用 ----
     @staticmethod
     def _is_custom_key(key):
@@ -2592,6 +2592,7 @@ class Controller(
         text = (text or "").strip()
         if not text:
             return False
+        self._suggest_on_send(text)
         if self._running:
             # 运行中 Enter：模型在下一步读到（不打断当前工具）；显示在对话末尾直到被读取。
             # Ctrl+Enter 排到之后走 enqueuePrompt。图片随消息一起取走。
@@ -3815,6 +3816,9 @@ class Controller(
             pass
         if not stopped and hasattr(self, "_drain_next_queued"):
             self._drain_next_queued()
+        # 正常结束、没有接着要发的消息：后台预测用户下一句
+        if not stopped and not err and not self._running:
+            self._suggest_after_turn()
 
     # ---- markdown + code rendering of the final answer ----
 
