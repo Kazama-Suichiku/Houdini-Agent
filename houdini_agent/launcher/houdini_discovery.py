@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -28,25 +29,57 @@ def _version_ok(ver):
     return (ver[0], ver[1]) >= MIN_VERSION
 
 
+_IS_WIN = sys.platform == "win32"
+_IS_MAC = sys.platform == "darwin"
+# Houdini 主程序（$HFS/bin 下），按优先级
+_EXE_NAMES = (("houdini.exe", "houdinifx.exe", "houdinicore.exe") if _IS_WIN
+              else ("houdini", "houdinifx", "houdinicore"))
+# macOS：/Applications/Houdini/HoudiniX.Y.Z/ 下 $HFS 在框架包里
+_MAC_HFS = ("Frameworks", "Houdini.framework", "Versions", "Current", "Resources")
+
+
+def _install_roots():
+    """[(安装根目录, 版本目录 glob)]：各平台 SideFX 安装器的默认位置。"""
+    if _IS_WIN:
+        return [(Path(os.environ.get(v, r"C:\Program Files")) / "Side Effects Software", "Houdini*")
+                for v in ("ProgramFiles", "ProgramW6432")]
+    if _IS_MAC:
+        return [(Path("/Applications/Houdini"), "Houdini*")]
+    return [(Path("/opt"), "hfs*")]
+
+
+def _hfs_of(d):
+    if _IS_MAC:
+        r = d.joinpath(*_MAC_HFS)
+        if r.is_dir():
+            return r
+    return d
+
+
 def _candidate_dirs():
+    """(HFS 目录, 带版本号的目录名)。"""
     seen = set()
-    roots = [
-        Path(os.environ.get("HFS", "")),
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Side Effects Software",
-        Path(os.environ.get("ProgramW6432", r"C:\Program Files")) / "Side Effects Software",
-    ]
-    for root in roots:
-        if not str(root) or not root.exists():
+    found = []
+    hfs = os.environ.get("HFS", "")
+    if hfs and Path(hfs).is_dir():
+        found.append((Path(hfs), hfs))
+    for root, pattern in _install_roots():
+        try:
+            if not root.is_dir():
+                continue
+            for d in sorted(root.glob(pattern), reverse=True):
+                if d.is_dir():
+                    found.append((_hfs_of(d), d.name))
+        except OSError:
             continue
-        if root.name.lower().startswith("houdini"):
-            dirs = [root]
-        else:
-            dirs = sorted(root.glob("Houdini*"), reverse=True)
-        for d in dirs:
+    for d, hint in found:
+        try:
+            key = str(d.resolve()).lower()
+        except OSError:
             key = str(d).lower()
-            if d.is_dir() and key not in seen:
-                seen.add(key)
-                yield d, d.name
+        if key not in seen:
+            seen.add(key)
+            yield d, hint
 
 
 def _registry_dirs():
@@ -105,8 +138,7 @@ def find_houdini_installs():
         d, ver_hint = item if isinstance(item, tuple) else (item, None)
         ver = _version_tuple(ver_hint) or _version_tuple(d.name) or _version_tuple(str(d))
         exe = None
-        for rel in ("bin/houdini.exe", "bin/houdinifx.exe", "bin/houdinicore.exe",
-                    "houdini.exe", "houdinifx.exe", "houdinicore.exe"):
+        for rel in ["bin/" + n for n in _EXE_NAMES] + list(_EXE_NAMES):
             p = d / rel
             if p.exists():
                 exe = p
@@ -127,9 +159,22 @@ def find_houdini_installs():
     return installs
 
 
-def is_houdini_running():
-    if os.name != "nt":
+def _running_unix():
+    try:
+        out = subprocess.check_output(["ps", "-A", "-o", "comm="], stderr=subprocess.DEVNULL,
+                                      timeout=5).decode("utf-8", "ignore")
+    except Exception:
         return False
+    for line in out.splitlines():
+        base = os.path.basename(line.strip()).lower()
+        if base in ("houdini", "houdinifx", "houdinicore") or base.startswith(("houdini fx", "houdini core")):
+            return True
+    return False
+
+
+def is_houdini_running():
+    if not _IS_WIN:
+        return _running_unix()
     try:
         out = subprocess.check_output(
             ["tasklist", "/NH"],
@@ -174,6 +219,16 @@ def _documents_candidates():
     return uniq
 
 
+def _pref_parents():
+    """[(父目录, 版本目录名模板)]：Houdini 默认用户目录 $HOUDINI_USER_PREF_DIR 的位置。
+    Windows 文档/houdiniX.Y；macOS ~/Library/Preferences/houdini/X.Y；Linux ~/houdiniX.Y。"""
+    if _IS_WIN:
+        return [(doc, "houdini{}") for doc in _documents_candidates()]
+    if _IS_MAC:
+        return [(Path.home() / "Library" / "Preferences" / "houdini", "{}")]
+    return [(Path.home(), "houdini{}")]
+
+
 def user_pref_dirs(major_minor):
     """某 Houdini 版本所有候选用户目录（houdiniX.Y），去重保序。
     HOUDINI_USER_PREF_DIR 环境变量最优先（支持官方 __HVER__ 占位符）。"""
@@ -185,8 +240,8 @@ def user_pref_dirs(major_minor):
         p = os.path.expandvars(p)
         if "$" not in p and "%" not in p:   # 变量没展开干净就放弃该候选，别写进字面量路径
             dirs.append(Path(p))
-    for doc in _documents_candidates():
-        dirs.append(doc / ("houdini%s" % major_minor))
+    for parent, fmt in _pref_parents():
+        dirs.append(parent / fmt.format(major_minor))
     seen, uniq = set(), []
     for p in dirs:
         k = str(p).lower()
@@ -201,12 +256,13 @@ def known_pref_versions():
     覆盖「运行中的 Houdini 不在安装扫描结果里」（Steam 版/自定义安装/网络盘）的情况：
     用户目录存在 = 这个版本在本机真实跑过，就该给它装集成包。"""
     vers = set()
-    for doc in _documents_candidates():
+    for parent, fmt in _pref_parents():
+        pat = re.escape(fmt).replace(r"\{\}", r"(\d+)\.(\d+)")
         try:
-            for d in doc.glob("houdini*"):
+            for d in parent.iterdir():
                 if not d.is_dir():
                     continue
-                m = re.fullmatch(r"houdini(\d+)\.(\d+)", d.name)
+                m = re.fullmatch(pat, d.name)
                 if not m:
                     continue
                 ver = (int(m.group(1)), int(m.group(2)))
@@ -232,8 +288,9 @@ def _package_json(repo_root):
         "enable": True,
         "env": [
             {"HAGENT_REPO": str(py_root).replace("\\", "/")},
-            {"PYTHONPATH": str(py_root).replace("\\", "/") + ";&"},
-            {"HOUDINI_PATH": str(package_root).replace("\\", "/") + ";&"},
+            # 分隔符按平台：PYTHONPATH 由 Python 自己解析，Unix 上只认 ':'
+            {"PYTHONPATH": str(py_root).replace("\\", "/") + os.pathsep + "&"},
+            {"HOUDINI_PATH": str(package_root).replace("\\", "/") + os.pathsep + "&"},
         ],
     }
 

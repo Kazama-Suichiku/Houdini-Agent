@@ -637,7 +637,8 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
                     creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP,
                 )
             else:
-                popen_kwargs.update(text=True)
+                # 自成进程组：停止时 killpg 只杀这条命令，不会连带杀掉 Agent 自己
+                popen_kwargs.update(text=True, start_new_session=True)
 
             proc = subprocess.Popen(command, **popen_kwargs)
 

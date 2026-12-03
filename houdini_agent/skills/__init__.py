@@ -4,7 +4,7 @@ Skill 注册表 & 加载器（Agent Skills 开放标准：文件夹 + SKILL.md +
 
 来源（内置优先，同名的用户 skill 跳过）：
   - 内置：houdini_agent/skills/<name>/SKILL.md
-  - 用户：%LOCALAPPDATA%/HoudiniAgent/skills/<name>/SKILL.md（create_skill 写到这里）
+  - 用户：<用户数据目录>/skills/<name>/SKILL.md（create_skill 写到这里）
   - 配置：config/houdini_ai.ini → [skills] user_skill_dir
 渐进披露：系统提示只放 name + description；run_skill 才读正文与 references。
 """
@@ -12,6 +12,7 @@ Skill 注册表 & 加载器（Agent Skills 开放标准：文件夹 + SKILL.md +
 import os
 from typing import Dict, Any, Optional, List
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_path
 
 
 # 全局注册表：skill_name -> {"frontmatter": {...}, "body": str, "dir": Path, "source": str}
@@ -320,15 +321,13 @@ def _get_user_skill_dir() -> Optional[Path]:
 
 
 def get_user_skill_root(create: bool = False) -> Path:
-    """标准用户 skill 根目录：%LOCALAPPDATA%/HoudiniAgent/skills
-    （无 LOCALAPPDATA 时 ~/.houdini_agent/skills）。create_skill 写到这里。
+    """标准用户 skill 根目录：<用户数据目录>/skills（utils/app_dirs）。create_skill 写到这里。
     环境变量 HOUDINI_AGENT_USER_SKILLS 可覆盖（测试/便携部署用）。"""
     override = os.environ.get("HOUDINI_AGENT_USER_SKILLS", "").strip()
     if override:
         root = Path(override)
     else:
-        base = os.environ.get("LOCALAPPDATA", "").strip()
-        root = (Path(base) / "HoudiniAgent" / "skills") if base             else (Path.home() / ".houdini_agent" / "skills")
+        root = data_path("skills")
     if create:
         root.mkdir(parents=True, exist_ok=True)
     return root

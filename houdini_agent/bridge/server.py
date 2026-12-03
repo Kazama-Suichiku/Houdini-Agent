@@ -11,6 +11,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_path
 
 from .client import BRIDGE_REV, DEFAULT_HOST, DEFAULT_PORT, bridges_dir, port_file
 
@@ -48,7 +49,7 @@ def _code_version():
 def _log(msg):
     try:
         import time
-        p = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "HoudiniAgent" / "bridge.log"
+        p = data_path("bridge.log")
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8") as f:
             f.write(time.strftime("[%Y-%m-%d %H:%M:%S] ") + str(msg).rstrip() + "\n")

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """外部 MCP 服务器接入（无第三方依赖的最小 MCP 客户端）。
 
-配置：%LOCALAPPDATA%/HoudiniAgent/mcp_servers.json（无 LOCALAPPDATA 时 ~/.houdini_agent/），
+配置：<用户数据目录>/mcp_servers.json（utils/app_dirs），
 与 Claude Desktop / Claude Code 同格式：
     {"mcpServers": {
         "fs":  {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "D:/work"],
@@ -34,6 +34,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, wait as _fwait
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_path
 from typing import Dict, List, Optional, Tuple
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -50,10 +51,7 @@ _lock = threading.RLock()
 # ─────────────────────────── 配置 ───────────────────────────
 
 def config_path() -> Path:
-    base = os.environ.get("LOCALAPPDATA")
-    if base:
-        return Path(base) / "HoudiniAgent" / "mcp_servers.json"
-    return Path.home() / ".houdini_agent" / "mcp_servers.json"
+    return data_path("mcp_servers.json")
 
 
 def load_config(path: Optional[Path] = None) -> Tuple[Dict[str, dict], str]:
@@ -150,7 +148,8 @@ class StdioTransport:
         try:
             self.proc = subprocess.Popen(
                 [cmd] + args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, cwd=cwd, env=env, bufsize=0, creationflags=flags)
+                stderr=subprocess.PIPE, cwd=cwd, env=env, bufsize=0, creationflags=flags,
+                start_new_session=sys.platform != "win32")   # Unix：自成进程组，关闭时整组结束（npx 等会再起子进程）
         except FileNotFoundError:
             raise McpError("找不到命令: %s（检查是否已安装并在 PATH 中）" % self.cfg["command"])
         threading.Thread(target=self._read_loop, daemon=True,
@@ -273,7 +272,8 @@ class StdioTransport:
                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                                    timeout=5)
                 else:
-                    p.kill()
+                    import signal
+                    os.killpg(p.pid, signal.SIGKILL)
             except Exception:
                 try:
                     p.kill()

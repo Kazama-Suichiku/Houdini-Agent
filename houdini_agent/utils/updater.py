@@ -21,6 +21,7 @@ import threading
 import zipfile
 import tempfile
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root
 from typing import Optional, Tuple
 
 # ---------- 常量 ----------
@@ -59,8 +60,7 @@ def _version_candidates():
 
 def _user_state_dir() -> Path:
     """用户级可写目录。打包版装在 Program Files 时安装目录不可写，缓存必须放这里。"""
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
-    return Path(base) / "HoudiniAgent"
+    return data_root()
 
 
 # 更新检查缓存（GitHub ETag + release 数据 + 官网清单）。以前放在安装目录的 cache/ 下，
@@ -883,8 +883,12 @@ def stage_update(progress_callback=None, cache=None) -> dict:
        → 仅下载 ~1.5 MB 业务层增量补丁（秒下、抗 Houdini 文件锁、免 UAC）；
     2. mode='swap'：安装目录可写 + 有 app_zip（官网或 GitHub 镜像）
        → 下载全量应用包并预解压，支持跨盘先预拷贝再同盘原子替换；
-    3. mode='installer'：只读目录或上述均不可用 → 预下载校验好的 .exe 安装包。"""
+    3. mode='installer'：只读目录或上述均不可用 → 预下载校验好的 .exe 安装包。
+    以上全是 Windows 的发布物和替换流程；macOS / Linux 只做版本检查，提示去官网下载。"""
     global _INFLIGHT_STAGE
+    if os.name != "nt":
+        return {"success": False, "staged": None,
+                "error": "macOS / Linux 暂不支持自动更新，请到 houdini-agent.com 下载新版"}
 
     with _STAGE_LOCK:
         if _INFLIGHT_STAGE is not None:

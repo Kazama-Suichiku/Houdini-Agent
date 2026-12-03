@@ -22,7 +22,11 @@ def _diag(msg):
     try:
         import time
         from pathlib import Path
-        p = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "HoudiniAgent" / "bridge.log"
+        try:
+            from houdini_agent.utils.app_dirs import data_path
+            p = data_path("bridge.log")
+        except Exception:                             # 包路径都没进来时也要能留下诊断
+            p = Path.home() / "HoudiniAgent_bridge.log"
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8") as f:
             f.write(time.strftime("[%Y-%m-%d %H:%M:%S] ") + "[pythonrc] " + str(msg).rstrip() + "\n")

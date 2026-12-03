@@ -857,7 +857,7 @@ class ControllerMeshyMixin:
         def run():
             out = _meshy.library.export(asset_id, dest, formats=[fmt or "glb"])
             try:
-                os.startfile(out["dir"])
+                self._open_path(out["dir"])
             except Exception:
                 pass
             return True, self.tr("已导出到") + " " + out["dir"]
@@ -871,7 +871,7 @@ class ControllerMeshyMixin:
         d = _meshy.config.asset_path(r["id"])
         if os.path.isdir(d):
             try:
-                os.startfile(d)
+                self._open_path(d)
             except Exception as e:
                 self.toast.emit(str(e))
 

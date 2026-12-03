@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root
 from typing import List, Optional
 
 from houdini_agent.bridge.client import BridgeClient, BridgeBusyError, BridgeNoReplyError  # noqa: F401
@@ -19,7 +20,7 @@ _SELECTED = {"port": None}
 
 def state_dir() -> Path:
     d = os.environ.get("HAGENT_STATE_DIR")
-    return Path(d) if d else Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "HoudiniAgent"
+    return Path(d) if d else data_root()
 
 
 def registrations() -> List[dict]:

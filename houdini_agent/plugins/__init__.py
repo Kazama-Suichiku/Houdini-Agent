@@ -20,7 +20,7 @@
   才把完整定义放进请求。
 - 插件的 skill 不进系统提示词，由插件工具的描述指过去（run_skill 照常可用）。
 - 停用的插件：工具、skill、索引行全部不出现；dispatch 也不再路由到它。
-- 启用状态保存在 <LOCALAPPDATA>/HoudiniAgent/plugins.json（{"disabled": [...], "enabled": [...]}，
+- 启用状态保存在 <用户数据目录>/plugins.json（{"disabled": [...], "enabled": [...]}，
   只记与默认值不同的）。
 """
 
@@ -28,11 +28,11 @@ from __future__ import annotations
 
 import importlib
 import json
-import os
 import threading
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_path
 from typing import Any, Dict, List, Optional
 
 _HERE = Path(__file__).resolve().parent
@@ -92,7 +92,7 @@ def _discover() -> Dict[str, Plugin]:
 
 
 def state_file() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "HoudiniAgent" / "plugins.json"
+    return data_path("plugins.json")
 
 
 def _read_state() -> dict:

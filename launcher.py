@@ -38,7 +38,11 @@ def _report_startup_failure():
     """无控制台的打包 exe 里 print 不可见：把异常写进 launcher.log 并弹出系统错误框。"""
     import traceback
     tb = traceback.format_exc()
-    log = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "HoudiniAgent", "launcher.log")
+    try:
+        from houdini_agent.utils.app_dirs import display
+        log = display("launcher.log")
+    except Exception:
+        log = os.path.join(os.path.expanduser("~"), "HoudiniAgent", "launcher.log")
     try:
         os.makedirs(os.path.dirname(log), exist_ok=True)
         with open(log, "a", encoding="utf-8") as f:

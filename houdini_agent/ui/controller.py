@@ -13,6 +13,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root, display
 
 from PySide6.QtCore import Property, QObject, QSettings, QTimer, Signal, Slot
 
@@ -374,7 +375,7 @@ class Controller(
         try:
             here = Path(__file__).resolve()
             if getattr(sys, "frozen", False) or "_internal" in here.parts:
-                base = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "HoudiniAgent"
+                base = data_root()
                 return base / "qml_sessions"
             return here.parents[2] / "cache" / "qml_sessions"
         except Exception:
@@ -408,7 +409,7 @@ class Controller(
     @staticmethod
     def _log_external(msg):
         try:
-            p = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "HoudiniAgent" / "launcher.log"
+            p = data_root() / "launcher.log"
             p.parent.mkdir(parents=True, exist_ok=True)
             with p.open("a", encoding="utf-8") as f:
                 f.write(str(msg).rstrip() + "\n")
@@ -418,7 +419,7 @@ class Controller(
     @staticmethod
     def _log_chat(role, text):
         try:
-            p = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "HoudiniAgent" / "chat.log"
+            p = data_root() / "chat.log"
             p.parent.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y-%m-%d %H:%M:%S")
             body = str(text or "").strip()
@@ -3830,7 +3831,7 @@ class Controller(
             self._blocks.append({"kind": "prose",
                                  "md": "AI 后端尚未就绪，本条消息未处理。请稍等几秒后重试；"
                                          "若重启应用后仍然如此，请反馈日志文件："
-                                         "%LOCALAPPDATA%\\HoudiniAgent\\launcher.log"})
+                                         + display("launcher.log")})
             self._do_flush(); self._set_running(False)
 
         QTimer.singleShot(200, step_done)

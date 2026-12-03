@@ -3,7 +3,7 @@
 托管本机 CLIProxyAPI（CPA）进程，用 ChatGPT 订阅（Codex OAuth）提供 OpenAI 兼容接口。
 
 目录（用户级，不随安装目录变化）：
-    <LOCALAPPDATA>/HoudiniAgent/cpa/
+    <用户数据目录>/cpa/
         bin/<版本>/cli-proxy-api.exe     下载并校验 sha256 后解压
         config.yaml                       每次启动前按本模块设置重写
         auth/                             CPA 的 OAuth 凭据目录（只在本机，不上传）
@@ -34,6 +34,7 @@ import threading
 import time
 import zipfile
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_path
 
 CPA_VERSION = "8.1.4"
 _REPO = "router-for-me/CLIProxyAPI"
@@ -300,10 +301,7 @@ class CPAError(Exception):
 
 
 def _base_dir() -> Path:
-    if _IS_WIN:
-        root = os.environ.get("LOCALAPPDATA") or str(Path.home())
-        return Path(root) / "HoudiniAgent" / "cpa"
-    return Path.home() / ".houdini_agent" / "cpa"
+    return data_path("cpa")
 
 
 def _platform_asset():

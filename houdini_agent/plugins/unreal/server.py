@@ -23,6 +23,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root
 
 BRIDGE_REV = 2        # 2 = ue_capture_viewport 支持 camera / frame
 HOST = "127.0.0.1"
@@ -41,7 +42,7 @@ _STATE = {"server": None, "port": None, "reg": None, "tick_handle": None, "meta"
 def _base_dir() -> Path:
     """登记 / 日志目录；HAGENT_STATE_DIR 可覆盖（测试用，避免改 LOCALAPPDATA——UE 自己的缓存也在那）。"""
     d = os.environ.get("HAGENT_STATE_DIR")
-    return Path(d) if d else Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "HoudiniAgent"
+    return Path(d) if d else data_root()
 
 
 def _log(msg):

@@ -20,6 +20,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root
 
 from .client import (
     BridgeClient, DEFAULT_HOST, _FALLBACK_PORT,
@@ -134,8 +135,7 @@ CONNECTION_TOOL_NAMES = {t["function"]["name"] for t in CONNECTION_TOOLS}
 # ---------------------------------------------------------------- primitives
 
 def _state_dir():
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
-    return Path(base) / "HoudiniAgent"
+    return data_root()
 
 
 def _log_tail(name, max_lines=12, max_chars=200):

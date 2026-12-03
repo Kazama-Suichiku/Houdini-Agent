@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Agent 运行事件日志，供事后排查。
 
-- %LOCALAPPDATA%/HoudiniAgent/agent_events.log：每行一个 JSON 事件（压缩、请求出错、清洗时丢弃了工具配对…）
-- %LOCALAPPDATA%/HoudiniAgent/debug_requests/：出错那一刻发出的请求快照（图片已去掉），只保留最近 MAX_DUMPS 份
+- <用户数据目录>/agent_events.log：每行一个 JSON 事件（压缩、请求出错、清洗时丢弃了工具配对…）
+- <用户数据目录>/debug_requests/：出错那一刻发出的请求快照（图片已去掉），只保留最近 MAX_DUMPS 份
 
 都只写在本机，不上传。
 """
@@ -10,10 +10,10 @@
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root
 from typing import Any, Optional
 
 MAX_DUMPS = 20
@@ -21,7 +21,7 @@ _LOCK = threading.Lock()
 
 
 def _base() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "HoudiniAgent"
+    return data_root()
 
 
 def log_event(kind: str, **fields: Any) -> None:

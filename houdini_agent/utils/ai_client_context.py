@@ -42,10 +42,9 @@ class AIClientContextMixin:
         where = ""
         try:
             import hashlib
-            import os
             import time as _t
-            from pathlib import Path
-            base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "HoudiniAgent" / "tool_outputs"
+            from houdini_agent.utils.app_dirs import data_path
+            base = data_path("tool_outputs")
             base.mkdir(parents=True, exist_ok=True)
             fp = base / ("%s_%s.txt" % (_t.strftime("%Y%m%d_%H%M%S"),
                                         hashlib.md5(text.encode("utf-8", "replace")).hexdigest()[:8]))

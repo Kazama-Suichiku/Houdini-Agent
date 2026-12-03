@@ -20,6 +20,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root
 from typing import Any, Dict, List, Optional
 
 TICK_SECONDS = 30
@@ -149,7 +150,7 @@ def _spec(task: dict) -> str:
 
 def _path(ctx: Any) -> Path:
     fn = getattr(ctx, "app_cache_dir", None)
-    base = Path(fn()) if fn else Path.home() / ".houdini_agent"
+    base = Path(fn()) if fn else data_root()
     base.mkdir(parents=True, exist_ok=True)
     return base / FILE_NAME
 

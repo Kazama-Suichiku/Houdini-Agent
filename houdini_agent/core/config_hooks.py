@@ -3,7 +3,7 @@
 
 不写插件代码，只配一个 JSON 就能在工具调用前后跑外部命令：
 
-  %LOCALAPPDATA%/HoudiniAgent/hooks.json   （不存在时用 ~/.houdini_agent/hooks.json）
+  <用户数据目录>/hooks.json（utils/app_dirs）
   {
     "hooks": {
       "PreToolUse":  [{"matcher": "execute_shell|write_file", "command": "python C:/hooks/audit.py", "timeout": 30}],
@@ -36,6 +36,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_path
 from typing import Any, Dict, List, Optional, Tuple
 
 EVENTS = ("PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SessionStart")
@@ -45,10 +46,7 @@ _lock = threading.Lock()
 
 
 def config_path() -> Path:
-    base = os.environ.get("LOCALAPPDATA")
-    if base:
-        return Path(base) / "HoudiniAgent" / "hooks.json"
-    return Path.home() / ".houdini_agent" / "hooks.json"
+    return data_path("hooks.json")
 
 
 def _load() -> Dict[str, List[dict]]:

@@ -33,6 +33,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root
 from typing import Dict, List, Optional, Tuple
 
 TYPES = ("user", "feedback", "project", "reference")
@@ -49,8 +50,7 @@ def base_dir() -> Path:
     env = os.environ.get("HAGENT_HOME")
     if env:
         return Path(env)
-    la = os.environ.get("LOCALAPPDATA")
-    return Path(la) / "HoudiniAgent" if la else Path.home() / ".houdini_agent"
+    return data_root()
 
 
 def global_dir() -> Path:

@@ -5,7 +5,7 @@ import json
 import os
 import socket
 import uuid
-from pathlib import Path
+from houdini_agent.utils.app_dirs import data_path
 
 
 DEFAULT_HOST = "127.0.0.1"
@@ -15,14 +15,12 @@ _FALLBACK_PORT = 45172
 def port_file():
     """服务器启动后把【实际】监听端口写到这里，供客户端发现。
     当默认端口被其它程序占用、服务器自动顺延到别的端口时，客户端据此仍能连上。"""
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
-    return Path(base) / "HoudiniAgent" / "bridge.port"
+    return data_path("bridge.port")
 
 
 def bridges_dir():
     """多实例发现目录：每个启动的 Houdini Bridge 写入 <pid>.json，互不覆盖。"""
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
-    return Path(base) / "HoudiniAgent" / "bridges"
+    return data_path("bridges")
 
 
 def registered_ports():

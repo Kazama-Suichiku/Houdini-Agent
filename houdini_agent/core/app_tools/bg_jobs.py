@@ -25,6 +25,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_path
 from typing import Callable, Dict, List, Optional
 
 FOREGROUND_MAX = 600
@@ -34,8 +35,7 @@ OUTPUT_TAIL = 14000
 
 
 def _log_dir() -> Path:
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
-    d = Path(base) / "HoudiniAgent" / "bg_jobs"
+    d = data_path("bg_jobs")
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -47,7 +47,9 @@ def _kill_tree(proc: subprocess.Popen) -> None:
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         else:
-            proc.kill()
+            # shell=True 启动、且自成进程组（start_new_session）：整组杀掉，子进程不残留
+            import signal
+            os.killpg(proc.pid, signal.SIGKILL)
     except Exception:
         try:
             proc.kill()
@@ -157,6 +159,8 @@ class JobManager:
         if sys.platform == "win32":
             kw["creationflags"] = (subprocess.CREATE_NO_WINDOW
                                    | subprocess.CREATE_NEW_PROCESS_GROUP)
+        else:
+            kw["start_new_session"] = True
         job.proc = subprocess.Popen(command, **kw)
         with self._lock:
             self._jobs[job.id] = job

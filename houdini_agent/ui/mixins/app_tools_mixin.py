@@ -6,6 +6,7 @@ core/app_tools/__init__.py 文档里约定的 ctx.app_* 成员都在这里实现
 """
 
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root
 
 from ...bridge.client import BridgeBusyError
 
@@ -66,7 +67,7 @@ class ControllerAppToolsMixin:
 
     def app_cache_dir(self):
         d = getattr(self, "_cache_dir", None)
-        base = Path(d).parent if d else Path.home() / ".houdini_agent"
+        base = Path(d).parent if d else data_root()
         base.mkdir(parents=True, exist_ok=True)
         return base
 

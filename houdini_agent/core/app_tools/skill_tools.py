@@ -2,7 +2,7 @@
 """把可复用的 Houdini 工作流沉淀为用户 Skill：create_skill / update_skill。
 
 写入标准用户 skill 根目录（houdini_agent.skills.get_user_skill_root()：
-%LOCALAPPDATA%/HoudiniAgent/skills，回退 ~/.houdini_agent/skills），
+<用户数据目录>/skills，见 utils/app_dirs），
 格式遵循 Agent Skills 开放标准（SKILL.md + references/），校验规则与
 加载器 _validate_skill_md 完全一致。写入后 reload_skills()，本会话即可
 run_skill(skill_name=...) 调用；系统提示里的 skill 列表从下个会话起才包含它。

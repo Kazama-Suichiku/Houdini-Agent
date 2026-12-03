@@ -5,6 +5,7 @@ import os
 import threading
 import traceback
 from pathlib import Path
+from houdini_agent.utils.app_dirs import data_root, display
 
 
 from PySide6.QtCore import QSettings, QTimer, QObject, Signal, Slot, Property, Qt, QEvent, QCoreApplication
@@ -256,8 +257,64 @@ class ExternalWindow(QMainWindow):
         self._dwm_ready = False
         self._hotkey_ready = False
         self._on_quick_hotkey = None
+        self._edge_cursor = False
         if not _IS_WIN:
+            # macOS / Linux：无边框窗口没有系统边框可拖，自己判断鼠标是否在边缘，交给窗口管理器缩放。
+            # 网页视图盖满整个窗口，鼠标事件落在它的子控件上，所以装在 QApplication 上过滤。
             self.setWindowFlags(self.windowFlags() | Qt.FramelessWindowHint)
+            QApplication.instance().installEventFilter(self)
+
+    _EDGE = 6
+
+    def _edges_at(self, gpos):
+        if self.isMaximized() or self.isFullScreen():
+            return Qt.Edge(0)
+        g = self.frameGeometry()
+        x, y, m = gpos.x(), gpos.y(), self._EDGE
+        if not (g.left() - 1 <= x <= g.right() + 1 and g.top() - 1 <= y <= g.bottom() + 1):
+            return Qt.Edge(0)
+        e = Qt.Edge(0)
+        if x <= g.left() + m:
+            e |= Qt.LeftEdge
+        elif x >= g.right() - m:
+            e |= Qt.RightEdge
+        if y <= g.top() + m:
+            e |= Qt.TopEdge
+        elif y >= g.bottom() - m:
+            e |= Qt.BottomEdge
+        return e
+
+    @staticmethod
+    def _edge_shape(e):
+        if e in (Qt.LeftEdge | Qt.TopEdge, Qt.RightEdge | Qt.BottomEdge):
+            return Qt.SizeFDiagCursor
+        if e in (Qt.RightEdge | Qt.TopEdge, Qt.LeftEdge | Qt.BottomEdge):
+            return Qt.SizeBDiagCursor
+        if e & (Qt.LeftEdge | Qt.RightEdge):
+            return Qt.SizeHorCursor
+        return Qt.SizeVerCursor
+
+    def eventFilter(self, obj, event):
+        t = event.type()
+        if t in (QEvent.MouseMove, QEvent.MouseButtonPress) and hasattr(obj, "window")                 and callable(obj.window) and obj.isWidgetType() and obj.window() is self:
+            try:
+                e = self._edges_at(event.globalPosition().toPoint())
+            except Exception:
+                return False
+            if t == QEvent.MouseMove and not event.buttons():
+                if e and not self._edge_cursor:
+                    QApplication.setOverrideCursor(self._edge_shape(e))
+                    self._edge_cursor = True
+                elif e and self._edge_cursor:
+                    QApplication.changeOverrideCursor(self._edge_shape(e))
+                elif not e and self._edge_cursor:
+                    QApplication.restoreOverrideCursor()
+                    self._edge_cursor = False
+            elif t == QEvent.MouseButtonPress and event.button() == Qt.LeftButton and e:
+                wh = self.windowHandle()
+                if wh is not None and wh.startSystemResize(e):
+                    return True
+        return False
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -411,7 +468,7 @@ class ExternalCoordinator(QObject):
     def _log(self, msg):
         try:
             import time
-            p = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "HoudiniAgent" / "launcher.log"
+            p = data_root() / "launcher.log"
             p.parent.mkdir(parents=True, exist_ok=True)
             with p.open("a", encoding="utf-8") as f:
                 f.write(time.strftime("[%Y-%m-%d %H:%M:%S] ") + str(msg).rstrip() + "\n")
@@ -540,7 +597,7 @@ class ExternalCoordinator(QObject):
                 self.controller.toast.emit("AI 后端初始化失败，正在自动重试…")
             elif self._session_build_fails >= 3:
                 self.controller.toast.emit(
-                    "AI 后端多次初始化失败，聊天暂不可用。请反馈日志：%LOCALAPPDATA%\\HoudiniAgent\\launcher.log")
+                    "AI 后端多次初始化失败，聊天暂不可用。请反馈日志：" + display("launcher.log"))
             return
         if self.controller._session is not None:
             return
