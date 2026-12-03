@@ -2,9 +2,23 @@
 
 **[English](README.md)** | **[中文](README_CN.md)**
 
-An AI agent for SideFX Houdini. Houdini Agent is a standalone desktop app (Qt shell + a web front end in QtWebEngine, laid out like the Claude desktop app) that connects to one or more running Houdini sessions over a local TCP **bridge** and works on the scene through an autonomous tool-calling loop: it reads and builds node networks, writes VEX wrangles, runs Python and shell commands, renders ROPs in the background, reads and edits files, searches the web and the bundled Houdini docs, plans complex tasks, delegates research to subagents, generates and imports 3D assets with **Meshy AI**, and remembers user preferences across sessions.
+An AI agent for SideFX Houdini — and, through plugins, for other 3D software, starting with **Unreal Engine**. Houdini Agent is a standalone desktop app (Qt shell + a web front end in QtWebEngine, laid out like the Claude desktop app) that connects to one or more running Houdini sessions over a local TCP **bridge** and works on the scene through an autonomous tool-calling loop: it reads and builds node networks, writes VEX wrangles, runs Python and shell commands, renders ROPs in the background, reads and edits files, searches the web and the bundled Houdini docs, plans complex tasks, delegates research to subagents, generates and imports 3D assets with **Meshy AI**, and remembers user preferences across sessions.
 
 It is extensible without touching the code: Agent Skills (`SKILL.md` folders), instruction files (`HOUDINI_AGENT.md`), file-based memory, `hooks.json` command hooks and external MCP servers.
+
+## What's New in 3.0
+
+3.0 is the largest release since the standalone app. Highlights:
+
+- **Unreal Engine** — the first plugin: the agent drives a running Unreal Editor the way it drives Houdini (actors, assets, levels, import, screenshots, Python in the editor with undo). 13 UE skills cover landscapes, PCG, World Partition, Geometry Script, lighting, Sequencer, Blueprints, animation and Niagara; every recipe is checked in a real UE 5.5 and 5.7 editor. A small C++ helper plugin, loaded only into the editor the agent opens, adds what UE's Python cannot do: landscapes and paint layers, landscape splines, Level Instances, Blueprint graph nodes, Animation Blueprint state machines, Niagara emitters and modules, frame stats. See [Unreal Engine](#unreal-engine-plugin-unreal).
+- **Plugins** — other software connects through plugins (`houdini_agent/plugins/<id>/`) with their own tools and skills, switched on and off in Settings › Plugins; their tools load only when needed.
+- **New interface** — a web front end laid out like the Claude desktop app replaces the QML UI: thinking and tool calls in one collapsible timeline per reply, messages sent while the agent works (read at its next step, or queued), instant Stop, a context breakdown like Claude Code's `/context`, compaction shown as a status row in the conversation, background updates with *Relaunch to update*.
+- **Agent core aligned with Claude Code** — context compaction rebuilt to keep the prompt cache (the summary covers the current turn, so long tasks keep going); file, shell and background-job tools; read-only and general subagents; deferred tools through `tool_search`; web search through a Claude plan; effort levels instead of a Think switch; truncation recovery and end-of-turn checks; one permission rule table for Python and shell; `hooks.json`; external MCP servers.
+- **Memory & instructions** — `HOUDINI_AGENT.md` instruction files and file-based auto memory replace the old database memory.
+- **Skills** — rebuilt on the Agent Skills standard (`SKILL.md` folders): 40 built-in skills, 12 of them new, with every node, parameter, HOM and VEX name checked against Houdini 21.
+- **Working with Houdini** — node code is read and edited like a file (`read_node_code` / `edit_node_code`); each `execute_python` call is one undo step and is rolled back when it fails; Stop really interrupts Houdini (running Python, TOP cooks); long cooks show as busy, not disconnected; automatic scene checkpoints before changes; a per-.hip task ledger keeps long tasks on track; ROPs render in a background hython process.
+- **Meshy** — 14 tools driven by the agent (concept images, image / multi-view to 3D, retexture, remesh, rig, preset animations, import / export); images from Meshy or from a ChatGPT plan's GPT Image models.
+- **Removed** — the QML UI, the rules module, the template library, the Python plugin / hook system with per-tool switches, the embedded panel inside Houdini, the database memory and the Think switch.
 
 ## Core Features
 
@@ -63,7 +77,7 @@ User request → model → tool calls → results → more tool calls → … �
 - **Starters** — the empty chat offers a few Meshy and Houdini starter prompts that drop into the input.
 - **Projects** — bind a project to a .hip folder with its own instructions; settings, projects and watch tasks can be exported/imported as a secret-free JSON bundle.
 - **Watch tasks** — recurring prompt runs, Houdini connection checks or Meshy background-task checks, with desktop notifications.
-- **Context popover** — used / limit tokens with a per-category breakdown and a "compact now" button.
+- **Context popover** — used / limit tokens with a per-category breakdown, how much is left until auto-compact ("Auto-compacts soon" under 30K) and a "compact now" button. A compaction, automatic or manual, shows in the conversation as one status row: *Compacting…* → *Compacted session · saved N tokens*, or *Compaction failed* with what to do next.
 - **Settings** — General (language, long-term memory, default image model), Appearance (four themes including a light "Day" theme, accent colors, font style, density, font size), Sessions (delete confirmation, confirm mode), Model & Provider, Skills, Memory, About (version, update check, automatic background updates).
 - **Meshy library** — a side panel listing your Meshy generation history with thumbnails, one-click import into Houdini, and account / credit balance.
 - **Bilingual** — Chinese / English UI (Settings › General). With the English UI the agent replies in English; otherwise it replies in the user's language.
@@ -251,7 +265,7 @@ Software other than Houdini is connected through plugins (`houdini_agent/plugins
 
 The agent can drive a running Unreal Editor the same way it drives Houdini. Tested with UE 5.7; source builds are detected too.
 
-- **How UE loads it** — at startup UE runs every `init_unreal.py` found in the folders listed in `UE_PYTHONPATH`. Ours (`houdini_agent/plugins/unreal/ue_boot/`) starts a localhost bridge on ports 45300+. Nothing is written into your projects. It does not start in commandlets (`-run=…`) or `-game`; `HAGENT_UE_BRIDGE=0` turns it off.
+- **How UE loads it** — at startup UE runs every `init_unreal.py` found in the folders listed in `UE_PYTHONPATH`. Ours (`houdini_agent/plugins/unreal/ue_boot/`) starts a localhost bridge on ports 45300+. Nothing is written into your projects. It does not start in commandlets (`-run=…`) or `-game`; `HAGENT_UE_BRIDGE=0` turns it off. The UE side reloads its tool code before the next tool call when the files change (an app update, a code change), so an open editor picks up fixes without a restart.
 - **Connecting** — ask the agent; it calls `ue_status` and then `ue_setup`: `launch` opens a project with the matching engine (by its `EngineAssociation`) and loads the bridge for that process only; `install_env` adds the bridge folder to your user `UE_PYTHONPATH` so any UE you open loads it (restart an already open Epic launcher first); `select` picks one of several open editors.
 - **Projects** — `ue_status` lists recently opened projects (read from each engine version's `EditorSettings.ini`, newest first, missing ones dropped), so you can say "open my PCG test project". `ue_setup(action='list_templates')` lists the engine's blueprint project templates (Blank, Third Person, First Person, Top Down, Vehicle, …, with variants such as Combat); `create_project` copies a template the way the editor's New Project dialog does — template files plus its shared content packs under `/Game/<pack>` — renames it, sets the engine version and opens it. C++ templates are not supported (they need compiling).
 - **Helper plugin (C++)** — a small editor plugin, `HoudiniAgentUE` (`houdini_agent/plugins/unreal/ue_plugin`), adds what the UE Python API cannot do: `unreal.HoudiniAgentLandscapeLibrary` (create landscapes, paint layers, import height / weight files as Houdini writes them — raw `.r16` / `.r8` —, landscape splines for roads and paths), `unreal.HoudiniAgentEditorLibrary` (turn actors into a Level Instance or Packed Level Actor without the Save As dialog, frame / GPU / draw-call stats, viewport realtime, background throttling off for measurements, PCG graph user parameters), `unreal.HoudiniAgentBlueprintLibrary` (Blueprint graph nodes: events, function calls, variables, wiring, pin defaults, node properties, compiling with the error messages), `unreal.HoudiniAgentAnimGraphLibrary` (Animation Blueprint state machines, states, transitions with rules, anim nodes) and `unreal.HoudiniAgentNiagaraLibrary` (a Niagara system's user parameters and typed overrides on placed components; emitters, modules and their inputs, renderers, compiling). Failures return None / False and `HoudiniAgentLandscapeLibrary.get_last_error()` says why. Prebuilt binaries ship per engine version in `ue_plugin_bin/<5.x>/` (currently 5.5 and 5.7; build with `python tools/build_ue_plugin.py [5.x …]`, `--check` to only compile; needs Visual Studio). When the agent opens UE it adds `-PLUGIN=<that build>` to the command line, so nothing is installed into the engine or the project. For a UE you opened yourself, `ue_status` says the helper is missing or older than the bundled one, and `ue_setup(action='install_helper')` copies it into the project's `Plugins` folder (after you agree; restart UE).
@@ -282,9 +296,10 @@ Built-in skills (`houdini_agent/skills/`):
 | Terrain, simulation, rendering | `terrain-heightfield`, `dop-simulation` (overview and caching), `vellum`, `pyro`, `rbd-destruction`, `flip-ocean`, `shading-materials`, `solaris-usd`, `render-preview`, `copernicus` |
 | Characters & pipeline | `kinefx`, `groom`, `muscles-tissue`, `crowds`, `ml-tools`, `game-asset-pipeline`, `game-engine-export`, `tops-pdg`, `hda-authoring`, `houdini-python-common` |
 
-Node types, parameter names, HOM calls and VEX functions written in skills are checked against Houdini 21 by `tests/test_skill_names.py` (names exported with `hython tools/dump_houdini_names.py`).
 | SideFX Labs | `labs-nodes` (per-version node index for Houdini 20 / 20.5 / 21 / 22), `labs-uv-texturing`, `labs-geometry-fx`, `labs-terrain-biome`, `labs-photogrammetry`, `labs-render-materials`, `labs-tops-pipeline` |
 | App | `meshy-3d-workflow`, `agent-runtime` (the app's own tool-execution rules), `memory-consolidate` (memory cleanup) |
+
+Node types, parameter names, HOM calls and VEX functions written in skills are checked against Houdini 21 by `tests/test_skill_names.py` (names exported with `hython tools/dump_houdini_names.py`).
 
 - **User skills** live in `%LOCALAPPDATA%\HoudiniAgent\skills\<name>\SKILL.md` (override with `HOUDINI_AGENT_USER_SKILLS`). The agent can write them with `create_skill` / `update_skill`; a built-in skill with the same name takes precedence.
 - An extra skill folder can be set in Settings › Skills (stored as `[skills] user_skill_dir` in `houdini_ai.ini`); its skills get a `user_` prefix.
@@ -409,6 +424,7 @@ Houdini-Agent/
 
 - **Windows 10/11 x64** for the standalone app and installer (Houdini detection and the Quick Window hotkey are Windows-specific).
 - **Houdini 19.5 or newer**. The app bundles its own Python and Qt; Houdini only loads the small bridge package.
+- **Unreal Engine 5.5 or newer** for the UE plugin (tested with 5.5 and 5.7; the C++ helper ships prebuilt for those two).
 
 ### Install & Launch
 
@@ -419,7 +435,7 @@ Houdini-Agent/
 
 The app checks for updates (the website's `latest.json`, then GitHub Releases) at startup and every 4 hours. With "download updates in the background" on (Settings › Updates, default on) the new version is downloaded and verified (size and sha256) in the background; a card at the bottom of the sidebar (a button in the title bar when the sidebar is closed) shows the download and then **Relaunch to update**. If the agent is working at that moment you choose: cancel, wait for it to finish (relaunches automatically), or update anyway. Without a relaunch the update installs when you next quit. A new version that fails to start twice is rolled back and shown as **Relaunch to retry update**; it is not downloaded again automatically. After an update the sidebar offers that version's release notes once.
 
-> **Developers** — run from source with `python launcher.py` (Houdini only needs the package that starts the bridge). `python -m houdini_agent.ui.preview` opens the UI with mock data (no Houdini). Build with `build_installer.ps1`; run tests with `pytest`.
+> **Developers** — run from source with `python launcher.py` (Houdini only needs the package that starts the bridge). For the web front end, run `npm install` and `npm run dev` in `houdini_agent/ui_web` to open the UI with mock data in a browser (`?mock=transcript` loads every message and card type); `npm run build` writes `dist/index.html`, which the app loads. Build with `build_installer.ps1`; run tests with `pytest`.
 
 ### API Keys via Environment Variables
 
@@ -542,6 +558,27 @@ Agent: [tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asse
 
 ## Version History
 
+- **v3.0.0** *(upcoming)* — **Unreal Engine plugin, new interface, Claude Code-aligned core**: see [What's New in 3.0](#whats-new-in-30).
+- **v2.1.8** — **Delta updater**: runtime-hash delta patches (~4.6 MB instead of the 110 MB full package), resumable downloads, GitHub mirror fallback, a single download lock, a startup mutex with crash-loop rollback, Windows version sync and Ed25519-signed manifests.
+- **v2.1.7** — **Updater fix**: silent background updates swap and relaunch on Windows, also for installs on another drive, with file-lock retries, rollback and the uninstaller preserved.
+- **v2.1.6** — **Core overhaul**: Claude Agent SDK-style compaction (cache-safe turns, one structured handoff summary written back to the history, Plan / Todo state kept); Anthropic cache breakpoints; an 85% smaller system prompt; token and cost accounting fixes; a write-target lock so a reconnect never edits another open .hip.
+- **v2.1.5** — **Silent updates**: new versions download and verify in the background at startup and every 4 hours and install on relaunch; fresh installs go to the user folder (no UAC).
+- **v2.1.4** — **Google Antigravity sign-in** (Gemini and Claude models without an API key); local CLIProxyAPI 8.1.4 with live model catalogs.
+- **v2.1.3** — **Multiple Houdini instances**: several sessions of the same or different Houdini versions at once, an instance switcher and four cross-instance tools, including copying nodes between open .hip files.
+- **v2.1.2** — DeepSeek Flash / Vision routes accept images and viewport screenshots.
+- **v2.1.1** — **Image generation with a ChatGPT plan** (Codex GPT Image models) next to Meshy, with a default image model setting.
+- **v2.1.0** — **Subscriptions**: ChatGPT and Claude sign-in through a local CLIProxyAPI, with a reasoning-effort picker; model catalogs refreshed from each provider's `/v1/models`; math rendering; usage and cost from the API's real usage.
+- **v2.0.19** — The update dialog offers *Update now* with both versions and the release notes.
+- **v2.0.18** — Updates wait for a running reply or Meshy job before installing; declining UAC no longer quits the app.
+- **v2.0.17** — **In-app update**: reads the website manifest first, verifies SHA-256 and keeps user settings on reinstall.
+- **v2.0.16** — About 10× less UI work while streaming long conversations; screenshots and attached images stored as files.
+- **v2.0.15** — Model lineups, context limits, vision flags and prices aligned across providers; OpenRouter cost fix.
+- **v2.0.14** — One-click download, install and restart from the update banner.
+- **v2.0.11 – v2.0.13** — Works without Houdini (chat, keys, Meshy); a persistent heartbeat with auto-reconnect; connection doctor tools; package path fix for redirected Documents folders; a startup script hotfix.
+- **v2.0.9 – v2.0.10** — Custom provider fixes; the bridge moves to the next free port when its port is taken.
+- **v2.0.8** — Four themes, accent colors, fonts and density; multi-provider management.
+- **v2.0.6 – v2.0.7** — Humanoid auto-rigging and 600+ preset animations with FBX import; image model choice for concept images.
+- **v2.0.4 – v2.0.5** — Houdini 19.5+ through the bridge; immediate disconnect detection when Houdini closes.
 - **v2.0.1** — **In-place update now lands on the new QML UI**: Fixed "updated to 2.0 but still see the old UI". The legacy in-Houdini auto-updater (1.5.x) restarts via `houdini_agent.main.show_tool()`, which in 2.0.0 was the legacy PySide entry — so users who auto-updated in place stayed on the old UI. `main.show_tool()` now forwards to the embedded QML UI by default (`HAGENT_UI=legacy` to opt back); website downloads remain the standalone installer (different launch path). Also fixed the updater reporting "current version 0.0.0" when frozen (robust VERSION lookup), plus the offline pytest suite + CI.
 - **v2.0.0** — **Standalone app + QML rewrite + Meshy suite**: Houdini Agent becomes a **standalone desktop app** that connects to a running Houdini over a new **socket bridge** (`bridge/client.py` + `bridge/server.py`) — no longer embedded in the Houdini process; all `hou.*` calls stay main-thread-safe. The entire front-end was **rewritten in QML/Qt Quick** (`houdini_agent/ui/`) with a Mono Editorial design, a slim `Controller` (QObject) driving the agent loop and streaming state to a modular QML component library, plus a `ChatModel` (`QAbstractListModel`). **Meshy suite expanded** to 11 tools — added `meshy_text_to_image` (parallel concept galleries, single/multi-direction), `meshy_image_to_image` (2D image-to-image / second-pass editing, auto-uses the attached image), and `meshy_task_status` (poll backgrounded tasks); all interactive tools pop a `ConceptGalleryCard` (multi-select, editable prompt, regenerate, escalate-to-3D). **Background tasks** — any long generation can be moved to the background; the result is auto-delivered as a fresh message and galleries auto-pop when the agent goes idle. **Cloud asset library** — a side drawer aggregating your Meshy generation history with thumbnails and one-click import, plus account/credit-balance display. **Anonymous usage telemetry** (opt-out) records per-task credit consumption to a pure-stdlib backend (`deploy/telemetry_server/`). New branded app/installer icon; PyInstaller + Inno Setup packaging.
 - **v1.6.0** — **Meshy 3D generation integration**: New self-contained `houdini_agent/meshy/` package adding text/image→3D, retexture, and remesh via the Meshy API, plus `import_3d_asset` (GLB import + auto Principled Shader from PBR maps) and `export_node_to_glb`. Network calls run app-side on the background thread; Houdini I/O runs on the main thread (in-process or over the bridge). Generation tools consume credits and are gated by confirm mode. Tools self-register via `ToolRegistry` handlers — core files (`agent_session`/`bridge_session`/`controller`/`bridge.server`) carry only minimal reference hooks. New `MeshyCard` QML block streams live generation progress; in-app key entry via ⋯ → Meshy API Key… (`MESHY_API_KEY`).

@@ -2,9 +2,23 @@
 
 **[English](README.md)** | **[中文](README_CN.md)**
 
-面向 SideFX Houdini 的 AI Agent。Houdini Agent 是一个独立桌面程序（Qt 外壳 + QtWebEngine 中的 Web 前端，布局参照 Claude 桌面端），通过本机 TCP **Bridge** 连接一个或多个正在运行的 Houdini，并以自主工具调用循环操作场景：读取和搭建节点网络、编写 VEX Wrangle、执行 Python 与 Shell 命令、后台渲染 ROP、读写文件、联网搜索与查询内置 Houdini 文档、规划复杂任务、把调研工作委派给子代理、用 **Meshy AI** 生成并导入 3D 资产，并跨会话记住用户偏好。
+面向 SideFX Houdini 的 AI Agent，并通过插件扩展到其他 3D 软件，第一个是 **Unreal Engine**。Houdini Agent 是一个独立桌面程序（Qt 外壳 + QtWebEngine 中的 Web 前端，布局参照 Claude 桌面端），通过本机 TCP **Bridge** 连接一个或多个正在运行的 Houdini，并以自主工具调用循环操作场景：读取和搭建节点网络、编写 VEX Wrangle、执行 Python 与 Shell 命令、后台渲染 ROP、读写文件、联网搜索与查询内置 Houdini 文档、规划复杂任务、把调研工作委派给子代理、用 **Meshy AI** 生成并导入 3D 资产，并跨会话记住用户偏好。
 
 无需改代码即可扩展：Agent Skills（`SKILL.md` 文件夹）、说明文件（`HOUDINI_AGENT.md`）、文件式记忆、`hooks.json` 命令钩子和外部 MCP 服务器。
+
+## 3.0 新内容
+
+3.0 是改为独立程序以来改动最大的版本。主要内容：
+
+- **Unreal Engine** — 第一个插件：Agent 像操作 Houdini 一样操作正在运行的 Unreal 编辑器（actor、资产、关卡、导入、截图、在编辑器里执行 Python 并可撤销）。13 个 UE skill 覆盖地形、PCG、World Partition、Geometry Script、灯光、Sequencer、蓝图、动画和 Niagara，每条做法都在真实的 UE 5.5 和 5.7 编辑器里验证过。一个小型 C++ 辅助插件（只加载到 Agent 打开的那个编辑器）补上 UE Python 做不到的操作：地形与绘制层、地形样条、Level Instance、蓝图图表节点、动画蓝图状态机、Niagara 发射器和模块、帧统计。详见 [Unreal Engine](#unreal-engine插件-unreal)。
+- **插件** — 其他软件通过插件（`houdini_agent/plugins/<id>/`）接入，带自己的工具和 skill，在 设置 › 插件 里开关；插件的工具用到时才加载。
+- **新界面** — 参照 Claude 桌面端布局的 Web 前端取代 QML 界面：每条回复的思考与工具调用合在一条可折叠的时间线里；Agent 工作时也能发消息（下一步读到，或排队）；停止立即生效；上下文构成对齐 Claude Code 的 `/context`；压缩在对话里显示为一行状态；后台更新后「重启以更新」。
+- **Agent 核心对齐 Claude Code** — 上下文压缩重做，保住提示缓存（摘要包含当前这一轮，长任务能接着做）；文件、Shell 和后台任务工具；只读与通用子代理；`tool_search` 按需加载工具；通过 Claude 订阅联网搜索；用推理强度取代「思考」开关；输出截断续写与回合结束检查；Python 与 Shell 共用一张权限规则表；`hooks.json`；外部 MCP 服务器。
+- **记忆与说明文件** — `HOUDINI_AGENT.md` 说明文件和文件式自动记忆取代旧的数据库记忆。
+- **Skill** — 按 Agent Skills 标准（`SKILL.md` 文件夹）重建：40 个内置 skill，其中 12 个是新的，写到的节点、参数、HOM 和 VEX 名字都对照 Houdini 21 核对过。
+- **操作 Houdini** — 节点代码像文件一样读和改（`read_node_code` / `edit_node_code`）；每次 `execute_python` 是一个撤销步骤，出错整体回滚；停止会真正中断 Houdini（正在跑的 Python、TOP cook）；长时间 cook 显示为忙而不是断开；改场景前自动存检查点；每个 .hip 的任务台账让长任务不迷路；ROP 在后台 hython 进程里渲染。
+- **Meshy** — 14 个由 Agent 驱动的工具（概念图、单图 / 多视图转 3D、重新贴图、重拓扑、绑定、预设动画、导入导出）；出图可用 Meshy，也可用 ChatGPT 订阅的 GPT Image 模型。
+- **移除** — QML 界面、规则模块、模板库、带逐个工具开关的 Python 插件 / 钩子系统、Houdini 内嵌面板、数据库记忆和「思考」开关。
 
 ## 核心特性
 
@@ -63,7 +77,7 @@
 - **起手式** — 空对话页提供几条 Meshy 与 Houdini 起手提示词，点一下填进输入框。
 - **项目** — 把项目绑定到 .hip 所在目录并配置专属说明；设置、项目和值班任务可导出 / 导入为不含密钥的 JSON 包。
 - **值班任务** — 定期运行提示词、检查 Houdini 连接或 Meshy 后台任务，并发出桌面通知。
-- **上下文弹窗** — 显示已用 / 上限 token、按类别的占用明细，以及「压缩会话」按钮。
+- **上下文弹窗** — 显示已用 / 上限 token、按类别的占用明细、离自动压缩还剩多少（不足 30K 时显示「即将自动压缩」），以及「压缩会话」按钮。压缩（自动或手动）在对话里显示为一行状态：「正在压缩…」→「已压缩会话 · 节省 N tokens」，失败时显示「压缩失败」和下一步怎么做。
 - **设置** — 常规（语言、长期记忆、默认生图模型）、外观与字号（四种主题含浅色「日光」、强调色、字体风格、密度、字号）、会话（删除确认、确认模式）、模型与 Provider、Skills、记忆、关于（版本、检查更新、后台自动静默更新）。
 - **Meshy 资产库** — 侧边面板列出你的 Meshy 生成历史（带缩略图），一键导入 Houdini，并显示账户与剩余 credits。
 - **双语** — 中文 / English 界面（设置 › 常规）。英文界面下 Agent 用英文回复，否则跟随用户使用的语言。
@@ -251,7 +265,7 @@ Houdini 之外的软件通过插件接入（`houdini_agent/plugins/<id>/`）。�
 
 Agent 可以像操作 Houdini 一样操作正在运行的 Unreal 编辑器。已在 UE 5.7 上测试；源码编译版引擎也能识别。
 
-- **UE 怎么加载** — UE 启动时会执行 `UE_PYTHONPATH` 里每个目录下的 `init_unreal.py`。我们的（`houdini_agent/plugins/unreal/ue_boot/`）在本机 45300 起的端口启动 Bridge，不往你的工程里写任何东西。命令行 commandlet（`-run=…`）和 `-game` 不启动；`HAGENT_UE_BRIDGE=0` 可关闭。
+- **UE 怎么加载** — UE 启动时会执行 `UE_PYTHONPATH` 里每个目录下的 `init_unreal.py`。我们的（`houdini_agent/plugins/unreal/ue_boot/`）在本机 45300 起的端口启动 Bridge，不往你的工程里写任何东西。命令行 commandlet（`-run=…`）和 `-game` 不启动；`HAGENT_UE_BRIDGE=0` 可关闭。UE 端的工具代码在文件变了（程序更新、改代码）后，会在下一次调用工具前自动重新载入，已打开的编辑器不用重启也能用上修复。
 - **接入** — 直接跟 Agent 说；它会先调 `ue_status`，再用 `ue_setup`：`launch` 按工程的 `EngineAssociation` 选引擎打开工程，只给这个进程加载 Bridge；`install_env` 把 Bridge 目录加进当前用户的 `UE_PYTHONPATH`，之后打开的 UE 都会加载（已开着的 Epic 启动器先重开一次）；`select` 在多个编辑器之间选目标。
 - **工程** — `ue_status` 会列出最近打开过的工程（读取各引擎版本的 `EditorSettings.ini`，按时间倒序，已不存在的不列），所以可以直接说“打开我那个 PCG 测试工程”。`ue_setup(action='list_templates')` 列出引擎自带的蓝图工程模板（空白、第三人称、第一人称、俯视角、载具……，以及 Combat 等变体）；`create_project` 按编辑器「新建工程」的做法复制模板——模板文件加上它引用的共享内容包（放在 `/Game/<包名>` 下）——改名、写上引擎版本并打开。不支持 C++ 模板（需要编译）。
 - **辅助插件（C++）** — 小型编辑器插件 `HoudiniAgentUE`（`houdini_agent/plugins/unreal/ue_plugin`）补上 UE Python 接口做不到的操作：`unreal.HoudiniAgentLandscapeLibrary`（新建地形、绘制层，导入 Houdini 写出的 `.r16` / `.r8` 高度 / 权重原始文件，地形样条做道路和小径）、`unreal.HoudiniAgentEditorLibrary`（把 actor 做成 Level Instance 或 Packed Level Actor，不弹另存为对话框；帧时间 / GPU / draw call 统计；视口实时开关；测量时关掉后台降频；PCG 图用户参数）、`unreal.HoudiniAgentBlueprintLibrary`（蓝图图表节点：事件、函数调用、变量、连线、引脚默认值、节点属性，编译并给出错误信息）、`unreal.HoudiniAgentAnimGraphLibrary`（动画蓝图的状态机、状态、带条件的转换、动画节点）、`unreal.HoudiniAgentNiagaraLibrary`（Niagara 系统的用户参数和组件上的类型化覆盖值；发射器、模块及其输入、渲染器、编译）。失败时返回 None / False，`HoudiniAgentLandscapeLibrary.get_last_error()` 给出原因。按引擎版本预编译在 `ue_plugin_bin/<5.x>/`（目前有 5.5 和 5.7；用 `python tools/build_ue_plugin.py [5.x …]` 编译，`--check` 只检查能否编译；需要 Visual Studio）。由 Agent 打开 UE 时，启动命令自动加 `-PLUGIN=<对应版本>`，不往引擎和工程里装任何东西。你自己打开的 UE 没有加载或加载的是旧版时，`ue_status` 会提示，`ue_setup(action='install_helper')` 在你同意后复制到工程的 `Plugins` 目录（重启 UE 生效）。
@@ -282,9 +296,10 @@ Skill 遵循 [Agent Skills](https://agentskills.io/specification) 标准：一�
 | 地形、模拟、渲染 | `terrain-heightfield`、`dop-simulation`（总览与缓存）、`vellum`、`pyro`、`rbd-destruction`、`flip-ocean`、`shading-materials`、`solaris-usd`、`render-preview`、`copernicus` |
 | 角色与管线 | `kinefx`、`groom`、`muscles-tissue`、`crowds`、`ml-tools`、`game-asset-pipeline`、`game-engine-export`、`tops-pdg`、`hda-authoring`、`houdini-python-common` |
 
-Skill 里写到的节点类型、参数名、HOM 调用和 VEX 函数由 `tests/test_skill_names.py` 对照 Houdini 21 核对（名字清单用 `hython tools/dump_houdini_names.py` 导出）。
 | SideFX Labs | `labs-nodes`（Houdini 20 / 20.5 / 21 / 22 分版本节点索引）、`labs-uv-texturing`、`labs-geometry-fx`、`labs-terrain-biome`、`labs-photogrammetry`、`labs-render-materials`、`labs-tops-pipeline` |
 | 程序自身 | `meshy-3d-workflow`、`agent-runtime`（本程序的工具执行规则）、`memory-consolidate`（记忆整理） |
+
+Skill 里写到的节点类型、参数名、HOM 调用和 VEX 函数由 `tests/test_skill_names.py` 对照 Houdini 21 核对（名字清单用 `hython tools/dump_houdini_names.py` 导出）。
 
 - **用户 Skill** 放在 `%LOCALAPPDATA%\HoudiniAgent\skills\<name>\SKILL.md`（可用 `HOUDINI_AGENT_USER_SKILLS` 覆盖）。Agent 可以用 `create_skill` / `update_skill` 写入；与内置 Skill 同名时以内置为准。
 - 可在 设置 › Skills 中指定额外的 Skill 目录（保存为 `houdini_ai.ini` 的 `[skills] user_skill_dir`），其中的 Skill 名带 `user_` 前缀。
@@ -408,6 +423,7 @@ Houdini-Agent/
 
 - 独立程序和安装包需要 **Windows 10/11 x64**（Houdini 检测和快捷窗口热键依赖 Windows）。
 - **Houdini 19.5 或更高版本**。程序自带 Python 和 Qt；Houdini 只加载一个很小的 Bridge 集成包。
+- **Unreal Engine 5.5 或更高版本**（用 UE 插件时；在 5.5 和 5.7 上验证过，C++ 辅助插件预编译了这两个版本）。
 
 ### 安装与启动
 
@@ -418,7 +434,7 @@ Houdini-Agent/
 
 程序在启动时和之后每 4 小时检查更新（先读官网 `latest.json`，再回退 GitHub Releases）。开启「在后台下载更新」（设置 › 更新，默认开启）时，新版本在后台下载并校验大小和 sha256；侧栏底部的卡片（侧栏收起时是标题栏上的按钮）显示下载进度，完成后显示 **重启以更新**。如果此时 Agent 正在工作，会让你选择：取消、等它完成（完成后自动重启）或仍然更新。不重启的话，下次关闭应用时自动装好。新版本连续两次没能启动会自动回滚，并显示 **重启以重试更新**，不会再自动下载同一版本。更新后侧栏会提示一次这一版的更新说明。
 
-> **开发者** — 用 `python launcher.py` 从源码运行（Houdini 侧只需要启动 Bridge 的集成包）。`python -m houdini_agent.ui.preview` 用模拟数据打开界面（不需要 Houdini）。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
+> **开发者** — 用 `python launcher.py` 从源码运行（Houdini 侧只需要启动 Bridge 的集成包）。Web 前端：在 `houdini_agent/ui_web` 里 `npm install` 后 `npm run dev`，在浏览器里用模拟数据打开界面（加 `?mock=transcript` 载入所有消息与卡片类型）；`npm run build` 生成程序加载的 `dist/index.html`。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
 
 ### 用环境变量配置 API Key
 
@@ -541,6 +557,27 @@ Agent：[tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_ass
 
 ## 版本历史
 
+- **v3.0.0** *（即将发布）* — **Unreal Engine 插件、新界面、对齐 Claude Code 的核心**：见 [3.0 新内容](#30-新内容)。
+- **v2.1.8** — **增量更新**：按运行时指纹打增量补丁（约 4.6 MB，全量包 110 MB）、断点续传、GitHub 镜像兜底、单一下载锁、启动互斥与连续闪退自动回滚、同步 Windows 卸载信息里的版本号、Ed25519 签名清单。
+- **v2.1.7** — **更新器修复**：后台静默更新在 Windows 上能正常替换并重启，安装在其他盘也可以；带文件锁重试、回滚，不误删卸载程序。
+- **v2.1.6** — **核心重构**：Claude Agent SDK 式压缩（平时不动前缀保住缓存，接近上限时一次结构化交接摘要并写回历史，保留 Plan / Todo 状态）；Anthropic 缓存断点；系统提示词瘦身 85%；修正 token 与费用统计；多实例写操作目标锁，重连后不会改到另一个打开的 .hip。
+- **v2.1.5** — **静默更新**：启动时和每 4 小时在后台下载并校验新版本，重启即生效；新安装默认装到用户目录（不需要 UAC）。
+- **v2.1.4** — **Google 反重力（Antigravity）登录**（不用 API Key 使用 Gemini 和 Claude 模型）；本机 CLIProxyAPI 升级到 8.1.4，模型目录自动更新。
+- **v2.1.3** — **多个 Houdini 实例**：同版本多开、不同版本同时接入，实例切换下拉，四个跨实例工具（包括在打开的 .hip 之间复制节点）。
+- **v2.1.2** — DeepSeek Flash / Vision 路线支持图片输入和视口截图。
+- **v2.1.1** — **用 ChatGPT 订阅出图**（Codex 的 GPT Image 模型），与 Meshy 并列，可设默认生图模型。
+- **v2.1.0** — **订阅登录**：通过本机 CLIProxyAPI 登录 ChatGPT 和 Claude，可选推理强度；模型目录从各供应商的 `/v1/models` 拉取；数学公式渲染；按 API 真实用量统计用量与费用。
+- **v2.0.19** — 检查更新对话框直接提供「立即更新」，并显示两个版本号和更新说明。
+- **v2.0.18** — 更新会等正在进行的回复或 Meshy 任务结束再安装；拒绝 UAC 不再让程序退出。
+- **v2.0.17** — **应用内更新**：先读官网清单，校验 SHA-256，覆盖安装保留用户设置。
+- **v2.0.16** — 长对话流式输出时界面开销降到约十分之一；截图和附图改存为文件。
+- **v2.0.15** — 各供应商的模型阵容、上下文上限、视觉能力和价格对齐；修复 OpenRouter 费用统计。
+- **v2.0.14** — 从更新横幅一键下载、安装并重启。
+- **v2.0.11 – v2.0.13** — 不连 Houdini 也能用（聊天、配置 Key、Meshy）；常驻心跳自动重连；连接自检工具；修复「文档」目录被重定向时集成包装错位置；启动脚本热修复。
+- **v2.0.9 – v2.0.10** — 自定义供应商修复；Bridge 端口被占用时自动顺延。
+- **v2.0.8** — 四套主题、强调色、字体和密度；多供应商管理。
+- **v2.0.6 – v2.0.7** — 人形角色自动绑定与 600 多个预设动画，FBX 导入；概念图可选生图模型。
+- **v2.0.4 – v2.0.5** — 通过 Bridge 支持 Houdini 19.5+；关闭 Houdini 后立即识别断开。
 - **v2.0.1** — **就地更新后正确进入新 QML 界面**：修复"更新到 2.0 却还是以前的 UI"。旧版(1.5.x)的 Houdini 内嵌自动更新通过 `houdini_agent.main.show_tool()` 重启，而 2.0.0 里它是旧 PySide 入口——就地更新的用户因此停在旧界面。现在 `main.show_tool()` 默认转发到内嵌 QML 界面（`HAGENT_UI=legacy` 可回退）；官网下载的仍是独立安装包（启动方式不同）。另修复打包后更新器误报"当前版本 0.0.0"（健壮的 VERSION 查找），并新增离线 pytest 测试套件 + CI。
 - **v2.0.0** — **独立程序 + QML 重写 + Meshy 全家桶**：Houdini Agent 变为**独立桌面程序**，通过全新的**套接字 Bridge**（`bridge/client.py` + `bridge/server.py`）连接正在运行的 Houdini —— 不再嵌入 Houdini 进程，所有 `hou.*` 调用仍保持主线程安全。前端**完全用 QML/Qt Quick 重写**（`houdini_agent/ui/`），Mono Editorial 设计风格，由精简的 `Controller`（QObject）驱动 Agent 循环并把状态流式推送给模块化 QML 组件库，外加 `ChatModel`（`QAbstractListModel`）。**Meshy 工具扩到 11 个** —— 新增 `meshy_text_to_image`（并行概念图画廊，单一/多方向）、`meshy_image_to_image`（2D 图生图 / 二次编辑，自动取附带的图）、`meshy_task_status`（查询后台任务）；所有交互类工具都弹出 `ConceptGalleryCard`（多选、改提示词、重新生成、升级成 3D）。**后台任务** —— 任何耗时生成都可转入后台，结果作为新消息自动送回，Agent 空闲时画廊自动弹出。**云资产库** —— 侧滑抽屉聚合你在 Meshy 的历史生成（带缩略图、一键导入），并显示账号/额度。**匿名用量埋点**（可关闭）把每个任务消耗的 credits 上报到纯标准库后端（`deploy/telemetry_server/`）。新增品牌化应用/安装包图标；PyInstaller + Inno Setup 打包。
 - **v1.6.0** — **Meshy 3D 生成集成**：新增自包含 `houdini_agent/meshy/` 包，接入 Meshy 的文生/图生 3D、重打材质、重拓扑，外加 `import_3d_asset`（GLB 导入 + 用 PBR 贴图自动搭 Principled Shader）与 `export_node_to_glb`。网络调用跑在 App 后台线程；Houdini I/O 跑在主线程（in-process 或经 bridge）。生成类工具消耗 credits，受执行前确认门控。工具通过 `ToolRegistry` 的 handler 自注册——核心文件（`agent_session`/`bridge_session`/`controller`/`bridge.server`）只留最小引用钩子。新增 `MeshyCard` QML 卡片实时显示生成进度；应用内填 key 走 ⋯ → Meshy API Key…（`MESHY_API_KEY`）。
