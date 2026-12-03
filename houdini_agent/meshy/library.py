@@ -38,9 +38,10 @@ _PAGE = 50
 SYNC_INTERVAL = 30 * 60          # 后台定期同步间隔（秒）
 PREFETCH_BEFORE_EXPIRY = 48 * 3600   # 云端过期前多久把模型先下载到本地
 
+SCHEMA = 2                       # 记录字段变了就加 1：旧索引会自动全量重同步一次
 _lock = threading.RLock()
 _index = None                    # dict | None（首次用到时从磁盘读）
-_meta = {"synced_at": 0.0, "last_error": ""}
+_meta = {"synced_at": 0.0, "last_error": "", "schema": 0}
 
 
 # ─────────────────────────── 索引读写 ───────────────────────────
@@ -82,7 +83,7 @@ def reset():
     global _index
     with _lock:
         _index = {}
-        _meta.update(synced_at=0.0, last_error="")
+        _meta.update(synced_at=0.0, last_error="", schema=SCHEMA)
         try:
             os.remove(_index_path())
         except OSError:
@@ -132,6 +133,7 @@ def _record(kind, task, old):
         "image_urls": images,
         # 本地文件（同步 / 下载后填）
         "thumb": (old or {}).get("thumb", ""),
+        "gone": (old or {}).get("gone", False),       # 图片已被 Meshy 删除（403/404），不再尝试
         "images": (old or {}).get("images", []),
         "files": (old or {}).get("files", {}),
     }
@@ -139,6 +141,8 @@ def _record(kind, task, old):
 
 
 def cloud_expired(r, now=None):
+    if r.get("gone"):
+        return True
     e = r.get("expires_at") or 0
     return bool(e) and e < (now or time.time())
 
@@ -164,6 +168,8 @@ def sync(full=False, should_stop=None, on_progress=None):
     client = MeshyClient()
     with _lock:
         idx = _load()
+        if (_meta.get("schema") or 0) < SCHEMA:
+            full = True                                  # 旧版索引缺字段：整表重扫一次
         known = {k: v.get("status") for k, v in idx.items()}
     added = updated = 0
     errors = []
@@ -221,6 +227,8 @@ def sync(full=False, should_stop=None, on_progress=None):
             print("[meshy library] prefetch %s failed: %s" % (tid, e))
     with _lock:
         _meta["synced_at"] = time.time()
+        if not errors:
+            _meta["schema"] = SCHEMA
         _meta["last_error"] = "; ".join(errors)[:300]
         _save()
     if errors and not fetched:
@@ -229,12 +237,16 @@ def sync(full=False, should_stop=None, on_progress=None):
 
 
 def _needs_images(r):
+    if r.get("gone"):
+        return False
     if r["kind"] in KINDS_IMAGE:
         return len([p for p in r.get("images") or [] if os.path.isfile(p)]) < len(r.get("image_urls") or [])
     return bool(r.get("thumb_url")) and not (r.get("thumb") and os.path.isfile(r["thumb"]))
 
 
 def _download_images(client, recs, should_stop):
+    failed = []
+
     def one(r):
         if should_stop and should_stop():
             return 0
@@ -242,17 +254,15 @@ def _download_images(client, recs, should_stop):
         n = 0
         try:
             if r["kind"] in KINDS_IMAGE:
-                paths = []
                 for i, u in enumerate(r.get("image_urls") or []):
                     ext = os.path.splitext(u.split("?")[0])[1] or ".png"
                     p = config.asset_path(tid, "image_%d%s" % (i, ext))
                     if not os.path.isfile(p):
                         client.download(u, p)
                         n += 1
-                    paths.append(p)
-                with _lock:
-                    r["images"] = paths
-                    r["thumb"] = paths[0] if paths else ""
+                    with _lock:                           # 逐张记下：后面的失败不影响已下好的
+                        r["images"] = sorted(set(r.get("images") or []) | {p})
+                        r["thumb"] = r["images"][0]
             else:
                 p = config.asset_path(tid, "thumb.png")
                 if not os.path.isfile(p):
@@ -261,13 +271,20 @@ def _download_images(client, recs, should_stop):
                 with _lock:
                     r["thumb"] = p
         except Exception as e:
-            print("[meshy library] image %s failed: %s" % (tid, e))
+            msg = str(e)
+            if " 403" in msg or " 404" in msg:           # 文件已被删除：记下，以后不再下载
+                with _lock:
+                    r["gone"] = True
+            failed.append(tid)
         return n
 
     if not recs:
         return 0
     with ThreadPoolExecutor(max_workers=6) as ex:
-        return sum(ex.map(one, recs))
+        n = sum(ex.map(one, recs))
+    if failed:
+        print("[meshy library] %d 个资产的图片已不可下载（云端已删除），以后跳过" % len(failed))
+    return n
 
 
 # ─────────────────────────── 查询 ───────────────────────────

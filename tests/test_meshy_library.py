@@ -52,7 +52,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "get_cache_dir", lambda: str(tmp_path))
     monkeypatch.setattr(lib, "MeshyClient", FakeClient)
     monkeypatch.setattr(lib, "_index", None)
-    monkeypatch.setattr(lib, "_meta", {"synced_at": 0.0, "last_error": ""})
+    monkeypatch.setattr(lib, "_meta", {"synced_at": 0.0, "last_error": "", "schema": 0})
     monkeypatch.setattr(config, "has_api_key", lambda: True)
     FakeClient.data = {
         "image-to-3d": [_task("01a2-new", "i", 0.2), _task("01a2-soon", "i", 2.5), _task("old-1", "i", 10)],
@@ -110,3 +110,26 @@ def test_tools(env):
     assert res["success"] and len(res["_viewport_images"]) == 3 and res["_image_media_type"] == "image/png"
     res = tools.handle(Ctx(), "meshy_library_fetch", {"id": "01a2-new", "formats": ["fbx"]})
     assert res["success"] and "ue_import_files" in res["result"]
+
+
+def test_deleted_images_are_not_retried(env, monkeypatch):
+    real = FakeClient.download
+
+    def dl(self, url, dest):
+        if "img1_1" in url:
+            raise lib.MeshyError("Meshy API 403: AccessDenied")
+        return real(self, url, dest)
+    monkeypatch.setattr(FakeClient, "download", dl)
+    lib.sync()
+    assert lib.get("img-1")["gone"] and lib.get("img-1")["expired"] is False   # 有图在本地，仍可用
+    FakeClient.downloads = []
+    lib.sync(full=True)
+    assert not any("img1" in u for u in FakeClient.downloads)
+
+
+def test_old_schema_forces_full_resync(env):
+    lib.sync()
+    lib._meta["schema"] = 1
+    pages = FakeClient.lists
+    lib.sync()
+    assert lib._meta["schema"] == lib.SCHEMA and FakeClient.lists > pages
