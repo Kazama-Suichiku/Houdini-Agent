@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 from typing import Any, Optional, Dict, Tuple
 
 try:
@@ -29,6 +30,7 @@ class DocOpsMixin:
     # 文档分页缓存：key = "category/node_type" → 完整纯文本
     _doc_page_cache: Dict[str, str] = {}
     _DOC_PAGE_SIZE = 2500  # 每页字符数
+    _help_down_until = 0.0  # 本地帮助服务器连不上时的冷却截止（monotonic）
 
     def _get_houdini_local_doc(self, node_type: str, category: str = "sop", page: int = 1) -> Tuple[bool, str]:
         """获取节点文档（多重降级策略，支持分页）
@@ -94,7 +96,7 @@ class DocOpsMixin:
         # 与 _paginate_doc 存的 key（用解析后的 category）不一致，永远 miss
         # 并重新整页下载。
         cache_key = f"{category}/{node_type}".lower()
-        if page > 1 and cache_key in self._doc_page_cache:
+        if cache_key in self._doc_page_cache:
             return True, self._paginate_doc(self._doc_page_cache[cache_key], node_type, category, page)
 
         # ---------- 策略 1: 本地帮助服务器 ----------
@@ -184,11 +186,7 @@ class DocOpsMixin:
     def _fetch_local_help(self, node_type: str, category: str, node_type_obj: Any, page: int = 1) -> Optional[str]:
         """从 Houdini 本地帮助服务器获取文档"""
         # 先检查分页缓存（避免重复请求）
-        cache_key = f"{category}/{node_type}".lower()
-        if cache_key in self._doc_page_cache and page > 1:
-            return self._paginate_doc(self._doc_page_cache[cache_key], node_type, category, page)
-
-        if not requests:
+        if not requests or time.monotonic() < DocOpsMixin._help_down_until:
             return None
         settings = read_settings()
         help_port = getattr(settings, "help_server_port", 48626)
@@ -212,18 +210,14 @@ class DocOpsMixin:
                 if text and len(text) > 50:
                     return self._paginate_doc(text, node_type, category, page)
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
-            pass  # 本地服务器不可用，降级到在线
+            # 本地服务器不可用：5 分钟内不再尝试，免得每次都白等超时
+            DocOpsMixin._help_down_until = time.monotonic() + 300
         except Exception as e:
             print(f"[MCP] 本地帮助获取失败: {e}")
         return None
 
     def _fetch_online_help(self, node_type: str, category: str, page: int = 1) -> Optional[str]:
         """从 SideFX 在线文档获取"""
-        # 先检查分页缓存
-        cache_key = f"{category}/{node_type}".lower()
-        if cache_key in self._doc_page_cache and page > 1:
-            return self._paginate_doc(self._doc_page_cache[cache_key], node_type, category, page)
-
         if not requests:
             return None
         base_url = "https://www.sidefx.com/docs/houdini/"
