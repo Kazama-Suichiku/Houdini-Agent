@@ -26,7 +26,8 @@ jobs:
       - name: Install test deps
         run: |
           python -m pip install --upgrade pip
-          pip install pytest requests markdown PySide6
+          # 与发布构建打进安装包的依赖一致（tools/build_cli_linux.sh 的 DEPS），外加测试和帮助站构建用的包
+          pip install pytest markdown PySide6 requests trafilatura PyYAML Pillow numpy beautifulsoup4 cryptography prompt_toolkit wcwidth
 
       - name: Run offline test suite
         env:

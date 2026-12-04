@@ -137,6 +137,8 @@ class StdioTransport:
 
     def start(self):
         env = dict(os.environ)
+        # MCP 规定 stdio 消息是 UTF-8；Python 写的服务器在英文等非 UTF-8 系统上默认按 ANSI 代码页输出，遇到中文直接崩
+        env.setdefault("PYTHONIOENCODING", "utf-8")
         for k, v in (self.cfg.get("env") or {}).items():
             env[str(k)] = str(v)
         cmd = _resolve_command(str(self.cfg["command"]), env)

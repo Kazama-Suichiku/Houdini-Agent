@@ -9,6 +9,7 @@ Skill 注册表 & 加载器（Agent Skills 开放标准：文件夹 + SKILL.md +
 渐进披露：系统提示只放 name + description；run_skill 才读正文与 references。
 """
 
+import json
 import os
 from typing import Dict, Any, Optional, List
 from pathlib import Path
@@ -49,17 +50,29 @@ def _parse_skill_md(path: Path):
         fm = yaml.safe_load(fm_text) or {}
     except ImportError:
         # 无 pyyaml：极简 fallback 解析（key: value / 缩进两格的子键）
+        def scalar(v):
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] == '"':
+                try:
+                    return json.loads(v)          # 双引号标量的转义规则与 JSON 一致（create_skill 就这样写）
+                except ValueError:
+                    return v[1:-1]
+            if len(v) >= 2 and v[0] == v[-1] == "'":
+                return v[1:-1].replace("''", "'")
+            return v
+
         cur = None
         for line in fm_text.splitlines():
             if not line.strip() or line.strip().startswith("#"):
                 continue
-            if line[:2] == "  " and cur is not None and ":" in line:
+            if line[:2] == "  " and isinstance(fm.get(cur), dict) and ":" in line:
                 k, _, v = line.strip().partition(":")
-                fm.setdefault(cur, {})[k.strip()] = v.strip().strip('"').strip("'")
+                fm[cur][k.strip()] = scalar(v)
             elif ":" in line:
                 k, _, v = line.partition(":")
                 cur = k.strip()
-                fm[cur] = v.strip().strip('"').strip("'")
+                # 「metadata:」这种值为空的键后面跟缩进子键，是映射
+                fm[cur] = scalar(v) if v.strip() else {}
     except Exception as e:
         return None, "frontmatter YAML 解析失败: %s" % e
     if not isinstance(fm, dict):
