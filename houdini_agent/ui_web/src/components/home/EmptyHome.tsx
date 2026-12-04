@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Box, Building2, Flame, Layers, Mountain, Sparkles, Sun, Wand2, X } from "lucide-react";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
-import { cx } from "../ui";
+import { BrandMark, cx } from "../ui";
 import { Composer } from "../composer/Composer";
 import { act, useQuery } from "../sidebar/rpc";
 import "./home.css";
@@ -61,7 +61,7 @@ export function EmptyHome() {
     <div className="home">
       <div className="home-inner">
         <h1 className="home-greet">
-          <HouGlyph />
+          <BrandMark size={34} className="home-glyph" />
           <span>{greeting(lang)}</span>
         </h1>
         <p className="home-sub">
@@ -112,13 +112,3 @@ export function EmptyHome() {
 }
 
 /** 本项目自绘的小标识：三个相连的节点（程序化网络的意象） */
-function HouGlyph() {
-  return (
-    <svg className="home-glyph" viewBox="0 0 32 32" aria-hidden>
-      <path d="M9 9 L23 9 M9 9 L16 23 M23 9 L16 23" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
-      <circle cx="9" cy="9" r="4" fill="currentColor" />
-      <circle cx="23" cy="9" r="4" fill="currentColor" />
-      <circle cx="16" cy="23" r="4" fill="currentColor" />
-    </svg>
-  );
-}

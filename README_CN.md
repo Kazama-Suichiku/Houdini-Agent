@@ -48,17 +48,16 @@
 | 提供商 | 模型（内置清单） | 说明 |
 |--------|------------------|------|
 | **DeepSeek** | `deepseek-v4-flash`、`deepseek-v4-pro`、`deepseek-v4-flash-vision-exp` | Key：`DEEPSEEK_API_KEY` |
-| **智谱 GLM** | `glm-4.7` | Key：`GLM_API_KEY` / `ZHIPU_API_KEY` |
 | **OpenAI** | `gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna`、`gpt-5.5` | Key：`OPENAI_API_KEY` |
-| **拼好饭**（中转） | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-sonnet-5`、`gpt-6.1-sol`、`gpt-6-sol`、`gpt-6-astra`、`grok-4.7`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-flashx`、`kiro-auto` | 一个中转 Key 使用 Claude / GPT / Grok / GLM：`DUOJIE_API_KEY` |
-| **OpenRouter** | 精选 17 个：Claude Opus/Sonnet/Haiku 5.5、Fable 5.1、Opus 5、GPT-6.1 Sol、GPT-6 Astra/Luna、GPT-5.6 Sol、Gemini 4 Argon、Gemini 3.8 Flash、DeepSeek V4.1 Flash / V4 Pro、GLM 5.3、Grok 4.7、Kimi K3、MiniMax M3 | Key：`OPENROUTER_API_KEY` |
+| **Duojie**（中转） | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-sonnet-5`、`gpt-6.1-sol`、`gpt-6-sol`、`gpt-6-astra`、`grok-4.7`、`kiro-auto` | 一个中转 Key 使用 Claude / GPT / Grok：`DUOJIE_API_KEY` |
+| **OpenRouter** | 精选 16 个：Claude Opus/Sonnet/Haiku 5.5、Fable 5.1、Opus 5、GPT-6.1 Sol、GPT-6 Astra/Luna、GPT-5.6 Sol、Gemini 4 Argon、Gemini 3.8 Flash、DeepSeek V4.1 Flash / V4 Pro、Grok 4.7、Kimi K3、MiniMax M3 | Key：`OPENROUTER_API_KEY` |
 | **ChatGPT 订阅** | GPT-6.2 / 6.1 / 6 / 5.6 / 5.5 系列（Codex） | 用 ChatGPT 账号登录，无需 API Key |
 | **Claude 订阅** | Claude Opus / Fable / Sonnet / Haiku 系列 | 用 Claude 账号登录。Anthropic 不允许第三方产品使用 Claude 订阅；界面会提示这一点，账号可能被拒绝或限制 |
 | **Google 反重力** | Gemini 4 / 3.8 / 3 系列及 Claude 模型 | 用 Google 账号登录 |
 | **自定义** | 任意 | 可添加多个自定义供应商，每个包含 Base URL、API Key、OpenAI 兼容或 Anthropic Messages 协议，以及自己的模型列表（每个模型可设上下文大小和是否支持视觉） |
 
 - **订阅** 通过本机 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 进程实现：程序自动下载（校验 sha256）、配置并托管在 `%LOCALAPPDATA%\HoudiniAgent\cpa\` 下。它只监听 `127.0.0.1` 并使用随机客户端 Key；OAuth 凭据只保存在本机。
-- **模型目录刷新** — 拼好饭、OpenRouter、OpenAI、DeepSeek、GLM 的模型列表从各自 `/v1/models` 拉取（只保留对话模型，缓存 6 小时；启动时若过期会后台静默刷新，也可在 设置 › 模型与 Provider 中手动刷新）。订阅模型列表从本机代理同步。没有网络或 Key 时使用内置清单。
+- **模型目录刷新** — Duojie、OpenRouter、OpenAI、DeepSeek 的模型列表从各自 `/v1/models` 拉取（只保留对话模型，缓存 6 小时；启动时若过期会后台静默刷新，也可在 设置 › 模型与 Provider 中手动刷新）。订阅模型列表从本机代理同步。没有网络或 Key 时使用内置清单。
 - API Key 读取上表中的环境变量（每个也接受带 `DCC_AI_` 前缀的名字），或在 设置 › 模型与 Provider 中填写，保存到 `config/houdini_ai.ini`。
 
 ### 视觉与图片
@@ -372,9 +371,9 @@ Skill 里写到的节点类型、参数名、HOM 调用和 VEX 函数由 `tests/
 ```
 Houdini-Agent/
 ├── launcher.py                  # 入口：启动独立程序
+├── hagent.py                    # 入口：命令行版（hagent）
 ├── VERSION                      # 程序版本号
 ├── HoudiniAgent.spec            # PyInstaller 配置（独立程序）
-├── build_houdini_agent_exe.ps1  # 用 PyInstaller 构建程序
 ├── build_installer.ps1          # PyInstaller + Inno Setup → dist_installer/HoudiniAgent-Setup-<版本>.exe
 ├── release.ps1                  # 构建并上传发布版本
 ├── installer/HoudiniAgent.iss   # Inno Setup 脚本（按用户安装，无需管理员）
@@ -454,12 +453,31 @@ Houdini-Agent/
 
 ```powershell
 [Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'sk-xxx', 'User')
-[Environment]::SetEnvironmentVariable('GLM_API_KEY', 'xxx.xxx', 'User')
 [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', 'sk-xxx', 'User')
 [Environment]::SetEnvironmentVariable('DUOJIE_API_KEY', 'xxx', 'User')
 [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', 'xxx', 'User')
 [Environment]::SetEnvironmentVariable('MESHY_API_KEY', 'msy_xxx', 'User')
 ```
+
+## 命令行版（hagent）
+
+`hagent` 在终端里驱动同一个 Agent，会话、登录、模型、模式和 Skill 都与桌面版共用。
+
+- **Windows** — 安装版自带 `hagent.exe`（安装向导里勾选 *Add the hagent command-line tool to PATH*），也可以单独下载 [HoudiniAgent-CLI-win64.zip](https://houdini-agent.com/download/HoudiniAgent-CLI-win64.zip)。
+- **Linux x86_64** — [HoudiniAgent-CLI-linux-x64.tar.gz](https://houdini-agent.com/download/HoudiniAgent-CLI-linux-x64.tar.gz) 自带 Python（需 glibc 2.28+），解压后运行 `./HoudiniAgent-CLI/install.sh`。
+- **源码** — `python hagent.py`。
+
+```bash
+hagent                                        # 交互模式，/help 查看斜杠命令
+hagent -p "/obj 下面有哪些节点" --mode Ask
+hagent -c -p "一共几个？" --output json         # 接着最近的会话，输出 JSON
+cat steps.txt | hagent                        # 管道喂入的每一行依次执行
+hagent instances                              # 不经过 AI，直接操作 Houdini
+hagent tool list_children '{"path": "/obj"}'
+hagent py "print(hou.hipFile.name())"
+```
+
+参数：`-p/--print`、`-c/--continue`、`-r/--resume ID`、`--mode Agent|Ask|Plan`、`--provider`、`--model`、`--effort`、`--image 路径`、`-y/--yes`、`--output text|json|stream-json`、`--wait-houdini 秒`、`-v`、`--no-color`。打包：`build_installer.ps1`（Windows，并通过 WSL 构建 Linux 包）或 `bash tools/build_cli_linux.sh`。
 
 ## 架构
 
@@ -613,7 +631,7 @@ Agent：[tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_ass
 - **v1.2.8** — **撤销快照修复**：修复容器节点撤销 — 子节点现在完全恢复，通过 `createNode` 传入 `run_init_scripts=False` 和 `load_contents=False` 阻止默认子节点创建，然后从快照递归恢复子节点。修复「全部撤销」创建重复节点 — 移除 `_undo_all_ops` 中冗余的双重执行。
 - **v1.2.7** — **PySide2 输入法支持**：在 `ChatInput` 中启用中文输入法 — 显式设置 `WA_InputMethodEnabled`，通过 `_ime_composing` 标志追踪输入法组合状态，防止 `keyPressEvent` 拦截输入法候选词确认。
 - **v1.2.6** — **流式内容修复**：修复多轮 Agent 循环内容粘连 — 保留流式管道中的纯换行 chunk，跨迭代自动注入 `\n\n` 分隔符。
-- **v1.2.5** — **README 与 Release 更新**：全面更新 README — 记录 Plan 模式（3 个工具：`create_plan`、`update_plan_step`、`ask_question`；交互式 PlanViewer 带 DAG 流程图）、大脑启发式长期记忆系统（5 个模块：记忆存储、Embedding、奖励引擎、反思模块、成长追踪器）、双语 i18n 系统，工具总数更新至 38+，扩展拼好饭模型列表（13 个模型覆盖 Claude、Gemini、GLM、Kimi、MiniMax、Qwen），更新项目结构含所有新文件，新增 Plan 模式、记忆系统和国际化架构章节。
+- **v1.2.5** — **README 与 Release 更新**：全面更新 README — 记录 Plan 模式（3 个工具：`create_plan`、`update_plan_step`、`ask_question`；交互式 PlanViewer 带 DAG 流程图）、大脑启发式长期记忆系统（5 个模块：记忆存储、Embedding、奖励引擎、反思模块、成长追踪器）、双语 i18n 系统，工具总数更新至 38+，扩展Duojie模型列表（13 个模型覆盖 Claude、Gemini、GLM、Kimi、MiniMax、Qwen），更新项目结构含所有新文件，新增 Plan 模式、记忆系统和国际化架构章节。
 - **v1.2.4** — **现代 UI：暖色调主题与紧凑布局**：视觉刷新 — CursorTheme 调色板转向暖卡其色调，药丸式开关样式。Header 和输入区域重新设计为紧凑单行布局。Provider/模型选择器、Web/Think 开关和溢出菜单合并为一行。隐藏按钮移入溢出菜单使界面更清爽。
 - **v1.2.3** — **双语 i18n 系统与温度调优**：完整国际化 — `i18n.py` 模块含 `tr()` 函数，800+ 条中英文翻译。溢出菜单中语言切换，即时重译 UI（Header、输入区域、会话标签、系统提示词）。语言偏好通过 QSettings 持久化。针对不同提供商和模型的 Temperature 参数调优。
 - **v1.2.2** — **Anthropic Messages 协议适配层与 Think 开关生效**：为 Duojie 的 GLM-4.7、GLM-5 模型新增完整 Anthropic Messages API 兼容层 — 消息格式转换（system 提取、多模态图片转换、tool_use/tool_result 块、严格角色交替）、工具定义转换（OpenAI function → Anthropic input_schema）、流式 SSE 解析器（支持 thinking/text/tool_use delta）、非流式回退。新增 `DUOJIE_ANTHROPIC_API_URL` 端点和 `_DUOJIE_ANTHROPIC_MODELS` 注册表实现自动协议路由。**Think 开关真正生效**：`_think_enabled` 标志控制 `<think>` 块内容和原生 `reasoning_content` 是否显示 — 关闭 Think 时静默丢弃思考内容，不再显示。适用于 XML `<think>` 标签解析和原生推理字段（`reasoning_content`、`thinking_content`、`reasoning`）。**思考字段统一**：OpenAI 协议分支现在检查 3 种可能的思考内容字段名，兼容不同提供商。**新增模型**：`glm-4.7`、`glm-5` 加入 Duojie 提供商，200K 上下文，支持提示缓存。
@@ -628,10 +646,10 @@ Agent：[tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_ass
 - **v1.0.4** — **Mixin 架构拆分**：`ai_tab.py` 拆分为 5 个聚焦的 Mixin 模块（`HeaderMixin`、`InputAreaMixin`、`ChatViewMixin`、`AgentRunnerMixin`、`SessionManagerMixin`），提升可维护性。**NetworkBox 工具**：新增 3 个工具 — `create_network_box`（语义颜色预设：input 蓝/processing 绿/deform 橙/output 红/simulation 紫/utility 灰，可直接包含节点）、`add_nodes_to_box`、`list_network_boxes`；`get_network_structure` 增强支持 `box_name` 钻入模式和概览模式（自动折叠 box 节省 Token）。**NetworkBox 分组规范**：系统提示词要求 AI 在每个逻辑阶段完成后将节点打包到 NetworkBox 中（每组至少 6 个节点），并提供层级导航准则。**确认模式**：`AgentRunnerMixin` 为破坏性工具（创建/删除/修改）添加执行前确认对话框。**思考区块重构**：`ThinkingSection` 从 `QLabel` 切换为 `QPlainTextEdit`，自带滚动条和动态高度计算（与 `ChatInput` 同方案），最大高度 400px。**脉冲指示器**：`PulseIndicator` 动画透明度脉冲圆点，表示"进行中"状态。**工具状态栏**：`ToolStatusBar` 在输入框下方实时显示工具执行状态。**节点补全弹窗**：`NodeCompleterPopup` 支持 `@` 提及自动补全节点路径。**更新器重构**：改用 GitHub Releases API（而非基于 branch 的 VERSION 文件检查），缓存 `zipball_url`。**训练数据导出**：支持多模态消息内容提取（剥离图片，保留 list 格式中的文本）。**模块重载**：所有 Mixin 模块加入重载列表；`MainWindow` 引用重载后刷新；旧窗口调用 `deleteLater()` 干净销毁。
 - **v1.0.3** — **Agent / Ask 模式**：输入区域下方 Radio 风格切换 — Agent 模式拥有全部工具权限；Ask 模式限制为只读/查询工具，带白名单守卫和系统提示词约束。**Undo All / Keep All**：批量操作栏追踪所有待确认的节点/参数变更，"Undo All" 按逆序撤销，"Keep All" 一键全部确认。**深度思考框架**：`<think>` 标签现在要求结构化 6 步流程（理解→现状→方案→决策→计划→风险），附带明确的思考原则。**自动更新器**：`VERSION` 文件用于语义版本追踪；启动时静默检查 GitHub；一键下载+覆盖+重启，带进度对话框；更新时保留 `config/`、`cache/`、`trainData/`。`tools_override` 参数支持模式级工具过滤。ParamDiff 默认展开。参数值未变时跳过 undo 快照。
 - **v1.0.2** — **参数 Diff UI**：`set_node_parameter` 显示内联红绿 diff（标量值）和可折叠统一 diff（多行 VEX 代码），支持一键撤销恢复旧值（标量/元组/表达式）。**用户消息折叠**：超过 2 行的消息自动折叠，点击展开/收起。**场景感知 RAG**：用选中节点类型增强检索查询，根据对话长度动态调整注入量（400/800/1200 字符）。**持久化 HTTP Session**：连接池复用，消除每轮 TLS 握手开销。**预编译正则**：XML 标签清洗模式类级编译一次。**消息清洗脏标志**：无新 tool 消息时跳过 O(n) 遍历。**去除工具间延迟**：Houdini 工具执行之间不再 sleep。
-- **v1.0.1** — **图片放大预览**：点击缩略图弹出全尺寸查看窗口。**`<think>` 标签强制规则升级**：系统提示词将缺失标签视为格式违规；工具执行后的后续回复同样要求标签。**健壮的 usage 解析**：统一处理 DeepSeek、OpenAI、Anthropic 和 Factory/拼好饭中转的缓存命中/未命中/写入指标（含首次诊断输出）。**精确节点路径提取**：`_extract_node_paths` 按工具类型使用专用正则，避免提取父网络等上下文路径。**多模态 Token 计算**：图片按 ~765 Token 估算，预算跟踪更准确。**Duojie 思考模式**：弃用 `reasoningEffort` 参数（实测无效），改为纯 `<think>` 标签提示。工具 Schema：数组参数值增加 `items` 类型提示。
+- **v1.0.1** — **图片放大预览**：点击缩略图弹出全尺寸查看窗口。**`<think>` 标签强制规则升级**：系统提示词将缺失标签视为格式违规；工具执行后的后续回复同样要求标签。**健壮的 usage 解析**：统一处理 DeepSeek、OpenAI、Anthropic 和 Factory/Duojie中转的缓存命中/未命中/写入指标（含首次诊断输出）。**精确节点路径提取**：`_extract_node_paths` 按工具类型使用专用正则，避免提取父网络等上下文路径。**多模态 Token 计算**：图片按 ~765 Token 估算，预算跟踪更准确。**Duojie 思考模式**：弃用 `reasoningEffort` 参数（实测无效），改为纯 `<think>` 标签提示。工具 Schema：数组参数值增加 `items` 类型提示。
 - **v1.0.0** — **图片/多模态输入**：支持粘贴/拖拽/文件选择器附加图片，发送前缩略图预览，模型视觉能力自动检测。**Wrangle run_over 指导**：系统提示词新增 VEX 执行上下文选择规则（防止错误的 run_over 模式）。**新增模型**：`gpt-5.3-codex`、`claude-opus-4-6-normal`、`claude-opus-4-6-kiro`。**代理 tool_call 修复**：健壮拆分中转服务拼接的 `{...}{...}` arguments。**旧模块清理**：启动时自动清理 `HOUDINI_HIP_MANAGER` 残留模块。
 - **v0.6.1** *(dev)* — 可点击节点路径、Token 费用追踪（tiktoken + 按模型计费）、Token 分析面板、参数智能纠错提示、`verify_and_summarize` 优化（内置网络检查）、重复调用去重、文档查阅建议、连接指数退避重试、模型默认值更新（GLM-4.7、GPT-5.2、Gemini-3-Pro）
-- **v0.6.0** *(dev)* — **Houdini Agent**：原生工具链、按轮次上下文裁剪、合并 `get_node_details` 到 `get_node_parameters`、Skill 系统（8 个分析脚本）、`execute_shell` 工具、本地文档 RAG、拼好饭/Ollama 提供商、多会话标签页、线程安全工具分发、连接重试逻辑
+- **v0.6.0** *(dev)* — **Houdini Agent**：原生工具链、按轮次上下文裁剪、合并 `get_node_details` 到 `get_node_parameters`、Skill 系统（8 个分析脚本）、`execute_shell` 工具、本地文档 RAG、Duojie/Ollama 提供商、多会话标签页、线程安全工具分发、连接重试逻辑
 - **v0.5.0** *(dev)* — 深色 UI 大更新：深色主题、可折叠区块、停止按钮、自动上下文压缩、代码高亮
 - **v0.4.0** *(dev)* — Agent 模式：多轮工具调用、GLM-4 支持
 - **v0.3.0** *(dev)* — 精简为纯 Houdini 工具

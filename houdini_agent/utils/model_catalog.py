@@ -8,10 +8,10 @@
   是人工维护的目录（离线永远可用，顺序即推荐顺序，OpenRouter 保持精挑清单）。
 - **自动拉新**：``fetch_provider_models`` / ``refresh_provider`` / ``refresh_all`` 用
   stdlib ``urllib.request``（不引入 requests）拉取各 provider 的 ``/v1/models``，
-  经 ``is_chat_model`` 过滤掉图片生成 / 语音 / 嵌入等非对话模型后，
+  经 ``is_chat_model`` 过滤掉图片生成 / 语音 / 嵌入等非对话模型与不支持的 GLM 系后，
   连同元数据（context / vision）写入 ``<config>/model_catalog.json``，TTL 6 小时。
   任何失败（缺 key、网络异常、非 200、JSON 坏、data 为空）都静默返回 ``None``，绝不抛异常。
-- **merge 策略**（duojie / openai / deepseek / glm）：缓存里有 live 清单时，
+- **merge 策略**（duojie / openai / deepseek）：缓存里有 live 清单时，
   存活的静态项保持原顺序在前，新发现的模型按字母序追加，已下线的静态项被剔除；
   无缓存或拉取失败则原样回退静态表。
 - **enrich 策略**（openrouter）：始终返回人工挑选的静态顺序（455 条 live 不直接铺开），
@@ -44,17 +44,17 @@ MODEL_CATALOG_TTL_SECONDS = 6 * 3600
 
 STATIC_MODELS: Dict[str, List[str]] = {
     # 2026-11 对齐 /v1/models 实测：kimi-k3 / deepseek-v4-pro / deepseek-v4.1-flash 已下线；
-    # 新增 glm-5.3-flashx 与 kiro-auto（新模型一律追加在人工清单末尾，保留原有顺序）
+    # 新增 kiro-auto（新模型一律追加在人工清单末尾，保留原有顺序）
     "duojie": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5",
                "gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra",
-               "grok-4.7", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "kiro-auto"],
+               "grok-4.7", "kiro-auto"],
     # OpenRouter 必须保留人工精挑的顺序，不能直接铺 455 条 live 数据
     "openrouter": ["anthropic/claude-opus-5.5", "anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5",
                    "anthropic/claude-fable-5.1", "anthropic/claude-opus-5",
                    "openai/gpt-6.1-sol", "openai/gpt-6-astra", "openai/gpt-6-luna", "openai/gpt-5.6-sol",
                    "google/gemini-4-argon", "google/gemini-3.8-flash",
                    "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4-pro",
-                   "z-ai/glm-5.3", "x-ai/grok-4.7", "moonshotai/kimi-k3", "minimax/minimax-m3"],
+                   "x-ai/grok-4.7", "moonshotai/kimi-k3", "minimax/minimax-m3"],
     "openai": ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"],
     # ChatGPT 订阅（本机 CPA + Codex OAuth）；实际列表由 subscription 模块单独刷新，这里只做兜底
     "codex": ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra",
@@ -72,7 +72,6 @@ STATIC_MODELS: Dict[str, List[str]] = {
                     "claude-opus-4-6-thinking", "claude-sonnet-4-6",
                     "gpt-oss-120b-medium"],
     "deepseek": ["deepseek-v4-flash", "deepseek-v4-pro", "deepseek-v4-flash-vision-exp"],
-    "glm": ["glm-4.7"],
     "custom": [],
 }
 
@@ -83,7 +82,7 @@ STATIC_CONTEXT: Dict[str, int] = {
     "claude-opus-5-5": 200000, "claude-sonnet-5-5": 200000, "claude-sonnet-5": 200000,
     "gpt-6.1-sol": 1000000, "gpt-6-sol": 1000000, "gpt-6-astra": 1000000,
     "kimi-k3": 1048576, "grok-4.7": 500000,
-    "glm-5.3": 1048576, "glm-5.3-flash": 1048576, "deepseek-v4.1-flash": 1048576,
+    "deepseek-v4.1-flash": 1048576,
     # OpenAI 直连
     "gpt-5.6-sol": 1000000, "gpt-5.6-terra": 1000000, "gpt-5.6-luna": 1000000, "gpt-5.5": 1000000,
     # OpenRouter
@@ -93,30 +92,26 @@ STATIC_CONTEXT: Dict[str, int] = {
     "openai/gpt-6-astra": 1050000, "openai/gpt-6-luna": 1050000,
     "openai/gpt-5.6-sol": 1050000, "google/gemini-4-argon": 1048576,
     "google/gemini-3.8-flash": 1048576, "deepseek/deepseek-v4.1-flash": 1048576,
-    "deepseek/deepseek-v4-pro": 1048576, "z-ai/glm-5.3": 1048576,
+    "deepseek/deepseek-v4-pro": 1048576,
     "x-ai/grok-4.7": 500000, "moonshotai/kimi-k3": 1048576,
     "minimax/minimax-m3": 1048576,
     # DeepSeek 直连（deepseek-v4-pro 也在 Duojie 上）
     "deepseek-v4-flash": 1048576, "deepseek-v4-pro": 1048576, "deepseek-v4-flash-vision-exp": 1048576,
-    # GLM 直连
-    "glm-4.7": 200000,
     # 2026-11 新增目录条目
-    "glm-5.3-flashx": 1048576,
     "kiro-auto": 200000,  # Claude 系路由模型，沿用其它 Claude 条目的保守 200K 约定
     "claude-fable-5-2": 1000000, "anthropic/claude-fable-5.2": 1000000,
     "gpt-6.2-sol": 1050000, "gpt-6.2-astra": 1050000, "gpt-6.1-terra": 1050000,
 }
 
-# 现有 VISION_MODELS + 新增 glm-5.3-flashx / kiro-auto
+# 现有 VISION_MODELS + 新增 kiro-auto
 STATIC_VISION: Set[str] = {
     # Duojie
     "claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5",
     "gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra",
-    "kimi-k3", "grok-4.7", "glm-5.3-flash", "deepseek-v4.1-flash",
-    "glm-5.3-flashx", "kiro-auto",
+    "kimi-k3", "grok-4.7", "deepseek-v4.1-flash", "kiro-auto",
     # OpenAI 直连
     "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5",
-    # OpenRouter（glm-5.3 与 deepseek-v4-pro 仅支持文本；DeepSeek 仅 Flash / Vision 路线支持图片输入）
+    # OpenRouter（deepseek-v4-pro 仅支持文本；DeepSeek 仅 Flash / Vision 路线支持图片输入）
     "anthropic/claude-opus-5.5", "anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5",
     "anthropic/claude-fable-5.1", "anthropic/claude-opus-5",
     "openai/gpt-6.1-sol", "openai/gpt-6-astra", "openai/gpt-6-luna", "openai/gpt-5.6-sol",
@@ -137,8 +132,6 @@ STATIC_FEATURES: Dict[str, Dict[str, bool]] = {
     "deepseek-v4-flash":            dict(_FEAT_VIS),
     "deepseek-v4-pro":              dict(_FEAT_TXT),
     "deepseek-v4-flash-vision-exp": dict(_FEAT_VIS),
-    # GLM
-    "glm-4.7":                      dict(_FEAT_TXT),
     # OpenAI
     "gpt-5.6-sol":                  dict(_FEAT_VIS),
     "gpt-5.6-terra":                dict(_FEAT_VIS),
@@ -155,10 +148,6 @@ STATIC_FEATURES: Dict[str, Dict[str, bool]] = {
     # Duojie - Kimi / Grok
     "kimi-k3":                      dict(_FEAT_VIS),
     "grok-4.7":                     dict(_FEAT_VIS),
-    # Duojie - GLM
-    "glm-5.3":                      dict(_FEAT_TXT),
-    "glm-5.3-flash":                dict(_FEAT_VIS),
-    "glm-5.3-flashx":               dict(_FEAT_VIS),
     # Duojie - Kiro（Claude 系路由）
     "kiro-auto":                    dict(_FEAT_VIS),
     # Duojie - DeepSeek
@@ -177,7 +166,6 @@ STATIC_FEATURES: Dict[str, Dict[str, bool]] = {
     "google/gemini-3.8-flash":             dict(_FEAT_VIS),
     "deepseek/deepseek-v4.1-flash":        dict(_FEAT_VIS),
     "deepseek/deepseek-v4-pro":            dict(_FEAT_TXT),
-    "z-ai/glm-5.3":                        dict(_FEAT_TXT),
     "x-ai/grok-4.7":                       dict(_FEAT_VIS),
     "moonshotai/kimi-k3":                  dict(_FEAT_VIS),
     "minimax/minimax-m3":                  dict(_FEAT_VIS),
@@ -210,12 +198,6 @@ PROVIDER_SOURCES: Dict[str, Dict[str, Any]] = {
         "policy": "merge",
         "auth_required": True,
     },
-    "glm": {
-        "models_url": "https://open.bigmodel.cn/api/paas/v4/models",
-        "key_provider": "glm",
-        "policy": "merge",
-        "auth_required": True,
-    },
     # codex / claude_sub（订阅侧由 subscription 模块单独刷新）与 custom 不做网络拉取，故不在注册表内
 }
 
@@ -226,7 +208,7 @@ _CHAT_ENDPOINTS = frozenset(
     {"openai", "anthropic", "gemini", "openai-response", "openai-response-compact"})
 
 # 非对话模型家族：词边界 + 忽略大小写匹配（embedding 放在 embed 前，保证回退正确；
-# 注意 "flash" 不在排除列表——glm-5.3-flash / glm-5.3-flashx 是对话模型）
+# 注意 "flash" 不在排除列表——gemini-3.8-flash 等是对话模型）
 _NON_CHAT_FAMILIES: Tuple[str, ...] = (
     "gpt-image", "dall-e", "flux", "stable-diffusion", "sdxl",
     "whisper", "tts", "embedding", "embed", "rerank", "moderation",
@@ -234,6 +216,16 @@ _NON_CHAT_FAMILIES: Tuple[str, ...] = (
 )
 _NON_CHAT_RE = re.compile(
     r"\b(?:%s)\b" % "|".join(re.escape(f) for f in _NON_CHAT_FAMILIES), re.IGNORECASE)
+
+# 不支持的模型家族：id 含该子串（忽略大小写）的模型一律不进入目录（GLM 系不受支持）
+_UNSUPPORTED_SUBSTRINGS: Tuple[str, ...] = ("glm",)
+
+
+def is_supported_model(model_id: str) -> bool:
+    """模型是否属于本产品支持的家族（GLM 系一律排除）。"""
+    low = str(model_id or "").lower()
+    return not any(s in low for s in _UNSUPPORTED_SUBSTRINGS)
+
 
 # OpenRouter 变体后缀：:batch / :thinking 排除，:free 保留
 _EXCLUDED_VARIANT_SUFFIXES = (":batch", ":thinking")
@@ -246,7 +238,8 @@ def is_chat_model(model_id: str, supported_endpoint_types: Optional[List[str]] =
     1. ``supported_endpoint_types`` 非空时，必须与支持的对话 endpoint 集合有交集；
     2. 无论如何都按「词边界 + 忽略大小写」排除图片/语音/嵌入等非对话家族；
     3. 排除 OpenRouter 变体后缀 ``:batch`` / ``:thinking``（保留 ``:free``）；
-    4. 空 id / 纯空白返回 False。
+    4. 排除不支持的家族（id 含 ``glm``）；
+    5. 空 id / 纯空白返回 False。
     """
     mid = str(model_id or "").strip()
     if not mid:
@@ -259,7 +252,7 @@ def is_chat_model(model_id: str, supported_endpoint_types: Optional[List[str]] =
         return False
     if _NON_CHAT_RE.search(mid):
         return False
-    return True
+    return is_supported_model(mid)
 
 
 # ------------------------------------------------------------------ key 解析（纯函数，测试可 monkeypatch 环境变量）
@@ -268,14 +261,12 @@ _ENV_KEY_VARS: Dict[str, List[str]] = {
     "duojie": ["DUOJIE_API_KEY", "DCC_AI_DUOJIE_API_KEY"],
     "openai": ["OPENAI_API_KEY"],
     "deepseek": ["DEEPSEEK_API_KEY"],
-    "glm": ["GLM_API_KEY", "ZHIPU_API_KEY"],
     "openrouter": ["OPENROUTER_API_KEY"],
 }
 _INI_KEY_FIELDS: Dict[str, str] = {
     "duojie": "duojie_api_key",
     "openai": "openai_api_key",
     "deepseek": "deepseek_api_key",
-    "glm": "glm_api_key",
     "openrouter": "openrouter_api_key",
 }
 
@@ -518,7 +509,7 @@ def merged_models(provider: str, cache_path: Optional[str] = None) -> List[str]:
     live = _cache_entry(load_cache(cache_path), provider).get("models")
     if not isinstance(live, list) or not live:
         return list(static)
-    live_ids = [m for m in live if isinstance(m, str) and m]
+    live_ids = [m for m in live if isinstance(m, str) and m and is_supported_model(m)]
     if not live_ids:
         return list(static)
     live_set = set(live_ids)
@@ -551,7 +542,7 @@ def provider_model_ids(provider: str, cache_path: Optional[str] = None) -> List[
 # 家族推断：按顺序子串匹配（gpt-6 必须在 gpt-5 之前检查）
 _FAMILY_CONTEXT: List[Tuple[str, int]] = [
     ("claude", 200000), ("gpt-6", 1050000), ("gpt-5", 1000000),
-    ("gemini", 1048576), ("deepseek", 1048576), ("glm", 1048576),
+    ("gemini", 1048576), ("deepseek", 1048576),
     ("grok", 500000), ("kimi", 1048576), ("minimax", 1048576),
 ]
 _FAMILY_VISION: Tuple[str, ...] = ("claude", "gpt", "gemini", "grok", "kimi", "minimax", "fable")
@@ -595,8 +586,6 @@ def supports_vision(model: str, provider: Optional[str] = None,
     if isinstance(static_feat, dict) and "supports_vision" in static_feat:
         return bool(static_feat["supports_vision"])
     low = mid.lower()
-    if "glm" in low:
-        return False
     if "deepseek" in low or (provider and str(provider).lower() == "deepseek"):
         # DeepSeek 仅明确的 Flash / Vision / VL 模型支持视觉；Pro / Chat / Reasoner 一律仅文本
         if any(k in low for k in ("pro", "reasoner", "chat", "coder")):

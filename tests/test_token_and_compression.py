@@ -125,7 +125,6 @@ def test_newest_models_match_pricing():
         'gpt-6.1-terra',
         'gemini-4-neon-xhigh',
         'gemini-4-hydrogen-xhigh',
-        'glm-5.3-flashx',
         'kiro-auto',
     ):
         assert _match_pricing(model) is not _DEFAULT_PRICING, model

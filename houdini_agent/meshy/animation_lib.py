@@ -47,10 +47,6 @@ def _load():
     return _CACHE
 
 
-def all_actions():
-    return list(_load().get("actions", []))
-
-
 def id_range():
     r = _load().get("id_range", [0, 696])
     return int(r[0]), int(r[1])
@@ -64,14 +60,6 @@ def verified_max_id():
         return int(_load().get("verified_max_id", 0) or 0)
     except (TypeError, ValueError):
         return 0
-
-
-def get_by_id(action_id):
-    aid = int(action_id)
-    for a in _load().get("actions", []):
-        if a.get("id") == aid:
-            return dict(a)
-    return None
 
 
 # 中/英意图 -> 用于匹配动作名的关键词。命中后给对应动作加权。

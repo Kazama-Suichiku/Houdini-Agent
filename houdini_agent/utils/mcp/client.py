@@ -46,41 +46,12 @@ except ImportError:
     print("[MCP Client] DocRAG 模块未找到，本地文档检索功能不可用")
 
 # 导入 Skill 系统
-HAS_SKILLS = False
-_list_skills = None   # type: ignore
-_run_skill = None     # type: ignore
 try:
     from ...skills import list_skills as _list_skills, run_skill as _run_skill
     HAS_SKILLS = True
-except (ImportError, ValueError, SystemError):
-    pass
-
-if not HAS_SKILLS:
-    try:
-        import importlib
-        _skills_mod = importlib.import_module('houdini_agent.skills')
-        _list_skills = _skills_mod.list_skills
-        _run_skill = _skills_mod.run_skill
-        HAS_SKILLS = True
-    except Exception:
-        pass
-
-if not HAS_SKILLS:
-    # 最后尝试：基于文件路径直接导入
-    try:
-        import importlib.util
-        _skills_init = Path(__file__).parent.parent.parent / 'skills' / '__init__.py'
-        if _skills_init.exists():
-            _spec = importlib.util.spec_from_file_location('houdini_skills', str(_skills_init))
-            _skills_mod = importlib.util.module_from_spec(_spec)
-            _spec.loader.exec_module(_skills_mod)
-            _list_skills = _skills_mod.list_skills
-            _run_skill = _skills_mod.run_skill
-            HAS_SKILLS = True
-    except Exception:
-        pass
-
-if not HAS_SKILLS:
+except ImportError:
+    _list_skills = _run_skill = None  # type: ignore
+    HAS_SKILLS = False
     print("[MCP Client] Skill 系统未加载，run_skill/list_skills 不可用")
 
 from .tools.network_inspect import NetworkInspectMixin
@@ -101,7 +72,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
     _node_types_cache: Optional[Dict[str, List[str]]] = None  # {category: [type_names]}
     _node_types_cache_time: float = 0  # 缓存时间
     _common_node_inputs_cache: Dict[str, str] = {}  # 常见节点输入信息缓存
-    _ats_cache: Dict[str, Dict[str, Any]] = {}  # ATS缓存: {node_type_key: ats_data}
 
     # perfMon 性能分析：当前活跃的 profile 对象
     _active_perf_profile: Any = None

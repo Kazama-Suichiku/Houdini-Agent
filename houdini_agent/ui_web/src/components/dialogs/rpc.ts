@@ -23,17 +23,6 @@ export async function rpcSafe<T = any>(fallback: T, method: string, ...args: unk
   }
 }
 
-/** 部分 Slot 返回 JSON 字符串（starterMeshy / starterHou …），统一解析 */
-export function parseJson<T>(v: unknown, fallback: T): T {
-  if (v && typeof v === "object") return v as T;
-  if (typeof v !== "string" || !v) return fallback;
-  try {
-    return JSON.parse(v) as T;
-  } catch {
-    return fallback;
-  }
-}
-
 /**
  * 读取型 Slot 的数据钩子。signals：收到这些 Controller 信号时重拉；deps：依赖变化时重拉。
  * enabled=false 时不拉（弹窗未打开时省调用）。

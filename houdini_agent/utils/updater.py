@@ -4,7 +4,7 @@ Houdini Agent - 自动更新模块
 
 检查新版本：优先读官网的版本清单 latest.json（国内可访问、无 API 限流，且与官网
 安装包同步发布），失败再退回 GitHub Releases API。打包版下载新安装包并校验
-大小 / sha256 后静默安装；源码模式（Houdini 内旧界面）下载源码覆盖。
+大小 / sha256 后静默安装。
 
 线程安全：check / download / apply 均可在后台线程调用，
 UI 回调通过 Qt Signal 回到主线程。
@@ -19,7 +19,6 @@ import hashlib
 import shutil
 import threading
 import zipfile
-import tempfile
 from pathlib import Path
 from houdini_agent.utils.app_dirs import data_root
 from typing import Optional, Tuple
@@ -66,15 +65,6 @@ def _user_state_dir() -> Path:
 # 更新检查缓存（GitHub ETag + release 数据 + 官网清单）。以前放在安装目录的 cache/ 下，
 # 装在 Program Files 时写不进去，缓存永远为空。
 _ETAG_CACHE_FILE = _user_state_dir() / "update_cache.json"
-
-# 更新时需要保留（不覆盖）的路径
-_PRESERVE_PATHS = frozenset({
-    "config",           # 用户 API key 等配置
-    "cache",            # 对话缓存、文档索引
-    "trainData",        # 训练数据
-    ".git",             # git 仓库
-})
-
 
 # ==========================================================
 # 版本工具
@@ -141,10 +131,6 @@ def _save_etag_cache(data: dict):
 # ==========================================================
 # 检查更新
 # ==========================================================
-
-# 模块级缓存：最新版源码包地址（check_update 写入，download_and_apply 读取）
-_cached_zipball_url: str = ""
-
 
 def _requests():
     try:
@@ -271,7 +257,6 @@ def _release_version(data) -> str:
 
 
 def _fill_from_manifest(result, m):
-    global _cached_zipball_url
     result["remote_version"] = m["version"].strip().lstrip("vV")
     result["release_name"] = m.get("name") or ("v" + result["remote_version"])
     result["release_notes"] = _first_line(m.get("notes", ""))
@@ -285,16 +270,13 @@ def _fill_from_manifest(result, m):
         result["check_interval_hours"] = min(max(hrs, 0.25), 24.0)
     if m.get("auto_update") is False:
         result["auto_update"] = False
-    _cached_zipball_url = m.get("source_zip") or _cached_zipball_url
 
 
 def _fill_from_release(result, data):
-    global _cached_zipball_url
     result["remote_version"] = _release_version(data)
     result["release_name"] = data.get("name", "") or data.get("tag_name", "")
     result["release_notes"] = _first_line(data.get("body", ""))
     result["source"] = "github"
-    _cached_zipball_url = data.get("zipball_url", "") or _cached_zipball_url
 
 
 def check_update(timeout: float = 8.0) -> dict:
@@ -1641,134 +1623,3 @@ def install_watch_step(window_visible: bool, exit_code):
     if exit_code in (2, 5):
         return "failed", "安装已取消（可能拒绝了管理员授权）"
     return "failed", "安装程序异常退出（退出码 %s）" % exit_code
-
-
-# ==========================================================
-# 下载 & 应用更新（旧版：源码树覆盖，仅供 Houdini 内源码模式）
-# ==========================================================
-
-def download_and_apply(progress_callback=None) -> dict:
-    """下载最新 Release 版本并覆盖本地文件
-    
-    必须先调用 check_update() 以缓存 zipball_url。
-    
-    Args:
-        progress_callback: 可选回调 (stage: str, percent: int) -> None
-            stage: 'downloading' | 'extracting' | 'applying' | 'done'
-            percent: 0-100
-    
-    Returns:
-        {'success': bool, 'error': str, 'updated_files': int}
-    """
-    global _cached_zipball_url
-    
-    def _progress(stage: str, pct: int):
-        if progress_callback:
-            try:
-                progress_callback(stage, pct)
-            except Exception:
-                pass
-    
-    if not _cached_zipball_url:
-        return {'success': False, 'error': '未找到下载地址，请先检查更新', 'updated_files': 0}
-    
-    try:
-        import requests  # type: ignore
-    except ImportError:
-        lib_dir = str(_PROJECT_ROOT / "lib")
-        if lib_dir not in sys.path:
-            sys.path.insert(0, lib_dir)
-        import requests  # type: ignore
-    
-    tmp_dir = None
-    try:
-        # ---- 1. 下载 Release ZIP ----
-        _progress('downloading', 0)
-        resp = requests.get(_cached_zipball_url, stream=True, timeout=60)
-        resp.raise_for_status()
-        
-        total_size = int(resp.headers.get('content-length', 0))
-        
-        tmp_dir = tempfile.mkdtemp(prefix="houdini_agent_update_")
-        zip_path = os.path.join(tmp_dir, "update.zip")
-        
-        downloaded = 0
-        with open(zip_path, 'wb') as f:
-            for chunk in resp.iter_content(chunk_size=8192):
-                if chunk:
-                    f.write(chunk)
-                    downloaded += len(chunk)
-                    if total_size > 0:
-                        _progress('downloading', min(95, int(downloaded / total_size * 95)))
-        
-        _progress('downloading', 100)
-        
-        # ---- 2. 解压 ----
-        _progress('extracting', 0)
-        extract_dir = os.path.join(tmp_dir, "extracted")
-        with zipfile.ZipFile(zip_path, 'r') as zf:
-            zf.extractall(extract_dir)
-        _progress('extracting', 100)
-        
-        # GitHub ZIP 解压后有一个顶层目录，如 Houdini-Agent-main/
-        entries = os.listdir(extract_dir)
-        if len(entries) == 1 and os.path.isdir(os.path.join(extract_dir, entries[0])):
-            source_root = os.path.join(extract_dir, entries[0])
-        else:
-            source_root = extract_dir
-        
-        # ---- 3. 覆盖文件 ----
-        _progress('applying', 0)
-        updated_count = 0
-        target_root = str(_PROJECT_ROOT)
-        
-        for dirpath, dirnames, filenames in os.walk(source_root):
-            # 计算相对路径
-            rel_dir = os.path.relpath(dirpath, source_root)
-            
-            # 跳过需要保留的目录
-            top_dir = rel_dir.split(os.sep)[0] if rel_dir != '.' else ''
-            if top_dir in _PRESERVE_PATHS:
-                continue
-            
-            # 过滤子目录（不递归进入需要保留的目录）
-            dirnames[:] = [d for d in dirnames if d not in _PRESERVE_PATHS]
-            
-            # 确保目标目录存在
-            target_dir = os.path.join(target_root, rel_dir) if rel_dir != '.' else target_root
-            os.makedirs(target_dir, exist_ok=True)
-            
-            for fname in filenames:
-                src_file = os.path.join(dirpath, fname)
-                dst_file = os.path.join(target_dir, fname)
-                
-                try:
-                    shutil.copy2(src_file, dst_file)
-                    updated_count += 1
-                except PermissionError:
-                    # .pyd / .dll 可能被锁定，跳过
-                    pass
-                except Exception:
-                    pass
-        
-        _progress('applying', 100)
-        _progress('done', 100)
-        
-        return {'success': True, 'error': '', 'updated_files': updated_count}
-        
-    except Exception as e:
-        return {'success': False, 'error': str(e), 'updated_files': 0}
-    
-    finally:
-        # 清理临时目录
-        if tmp_dir and os.path.exists(tmp_dir):
-            try:
-                shutil.rmtree(tmp_dir, ignore_errors=True)
-            except Exception:
-                pass
-
-
-# ==========================================================
-# 重启插件
-# ==========================================================
-

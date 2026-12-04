@@ -1,25 +1,9 @@
 # -*- coding: utf-8 -*-
 import os
-import sys
 import re
 from typing import Optional
 
 from shared.common_utils import load_config, save_config
-
-# 强制使用本地 lib 目录中的依赖库（与 ai_client.py 一致，保证 mixin 模块自洽）
-_lib_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'lib')
-if os.path.exists(_lib_path):
-    if _lib_path in sys.path:
-        sys.path.remove(_lib_path)
-    sys.path.insert(0, _lib_path)
-
-# 导入 requests（这些方法原属 ai_client.py，依赖模块级 requests / HAS_REQUESTS）
-HAS_REQUESTS = False
-try:
-    import requests
-    HAS_REQUESTS = True
-except ImportError:
-    pass
 
 
 class AIClientProvidersMixin:
@@ -27,14 +11,12 @@ class AIClientProvidersMixin:
 
     OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
     DEEPSEEK_API_URL = "https://api.deepseek.com/v1/chat/completions"
-    GLM_API_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
-    DUOJIE_API_URL = "https://api.duojie.games/v1/chat/completions"  # 拼好饭中转站（OpenAI 协议）
-    DUOJIE_ANTHROPIC_API_URL = "https://api.duojie.games/v1/messages"  # 拼好饭中转站（Anthropic 协议）
+    DUOJIE_API_URL = "https://api.duojie.games/v1/chat/completions"  # Duojie 中转站（OpenAI 协议）
+    DUOJIE_ANTHROPIC_API_URL = "https://api.duojie.games/v1/messages"  # Duojie 中转站（Anthropic 协议）
     OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"  # OpenRouter（OpenAI 兼容）
 
     # 使用 Anthropic 协议的 Duojie 模型
-    # 2026-09 对齐：Duojie 的 GLM 系已只暴露 openai 端点，Claude 系两种协议都支持；
-    # 统一走 OpenAI 协议，此集合留空（协议适配层仍供 Custom provider 使用）
+    # Duojie 统一走 OpenAI 协议，此集合留空（协议适配层仍供 Custom provider 使用）
     _DUOJIE_ANTHROPIC_MODELS = frozenset()
 
     # ChatGPT 订阅（codex）推理设置：由 UI 在每轮开始前写入（set_reasoning）
@@ -53,7 +35,6 @@ class AIClientProvidersMixin:
         env_map = {
             'openai': ['OPENAI_API_KEY', 'DCC_AI_OPENAI_API_KEY'],
             'deepseek': ['DEEPSEEK_API_KEY', 'DCC_AI_DEEPSEEK_API_KEY'],
-            'glm': ['GLM_API_KEY', 'ZHIPU_API_KEY', 'DCC_AI_GLM_API_KEY'],
             'duojie': ['DUOJIE_API_KEY', 'DCC_AI_DUOJIE_API_KEY'],
             'openrouter': ['OPENROUTER_API_KEY', 'DCC_AI_OPENROUTER_API_KEY'],
             'custom': ['CUSTOM_API_KEY', 'DCC_AI_CUSTOM_API_KEY'],
@@ -66,7 +47,7 @@ class AIClientProvidersMixin:
         if cfg:
             key_map = {
                 'openai': 'openai_api_key', 'deepseek': 'deepseek_api_key',
-                'glm': 'glm_api_key', 'duojie': 'duojie_api_key',
+                'duojie': 'duojie_api_key',
                 'openrouter': 'openrouter_api_key',
                 'custom': 'custom_api_key',
             }
@@ -110,7 +91,7 @@ class AIClientProvidersMixin:
         if persist:
             cfg, _ = load_config('ai', dcc_type='houdini')
             cfg = cfg or {}
-            key_map = {'openai': 'openai_api_key', 'deepseek': 'deepseek_api_key', 'glm': 'glm_api_key',
+            key_map = {'openai': 'openai_api_key', 'deepseek': 'deepseek_api_key',
                        'openrouter': 'openrouter_api_key', 'custom': 'custom_api_key'}
             cfg[key_map.get(provider, f'{provider}_api_key')] = key
             ok, _ = save_config('ai', cfg, dcc_type='houdini')
@@ -158,8 +139,6 @@ class AIClientProvidersMixin:
         provider = (provider or 'openai').lower()
         if provider == 'deepseek':
             return self.DEEPSEEK_API_URL
-        elif provider == 'glm':
-            return self.GLM_API_URL
         elif provider == 'duojie':
             if model and self._is_anthropic_protocol(provider, model):
                 return self.DUOJIE_ANTHROPIC_API_URL
@@ -181,8 +160,7 @@ class AIClientProvidersMixin:
     def _get_vendor_name(self, provider: str) -> str:
         names = {
             'openai': 'OpenAI', 'deepseek': 'DeepSeek',
-            'glm': 'GLM（智谱AI）',
-            'duojie': '拼好饭', 'openrouter': 'OpenRouter',
+            'duojie': 'Duojie', 'openrouter': 'OpenRouter',
             'codex': 'ChatGPT 订阅', 'claude_sub': 'Claude 订阅', 'antigravity': 'Google 反重力',
             'custom': 'Custom',
         }
@@ -242,20 +220,14 @@ class AIClientProvidersMixin:
         """判断模型是否为原生推理模型（API 返回 reasoning_content 字段）
 
         仅限明确通过 reasoning_content 字段返回推理的模型：
-        DeepSeek V4 (flash/pro), DeepSeek-R1/Reasoner, GLM-4.7
+        DeepSeek V4 (flash/pro), DeepSeek-R1/Reasoner
         注：Duojie 模型思考模式通过系统提示词 <think> 标签实现，不依赖 API 参数
         """
         m = model.lower()
         return (
             'deepseek-v4' in m
             or 'reasoner' in m or 'r1' in m
-            or m == 'glm-4.7'
         )
-
-    @staticmethod
-    def is_glm47(model: str) -> bool:
-        """判断是否为 GLM-4.7 模型"""
-        return model.lower() == 'glm-4.7'
 
     @staticmethod
     def _parse_usage(usage: dict) -> dict:

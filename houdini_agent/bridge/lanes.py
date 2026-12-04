@@ -55,12 +55,3 @@ def hold(host, port, timeout=None, should_stop=None):
         yield
     finally:
         lk.release()
-
-
-def is_held(host, port):
-    """测试 / 诊断用：通道此刻是否被占。"""
-    lk = _lock_for(host, port)
-    if lk.acquire(blocking=False):
-        lk.release()
-        return False
-    return True

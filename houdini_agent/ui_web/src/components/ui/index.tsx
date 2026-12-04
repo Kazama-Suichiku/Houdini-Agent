@@ -4,6 +4,7 @@ import {
   useRef, useState, type CSSProperties, type ReactElement, type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { BRAND_BLADES } from "./brandPaths";
 import "./ui.css";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -330,6 +331,18 @@ export function Switch({ checked, onChange, disabled, label }: {
       className={cx("ui-switch", checked && "is-on")} onClick={() => onChange(!checked)}>
       <span className="ui-switch-knob" />
     </button>
+  );
+}
+
+/** 品牌标志：五片月牙涡旋。animate=true 时作为“正在生成”的加载动画（整体旋转 + 叶片依次呼吸）。 */
+export function BrandMark({ size = 20, animate = false, className }: { size?: number; animate?: boolean; className?: string }) {
+  return (
+    <svg className={cx("ui-brand", animate && "is-animated", className)} width={size} height={size}
+      viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
+      <g className="ui-brand-spin">
+        {BRAND_BLADES.map((d, i) => <path key={i} d={d} style={{ animationDelay: `${(i - BRAND_BLADES.length) * 0.32}s` }} />)}
+      </g>
+    </svg>
   );
 }
 

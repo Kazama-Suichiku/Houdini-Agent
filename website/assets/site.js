@@ -1,5 +1,5 @@
 /* 全站共用：主题 / 语言切换、移动端菜单、顶栏阴影、帮助链接按语言改写、视频进入视口才播放。 */
-// 安装包下载地址：全站只改这一处（接 CDN 时换成 CDN 地址，见 deploy/DEPLOY.md）
+// 安装包下载地址：全站只改这一处
 window.HA_DOWNLOAD_URL = "/download/HoudiniAgent-Setup.exe";
 
 (function () {

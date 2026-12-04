@@ -31,7 +31,7 @@ MODEL_MAP = {k: list(v) for k, v in catalog.STATIC_MODELS.items()}
 PROVIDER_LABELS = {
     "duojie": "Duojie", "openrouter": "OpenRouter", "openai": "OpenAI",
     "codex": "ChatGPT 订阅", "claude_sub": "Claude 订阅", "antigravity": "Google 反重力",
-    "deepseek": "DeepSeek", "glm": "GLM", "custom": "Custom",
+    "deepseek": "DeepSeek", "custom": "Custom",
 }
 CONTEXT_LIMITS = dict(catalog.STATIC_CONTEXT)
 VISION_MODELS = set(catalog.STATIC_VISION)

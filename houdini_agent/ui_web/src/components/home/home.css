@@ -9,7 +9,7 @@
   letter-spacing: -0.015em; color: var(--text-2);
   animation: home-rise 420ms var(--ease) both;
 }
-.home-glyph { width: 34px; height: 34px; color: var(--accent); flex-shrink: 0; }
+.home-glyph { color: var(--brand, #E85D3A); }
 .home-sub {
   margin: 10px 0 28px; text-align: center; color: var(--text-muted); font-size: var(--fs-md);
   animation: home-rise 420ms 60ms var(--ease) both;

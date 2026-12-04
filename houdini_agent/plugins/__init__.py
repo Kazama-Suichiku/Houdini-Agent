@@ -39,7 +39,6 @@ _HERE = Path(__file__).resolve().parent
 _lock = threading.RLock()
 _manifests: Optional[Dict[str, "Plugin"]] = None
 _tool_modules: Dict[str, Any] = {}
-_listeners: List[Any] = []
 
 
 @dataclass
@@ -141,17 +140,6 @@ def set_enabled(pid: str, on: bool) -> None:
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps({"disabled": sorted(dis), "enabled": sorted(ena)}, ensure_ascii=False, indent=2),
                      encoding="utf-8")
-    for cb in list(_listeners):
-        try:
-            cb(pid, on)
-        except Exception:
-            traceback.print_exc()
-
-
-def on_change(cb) -> None:
-    """启用状态变化时回调 cb(plugin_id, enabled)。"""
-    if cb not in _listeners:
-        _listeners.append(cb)
 
 
 # ─────────────────────────── 工具与 skill ───────────────────────────
@@ -211,11 +199,6 @@ def skill_names(pid: str) -> List[str]:
     p = get(pid)
     d = p.skills_dir if p else None
     return sorted(x.name for x in d.iterdir() if (x / "SKILL.md").is_file()) if d else []
-
-
-def all_skill_names() -> set:
-    """所有插件（含停用）自带的 skill 名。"""
-    return {n for p in all_plugins() for n in skill_names(p.id)}
 
 
 def stop_all() -> None:

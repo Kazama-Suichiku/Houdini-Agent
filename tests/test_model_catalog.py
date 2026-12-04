@@ -74,10 +74,9 @@ def _isolated_catalog_env(monkeypatch):
     """
     mc.reset_transport()
     for var in ("DUOJIE_API_KEY", "DCC_AI_DUOJIE_API_KEY", "OPENAI_API_KEY",
-                "DEEPSEEK_API_KEY", "GLM_API_KEY", "ZHIPU_API_KEY", "OPENROUTER_API_KEY"):
+                "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.delenv(var, raising=False)
-    for var in ("DUOJIE_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY",
-                "GLM_API_KEY", "OPENROUTER_API_KEY"):
+    for var in ("DUOJIE_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.setenv(var, "test-key")
     yield
     mc.reset_transport()
@@ -102,7 +101,7 @@ def _set_transport_response(payload=None, status=200):
 
 # ---------------------------------------------------------------- 1. is_chat_model 家族过滤
 
-@pytest.mark.parametrize("mid", ["glm-5.3-flash", "glm-5.3-flashx", "deepseek-v4-flash-vision-exp"])
+@pytest.mark.parametrize("mid", ["gemini-3.8-flash", "deepseek-v4.1-flash", "deepseek-v4-flash-vision-exp"])
 def test_is_chat_model_keeps_flash_family(mid):
     # "flash" 不能被子串匹配误伤
     assert mc.is_chat_model(mid) is True
@@ -112,6 +111,13 @@ def test_is_chat_model_keeps_flash_family(mid):
                                  "whisper-1", "dall-e-3", "foo/batch:batch"])
 def test_is_chat_model_rejects_non_chat(mid):
     assert mc.is_chat_model(mid) is False
+
+
+@pytest.mark.parametrize("mid", ["glm-5.3", "glm-5.3-flashx", "z-ai/glm-5.3", "GLM-4.7"])
+def test_is_chat_model_rejects_glm(mid):
+    # GLM 系不受支持：live 目录刷新一律过滤
+    assert mc.is_chat_model(mid) is False
+    assert mc.is_chat_model(mid, ["openai"]) is False
 
 
 def test_is_chat_model_empty_and_blank():
@@ -146,7 +152,7 @@ def test_endpoint_types_no_intersection_rejected():
 def test_static_dujie_updated():
     models = mc.STATIC_MODELS["duojie"]
     assert "kiro-auto" in models
-    assert "glm-5.3-flashx" in models
+    assert not any("glm" in m for m in models)
     assert "kimi-k3" not in models
     assert "deepseek-v4-pro" not in models
     assert "deepseek-v4.1-flash" not in models
@@ -154,22 +160,23 @@ def test_static_dujie_updated():
 
 def test_static_tables_keys_and_new_entries():
     assert set(mc.STATIC_MODELS) == {"duojie", "openrouter", "openai", "codex",
-                                     "claude_sub", "antigravity", "deepseek", "glm", "custom"}
+                                     "claude_sub", "antigravity", "deepseek", "custom"}
     assert mc.STATIC_MODELS["custom"] == []
-    assert mc.STATIC_CONTEXT["glm-5.3-flashx"] == 1048576
     assert mc.STATIC_CONTEXT["kiro-auto"] == 200000
-    assert "glm-5.3-flashx" in mc.STATIC_VISION
+    for table in (mc.STATIC_CONTEXT, mc.STATIC_VISION, mc.STATIC_FEATURES,
+                  *mc.STATIC_MODELS.values()):
+        assert not any("glm" in m for m in table)
     assert "kiro-auto" in mc.STATIC_VISION
     feats = mc.STATIC_FEATURES["kiro-auto"]
     assert feats == {"supports_prompt_caching": True, "supports_vision": True}
 
 
 def test_provider_sources_registry():
-    assert set(mc.PROVIDER_SOURCES) == {"duojie", "openrouter", "openai", "deepseek", "glm"}
+    assert set(mc.PROVIDER_SOURCES) == {"duojie", "openrouter", "openai", "deepseek"}
     assert mc.PROVIDER_SOURCES["openrouter"]["policy"] == "enrich"
     assert mc.PROVIDER_SOURCES["openrouter"]["auth_required"] is False
     assert mc.PROVIDER_SOURCES["duojie"]["auth_required"] is True
-    for p in ("duojie", "openai", "deepseek", "glm"):
+    for p in ("duojie", "openai", "deepseek"):
         assert mc.PROVIDER_SOURCES[p]["policy"] == "merge"
 
 
@@ -182,8 +189,9 @@ def test_fetch_dujie_with_injected_transport(tmp_path):
     assert result is not None
     ids = [m["id"] for m in result]
     assert all("gpt-image" not in i for i in ids)      # 图片模型被过滤
-    assert "glm-5.3-flashx" in ids and "kiro-auto" in ids
-    assert len(ids) == 11                                # 14 条 - 3 条 gpt-image
+    assert "kiro-auto" in ids
+    assert not any("glm" in i for i in ids)             # GLM 系被过滤
+    assert len(ids) == 8                                 # 14 条 - 3 条 gpt-image - 3 条 glm
     for m in result:
         assert set(m) == {"id", "context", "vision"}
         assert m["context"] is None and m["vision"] is None   # merge provider 不解析元数据
@@ -206,6 +214,8 @@ def test_fetch_openrouter_parses_metadata(tmp_path):
     payload = {"data": [
         {"id": "anthropic/claude-opus-5.5", "context_length": 1000000,
          "architecture": {"input_modalities": ["text", "image"]}, "pricing": {}},
+        {"id": "deepseek/deepseek-v4-pro", "context_length": 1048576,
+         "architecture": {"input_modalities": ["text"]}, "pricing": {}},
         {"id": "z-ai/glm-5.3", "context_length": 1048576,
          "architecture": {"input_modalities": ["text"]}, "pricing": {}},
     ]}
@@ -215,7 +225,8 @@ def test_fetch_openrouter_parses_metadata(tmp_path):
     by_id = {m["id"]: m for m in result}
     assert by_id["anthropic/claude-opus-5.5"]["context"] == 1000000
     assert by_id["anthropic/claude-opus-5.5"]["vision"] is True
-    assert by_id["z-ai/glm-5.3"]["vision"] is False
+    assert by_id["deepseek/deepseek-v4-pro"]["vision"] is False
+    assert "z-ai/glm-5.3" not in by_id
 
 
 # ---------------------------------------------------------------- 5. refresh_provider 合并顺序
@@ -228,7 +239,7 @@ def test_refresh_provider_merge_order(tmp_path):
     # 存活 static 项保持原顺序在前
     expected_kept = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5",
                      "gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra",
-                     "grok-4.7", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "kiro-auto"]
+                     "grok-4.7", "kiro-auto"]
     assert merged == expected_kept        # 本例 live == static，无追加项；下线项已被剔除
     assert "kimi-k3" not in merged and "deepseek-v4-pro" not in merged
 
@@ -236,12 +247,21 @@ def test_refresh_provider_merge_order(tmp_path):
 def test_refresh_provider_new_models_sorted_appended(tmp_path):
     cp = _cache_file(tmp_path)
     payload = {"data": [
-        {"id": "glm-5.3-flash"}, {"id": "brand-new-b"}, {"id": "brand-new-a"}, {"id": "glm-5.3"},
+        {"id": "kiro-auto"}, {"id": "brand-new-b"}, {"id": "brand-new-a"}, {"id": "grok-4.7"},
+        {"id": "glm-9"},
     ]}
     _set_transport_response(payload=payload)
     merged = mc.refresh_provider("duojie", cache_path=cp)
-    # static 中存活的按原顺序（glm-5.3 在 glm-5.3-flash 前），新模型排序后追加
-    assert merged == ["glm-5.3", "glm-5.3-flash", "brand-new-a", "brand-new-b"]
+    # static 中存活的按原顺序（grok-4.7 在 kiro-auto 前），新模型排序后追加；glm 被过滤
+    assert merged == ["grok-4.7", "kiro-auto", "brand-new-a", "brand-new-b"]
+
+
+def test_merged_models_drops_glm_from_stale_cache(tmp_path):
+    # 旧版本写入的缓存里可能仍有 glm 条目：合并时一律剔除
+    cp = _cache_file(tmp_path)
+    mc.save_cache({"version": 1, "providers": {"duojie": {
+        "fetched_at": 1.0, "models": ["grok-4.7", "glm-5.3", "glm-new"], "meta": {}}}}, cp)
+    assert mc.merged_models("duojie", cache_path=cp) == ["grok-4.7"]
 
 
 # ---------------------------------------------------------------- 6. 失败路径
@@ -310,7 +330,7 @@ def test_merged_models_fallback_to_static(tmp_path):
 def test_merged_models_openrouter_enrich_keeps_static_order(tmp_path, monkeypatch):
     cp = _cache_file(tmp_path)
     payload = {"data": [
-        {"id": "z-ai/glm-5.3", "context_length": 1048576, "architecture": {"input_modalities": ["text"]}},
+        {"id": "x-ai/grok-4.7", "context_length": 500000, "architecture": {"input_modalities": ["text"]}},
     ]}
     for i in range(20):   # live 里塞一堆静态清单外的变体
         payload["data"].append({"id": "vendor/model-%d" % i, "context_length": 65536,
@@ -346,7 +366,6 @@ def test_metadata_priorities(tmp_path):
     mc.fetch_provider_models("duojie", cache_path=cp)
     # static 命中
     assert mc.context_limit("kiro-auto") == 200000
-    assert mc.context_limit("glm-5.3-flashx") == 1048576
     # 家族推断
     assert mc.context_limit("claude-x") == 200000
     assert mc.context_limit("gemini-9") == 1048576
@@ -378,8 +397,6 @@ def test_metadata_priorities(tmp_path):
     assert mc.supports_vision("deepseek-reasoner", provider="deepseek") is False
     assert mc.model_features("deepseek-v4-flash", cache_path=cp)["supports_vision"] is True
     assert mc.model_features("deepseek-v4-pro", cache_path=cp)["supports_vision"] is False
-    assert mc.supports_vision("glm-9.9") is False                  # glm 家族 False
-    assert mc.supports_vision("glm-5.3-flashx") is True            # STATIC_VISION 命中
 
 
 def test_metadata_cache_overrides_static(tmp_path):
@@ -447,15 +464,12 @@ def test_resolve_api_key_multi_env_and_ini_fallback(monkeypatch, isolated_paths)
     monkeypatch.delenv("DCC_AI_DUOJIE_API_KEY", raising=False)
     cu.save_config("ai", {"duojie_api_key": "ini-duojie-key"}, dcc_type="houdini")
     assert mc.resolve_api_key("duojie") == "ini-duojie-key"
-    # glm 的 ZHIPU_API_KEY 别名（autouse 夹具注入了 GLM_API_KEY，这里清掉才能测到别名）
-    monkeypatch.delenv("GLM_API_KEY", raising=False)
-    monkeypatch.setenv("ZHIPU_API_KEY", "zhipu-key")
-    assert mc.resolve_api_key("glm") == "zhipu-key"
 
 
 def test_resolve_api_key_none_when_missing(monkeypatch, isolated_paths):
-    for var in ("DUOJIE_API_KEY", "DCC_AI_DUOJIE_API_KEY", "GLM_API_KEY", "ZHIPU_API_KEY"):
+    for var in ("DUOJIE_API_KEY", "DCC_AI_DUOJIE_API_KEY"):
         monkeypatch.delenv(var, raising=False)
+    assert mc.resolve_api_key("duojie") is None
     assert mc.resolve_api_key("glm") is None
 
 

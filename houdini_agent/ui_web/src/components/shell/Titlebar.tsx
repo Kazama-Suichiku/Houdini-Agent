@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { Minus, PanelLeft, Pin, Square, Copy, X } from "lucide-react";
 import { callWindow } from "../../bridge";
 import { useWin } from "../../store";
-import { IconButton, cx } from "../ui";
+import { BrandMark, IconButton, cx } from "../ui";
 import { t, useLang } from "../../hooks";
 import "./shell.css";
 
@@ -30,7 +30,7 @@ export function Titlebar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolea
       <div className="titlebar-left">
         <IconButton size="sm" icon={<PanelLeft />} label={sidebarOpen ? t(lang, "收起侧栏", "Close sidebar") : t(lang, "展开侧栏", "Open sidebar")}
           shortcut="Ctrl+B" side="bottom" onClick={onToggleSidebar} />
-        <span className="titlebar-name">Houdini Agent</span>
+        <span className="titlebar-name"><BrandMark size={16} />Houdini Agent</span>
       </div>
       <div className="titlebar-right">
         <IconButton size="sm" icon={<Pin />} active={!!pinned} side="bottom"

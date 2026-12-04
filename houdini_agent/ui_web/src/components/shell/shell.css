@@ -3,7 +3,7 @@
   padding-left: 8px; background: var(--bg-sidebar); user-select: none;
 }
 .titlebar-left { display: flex; align-items: center; gap: 6px; }
-.titlebar-name { font-size: var(--fs-sm); color: var(--text-muted); font-weight: 500; }
+.titlebar-name { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-sm); color: var(--text-muted); font-weight: 500; }
 .titlebar-right { display: flex; align-items: center; height: 100%; }
 .tb-btn {
   width: 46px; height: 100%; display: inline-flex; align-items: center; justify-content: center;

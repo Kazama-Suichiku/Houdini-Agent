@@ -48,17 +48,16 @@ User request → model → tool calls → results → more tool calls → … �
 | Provider | Models (bundled list) | Notes |
 |----------|-----------------------|-------|
 | **DeepSeek** | `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4-flash-vision-exp` | Key: `DEEPSEEK_API_KEY` |
-| **GLM (Zhipu AI)** | `glm-4.7` | Key: `GLM_API_KEY` / `ZHIPU_API_KEY` |
 | **OpenAI** | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5` | Key: `OPENAI_API_KEY` |
-| **Duojie** (relay) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-sonnet-5`, `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `grok-4.7`, `glm-5.3`, `glm-5.3-flash`, `glm-5.3-flashx`, `kiro-auto` | Claude / GPT / Grok / GLM through one relay key: `DUOJIE_API_KEY` |
-| **OpenRouter** | 17 curated models: Claude Opus/Sonnet/Haiku 5.5, Fable 5.1, Opus 5, GPT-6.1 Sol, GPT-6 Astra/Luna, GPT-5.6 Sol, Gemini 4 Argon, Gemini 3.8 Flash, DeepSeek V4.1 Flash / V4 Pro, GLM 5.3, Grok 4.7, Kimi K3, MiniMax M3 | Key: `OPENROUTER_API_KEY` |
+| **Duojie** (relay) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-sonnet-5`, `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `grok-4.7`, `kiro-auto` | Claude / GPT / Grok through one relay key: `DUOJIE_API_KEY` |
+| **OpenRouter** | 16 curated models: Claude Opus/Sonnet/Haiku 5.5, Fable 5.1, Opus 5, GPT-6.1 Sol, GPT-6 Astra/Luna, GPT-5.6 Sol, Gemini 4 Argon, Gemini 3.8 Flash, DeepSeek V4.1 Flash / V4 Pro, Grok 4.7, Kimi K3, MiniMax M3 | Key: `OPENROUTER_API_KEY` |
 | **ChatGPT subscription** | GPT-6.2 / 6.1 / 6 / 5.6 / 5.5 family (Codex) | Sign in with your ChatGPT account; no API key |
 | **Claude subscription** | Claude Opus / Fable / Sonnet / Haiku family | Sign in with a Claude account. Anthropic does not allow third-party products to use Claude subscriptions; the app shows this warning and the account may be refused or limited |
 | **Google Antigravity** | Gemini 4 / 3.8 / 3 models and Claude models | Sign in with a Google account |
 | **Custom** | Any | Any number of custom providers, each with a base URL, API key, OpenAI-compatible or Anthropic Messages protocol, and its own model list (context size and vision flag per model) |
 
 - **Subscriptions** run through a local [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) process that the app downloads (sha256-verified), configures and manages under `%LOCALAPPDATA%\HoudiniAgent\cpa\`. It listens on `127.0.0.1` only, with a random client key; OAuth credentials stay on the machine.
-- **Model catalog refresh** — Duojie, OpenRouter, OpenAI, DeepSeek and GLM model lists are fetched from each provider's `/v1/models` (chat models only, cached for 6 hours, refreshed silently at startup when stale, or manually from Settings › Model & Provider). Subscription model lists are synced from the local proxy. Without network or key, the bundled list is used.
+- **Model catalog refresh** — Duojie, OpenRouter, OpenAI and DeepSeek model lists are fetched from each provider's `/v1/models` (chat models only, cached for 6 hours, refreshed silently at startup when stale, or manually from Settings › Model & Provider). Subscription model lists are synced from the local proxy. Without network or key, the bundled list is used.
 - API keys come from the environment variables above (each also accepts a `DCC_AI_` prefixed name) or from Settings › Model & Provider, which saves them to `config/houdini_ai.ini`.
 
 ### Vision & Images
@@ -372,9 +371,9 @@ stdio and Streamable HTTP servers are supported. Servers connect in the backgrou
 ```
 Houdini-Agent/
 ├── launcher.py                  # Entry: starts the standalone app
+├── hagent.py                    # Entry: command-line version (hagent)
 ├── VERSION                      # App version
 ├── HoudiniAgent.spec            # PyInstaller spec (standalone app)
-├── build_houdini_agent_exe.ps1  # Build the app with PyInstaller
 ├── build_installer.ps1          # PyInstaller + Inno Setup → dist_installer/HoudiniAgent-Setup-<version>.exe
 ├── release.ps1                  # Build and upload a release
 ├── installer/HoudiniAgent.iss   # Inno Setup script (per-user install, no admin)
@@ -455,12 +454,31 @@ The app checks for updates (the website's `latest.json`, then GitHub Releases) a
 
 ```powershell
 [Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'sk-xxx', 'User')
-[Environment]::SetEnvironmentVariable('GLM_API_KEY', 'xxx.xxx', 'User')
 [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', 'sk-xxx', 'User')
 [Environment]::SetEnvironmentVariable('DUOJIE_API_KEY', 'xxx', 'User')
 [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', 'xxx', 'User')
 [Environment]::SetEnvironmentVariable('MESHY_API_KEY', 'msy_xxx', 'User')
 ```
+
+## Command line (hagent)
+
+`hagent` drives the same agent from a terminal. Sessions, sign-in, models, modes and Skills are shared with the desktop app.
+
+- **Windows** — the installer ships `hagent.exe` (tick *Add the hagent command-line tool to PATH*), or download the standalone [HoudiniAgent-CLI-win64.zip](https://houdini-agent.com/download/HoudiniAgent-CLI-win64.zip).
+- **Linux x86_64** — [HoudiniAgent-CLI-linux-x64.tar.gz](https://houdini-agent.com/download/HoudiniAgent-CLI-linux-x64.tar.gz) bundles its own Python (glibc 2.28+); extract and run `./HoudiniAgent-CLI/install.sh`.
+- **From source** — `python hagent.py`.
+
+```bash
+hagent                                        # interactive; /help lists the slash commands
+hagent -p "List the nodes under /obj" --mode Ask
+hagent -c -p "How many?" --output json        # continue the latest session, JSON result
+cat steps.txt | hagent                        # piped lines run one after another
+hagent instances                              # direct Houdini access, no AI
+hagent tool list_children '{"path": "/obj"}'
+hagent py "print(hou.hipFile.name())"
+```
+
+Options: `-p/--print`, `-c/--continue`, `-r/--resume ID`, `--mode Agent|Ask|Plan`, `--provider`, `--model`, `--effort`, `--image PATH`, `-y/--yes`, `--output text|json|stream-json`, `--wait-houdini SECONDS`, `-v`, `--no-color`. Build the packages with `build_installer.ps1` (Windows + Linux via WSL) or `bash tools/build_cli_linux.sh`.
 
 ## Architecture
 

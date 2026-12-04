@@ -72,5 +72,7 @@ def test_stream_drops_stray_lead_before_tool_call():
     assert run([{"type": "content", "content": "ф"}, {"type": "tool_call", "tool_call": {}},
                 {"type": "done"}]) == ["tool_call", "done"]
     assert run([{"type": "content", "content": "26"}, {"type": "done"}]) == ["26", "done"]
-    assert run([{"type": "content", "content": "好的，我来"}, {"type": "tool_call", "tool_call": {}}]) \
-        == ["好的，我来", "tool_call"]
+    assert run([{"type": "content", "content": "<br>"}, {"type": "tool_call", "tool_call": {}}]) == ["tool_call"]
+    long_lead = "先看一下 /obj 下面有哪些节点，再决定怎么改"
+    assert run([{"type": "content", "content": long_lead}, {"type": "tool_call", "tool_call": {}}]) \
+        == [long_lead, "tool_call"]

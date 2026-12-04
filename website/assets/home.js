@@ -294,7 +294,7 @@
   var gEls = [];
   function buildGraph() {
     var helpBase = en() ? "/help/en/" : "/help/";
-    var html = '<svg aria-hidden="true"></svg><div class="gnode center"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="11" y="3" width="10" height="7" rx="2.5" fill="currentColor"/><rect x="3.5" y="22" width="10" height="7" rx="2.5"/><rect x="18.5" y="22" width="10" height="7" rx="2.5" fill="currentColor"/><path d="M16 10v4M8.5 22v-3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/></svg>Houdini Agent</div>';
+    var html = '<svg aria-hidden="true"></svg><div class="gnode center"><svg viewBox="0 0 100 100" fill="currentColor"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</div>';
     G.forEach(function (c, ci) {
       html += '<div class="gnode cat" data-c="' + ci + '">' + bi(c) + "</div>";
       c.leaves.forEach(function (l, li) {

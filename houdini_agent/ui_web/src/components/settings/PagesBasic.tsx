@@ -1,7 +1,7 @@
 // 设置：常规 / 外观 / 会话 / 更新 / 关于
 import { useEffect, useState } from "react";
 import { Check, FolderKanban, Timer } from "lucide-react";
-import { Button, Switch, Spinner, cx } from "../ui";
+import { BrandMark, Button, Switch, Spinner, cx } from "../ui";
 import { useCtl } from "../../store";
 import { useSignal, t, useLang } from "../../hooks";
 import { Badge, Progress, Row, Section, Segmented } from "../dialogs/kit";
@@ -244,7 +244,7 @@ export function AboutPage() {
   return (
     <>
       <div className="st-about">
-        <div className="st-about-mark">H</div>
+        <div className="st-about-mark"><BrandMark size={30} /></div>
         <div>
           <div className="st-about-name">Houdini Agent</div>
           <div className="kit-muted kit-mono">v{version}</div>

@@ -124,3 +124,13 @@
 .ui-toast.is-error { background: var(--danger); color: #fff; }
 
 .ui-menu-sub { margin-left: auto; padding-left: 8px; color: var(--text-muted); font-size: 15px; line-height: 1; }
+
+/* 品牌标志 / 加载动画 */
+.ui-brand { color: var(--brand, #E85D3A); flex-shrink: 0; display: inline-block; vertical-align: middle; }
+.ui-brand.is-animated .ui-brand-spin { transform-origin: 50px 50px; animation: ui-brand-rotate 4.8s linear infinite; }
+.ui-brand.is-animated path { transform-box: fill-box; transform-origin: center; animation: ui-brand-breathe 1.6s ease-in-out infinite; }
+@keyframes ui-brand-rotate { to { transform: rotate(360deg); } }
+@keyframes ui-brand-breathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.72); opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-brand.is-animated .ui-brand-spin, .ui-brand.is-animated path { animation-duration: 0s; }
+}

@@ -44,8 +44,19 @@ $plain  = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
 # 4) 上传
 try {
     $env:HA_SSH_PASS = $plain
-    python (Join-Path $Root "deploy\upload_installer.py") $exe.FullName
+    $up = Join-Path $Root "deploy\upload_installer.py"
+    python $up $exe.FullName $exe.Name "HoudiniAgent-Setup.exe"
     if ($LASTEXITCODE -ne 0) { throw "上传失败" }
+    # 命令行独立包：带版本号的一份 + 固定链接的一份
+    foreach ($cli in @(@("-win64.zip", "HoudiniAgent-CLI-win64.zip"), @("-linux-x64.tar.gz", "HoudiniAgent-CLI-linux-x64.tar.gz"))) {
+        $f = Join-Path $Root ("dist_installer\HoudiniAgent-CLI-" + $ver + $cli[0])
+        if (Test-Path $f) {
+            python $up $f ([IO.Path]::GetFileName($f)) $cli[1]
+            if ($LASTEXITCODE -ne 0) { throw "上传命令行包失败：$f" }
+        } else {
+            Write-Host "    (没有 $([IO.Path]::GetFileName($f))，跳过)" -ForegroundColor DarkYellow
+        }
+    }
 }
 finally {
     Remove-Item Env:HA_SSH_PASS -ErrorAction SilentlyContinue
@@ -54,3 +65,4 @@ finally {
 
 Write-Host ""
 Write-Host "发版完成。下载链接：https://houdini-agent.com/download/HoudiniAgent-Setup.exe" -ForegroundColor Green
+Write-Host "命令行版：https://houdini-agent.com/download/HoudiniAgent-CLI-win64.zip · https://houdini-agent.com/download/HoudiniAgent-CLI-linux-x64.tar.gz" -ForegroundColor Green

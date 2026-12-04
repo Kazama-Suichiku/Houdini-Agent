@@ -3,14 +3,19 @@
   "releases": [
     {
       "version": "2.1.8", "date": "2026-11-26",
-      "added": [],
+      "added": [
+        {"zh": "命令行版 hagent：在终端里对话、用 -p 写脚本批量处理（支持 JSON 输出），会话、登录、模型和 Skill 与桌面版共用。Windows 安装版自带 hagent.exe（可选加入 PATH），另有 Windows 与 Linux 独立包。", "en": "Command-line hagent: chat from a terminal or script batch jobs with -p (JSON output supported). Sessions, sign-in, models and Skills are shared with the desktop app. The Windows installer includes hagent.exe (optionally added to PATH); standalone Windows and Linux packages are also available."}
+      ],
       "improved": [
         {"zh": "版本更新优先下载只含改动部分的小补丁（约 5 MB），不用每次下载完整安装包。", "en": "Updates now download a small patch with just the changes (about 5 MB) instead of the full installer when possible."},
-        {"zh": "更新下载在网络中断后从断点继续，并自动重试；官网和 GitHub 两个下载源互为备用。", "en": "Update downloads resume after a network drop and retry automatically, switching between the website and GitHub if one fails."}
+        {"zh": "更新下载在网络中断后从断点继续，并自动重试；官网和 GitHub 两个下载源互为备用。", "en": "Update downloads resume after a network drop and retry automatically, switching between the website and GitHub if one fails."},
+        {"zh": "全新的应用图标；回复生成时显示品牌动画。", "en": "New app icon, and a brand animation while a reply is being generated."},
+        {"zh": "支持的模型精简：不再提供智谱 GLM。", "en": "Trimmed the supported models: Zhipu GLM is no longer offered."}
       ],
       "fixed": [
         {"zh": "更新后程序连续两次启动失败时，自动退回到上一个能正常运行的版本。", "en": "If the app fails to start twice in a row after an update, it automatically goes back to the previous working version."},
-        {"zh": "手动点「检查更新」不再把已经下载好的更新状态清掉。", "en": "Clicking Check for updates no longer discards an update that was already downloaded."}
+        {"zh": "手动点「检查更新」不再把已经下载好的更新状态清掉。", "en": "Clicking Check for updates no longer discards an update that was already downloaded."},
+        {"zh": "使用订阅登录时，回复开头在调用工具前偶尔多出一两个乱码字符。", "en": "With subscription sign-in, a reply could start with one or two stray characters before a tool call."}
       ]
     },
     {

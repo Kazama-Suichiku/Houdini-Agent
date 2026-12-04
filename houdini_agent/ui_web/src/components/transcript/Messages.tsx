@@ -5,7 +5,7 @@ import type { Block, Row } from "../../types";
 import { call } from "../../bridge";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
-import { Button, Dialog, IconButton, Tooltip, cx } from "../ui";
+import { BrandMark, Button, Dialog, IconButton, Tooltip, cx } from "../ui";
 import { CodeBlock } from "../markdown/CodeBlock";
 import { copyText, fileUrl } from "../markdown/links";
 import { ProcessSection } from "./Process";
@@ -183,6 +183,7 @@ export const AiMessage = memo(function AiMessage({ row, live, running }: { row: 
         }
         return <div key={s.key} className={cx("msg-seg", `is-${s.block?.kind || "unknown"}`)}><BlockView block={s.block} /></div>;
       })}
+      {live && <div className="msg-live-mark"><BrandMark size={20} animate /></div>}
       {!live && segs.length > 0 && !markerOnly && (
         <div className={cx("msg-actions is-ai", rated !== 0 && "has-rating")}>
           <IconButton size="sm" icon={<ThumbsUp />} label={t(L, "好回答", "Good response")} active={rated === 1}

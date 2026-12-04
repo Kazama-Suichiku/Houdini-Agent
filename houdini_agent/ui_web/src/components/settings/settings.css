@@ -162,7 +162,7 @@
 .st-about { display: flex; align-items: center; gap: 14px; padding: 6px 0 22px; }
 .st-about-mark {
   width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
-  background: var(--accent); color: var(--accent-text); font-family: var(--font-serif); font-size: 24px; font-weight: 600;
+  background: #FAF7F2;
 }
 .st-about-name { font-size: var(--fs-lg); font-weight: 600; color: var(--text); font-family: var(--font-serif); }
 

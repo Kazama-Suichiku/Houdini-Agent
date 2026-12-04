@@ -30,6 +30,8 @@ AppPublisherURL={#AppURL}
 ; 默认安装到当前用户目录（%LOCALAPPDATA%\Programs\Houdini Agent）：免管理员权限、免 UAC，
 ; 支持 Claude 桌面版式后台静默更新；已有旧版装在 Program Files 的用户仍会沿用原目录平滑覆盖。
 PrivilegesRequired=lowest
+; 勾选「加入 PATH」时通知系统环境变量已变，新开的终端立刻能用 hagent
+ChangesEnvironment=yes
 PrivilegesRequiredOverridesAllowed=dialog
 UsePreviousAppDir=yes
 DefaultDirName={autopf}\{#AppName}
@@ -57,6 +59,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 ; 桌面快捷方式：向导里显示复选框，默认勾选；用户可取消
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+; 命令行版 hagent.exe 与主程序同目录：加入当前用户的 PATH 后，任意终端里直接输入 hagent
+Name: "addtopath"; Description: "Add the hagent command-line tool to PATH"; GroupDescription: "Command line:"
+
+[Registry]
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}";   Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
 [Files]
 Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -75,4 +82,37 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 function ShouldRelaunch: Boolean;
 begin
   Result := ExpandConstant('{param:NORELAUNCH|0}') <> '1';
+end;
+
+function NeedsAddPath(Dir: string): Boolean;
+var
+  Paths: string;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Paths) then
+  begin
+    Result := True;
+    exit;
+  end;
+  Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Paths) + ';') = 0;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Paths, Dir: string;
+  P: Integer;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    exit;
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Paths) then
+    exit;
+  Dir := ExpandConstant('{app}');
+  P := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Paths) + ';');
+  if P = 0 then
+    exit;
+  { P 是目录在原串里的起点：前面有分号就连分号一起删，排在最前就连后面的分号一起删 }
+  if P > 1 then
+    Delete(Paths, P - 1, Length(Dir) + 1)
+  else
+    Delete(Paths, 1, Length(Dir) + 1);
+  RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Paths);
 end;

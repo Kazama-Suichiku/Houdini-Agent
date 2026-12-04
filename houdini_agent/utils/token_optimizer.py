@@ -73,14 +73,6 @@ MODEL_PRICING: Dict[str, Dict[str, float]] = {
     'gemini-4-carbon':      {'input': 2.00,  'input_cache': 0.10,  'output': 10.00, 'reasoning': 10.00},
     'gemini-4-hydrogen':    {'input': 2.00,  'input_cache': 0.10,  'output': 10.00, 'reasoning': 10.00},
     'gemini-4-neon':        {'input': 2.00,  'input_cache': 0.10,  'output': 10.00, 'reasoning': 10.00},
-    # ---- GLM (智谱清言) ----
-    'glm-4.7':              {'input': 0.50,  'input_cache': 0.50,  'output': 0.50},
-    'glm-5-turbo':          {'input': 1.20,  'input_cache': 0.24,  'output': 4.00},
-    'glm-5.1':              {'input': 0.97,  'input_cache': 0.18,  'output': 3.04},
-    'glm-5.2':              {'input': 0.97,  'input_cache': 0.19,  'output': 3.04},
-    'glm-5.3-flashx':       {'input': 0.07,  'input_cache': 0.015, 'output': 0.25},
-    'glm-5.3-flash':        {'input': 0.07,  'input_cache': 0.015, 'output': 0.25},
-    'glm-5.3':              {'input': 1.40,  'input_cache': 0.14,  'output': 4.40},
     # ---- Grok ----
     'grok-4.7':             {'input': 2.00,  'input_cache': 0.50,  'output': 6.00, 'reasoning': 6.00},
     'grok-4.6':             {'input': 2.00,  'input_cache': 0.50,  'output': 6.00, 'reasoning': 6.00},

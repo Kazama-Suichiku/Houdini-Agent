@@ -9,7 +9,7 @@ import {
 import { callWindow } from "../../bridge";
 import { useApp, useCtl } from "../../store";
 import { t, useLang, useSignal } from "../../hooks";
-import { Button, Dialog, IconButton, Menu, Popover, Spinner, Tooltip, cx, type MenuItem } from "../ui";
+import { BrandMark, Button, Dialog, IconButton, Menu, Popover, Spinner, Tooltip, cx, type MenuItem } from "../ui";
 import { HELP_URLS, act, openDialog, openHelp, openPanel, query, sendFeedback, useSessions, type SessionItem } from "./rpc";
 import "./sidebar.css";
 import { UpdateCard } from "../update/Update";
@@ -93,7 +93,7 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
       {/* 独立窗口模式下标题栏已有应用名与侧栏开关，这里不重复 */}
       {hasWindow ? <div className="sb-top-gap" /> : (
         <div className="sb-top">
-          <span className="sb-brand">Houdini Agent</span>
+          <span className="sb-brand"><BrandMark size={20} />Houdini Agent</span>
           <IconButton size="sm" icon={<PanelLeftClose />} label={t(lang, "收起侧栏", "Close sidebar")} shortcut="Ctrl+B"
             side="bottom" onClick={onCollapse} />
         </div>

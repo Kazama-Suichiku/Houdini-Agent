@@ -39,7 +39,7 @@ def test_anthropic_convert_roundtrips_thinking_blocks():
 
 def test_anthropic_stream_thinking_and_effort():
     """当前 Claude 模型：自适应思考 + output_config.effort（不传 budget_tokens / temperature，否则 400）；
-    其它走 Anthropic 协议的模型（GLM）保持思考预算。"""
+    其它走 Anthropic 协议的模型（如 Custom 端点）保持思考预算。"""
     captured = {}
 
     class _FakeResp:
@@ -80,7 +80,7 @@ def test_anthropic_stream_thinking_and_effort():
     assert 'temperature' not in p and 'budget_tokens' not in p['thinking']
     assert run('claude-fable-5-2', 'xhigh')['output_config'] == {'effort': 'xhigh'}
     assert run('claude-sonnet-4-6', 'xhigh')['output_config'] == {'effort': 'high'}   # 4.6 没有 xhigh → 默认
-    p = run('glm-5')
+    p = run('custom-model-1')
     assert p['thinking']['type'] == 'enabled' and p['thinking']['budget_tokens'] < p['max_tokens']
     assert 'output_config' not in p and 'temperature' not in p
 

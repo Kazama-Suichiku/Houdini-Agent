@@ -34,5 +34,5 @@ CI 在 push / PR 时自动跑（`.github/workflows/tests.yml`，Python 3.11–3.
 
 ## 尚未覆盖（需 Houdini 环境，后续补）
 
-`hou.*` 节点操作、QML UI、Meshy 真实 API 调用、controller 信号流——这些依赖
+`hou.*` 节点操作、Qt / Web UI、Meshy 真实 API 调用、controller 信号流——这些依赖
 Houdini 运行时或外部服务，需用 Houdini 内的 `hython` 跑集成测试或引入 mock-hou 层。

@@ -353,7 +353,7 @@ class AIClientStreamingMixin:
             eff = self._REASONING_EFFORT if self._REASONING_EFFORT in claude_levels \
                 else self.claude_default_effort(model)
             payload['output_config'] = {'effort': eff}
-        # 其它走 Anthropic 协议的模型（如 GLM）：旧式思考预算；启用 thinking 时不得传非 1.0 的 temperature，
+        # 其它走 Anthropic 协议的模型（如 Custom 端点）：旧式思考预算；启用 thinking 时不得传非 1.0 的 temperature，
         # 且 budget_tokens 必须严格小于 max_tokens
         elif enable_thinking and eff_max_tokens >= 2048:
             payload['thinking'] = {
@@ -745,8 +745,8 @@ class AIClientStreamingMixin:
     def chat_stream(self, *args, **kwargs) -> Generator[Dict[str, Any], None, None]:
         """流式 Chat API（参数见 _chat_stream_impl）。
 
-        订阅代理偶尔在工具调用前吐出一两个孤立字符（"b"、"ф"、"め"…）作为正文：
-        回复开头不超过 3 个非空白字符、紧接着就是工具调用时，把这几个字符丢掉。
+        订阅代理偶尔在工具调用前吐出零碎的正文（"b"、"ф"、"め"、"<br>"…）：
+        回复开头不超过 12 个非空白字符、紧接着就是工具调用时，把这段开头丢掉（真有话要说不会这么短）。
         """
         held = []
         settled = False
@@ -755,7 +755,7 @@ class AIClientStreamingMixin:
             if not settled:
                 if kind == "content":
                     held.append(item)
-                    if len("".join(h["content"] for h in held).strip()) > 3:
+                    if len("".join(h["content"] for h in held).strip()) > 12:
                         settled = True
                         yield from held
                         held = []
@@ -785,7 +785,7 @@ class AIClientStreamingMixin:
         Yields:
             {"type": "content", "content": str}  # 内容片段
             {"type": "tool_call", "tool_call": dict}  # 工具调用
-            {"type": "thinking", "content": str}  # 思考内容（DeepSeek / GLM 原生 reasoning_content）
+            {"type": "thinking", "content": str}  # 思考内容（DeepSeek 等原生 reasoning_content）
             {"type": "done", "finish_reason": str}  # 完成
             {"type": "error", "error": str}  # 错误
         """
@@ -801,7 +801,7 @@ class AIClientStreamingMixin:
             yield {"type": "error", "error": f"缺少 {self._get_vendor_name(provider)} API Key"}
             return
 
-        # ★ Anthropic 协议分支（Duojie GLM 等）
+        # ★ Anthropic 协议分支（Custom Anthropic 端点等）
         if self._is_anthropic_protocol(provider, model):
             yield from self._chat_stream_anthropic(
                 messages=messages, model=model, provider=provider,
@@ -829,12 +829,6 @@ class AIClientStreamingMixin:
             payload['max_tokens'] = max_tokens
         if response_format:
             payload['response_format'] = response_format
-
-        # GLM-4.7 专属参数（仅原生 GLM 接口）：深度思考 + 流式工具调用
-        if self.is_glm47(model) and provider == 'glm' and enable_thinking:
-            payload['thinking'] = {'type': 'enabled'}
-            if tools:
-                payload['tool_stream'] = True
 
         # 订阅渠道（ChatGPT / Claude via 本机 CPA）：推理强度由用户在顶栏选择（set_reasoning）。
         # Codex：CPA 只有在请求带推理强度时才请求摘要；auto 级别下 gpt-6.1-sol 等几乎不返回，
@@ -1236,10 +1230,6 @@ class AIClientStreamingMixin:
             payload['max_tokens'] = max_tokens
         if response_format:
             payload['response_format'] = response_format
-
-        # GLM-4.7 专属参数（仅原生 GLM 接口）
-        if self.is_glm47(model) and provider == 'glm':
-            payload['thinking'] = {'type': 'enabled'}
 
         # DeepSeek V4-Pro：非流式也启用思考（Pro 的核心能力）
         if provider == 'deepseek' and 'v4-pro' in model.lower():

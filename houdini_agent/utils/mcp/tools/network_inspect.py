@@ -370,95 +370,8 @@ class NetworkInspectMixin:
             port_str = str(idx)
         return f"{prefix}{from_name} → {to_name}[{port_str}]"
 
-    def _build_ats(self, node_type: Any) -> Dict[str, Any]:
-        """构建节点类型的ATS（抽象类型系统）
-
-        Args:
-            node_type: Houdini节点类型对象
-
-        Returns:
-            ATS数据字典，包含参数模板、默认值等信息
-        """
-        if hou is None or node_type is None:
-            return {}
-
-        # 生成缓存键
-        type_key = f"{node_type.category().name().lower()}/{node_type.name()}"
-
-        # 检查缓存（通过实例访问，MRO 会找到 HoudiniMCP._ats_cache）
-        if type_key in self._ats_cache:
-            return self._ats_cache[type_key]
-
-        try:
-            # 获取参数模板
-            parm_template_group = node_type.parmTemplateGroup()
-            ats_data = {
-                "type": type_key,
-                "type_label": node_type.description() if hasattr(node_type, 'description') else "",
-                "input_count": {
-                    "min": node_type.minNumInputs() if hasattr(node_type, 'minNumInputs') else 0,
-                    "max": node_type.maxNumInputs() if hasattr(node_type, 'maxNumInputs') else 0,
-                },
-                "output_count": {
-                    "min": node_type.minNumOutputs() if hasattr(node_type, 'minNumOutputs') else 0,
-                    "max": node_type.maxNumOutputs() if hasattr(node_type, 'maxNumOutputs') else 0,
-                },
-                "parameters": {}
-            }
-
-            # 提取参数模板信息（只包含参数名、类型、默认值）。
-            # parmTemplates() 会把 FolderParmTemplate 本身当条目返回，文件夹内的
-            # 参数（真实节点上约九成参数）必须递归展开，否则 ATS 几乎是空的。
-            if parm_template_group:
-                def _walk_templates(templates):
-                    for pt in templates:
-                        try:
-                            if hasattr(pt, "parmTemplates") and pt.type().name() == "folder":
-                                _walk_templates(pt.parmTemplates())
-                                continue
-                        except Exception:
-                            pass
-                        try:
-                            parm_name = pt.name()
-                            parm_type = pt.type().name() if hasattr(pt, 'type') else "unknown"
-
-                            # 获取默认值
-                            default_value = None
-                            if hasattr(pt, 'defaultValue'):
-                                try:
-                                    default_value = pt.defaultValue()
-                                    # 格式化浮点数
-                                    if isinstance(default_value, float):
-                                        default_value = round(default_value, 6)
-                                    elif isinstance(default_value, tuple):
-                                        default_value = tuple(round(v, 6) if isinstance(v, float) else v for v in default_value)
-                                except Exception:
-                                    pass
-
-                            # 只保存关键信息
-                            ats_data["parameters"][parm_name] = {
-                                "type": parm_type,
-                                "default_value": default_value,
-                                "is_hidden": pt.isHidden() if hasattr(pt, 'isHidden') else False,
-                            }
-                        except Exception:
-                            continue
-
-                _walk_templates(parm_template_group.parmTemplates())
-
-            # 缓存ATS数据
-            self._ats_cache[type_key] = ats_data
-            return ats_data
-
-        except Exception:
-            return {}
-
     def get_node_details(self, node_path: str) -> Tuple[bool, Dict[str, Any]]:
-        """获取指定节点的详细信息（优化版：先构建ATS，再读取部分上下文）
-
-        流程：
-        1. 先构建ATS（节点类型的抽象信息，包括参数模板、默认值等）
-        2. 针对特定节点只读取部分上下文（非默认参数、错误、连接等）
+        """获取指定节点的详细信息（非默认参数、错误、连接等）
 
         Args:
             node_path: 节点完整路径
@@ -476,7 +389,6 @@ class NetworkInspectMixin:
                 "inputs": [...],
                 "outputs": [...],
                 "parameters": {...},  # 只包含非默认参数
-                "ats": {...}  # ATS信息（可选，用于参考）
             }
         """
         if hou is None:
@@ -492,7 +404,6 @@ class NetworkInspectMixin:
             type_name = node_type.name() if node_type else "unknown"
             type_key = f"{category.lower()}/{type_name}"
 
-            # 第二步：读取节点特定上下文（只读取部分信息）
             # 基本信息
             data = {
                 "name": node.name(),
@@ -573,9 +484,6 @@ class NetworkInspectMixin:
 
             data["parameters"] = params
 
-            # 可选：添加ATS引用（用于参考，但不包含在主要数据中）
-            # 如果需要完整ATS信息，可以通过 get_node_type_ats 单独获取
-
             return True, data
         except Exception as e:
             return False, {"error": f"读取节点详情失败: {str(e)}"}
@@ -644,46 +552,6 @@ class NetworkInspectMixin:
             lines.append("（所有参数均为默认值）")
 
         return True, "\n".join(lines)
-
-    def get_node_type_ats(self, node_type: str, category: str = "sop") -> Tuple[bool, Dict[str, Any]]:
-        """获取节点类型的ATS（抽象类型系统）信息
-
-        Args:
-            node_type: 节点类型名称，如 'box', 'scatter'
-            category: 节点类别，默认 'sop'
-
-        Returns:
-            (success, ats_data) ATS数据包含参数模板、默认值等信息
-        """
-        if hou is None:
-            return False, {"error": "未检测到 Houdini API"}
-
-        try:
-            # 获取节点类型对象
-            categories = hou.nodeTypeCategories()
-            cat_obj = categories.get(category.capitalize()) or categories.get(category.upper())
-            if not cat_obj:
-                return False, {"error": f"未找到类别: {category}"}
-
-            node_type_obj = None
-            type_lower = node_type.lower()
-            for name, nt in cat_obj.nodeTypes().items():
-                if name.lower() == type_lower or name.lower().endswith(f"::{type_lower}"):
-                    node_type_obj = nt
-                    break
-
-            if not node_type_obj:
-                return False, {"error": f"未找到节点类型: {node_type}"}
-
-            # 构建ATS
-            ats_data = self._build_ats(node_type_obj)
-            if not ats_data:
-                return False, {"error": "构建ATS失败"}
-
-            return True, ats_data
-
-        except Exception as e:
-            return False, {"error": f"获取ATS失败: {str(e)}"}
 
     def check_node_errors(self, node_path: Optional[str] = None) -> Tuple[bool, Dict[str, Any]]:
         """检查节点或网络中的错误和警告

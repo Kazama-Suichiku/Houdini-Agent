@@ -154,6 +154,9 @@ class App:
     # ---------------- 启动 ----------------
     def run(self):
         os.environ.setdefault("QT_LOGGING_RULES", "*.debug=false;qt.qpa.*=false")
+        # Linux 上 SSH / 服务器里没有图形界面：Qt 用离屏平台（命令行版不开任何窗口）
+        if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtCore import QTimer, Qt
         from PySide6.QtWidgets import QApplication
 

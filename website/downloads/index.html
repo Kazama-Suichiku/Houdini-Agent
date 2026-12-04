@@ -42,7 +42,20 @@
 .rel-cta .gh{font-size:13.5px;color:var(--mute);text-align:center}
 .rel-cta .gh:hover{color:var(--ink)}
 .none{padding:40px;text-align:center;color:var(--mute)}
+.cli{max-width:900px;margin:0 auto 88px}
+.cli h2{font-size:clamp(28px,3.4vw,38px);line-height:1.15;text-align:center}
+.cli>p{max-width:640px;margin:14px auto 30px;text-align:center;color:var(--ink-2);font-size:16.5px}
+.cli-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cli-card{display:flex;flex-direction:column;gap:12px;padding:22px 22px 20px;border:1px solid var(--line-2);border-radius:16px;background:var(--card)}
+.cli-card b{font-size:17px}
+.cli-card small{color:var(--mute);font-size:13.5px}
+.cli-card pre{margin:0;padding:12px 14px;border-radius:10px;background:var(--bg-2);font-family:var(--mono);font-size:12.8px;line-height:1.65;overflow-x:auto;white-space:pre}
+.cli-card .btn{align-self:flex-start}
+.cli-note{margin-top:14px;text-align:center;font-size:14px;color:var(--mute)}
+.cli-note a{color:var(--accent)}
+.cli-note a:hover{text-decoration:underline}
 @media (max-width:900px){
+  .cli-grid{grid-template-columns:1fr}
   .req{grid-template-columns:1fr}
   .rel{grid-template-columns:1fr;gap:12px}
   .rel-cta{flex-direction:row;align-items:center;min-width:0}
@@ -54,7 +67,7 @@
 <header class="top">
   <div class="wrap top-in">
     <a class="brand" href="/" aria-label="Houdini Agent">
-      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="11" y="3" width="10" height="7" rx="2.5" fill="currentColor"/><rect x="3.5" y="22" width="10" height="7" rx="2.5"/><rect x="18.5" y="22" width="10" height="7" rx="2.5" fill="currentColor"/><path d="M16 10v4M8.5 22v-3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/></svg>
+      <svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>
       Houdini Agent
     </a>
     <nav class="nav" id="nav">
@@ -94,6 +107,30 @@
     <div><b>Houdini</b><span lang="zh">19.5 及以上；不开 Houdini 也能聊天和用 Meshy</span><span lang="en">19.5 or newer; chat and Meshy work without it</span></div>
     <div><b><span lang="zh">安全提示</span><span lang="en">SmartScreen</span></b><span lang="zh">安装包未做代码签名，如被拦截请点“更多信息 → 仍要运行”，可用下方 SHA-256 核对文件</span><span lang="en">The installer isn't code-signed; if Windows blocks it, choose “More info → Run anyway” and check the SHA-256 below</span></div>
   </div>
+
+  <section class="cli" id="cli">
+    <h2 class="serif"><span lang="zh">命令行版 hagent</span><span lang="en">Command line: hagent</span></h2>
+    <p><span lang="zh">在终端里和 Agent 对话、写脚本批量处理场景。会话、登录、模型和 Skill 都与桌面版共用。</span><span lang="en">Talk to the agent from a terminal or script batch jobs against your scene. Sessions, sign-in, models and Skills are shared with the desktop app.</span></p>
+    <div class="cli-grid">
+      <div class="cli-card">
+        <b>Windows</b>
+        <small><span lang="zh">安装桌面版时已附带 hagent.exe（安装向导里可选「加入 PATH」）。不装桌面版也可以单独下载：</span><span lang="en">The desktop installer already includes hagent.exe (tick “Add to PATH” in the wizard). Or get it on its own:</span></small>
+        <a class="btn btn-dark btn-sm" href="/download/HoudiniAgent-CLI-win64.zip" download><span lang="zh">下载 Windows 命令行包</span><span lang="en">Download for Windows</span> (.zip)</a>
+        <pre>hagent                       # 交互模式 / interactive
+hagent -p "/obj 下有哪些节点？" --mode Ask
+hagent -c -p "继续" --output json</pre>
+      </div>
+      <div class="cli-card">
+        <b>Linux x86_64</b>
+        <small><span lang="zh">自带运行环境，解压即用；支持 glibc 2.28 及以上（Rocky / RHEL 8+、Ubuntu 20.04+）。</span><span lang="en">Self-contained, just extract; needs glibc 2.28+ (Rocky / RHEL 8+, Ubuntu 20.04+).</span></small>
+        <a class="btn btn-dark btn-sm" href="/download/HoudiniAgent-CLI-linux-x64.tar.gz" download><span lang="zh">下载 Linux 命令行包</span><span lang="en">Download for Linux</span> (.tar.gz)</a>
+        <pre>tar xzf HoudiniAgent-CLI-linux-x64.tar.gz
+./HoudiniAgent-CLI/install.sh   # 链接到 ~/.local/bin
+hagent --version</pre>
+      </div>
+    </div>
+    <p class="cli-note"><span lang="zh">全部命令和参数见</span><span lang="en">All commands and options:</span> <a href="/help/cli/" data-help="cli/"><span lang="zh">帮助中心 · 命令行版</span><span lang="en">Help · Command line</span></a></p>
+  </section>
 
   <div class="ctrl">
     <div class="pills" id="filters">

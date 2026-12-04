@@ -57,12 +57,6 @@ class ControllerMeshyMixin:
             self.imageModelChanged.emit()
 
     @Slot()
-    def openCodexSubscription(self):
-        """从设置页直接打开 ChatGPT 订阅（Codex）登录弹窗。"""
-        self._sub_dialog_provider = "codex"
-        self.openSubscriptionDialog.emit()
-
-    @Slot()
     def refreshCodexImageModels(self):
         """手动同步本机 CPA /v1/models 里的 Codex 生图模型列表（后台线程）。"""
         if self._codex_image_refreshing:
@@ -846,10 +840,6 @@ class ControllerMeshyMixin:
     @Slot()
     def refreshLibrary(self):
         self._library_sync(full=False)
-
-    @Slot()
-    def fullSyncLibrary(self):
-        self._library_sync(full=True)
 
     def _library_job(self, asset_id, label, fn):
         """后台跑 fn()，卡片上显示 label；fn 返回 (ok, 提示)。"""

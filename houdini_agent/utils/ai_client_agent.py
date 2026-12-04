@@ -923,9 +923,9 @@ class AIClientAgentMixin:
             # content 为空时必须传 None（null）而非空字符串
             # Claude/Anthropic 兼容代理拒绝 content="" + tool_calls 共存
             assistant_msg['content'] = round_content or None
-            # reasoning_content 仅在回传消息时对 DeepSeek / 原生 GLM 有效
+            # reasoning_content 仅在回传消息时对 DeepSeek 有效
             # Duojie 的 reasoning_content 无需在后续请求中回传
-            if self.is_reasoning_model(model) and provider in ('deepseek', 'glm'):
+            if self.is_reasoning_model(model) and provider == 'deepseek':
                 assistant_msg['reasoning_content'] = round_thinking or ''
             if round_thinking_blocks:
                 assistant_msg['_anthropic_thinking_blocks'] = round_thinking_blocks
@@ -1616,7 +1616,6 @@ class AIClientAgentMixin:
                     steer_msg = None
                 if steer_msg:
                     working_messages.append(steer_msg)
-                    _needs_sanitize = True
 
             # ★ Claude Agent SDK 风格自动压缩（JSON 模式同样适用，含防死循环保护）
             _compact_thresh = (
@@ -1812,8 +1811,8 @@ class AIClientAgentMixin:
 
             # 添加助手消息（使用清理后的内容，但不要重复添加到full_content）
             json_assistant_msg = {'role': 'assistant', 'content': cleaned_content}
-            # reasoning_content 仅在回传时对 DeepSeek / 原生 GLM 有效（Duojie 无需回传）
-            if self.is_reasoning_model(model) and provider in ('deepseek', 'glm'):
+            # reasoning_content 仅在回传时对 DeepSeek 有效（Duojie 无需回传）
+            if self.is_reasoning_model(model) and provider == 'deepseek':
                 json_assistant_msg['reasoning_content'] = ''
             working_messages.append(json_assistant_msg)
 

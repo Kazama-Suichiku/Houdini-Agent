@@ -188,7 +188,7 @@ function CustomEditor({ init, onDone }: { init: Custom; onDone: () => void }) {
       </div>
       <div className="dlg-form">
         <div className="dlg-form-2">
-          <Field label={t(lang, "名称", "Name")}><TextInput value={f.name} placeholder="Kimi / GLM / ..." onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label={t(lang, "名称", "Name")}><TextInput value={f.name} placeholder="Kimi / Qwen / ..." onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label={t(lang, "API 格式", "API format")}>
             <Segmented value={f.anthropic ? "a" : "o"} onChange={(k) => setF({ ...f, anthropic: k === "a" })}
               options={[{ key: "o", label: "OpenAI" }, { key: "a", label: "Anthropic" }]} />
