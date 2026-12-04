@@ -220,7 +220,8 @@ def test_no_think_toggle_left():
     # 纯文本检查：controller / 会话依赖 PySide6，CI 没装，不能 import
     import os
     root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "houdini_agent")
-    for rel in ("ui/agent_session.py", "ui/controller.py", "utils/ai_client_agent.py", "core/system_prompt.py"):
+    mixins = sorted("ui/mixins/" + f for f in os.listdir(os.path.join(root, "ui", "mixins")) if f.endswith(".py"))
+    for rel in ["ui/agent_session.py", "ui/controller.py", "utils/ai_client_agent.py", "core/system_prompt.py"] + mixins:
         src = open(os.path.join(root, rel), encoding="utf-8").read()
         assert "think_tags" not in src and "_show_thinking" not in src and "_GUIDANCE_THINK" not in src, rel
 

@@ -326,6 +326,11 @@ class ControllerUpdaterMixin:
         except Exception:
             return False
 
+    # ---- 安装阶段（主线程） ----
+    # 1) Agent 正在回答或还有后台 Meshy 任务时不安装（安装要退出应用，会打断它们），
+    #    进入 waiting，空闲后自动继续；
+    # 2) 免安装器原子替换（mode='swap'）或用户目录静默安装直接保存退出，1 秒内无窗口换新重启；
+    # 3) 若装在 Program Files 需要 UAC，等授权通过再退出，拒绝授权时保持运行并可重试。
     def _proceed_update(self):
         from houdini_agent.utils.updater import clear_update_failed, get_staged_update
         if self._update_state == "failed":
