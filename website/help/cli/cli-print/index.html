@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>用 -p 非交互运行与输出 JSON · 帮助中心</title>
+<meta name="description" content="hagent -p &quot;消息&quot; 发送一条消息，等这一轮回复结束后输出结果并退出，适合写进脚本、批处理或 CI。配合 --output json 或 stream-json 可以得到结构化的输出。" />
+<link rel="canonical" href="https://houdini-agent.com/help/cli/cli-print/" />
+<link rel="alternate" hreflang="zh-CN" href="https://houdini-agent.com/help/cli/cli-print/" />
+<link rel="alternate" hreflang="en" href="https://houdini-agent.com/help/en/cli/cli-print/" />
+<meta property="og:title" content="用 -p 非交互运行与输出 JSON · 帮助中心" />
+<meta property="og:description" content="hagent -p &quot;消息&quot; 发送一条消息，等这一轮回复结束后输出结果并退出，适合写进脚本、批处理或 CI。配合 --output json 或 stream-json 可以得到结构化的输出。" />
+<meta name="theme-color" content="#faf9f5" />
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+<script>try{localStorage.setItem('ha_lang','zh')}catch(e){}</script>
+<script src="/assets/boot.js"></script>
+<link rel="stylesheet" href="/assets/site.css" />
+<link rel="stylesheet" href="/help/help.css" />
+</head>
+<body class="hc" data-lang="zh" data-base="/help/">
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/" aria-label="Houdini Agent"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg><span class="hc-brand-name">Houdini Agent</span></a><a class="hc-center-link" href="/help/"><span class="hc-sep">/</span>帮助中心</a>
+    <div class="hc-search-wrap is-top" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="搜索帮助文章…" autocomplete="off" aria-label="搜索帮助文章…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="没有找到相关文章，换个说法试试。" data-unit="条结果" data-searching="正在搜索…"></div></div>
+    <nav class="nav" id="nav">
+      <a href="/">主页</a><a href="/help/release-notes/">更新日志</a><a href="/downloads/">历史版本</a>
+    </nav>
+    <div class="top-right">
+      <a class="lang-btn" href="/help/en/cli/cli-print/" hreflang="en">English</a>
+      <button class="icon-btn" data-toggle-theme aria-label="Theme"><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe">下载</a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</header>
+<div class="hc-body has-toc">
+  <aside class="hc-nav" id="hc-nav" aria-label="主题"><a class="hc-nav-home" href="/help/">全部主题</a><div class="hc-nav-group"><a class="hc-nav-item" href="/help/start/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg><span>入门</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/chat/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>对话与模式</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/models/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/></svg><span>模型与账号</span><em>3</em></a></div><div class="hc-nav-group is-open"><a class="hc-nav-item" href="/help/cli/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span>命令行版 hagent</span><em>7</em></a><div class="hc-nav-sub"><a class="" href="/help/cli/cli-install/">安装和启动命令行版 hagent</a><a class="" href="/help/cli/cli-interactive/">在交互模式中使用 hagent</a><a class="" href="/help/cli/cli-sessions/">在命令行和桌面版之间接续会话</a><a class="is-on" href="/help/cli/cli-print/">用 -p 非交互运行与输出 JSON</a><a class="" href="/help/cli/cli-direct/">不经 AI 直接调用 Houdini 工具</a><a class="" href="/help/cli/cli-commands/">hagent 斜杠命令一览</a><a class="" href="/help/cli/cli-reference/">hagent 命令行参数参考</a></div></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/meshy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span>Meshy 3D 生成</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/unreal/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="2"/></svg><span>Unreal Engine</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/tasks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span>场景面板与任务</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/memory/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg><span>记忆与项目说明</span><em>2</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg><span>Skill 与扩展</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/trouble/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>故障排查</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span>隐私与数据</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg><span>设置、快捷键与更新</span><em>3</em></a></div><div class="hc-nav-group hc-nav-end"><a class="hc-nav-item" href="/help/release-notes/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>更新日志</span></a></div></aside>
+  <div class="hc-scrim" data-hc-close></div>
+  <main class="hc-main"><article class="hc-page hc-article"><button class="hc-browse-btn" data-hc-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>浏览主题</button><div class="hc-search-wrap is-inline" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="搜索帮助文章…" autocomplete="off" aria-label="搜索帮助文章…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="没有找到相关文章，换个说法试试。" data-unit="条结果" data-searching="正在搜索…"></div></div><nav class="hc-crumbs" aria-label="breadcrumb"><a href="/help/">帮助中心</a><i>›</i><a href="/help/cli/">命令行版 hagent</a></nav><h1>用 -p 非交互运行与输出 JSON</h1><div class="hc-meta"><a class="hc-meta-col" href="/help/cli/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg>命令行版 hagent</a><span>更新于 2026年12月4日</span></div><div class="hc-md"><p><code>hagent -p "消息"</code> 发送一条消息，等这一轮回复结束后输出结果并退出，适合写进脚本、批处理或 CI。配合 <code>--output json</code> 或 <code>stream-json</code> 可以得到结构化的输出。</p>
+<h2 id="发一条消息">发一条消息</h2>
+<pre><code class="language-powershell">hagent -p &quot;检查 /obj 下的报错&quot;
+</code></pre>
+<p>回复的过程和正文会打印到终端，这一轮结束后程序退出。</p>
+<ul>
+<li><strong>从标准输入读消息</strong>：<code>-p -</code> 从标准输入读取消息正文，适合很长的提示词：</li>
+</ul>
+<pre><code class="language-powershell">Get-Content prompt.txt -Raw | hagent -p -
+</code></pre>
+<ul>
+<li><strong>指定模式、模型和强度</strong>：<code>--mode Ask|Agent|Plan</code>、<code>--provider</code>、<code>--model</code>、<code>--effort</code>。这些参数只对这一次运行生效，不会改掉桌面版的默认设置。</li>
+<li><strong>附图</strong>：<code>--image 路径</code>，可以重复。</li>
+<li><strong>接着某个会话</strong>：<code>-c</code> 接最近一次会话，<code>-r &lt;会话ID&gt;</code> 接指定会话；不加则开新会话。</li>
+<li><strong>斜杠命令</strong>：<code>-p</code> 的内容也可以是会发出消息的斜杠命令或 Skill，例如 <code>hagent -p "/init"</code>、<code>hagent -p "/vellum 做一面被风吹动的旗子"</code>。</li>
+</ul>
+<h2 id="非交互模式下的确认与提问">非交互模式下的确认与提问</h2>
+<p>没人在终端前回答问题，所以 <code>-p</code> 有固定的处理方式：</p>
+<table>
+<thead>
+<tr>
+<th>情况</th>
+<th>不加 <code>-y</code></th>
+<th>加 <code>-y</code>（<code>--yes</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>执行前确认</td>
+<td>一律拒绝，并提示加 <code>--yes</code></td>
+<td>自动同意</td>
+</tr>
+<tr>
+<td>Plan 模式生成的计划</td>
+<td>输出计划后结束，不执行</td>
+<td>自动确认并执行</td>
+</tr>
+<tr>
+<td>Agent 向你提问</td>
+<td>告诉 Agent 无法回答，让它按最稳妥的做法继续</td>
+<td>同左</td>
+</tr>
+</tbody>
+</table>
+<div class="hc-callout is-warning"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>注意</div><code>-y</code> 会让 Agent 在没有人确认的情况下修改场景、运行代码、写文件。只在你信任这条提示词、并且场景已经保存时使用。</p></div>
+<h2 id="等-houdini-连上">等 Houdini 连上</h2>
+<p>默认情况下，如果 Houdini 正在运行，hagent 发消息前最多等 15 秒让它连上；Houdini 没开就直接发送。用 <code>--wait-houdini 秒数</code> 改这个时间，例如刚用脚本启动 Houdini 时：</p>
+<pre><code class="language-powershell">hagent -p &quot;统计场景里的面数&quot; --wait-houdini 90
+</code></pre>
+<h2 id="输出格式">输出格式</h2>
+<p>用 <code>--output</code> 选择输出格式：</p>
+<table>
+<thead>
+<tr>
+<th>格式</th>
+<th>输出什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>text</code>（默认）</td>
+<td>和交互模式一样的可读文本</td>
+</tr>
+<tr>
+<td><code>json</code></td>
+<td>结束时输出一个 JSON 对象</td>
+</tr>
+<tr>
+<td><code>stream-json</code></td>
+<td>每产生或更新一行对话就输出一行 JSON，最后输出一行结果</td>
+</tr>
+</tbody>
+</table>
+<h3 id="json">json</h3>
+<p>结束时输出一行 JSON：</p>
+<pre><code class="language-json">{&quot;result&quot;: &quot;回复正文&quot;, &quot;session_id&quot;: &quot;3f9c2a…&quot;, &quot;is_error&quot;: false,
+ &quot;usage&quot;: {&quot;…&quot;: &quot;本会话的 Token 统计&quot;}, &quot;model&quot;: &quot;模型名&quot;, &quot;provider&quot;: &quot;供应商&quot;}
+</code></pre>
+<ul>
+<li><code>result</code>：最后一条回复的正文（Markdown）。</li>
+<li><code>session_id</code>：这次用的会话，传给下一次的 <code>-r</code> 可以接着聊。</li>
+<li><code>is_error</code>：这一轮是否以出错结束。</li>
+<li><code>usage</code>：本会话的 Token 用量统计。</li>
+</ul>
+<h3 id="stream-json">stream-json</h3>
+<p>每行一个 JSON 对象：</p>
+<ul>
+<li><code>{"type": "row", "row": {…}}</code>：一行对话（你的消息、Agent 的回复、工具调用等）出现或更新时输出，同一行可能输出多次。</li>
+<li><code>{"type": "result", "result": "…", "is_error": false}</code>：最后一行，表示这一轮结束。</li>
+</ul>
+<h2 id="退出码">退出码</h2>
+<table>
+<thead>
+<tr>
+<th>退出码</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td>正常完成</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>消息没能发出，或这一轮以出错结束</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>参数有问题，例如消息为空、<code>--model</code> 指定的模型不存在</td>
+</tr>
+</tbody>
+</table>
+<h2 id="脚本示例">脚本示例</h2>
+<pre><code class="language-powershell"># 只读检查，结果写进文件
+hagent -p &quot;列出所有报错和警告的节点&quot; --mode Ask --output json &gt; report.json
+
+# 允许修改，并接着同一个会话做第二步
+$r = hagent -p &quot;把 /obj/geo1 的散点数改成 2000&quot; -y --output json | ConvertFrom-Json
+hagent -r $r.session_id -p &quot;渲染一张预览图&quot; -y
+</code></pre>
+<p>需要一次跑很多条消息时，可以把它们逐行写进文件，用管道喂给交互模式，见 <a href="/help/cli/cli-interactive/">在交互模式中使用 hagent</a>。</p></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">这篇文章对你有帮助吗？</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>有帮助</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>没有帮助</button><p class="hc-helpful-a" data-yes="谢谢你的反馈。" data-no="抱歉没能帮上忙。在 Houdini Agent 里打开 帮助 › 发送反馈…，写下你遇到的情况，诊断信息会自动附上。" hidden></p></div><section class="hc-related"><h2>相关文章</h2><ul><li><a href="/help/cli/cli-reference/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>hagent 命令行参数参考</span></a></li><li><a href="/help/cli/cli-sessions/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>在命令行和桌面版之间接续会话</span></a></li><li><a href="/help/cli/cli-direct/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>不经 AI 直接调用 Houdini 工具</span></a></li><li><a href="/help/cli/cli-interactive/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>在交互模式中使用 hagent</span></a></li></ul></section><nav class="hc-pager"><a class="hc-pg" href="/help/cli/cli-sessions/"><span>上一篇</span>在命令行和桌面版之间接续会话</a><a class="hc-pg is-next" href="/help/cli/cli-direct/"><span>下一篇</span>不经 AI 直接调用 Houdini 工具</a></nav></article></main>
+  <aside class="hc-toc" aria-label="本页内容"><div class="hc-toc-t">本页内容</div><a href="#发一条消息">发一条消息</a><a href="#非交互模式下的确认与提问">非交互模式下的确认与提问</a><a href="#等-houdini-连上">等 Houdini 连上</a><a href="#输出格式">输出格式</a><a href="#退出码">退出码</a><a href="#脚本示例">脚本示例</a></aside>
+</div>
+<footer class="hc-footer"><div class="hc-footer-in"><div class="hc-foot-brand"><a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a><p>在 SideFX Houdini 里工作的 AI 助手。</p></div><div><h4>产品</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">下载</a></li><li><a href="/downloads/">历史版本</a></li><li><a href="/help/release-notes/">更新日志</a></li></ul></div><div><h4>帮助</h4><ul><li><a href="/help/">帮助中心</a></li><li><a href="/help/start/install-launch/">安装 Houdini Agent</a></li><li><a href="/help/trouble/">故障排查</a></li><li><a href="/help/privacy/">隐私与数据</a></li></ul></div><div class="hc-foot-legal"><span>© 2026 Houdini Agent · MIT License</span><span>SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span></div></div></footer>
+<script src="/assets/site.js"></script>
+<script src="/help/help.js" defer></script>
+</body>
+</html>

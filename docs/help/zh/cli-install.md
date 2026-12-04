@@ -1,0 +1,66 @@
+# 安装和启动命令行版 hagent
+<!-- related: cli-interactive, cli-print, cli-reference, install-launch -->
+
+`hagent` 是 Houdini Agent 的命令行版。它和桌面版使用同一套模型与登录、同样的 Agent / Ask / Plan 模式、执行前确认、检查点与撤销、Skill、Meshy、Unreal 插件、长期记忆和会话记录，只是在终端里运行，不开窗口。
+
+## 获取 hagent
+
+| 平台 | 获取方式 |
+|------|----------|
+| Windows（装桌面版） | 安装包自带 `hagent.exe`。安装向导里的「Add the hagent command-line tool to PATH」默认勾选，装好后在任意终端都能直接输入 `hagent` |
+| Windows（只要命令行） | 下载 [HoudiniAgent-CLI-win64.zip](https://houdini-agent.com/download/HoudiniAgent-CLI-win64.zip)，解压到任意文件夹 |
+| Linux | 下载 [HoudiniAgent-CLI-linux-x64.tar.gz](https://houdini-agent.com/download/HoudiniAgent-CLI-linux-x64.tar.gz) |
+| 从源码运行 | 在仓库根目录运行 `python hagent.py`，参数与 `hagent` 完全相同 |
+
+上面是始终指向最新版的固定链接；带版本号的包（例如 `HoudiniAgent-CLI-2.1.8-win64.zip`）在官网的历史版本页。
+
+### 在 Linux 上安装
+
+Linux 包自带 Python 运行环境，要求 glibc 2.28 或更高（Rocky / RHEL 8+、Ubuntu 20.04+）。
+
+1. 解压：
+
+```bash
+tar xzf HoudiniAgent-CLI-linux-x64.tar.gz
+```
+
+2. 解压后得到 `HoudiniAgent-CLI/` 目录，里面有 `hagent` 启动脚本。运行 `install.sh` 把 `hagent` 链接到 `~/.local/bin`：
+
+```bash
+cd HoudiniAgent-CLI
+./install.sh
+```
+
+3. 确认 `~/.local/bin` 在你的 PATH 里，然后就能直接输入 `hagent`。
+
+> [!NOTE]
+> 没有图形界面的服务器上，hagent 会自动使用离屏模式运行。Linux 上的数据保存在 `~/.local/share/HoudiniAgent`。
+
+## 确认可以运行
+
+```bash
+hagent --version
+```
+
+输出 `Houdini Agent CLI <版本号>` 就说明装好了。`hagent --help` 列出全部参数。
+
+> [!TIP]
+> Windows 上提示找不到 `hagent` 时，说明安装时没勾选加入 PATH 或终端是在安装前打开的。重新打开终端，或直接用 `hagent.exe` 的完整路径（默认在 `%LOCALAPPDATA%\Programs\Houdini Agent`）。
+
+## 第一次使用
+
+1. **配置模型**：在同一台电脑上，hagent 直接使用桌面版里配置好的供应商、API Key 和订阅登录。还没配置的话，在 hagent 里用 `/key` 填 API Key，或用 `/login` 登录订阅账号。
+2. **连接 Houdini**：打开 Houdini 后，hagent 会和桌面版一样自动发现并连接它；也可以在 hagent 里输入 `/houdini launch` 启动一个。输入 `/houdini` 查看连接。
+3. **开始对话**：运行 `hagent` 进入交互模式，输入你的要求，按 `Enter` 发送。
+
+启动后第一行显示版本，第二行显示当前供应商、模型、模式和会话 ID。输入 `/help` 查看全部命令。
+
+## 三种用法
+
+| 用法 | 命令 | 详见 |
+|------|------|------|
+| 交互对话 | `hagent` | [在交互模式中使用 hagent](help:cli-interactive) |
+| 发一条消息后退出（脚本） | `hagent -p "检查 /obj 下的报错"` | [用 -p 非交互运行与输出 JSON](help:cli-print) |
+| 不经过 AI 直接调用 Houdini | `hagent tool …`、`hagent py "…"` | [不经 AI 直接调用 Houdini 工具](help:cli-direct) |
+
+终端不支持彩色输出，或要把输出写进日志时，加 `--no-color`。

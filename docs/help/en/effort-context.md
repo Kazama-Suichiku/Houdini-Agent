@@ -1,18 +1,15 @@
-# Effort and context
+# Reasoning effort, context and compaction
+<!-- related: providers, subscription, model-issues, sessions -->
 
-Reasoning effort controls how deeply the model thinks; the context window controls how much one conversation can hold, and the app compacts it automatically when it gets full.
+Reasoning effort controls how deeply the model thinks. The context window controls how much one conversation can hold, and the app compacts it automatically when it's nearly full.
 
-## Reasoning effort
+## Adjust reasoning effort
 
-Higher effort thinks more thoroughly, but takes longer and uses more of your limits.
+Higher effort means more thorough thinking, but slower replies and more of your quota. Change it in any of these ways:
 
-### Where to set it
-
-- Click the model name in the composer and pick a level in the "Effort" row at the bottom of the list.
-- Settings › Models & providers › "Current" › "Reasoning effort".
+- Click the model name in the composer and pick a level in the **Effort** row at the bottom of the list.
+- **Settings › Models & providers › Current › Reasoning effort**.
 - Type a command such as `/effort high`; without an argument it tells you the current level and the options.
-
-### Levels
 
 | Level | `/effort` value |
 |-------|-----------------|
@@ -22,23 +19,26 @@ Higher effort thinks more thoroughly, but takes longer and uses more of your lim
 | Extra high | `xhigh` |
 | Max | `max` |
 
-Each model offers its own set of levels, and the one marked "(default)" is that model's default. Only some models let you set effort: subscription models, and Claude models called over the Anthropic protocol. Other models don't show the option. Effort is remembered per model, so switching back to a model restores your last choice.
+Each model offers its own set of levels, and the one marked **(default)** is that model's default. Effort is remembered per model, so switching back to a model restores your last choice.
 
-## Context window
+> [!NOTE]
+> Only some models let you set effort: subscription models, and Claude models called over the Anthropic protocol. Other models don't show the option.
+
+## Check context usage
 
 The ring at the bottom right of the composer shows how much context the current session uses. Click it to see:
 
-- Used and limit, plus "Last request actual".
-- Usage by category: Messages, System prompt, System tools, Memory files, Autocompact buffer, Free space and more.
-- How far it is to auto-compaction ("… until auto-compact"), or "Auto-compacts soon" when it is close.
-- "Token analytics": requests, input, output, cache hit rate and other usage for this session.
-- "Compact": compacts right now.
+- Used and limit, plus **Last request actual**.
+- Usage by category: messages, system prompt, system tools, memory files, autocompact buffer, free space and more.
+- How far it is to auto-compaction ("… until auto-compact"), or **Auto-compacts soon** when it's close.
+- **Token analytics**: requests, input, output, cache hit rate and more for this session.
+- **Compact**: compacts right now.
 
 You can also type `/context`.
 
-## Compaction
+## Compact the context
 
-When the context reaches about 85% of the window, the app compacts automatically: earlier conversation is summarized, only the most recent steps are kept word for word, and a task in progress can carry on. You can also compact any time: click "Compact" or type `/compact`.
+When the context reaches about 85% of the window, the app compacts automatically: earlier conversation is summarized, only the most recent steps are kept word for word, and a task in progress can carry on. You can also compact at any time: click **Compact** or type `/compact`.
 
 While compacting, a status line appears in the chat:
 
@@ -50,10 +50,8 @@ While compacting, a status line appears in the chat:
 
 If compaction fails or doesn't help much, compact again or start a new session.
 
-## Saving your limits
+## Tips for saving quota
 
 - Start a new session when a task is done; don't pile unrelated topics into one.
 - Use medium or the default effort for routine work, and raise it for hard problems.
 - In a long chat, `/compact` before continuing makes replies faster.
-
-Related: [Providers](help:providers), [Subscriptions](help:subscription).

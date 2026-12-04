@@ -1,12 +1,13 @@
-# 外部 MCP 与 hooks
+# 接入外部 MCP 服务器与 hooks
+<!-- related: plugins, skills, confirm-undo, data-storage -->
 
-通过两个 JSON 配置文件，可以给助手接入外部 MCP 服务器的工具，或在助手工作的关键时刻运行你自己的命令。
+通过两个 JSON 配置文件，可以给 Agent 接入外部 MCP 服务器的工具，或在 Agent 工作的关键时刻运行你自己的命令。
 
 两个文件都放在 `%LOCALAPPDATA%\HoudiniAgent\` 下。在账号菜单 **开发者 › 打开日志目录** 可以直接打开这个文件夹。
 
-## 外部 MCP 服务器
+## 添加外部 MCP 服务器
 
-在上述文件夹里新建 `mcp_servers.json`，格式与 Claude Desktop / Claude Code 的 `mcpServers` 相同：
+1. 在上述文件夹里新建 `mcp_servers.json`，格式与 Claude Desktop / Claude Code 的 `mcpServers` 相同：
 
 ```json
 {"mcpServers": {
@@ -16,14 +17,19 @@
 }}
 ```
 
+2. 新建一个对话即可生效；也可以在账号菜单点 **开发者 › 重新加载配置**，在后台重连 MCP 服务器。
+3. 想确认连上没有，问 Agent「列出 MCP 服务器」，它会报告每个服务器的连接状态、工具数量和错误。
+
+配置说明：
+
 - 支持本地命令启动的服务器（`command`、`args`，可选 `env`、`cwd`）和 Streamable HTTP 服务器（`url`，可选 `headers`）。
 - `"disabled": true` 暂时停用某个服务器。
 - 服务器的工具以 `mcp__<服务器名>__<工具名>` 的名字出现，用到时才加载，不常驻上下文。
-- 开启 **每步操作需批准** 时，所有外部 MCP 工具都需要你确认。
 
-改完配置后，新建一个对话即可生效；也可以在账号菜单点 **开发者 › 重新加载配置**，在后台重连 MCP 服务器。想知道连上没有，直接问助手“列出 MCP 服务器”，它会报告每个服务器的连接状态、工具数量和错误。
+> [!NOTE]
+> 开启 **每步操作需批准** 时，所有外部 MCP 工具都需要你确认。工具的参数和结果会发给对应的 MCP 服务器。
 
-## hooks.json（命令钩子）
+## 用 hooks.json 运行命令钩子
 
 在同一文件夹新建 `hooks.json`，格式与 Claude Code 的 hooks 相同：
 
@@ -39,22 +45,22 @@
 }
 ```
 
+hooks.json 修改后自动重新读取，不需要重启。
+
+### 支持的事件
+
 | 事件 | 时机 | 能做什么 |
 |------|------|----------|
 | `PreToolUse` | 工具执行前 | 阻止这次调用，或改写参数（`updatedInput`） |
 | `PostToolUse` | 工具执行后 | 给结果追加上下文 |
 | `UserPromptSubmit` | 你发送消息时 | 拦下消息，或追加上下文 |
-| `Stop` | 助手准备结束本轮时 | 不让它结束，把原因作为下一条消息交给它（每轮最多连续 3 次） |
+| `Stop` | Agent 准备结束本轮时 | 不让它结束，把原因作为下一条消息交给它（每轮最多连续 3 次） |
 | `SessionStart` | 新建对话时 | 在后台运行 |
 
-规则：
+### 输入与返回值
 
 - `matcher` 是匹配工具名的正则，不写则匹配全部；`timeout` 默认 30 秒。
 - 命令从标准输入收到一行 JSON，包含 `hook_event_name` 以及该事件的字段（如 `tool_name`、`tool_input`、`tool_response`、`prompt`、`hip`）。
-- 退出码 2 表示阻止，标准错误输出作为原因。
-- 退出码 0 时，标准输出可以返回 JSON：`{"decision": "block", "reason": "..."}`、`{"updatedInput": {...}}` 或 `{"additionalContext": "..."}`。
-- 其他退出码只记日志，不影响助手继续工作。
-
-hooks.json 修改后自动重新读取，不需要重启。
-
-相关：[插件](help:plugins)、[执行确认与撤销](help:confirm-undo)。
+- 退出码 `2` 表示阻止，标准错误输出作为原因。
+- 退出码 `0` 时，标准输出可以返回 JSON：`{"decision": "block", "reason": "..."}`、`{"updatedInput": {...}}` 或 `{"additionalContext": "..."}`。
+- 其他退出码只记日志，不影响 Agent 继续工作。

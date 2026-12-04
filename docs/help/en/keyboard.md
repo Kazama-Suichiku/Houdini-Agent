@@ -1,22 +1,19 @@
 # Keyboard shortcuts
+<!-- related: composer, settings, cli-interactive -->
 
-Common actions have shortcuts; press `Ctrl+/` at any time to see the full list in the app.
-
-## See the shortcut list
-
-Press `Ctrl+/`, or click the account button at the bottom of the sidebar and choose **Help › Keyboard shortcuts**.
+Common actions have keyboard shortcuts. Press `Ctrl+/` at any time, or click the account button at the bottom left of the sidebar and choose **Help › Keyboard shortcuts**, to see the full list in the app.
 
 ## General
 
 | Shortcut | Action |
-|--------|------|
+|----------|--------|
 | `Ctrl+K` | Command palette |
 | `Ctrl+N` or `Ctrl+Shift+O` | New chat |
-| `Ctrl+B` | Toggle sidebar |
+| `Ctrl+B` | Collapse / expand the sidebar |
 | `Ctrl+Shift+P` | Scene panels |
-| `Ctrl+F` | Find in chat |
+| `Ctrl+F` | Find in the current chat |
 | `Ctrl+,` | Settings |
-| `Ctrl+Shift+Space` | Quick prompt window (system-wide, works even when the app isn't in front) |
+| `Ctrl+Shift+Space` | Quick prompt window (system-wide; works even when the app isn't in front) |
 | `F1` | Help |
 | `Ctrl+/` | Keyboard shortcuts |
 | `F12` | Developer tools (web page) |
@@ -24,29 +21,36 @@ Press `Ctrl+/`, or click the account button at the bottom of the sidebar and cho
 ## Composer
 
 | Shortcut | Action |
-|--------|------|
+|----------|--------|
 | `Enter` | Send |
 | `Shift+Enter` | New line |
-| `Ctrl+Enter` | While the assistant is replying: queue the message after this turn |
+| `Ctrl+Enter` | While the agent is replying: queue the message after this turn |
 | `Esc` | Stop the current reply |
-| `Tab` | Accept the suggested prompt |
+| `Tab` | Accept the grey suggested next message |
 | `@` | Reference a scene node path |
-| `/` | Slash commands (`/help` lists them) |
+| `/` | Slash commands (type `/help` to list them all) |
 | `Ctrl+V` | Paste an image from the clipboard |
 | `↑` `↓`, then `Enter` or `Tab` | Pick from the completion list |
 
-Suggested prompts appear only when **Suggest what to type next** is on in **Settings › General**; see [Settings](help:settings).
+The grey suggested next message only appears when **Suggest what to type next** is on in **Settings › General**.
 
 ## Command palette
 
-Press `Ctrl+K` to open the command palette and search commands, chats, models or Houdini node paths. Matching is fuzzy, so a few key letters are often enough.
+Press `Ctrl+K` to open the command palette and search commands, chats, models or Houdini node paths. Matching is fuzzy, so a few key letters are usually enough.
 
 | Shortcut | Action |
-|--------|------|
-| `↑` `↓` | Navigate |
+|----------|--------|
+| `↑` `↓` | Move the selection |
 | `Enter` | Run |
 | `Esc` | Close |
 
-From the palette you can also jump to any Settings page, switch theme, switch interface language and check for updates.
+From the command palette you can also jump to any Settings page, switch theme, switch interface language and check for updates.
 
-Related: [Composer](help:composer), [Settings](help:settings).
+## CLI
+
+| Key | Action |
+|-----|--------|
+| `Ctrl+C` | Stop the current reply; when idle, press twice to exit |
+| `\` at the end of a line, then `Enter` | Continue on the next line; the lines are sent as one message |
+
+See [Use hagent in interactive mode](help:cli-interactive).

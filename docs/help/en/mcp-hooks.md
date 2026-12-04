@@ -1,12 +1,13 @@
-# External MCP and hooks
+# Connect external MCP servers and hooks
+<!-- related: plugins, skills, confirm-undo, data-storage -->
 
-Two JSON files let you give the assistant tools from external MCP servers, or run your own commands at key moments while it works.
+Two JSON configuration files let you give the agent tools from external MCP servers, or run your own commands at key moments while it works.
 
 Both files live in `%LOCALAPPDATA%\HoudiniAgent\`. **Developer › Open logs folder** in the account menu opens that folder.
 
-## External MCP servers
+## Add an external MCP server
 
-Create `mcp_servers.json` in that folder. It uses the same `mcpServers` format as Claude Desktop and Claude Code:
+1. Create `mcp_servers.json` in that folder. It uses the same `mcpServers` format as Claude Desktop and Claude Code:
 
 ```json
 {"mcpServers": {
@@ -16,14 +17,19 @@ Create `mcp_servers.json` in that folder. It uses the same `mcpServers` format a
 }}
 ```
 
+2. Start a new chat for it to take effect, or click **Developer › Reload configuration** in the account menu to reconnect MCP servers in the background.
+3. To check the connections, ask the agent to "list the MCP servers". It reports each server's status, tool count and errors.
+
+Configuration notes:
+
 - Both local command servers (`command`, `args`, optional `env` and `cwd`) and Streamable HTTP servers (`url`, optional `headers`) are supported.
 - `"disabled": true` switches a server off for now.
 - A server's tools appear as `mcp__<server>__<tool>` and load only when needed, so they don't sit in the context.
-- With **Ask before each action** on, every external MCP tool needs your approval.
 
-After editing the file, start a new chat for it to take effect, or click **Developer › Reload configuration** in the account menu to reconnect MCP servers in the background. To check the connections, ask the assistant to "list the MCP servers"; it reports each server's status, tool count and errors.
+> [!NOTE]
+> With **Ask before each action** on, every external MCP tool needs your approval. A tool's arguments and results are sent to the MCP server that provides it.
 
-## hooks.json (command hooks)
+## Run command hooks with hooks.json
 
 Create `hooks.json` in the same folder. It uses the same format as Claude Code hooks:
 
@@ -39,22 +45,22 @@ Create `hooks.json` in the same folder. It uses the same format as Claude Code h
 }
 ```
 
+Changes to hooks.json are picked up automatically, with no restart.
+
+### Supported events
+
 | Event | When | What it can do |
-|------|------|----------|
-| `PreToolUse` | Before a tool runs | Block the call or rewrite its arguments (`updatedInput`) |
+|-------|------|----------------|
+| `PreToolUse` | Before a tool runs | Block the call, or rewrite its arguments (`updatedInput`) |
 | `PostToolUse` | After a tool runs | Add context to the result |
-| `UserPromptSubmit` | When you send a message | Block the message or add context |
-| `Stop` | When the assistant is about to end its turn | Keep it going, passing the reason as the next message (up to 3 times in a row per turn) |
+| `UserPromptSubmit` | When you send a message | Block the message, or add context |
+| `Stop` | When the agent is about to end its turn | Keep it going, passing the reason as the next message (up to 3 times in a row per turn) |
 | `SessionStart` | When a new chat starts | Runs in the background |
 
-Rules:
+### Input and return values
 
 - `matcher` is a regular expression on the tool name; leave it out to match every tool. `timeout` defaults to 30 seconds.
 - The command receives one line of JSON on standard input: `hook_event_name` plus that event's fields (such as `tool_name`, `tool_input`, `tool_response`, `prompt`, `hip`).
-- Exit code 2 blocks; standard error is the reason.
-- With exit code 0, standard output may return JSON: `{"decision": "block", "reason": "..."}`, `{"updatedInput": {...}}` or `{"additionalContext": "..."}`.
-- Any other exit code is only logged; the assistant carries on.
-
-Changes to hooks.json are picked up automatically, with no restart.
-
-Related: [Plugins](help:plugins), [Confirm and undo](help:confirm-undo).
+- Exit code `2` blocks, and standard error is used as the reason.
+- With exit code `0`, standard output may return JSON: `{"decision": "block", "reason": "..."}`, `{"updatedInput": {...}}` or `{"additionalContext": "..."}`.
+- Any other exit code is only logged, and the agent carries on.

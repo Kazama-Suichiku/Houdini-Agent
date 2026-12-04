@@ -1,57 +1,55 @@
-# Scheduled tasks
+# Set up watch and scheduled tasks
+<!-- related: tasks-panel, meshy-generate, confirm-undo -->
 
-Have the assistant check the scene, watch Meshy jobs or send a prompt on a fixed interval, or ask it to do something at a set time.
+Have the agent check the scene, watch Meshy jobs or send a prompt on a fixed interval, or ask it to do something at a set time.
 
-There are two ways: create watch tasks yourself in the **Watch** panel, or ask the assistant in chat to schedule something. Both run only while the app is open.
+There are two ways: create tasks yourself in the **Watch** panel, or ask the agent in the chat to schedule something.
 
-## The Watch panel
+> [!IMPORTANT]
+> Watch tasks and scheduled tasks only run while the app is open.
 
-To open it, do any of the following:
+## Create a task in the Watch panel
 
-- Click **Watch tasks** in the sidebar.
-- Type `/watch` in the composer and send it.
-- Go to **Settings › Sessions › Watch tasks** and click **Open**.
-
-### Create a watch task
-
-1. Click **New** at the top right (or **New task** when the list is empty).
-2. Choose a type:
+1. Open the Watch panel in any of these ways:
+   - Click **Watch tasks** in the sidebar.
+   - Type `/watch` in the composer and send it.
+   - Go to **Settings › Sessions › Watch tasks** and click **Open**.
+2. Click **New** at the top right (or **New task** when the list is empty).
+3. Choose a type:
 
 | Type | What happens on each run |
-|------|------------------|
-| **Houdini scene check** | Checks that Houdini is online and refreshes the scene info; shows a desktop notification if it's not connected |
+|------|--------------------------|
+| **Houdini scene check** | Checks that Houdini is online and refreshes the scene info; shows a desktop notification if it isn't connected |
 | **Meshy task watcher** | Counts running and finished Meshy background tasks; shows a desktop notification when they're all done |
-| **Scheduled prompt** | Sends your prompt to the assistant; if it's busy, the prompt queues after the current reply |
+| **Scheduled prompt** | Sends your prompt to the agent; if it's busy, the prompt queues after the current reply |
 
-3. Fill in **Name** and **Every (min)** (1 to 1440). For **Scheduled prompt**, also fill in **Prompt**, written as a complete instruction the assistant can carry out on its own.
-4. Click **Add**.
+4. Fill in **Name** and **Every (min)** (1 to 1440). For **Scheduled prompt**, also fill in **Prompt**, written as a complete instruction the agent can carry out on its own when the time comes.
+5. Click **Add**.
 
-A new task first runs within about half a minute of being added, then repeats on its interval.
+A new task first runs about half a minute after you add it, then repeats on its interval.
 
-### Manage watch tasks
+## Manage watch tasks
 
 Each task shows its type, "every N min", and the result and time of its last run. The three buttons on the right:
 
-- **Run now**: run it once immediately.
-- **Pause** / **Resume**: stop it for now or start it again.
-- **Delete**: remove the task.
+- **Run now**: runs it once immediately, without waiting for the interval.
+- **Pause** / **Resume**: stops it for now or starts it again.
+- **Delete**: removes the task.
 
-## Ask the assistant to schedule something
+## Ask the agent to schedule something
 
-You can also just say it in chat, for example "render a preview of the current scene every day at 18:00" or "in 30 minutes, check whether the cache has finished writing". Three kinds of timing are supported:
+Just say it in the chat, for example "render a preview of the current scene every day at 18:00" or "in 30 minutes, check whether the cache has finished writing". Three kinds of timing are supported:
 
 | Timing | Details |
-|------|------|
+|--------|---------|
 | Every N minutes | 5 minutes minimum |
 | Daily at a set time | Local time, 24-hour clock |
 | Once | A specific date and time; doesn't repeat |
 
-When it's due, the instruction reaches the assistant as a new message starting with "【定时任务】" (scheduled task) and runs when the assistant is idle. With **Ask before each action** on, the assistant asks you before creating a scheduled task.
+When it's due, the instruction reaches the agent as a new message marked as a scheduled task, and runs when the agent is idle. With **Ask before each action** on, the agent asks you before creating a scheduled task.
 
-To review or cancel these, ask the assistant to "list scheduled tasks" or "cancel the … task". They don't appear in the **Watch** panel.
+To review or cancel these, ask the agent to "list scheduled tasks" or "cancel the … task". They don't appear in the **Watch** panel.
 
-## When the app is closed
+## Tasks missed while the app was closed
 
-Watch tasks and scheduled tasks need the app to be running. If a task the assistant scheduled was missed while the app was closed, it is sent once at the next launch, then the schedule continues as normal.
-
-Related: [Tasks panel](help:tasks-panel), [Generating with Meshy](help:meshy-generate).
+If a task the agent scheduled was missed while the app was closed, it's sent once at the next launch, and then the schedule continues as normal.

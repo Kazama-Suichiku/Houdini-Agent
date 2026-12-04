@@ -1,52 +1,54 @@
-# Model errors
+# Fix model errors or a model that won't use tools
+<!-- related: api-keys, providers, subscription, logs-feedback -->
 
-When a model request fails, a reply stops partway, or the assistant won't use tools, first check whether the app handled it on its own, then go through the settings below.
+When a model request fails, a reply stops partway, or the agent talks but never touches the scene, first see whether the app handled it on its own, then check the settings below.
 
 ## What the app handles automatically
 
-Some errors recover by themselves; the status bar shows what's happening and you don't need to do anything:
+Some errors recover by themselves. The status bar shows what's happening, and you don't need to do anything:
 
 | Situation | What the app does |
-|------|------------|
-| The service is temporarily unavailable (rate limit, overload, 5xx error, dropped connection) | Waits a few seconds and retries, up to 3 times, showing the countdown in the status bar |
+|-----------|-------------------|
+| The service is temporarily unavailable (rate limit, overload, 5xx error, dropped connection) | Waits a few seconds and retries, up to 3 times, showing a countdown in the status bar |
 | The conversation is longer than the model's context limit | Compacts the older part of the conversation and retries |
 | The current model doesn't accept images | Removes the images and retries |
 
 Only after 3 failed retries does it stop and show the error. Wait a moment, then send again.
 
-## Things to check yourself
-
-### Invalid API key or no access
+## The API key is invalid or has no access
 
 1. Open **Settings › Models & providers**.
 2. Find the current provider under **Built-in providers** and click **API Key** to enter it again.
-3. Make sure your network can reach that provider.
+3. Make sure your network can reach that provider's API.
 
-See [API keys](help:api-keys).
+If you've set an environment variable (such as `OPENAI_API_KEY`), the app uses that key first, so check whether it has expired. See [Set up a model API key](help:api-keys).
 
-### No models in the list
+## No models in the list
 
-Click **Refresh models** in **Settings › Models & providers**. "No models yet; try refreshing." under a provider usually means the key is missing or the network can't reach it.
+Click **Refresh models** in **Settings › Models & providers**. If a provider shows "No models yet; try refreshing.", the key is usually missing or the network can't reach it.
 
-### The assistant talks but never touches the scene
+## The agent talks but never touches the scene
 
-The model you picked must support tool calling (function calling). Switch to a model that does.
+Check these in order:
 
-For a **Custom provider**, also make sure **API format** (**OpenAI** or **Anthropic**) on its edit page matches the protocol the endpoint really uses, and that the **Base URL** and model names are correct.
+1. **Mode**: is the bottom left of the composer set to Ask? Ask mode is read-only and never changes the scene.
+2. **Houdini connection**: does the top bar say **Houdini offline**? See [Fix a Houdini connection problem](help:houdini-offline).
+3. **Model capability**: the model must support tool calling (function calling). Switch to one that does and try again.
+4. **Custom provider**: the **API format** on its edit page (**OpenAI** or **Anthropic**) must match the protocol the endpoint actually uses, and the **Base URL** and each model name must be correct.
 
-### Subscription errors
+## Subscription errors
 
-When signed in with a subscription you may see:
+When signed in with a subscription, you may see:
 
 - A message that the subscription account is temporarily unavailable, usually because the quota is used up or rate limited. Wait a few minutes; if it keeps happening, sign out and sign in again.
 - A message that the upstream connection closed before output started. This is usually a brief hiccup on the provider's side; just send again.
 
-See [Subscriptions](help:subscription).
+See [Sign in with a ChatGPT, Claude or Google account](help:subscription).
 
 ## Try another model
 
-If the problem only happens with one model, switch models from the picker in the composer, or type `/model` to open the list. For context and reasoning effort, see [Effort and context](help:effort-context).
+If the problem only happens with one model, switch models from the picker in the composer, or type `/model` to open the list.
 
 ## Where errors are recorded
 
-Request errors are written to `agent_events.log` in `%LOCALAPPDATA%\HoudiniAgent`. To report a problem, see [Logs and feedback](help:logs-feedback).
+Request errors are written to `agent_events.log` in `%LOCALAPPDATA%\HoudiniAgent`. To report a problem, see [Find logs and send feedback](help:logs-feedback).

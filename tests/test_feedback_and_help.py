@@ -101,7 +101,10 @@ def test_help_topics_and_articles_complete():
     """topics.json 里列的每篇文章都必须有中英两份，标题在第一行，站内链接指向存在的文章。"""
     import re
     spec = json.loads((HELP_DIR / "topics.json").read_text(encoding="utf-8"))
-    ids = [a for t in spec["topics"] for a in t["articles"]]
+    # 主题（collection）下的文章要么直接列在 articles，要么分组列在 sections[].articles
+    ids = [a for c in spec["collections"]
+           for a in c.get("articles", []) + [x for s in c.get("sections", []) for x in s["articles"]]]
+    assert len(ids) > 40
     assert len(ids) == len(set(ids))
     for lang in ("zh", "en"):
         for aid in ids:

@@ -1,13 +1,33 @@
-# Where data is stored
+# Where your data is stored and who receives it
+<!-- related: telemetry, delete-data, logs-feedback, subscription -->
 
-Houdini Agent keeps your chats, memory and settings on your computer; only what a task needs is sent to the services you choose.
+Houdini Agent keeps your chats, memories and settings on your computer. Only what a task needs is sent to the services you choose.
 
-## The data folder
+## What leaves your computer
 
-Most data lives in `%LOCALAPPDATA%\HoudiniAgent`. **Developer › Open logs folder** in the account menu opens it.
+| Sent to | What | When |
+|---------|------|------|
+| The model provider you chose | Your messages, attached images, scene information the agent reads, and tool results | Every chat request |
+| Meshy | Prompts and images used for generation | When you generate with Meshy |
+| Search and web pages | Search terms and the addresses to read | When the agent searches the web or reads a page |
+| houdini-agent.com and GitHub | Version check requests | When checking for and downloading updates |
+| houdini-agent.com | Anonymous Meshy usage statistics | After Meshy jobs finish; can be turned off, see [Anonymous usage statistics and how to turn them off](help:telemetry) |
+| houdini-agent.com | Feedback reports (description, diagnostics, recent logs, freeze reports, and the current chat if ticked) | Only when you click **Send feedback** |
+| MCP servers and hook commands you configured | The arguments and results of those tools | When those tools run or hooks fire |
+
+With a subscription account, requests first go through the local subscription proxy on your computer, then to the model service. See [Sign in with a ChatGPT, Claude or Google account](help:subscription).
+
+## What stays on your computer
+
+- The **Tool call log** (tool name, success, duration, error type) is written only on this computer, for troubleshooting.
+- **Freeze reports and thread dumps** only leave your computer inside a feedback report you send.
+
+## The local data folder
+
+Most data lives in `%LOCALAPPDATA%\HoudiniAgent` (for the CLI on Linux, `~/.local/share/HoudiniAgent`). **Developer › Open logs folder** in the account menu opens it.
 
 | What | Where |
-|------|------|
+|------|-------|
 | Long-term memory | `memory\` (global) and `projects\<project>\memory\` (per .hip project) |
 | Your own skills | `skills\` |
 | Plugin on/off states | `plugins.json` |
@@ -15,35 +35,20 @@ Most data lives in `%LOCALAPPDATA%\HoudiniAgent`. **Developer › Open logs fold
 | Logs | `chat.log`, `launcher.log`, `bridge.log`, `agent_events.log` |
 | Freeze reports and thread dumps | `diagnostics\` |
 
-Note that `chat.log` is a plain-text record of your messages and the assistant's replies.
+> [!NOTE]
+> `chat.log` is a plain-text record of your messages and the agent's replies.
 
-## Chats
+## Chat history
 
-To see which folder your chats are saved in, open **Settings › About** and click **Show** next to **Cache location** under **Local data**.
-
-To delete a chat, use **More** › **Delete** on it in the sidebar. You're asked to confirm by default; change this with **Confirm before deleting a session** in **Settings › Sessions**.
-
-Memories can be viewed, edited and deleted in **Settings › Memory**; see [Memory](help:memory).
+- To see which folder your chats are saved in, open **Settings › About** and click **Show** next to **Cache location** under **Local data**.
+- To delete a chat, click **More › Delete** on it in the sidebar.
+- Memories can be viewed, edited and deleted in **Settings › Memory**; see [Have the agent remember your preferences](help:memory).
 
 ## Settings and API keys
 
-App settings, including API keys you save, are kept in the config folder; open it with **Developer › Open config folder**. API keys are stored only on this computer, in plain text, so don't share that folder.
+App settings, including API keys you save, are kept in the config folder; open it with **Developer › Open config folder**.
 
-## What leaves your computer
+> [!WARNING]
+> API keys are stored only on this computer, but in plain text. Don't share the config folder with anyone.
 
-| Sent to | What | When |
-|--------|----------|----------|
-| The model provider you chose | Your messages, attached images, scene information the assistant reads and tool results | Every chat request |
-| Meshy | Prompts and images used for generation | When you generate with Meshy |
-| Search and web pages | Search terms and the addresses to read | When the assistant searches the web or reads a page |
-| houdini-agent.com and GitHub | Version check requests | When checking for and downloading updates |
-| houdini-agent.com | Anonymous Meshy usage statistics | After Meshy tasks finish; can be turned off, see [Usage statistics](help:telemetry) |
-| houdini-agent.com | Feedback reports (description, diagnostics, recent logs, freeze reports, and the current chat if ticked) | Only when you click **Send feedback**; see [Logs and feedback](help:logs-feedback) |
-| MCP servers and hook commands you configured | The arguments and results of those tools | When those tools run or hooks fire |
-
-With a subscription account, requests go through a local subscription service on your computer first, then to the model service; see [Subscriptions](help:subscription).
-
-## Kept locally, never uploaded
-
-- The **Tool call log** (tool name, success, duration, error type) is written only to the local cache folder, for troubleshooting.
-- Freeze reports and thread dumps only leave your computer inside a feedback report you send; see [Logs and feedback](help:logs-feedback).
+To clear this data, see [Delete local data and uninstall](help:delete-data).

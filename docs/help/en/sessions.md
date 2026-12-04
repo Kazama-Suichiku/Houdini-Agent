@@ -1,26 +1,30 @@
-# Managing sessions
+# Manage sessions: find, fork, export and delete
+<!-- related: checkpoints, cli-sessions, composer, delete-data -->
 
-Each conversation is a session, saved on this computer and still there after a restart. The sidebar on the left is where you create, find, pin, rename, fork, export and delete them.
+Each conversation is a session, saved on this computer and still there after a restart. Use the sidebar on the left to create, find, pin, rename, fork, export and delete sessions.
 
-## New session
+## Start a new session
 
-- Click "New chat" at the top of the sidebar, or press `Ctrl+N` / `Ctrl+Shift+O`.
-- Type `/clear`: starts a fresh session; the current one stays in the list.
+- Click **New chat** at the top of the sidebar, or press `Ctrl+N` / `Ctrl+Shift+O`.
+- Or type `/clear`: it starts a blank session, and the current one stays in the list.
 
 Press `Ctrl+B` to collapse or expand the sidebar.
 
-## Finding earlier sessions
+## Find an earlier session
 
-- "Search chats…" in the sidebar filters by title.
-- Sessions are grouped as "Pinned", "Today", "Yesterday", "Previous 7 days" and "Older".
-- Press `Ctrl+K` for the command palette, which searches sessions, commands and models; `/resume` opens it too.
-- "Back" and "Forward" at the left of the top bar move between recently viewed sessions.
+- **Search chats…** in the sidebar filters by title.
+- Sessions are grouped as **Pinned**, **Today**, **Yesterday**, **Previous 7 days** and **Older**.
+- Press `Ctrl+K` for the command palette, which searches sessions, commands and models; typing `/resume` opens it too.
+- **Back** and **Forward** at the left of the top bar move between recently viewed sessions.
 
-A spinner next to a session means it is running; a small dot means it finished and you haven't looked yet.
+A spinner next to a session means it's running; a small dot means it finished and you haven't looked yet.
 
-## Session menu
+> [!TIP]
+> The `hagent` CLI and the desktop app share the same session history, so you can continue a conversation from either one. See [Continue sessions between the CLI and the desktop app](help:cli-sessions).
 
-Hover over a session in the sidebar and click "More" on the right:
+## Use the session menu
+
+Hover over a session in the sidebar and click **More** on the right:
 
 | Item | What it does |
 |------|--------------|
@@ -32,27 +36,29 @@ Hover over a session in the sidebar and click "More" on the right:
 
 You can also click the session title in the top bar to rename it, or type `/rename new name`.
 
-## Forking
+## Fork a session
 
 To try another approach without losing your progress, fork:
 
-- "Fork chat" in the sidebar menu, "Fork this chat" in the top bar's "More" menu, or `/fork`: copies the whole session.
-- "Fork from here" under a message: copies only up to that message.
+- **Fork chat** in the sidebar menu, **Fork this chat** in the top bar's **More** menu, or `/fork`: copies the whole session.
+- **Fork from here** under a message: copies only up to that message.
 
-Forking does not copy the Houdini scene; both sessions work on the same scene.
+> [!NOTE]
+> Forking doesn't copy the Houdini scene. Both sessions work on the same scene.
 
 ## Export and copy
 
-- `/export` or Settings › Sessions › "Export current conversation": saves it as Markdown.
-- `/copy` copies the last reply; `/copy 2` the one before it.
-- Every reply has "Copy as Markdown" below it.
+- `/export` or **Settings › Sessions › Export current conversation**: saves it as Markdown.
+- `/copy` copies the last reply; `/copy 2` copies the one before it.
+- Every reply has **Copy as Markdown** below it.
 
-## Deleting
+## Find text in a session
 
-Deleting asks for confirmation in a "Delete chat" dialog, and it can't be undone. Tick "Don't ask again" to skip the dialog; turn it back on in Settings › Sessions › "Confirm before deleting a session".
+Press `Ctrl+F` (or type `/find`) to search the text of the current session.
 
-## Find in a session
+## Delete a session
 
-Press `Ctrl+F` (or `/find`) to search the text of the current session.
+1. In the sidebar, click **More › Delete** on the session.
+2. Confirm in the **Delete chat** dialog.
 
-Related: [Rewind and checkpoints](help:checkpoints), [Effort and context](help:effort-context).
+Deleted sessions can't be recovered. Tick **Don't ask again** to skip the dialog in future; turn it back on in **Settings › Sessions › Confirm before deleting a session**.

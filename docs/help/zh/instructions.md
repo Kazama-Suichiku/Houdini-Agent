@@ -1,8 +1,9 @@
-# 说明文件 HOUDINI_AGENT.md
+# 用 HOUDINI_AGENT.md 写项目规则
+<!-- related: memory, skills, settings -->
 
 在 HOUDINI_AGENT.md 里写下给 Agent 的长期规则，例如命名规范、单位制、渲染器、目录约定，每次对话都会自动带上。
 
-## 用户级与项目级
+## 用户级与项目级说明文件
 
 | 级别 | 作用范围 | 文件 |
 |------|----------|------|
@@ -10,6 +11,10 @@
 | 项目级 | 只对当前项目的场景 | 项目文件夹里的 `HOUDINI_AGENT.md` |
 
 项目文件夹按当前 .hip 判断：从 .hip 所在文件夹往上找含有 `.git`、`HOUDINI_AGENT.md` 或 `.houdini_agent` 的文件夹，找不到就用 .hip 所在文件夹。
+
+## 让 Agent 帮你写
+
+输入 `/init`，Agent 会分析当前场景（网络结构、主要节点、输出设置、外部路径），整理成一份项目说明并保存，以后的对话会自动带上。命令后面可以补充要求。
 
 ## 在程序里编辑
 
@@ -23,7 +28,7 @@
 
 写简短、明确、长期有效的规则，例如：
 
-```
+```markdown
 # 项目约定
 - 单位：米，Y 轴朝上
 - 渲染器：Karma XPU
@@ -39,12 +44,10 @@
 
 ## 进阶用法
 
-- 导入其他文件：在说明文件里写 `@相对路径`（例如 `@docs/naming.md`），会把那个 .md 一起载入，路径相对于写它的文件，最多嵌套 4 层。代码块里的 `@` 不算导入。
-- 注释：`<!-- -->` 里的内容不会发给 Agent，适合写给人看的备注。
-- 更多文件：用户级还会读取 `%LOCALAPPDATA%\HoudiniAgent\rules\` 下的所有 .md。项目级会从磁盘根目录一路到 .hip 所在文件夹，读取每一层的 `HOUDINI_AGENT.md`、`.houdini_agent\HOUDINI_AGENT.md`、`HOUDINI_AGENT.local.md` 和 `.houdini_agent\rules\*.md`，越靠近 .hip 的越后读。
-- 整条路径上都没有 HOUDINI_AGENT.md 时，会改读各层的 `AGENTS.md`。
-- 单个文件超过 40,000 字符的部分会被截掉。
+- **导入其他文件**：在说明文件里写 `@相对路径`（例如 `@docs/naming.md`），会把那个 .md 一起载入。路径相对于写它的文件，最多嵌套 4 层。代码块里的 `@` 不算导入。
+- **注释**：`<!-- -->` 里的内容不会发给 Agent，适合写给人看的备注。
+- **更多文件**：用户级还会读取 `%LOCALAPPDATA%\HoudiniAgent\rules\` 下的所有 .md。项目级会从磁盘根目录一路到 .hip 所在文件夹，读取每一层的 `HOUDINI_AGENT.md`、`.houdini_agent\HOUDINI_AGENT.md`、`HOUDINI_AGENT.local.md` 和 `.houdini_agent\rules\*.md`，越靠近 .hip 的越后读。
+- **AGENTS.md**：整条路径上都没有 HOUDINI_AGENT.md 时，会改读各层的 `AGENTS.md`。
 
-## 让 Agent 帮你写
-
-输入 `/init`，Agent 会分析当前场景（网络结构、主要节点、输出设置、外部路径），整理成一份项目说明并保存，以后的对话会自动带上。命令后面可以补充要求。
+> [!NOTE]
+> 单个文件超过 40,000 字符的部分会被截掉。
