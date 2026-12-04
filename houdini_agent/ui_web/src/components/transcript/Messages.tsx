@@ -7,7 +7,7 @@ import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { BrandMark, Button, Dialog, IconButton, Tooltip, cx } from "../ui";
 import { CodeBlock } from "../markdown/CodeBlock";
-import { copyText, fileUrl } from "../markdown/links";
+import { NodeHipContext, copyText, fileUrl } from "../markdown/links";
 import { ProcessSection } from "./Process";
 import {
   AskCard, CompactionRow, ConceptCard, ConfirmCard, FallbackBlock, ImageCard, MeshyCard,
@@ -175,6 +175,7 @@ export const AiMessage = memo(function AiMessage({ row, live, running }: { row: 
   // 手动压缩单独占一行：只有压缩状态，没有回复操作（评价 / 复制 / 重新生成）
   const markerOnly = blocks.length > 0 && blocks.every((b) => b?.kind === "compaction");
   return (
+    <NodeHipContext.Provider value={String(p.hip || "")}>
     <div className={cx("msg-ai", live && "is-live")}>
       {segs.map((s, i) => {
         if (s.type === "process") {
@@ -207,6 +208,7 @@ export const AiMessage = memo(function AiMessage({ row, live, running }: { row: 
         </div>
       )}
     </div>
+    </NodeHipContext.Provider>
   );
 }, (a, b) => a.live === b.live && a.running === b.running && a.row.index === b.row.index
   && sameJson(a.row.payload, b.row.payload) && (a.row.blocks === b.row.blocks || sameJson(a.row.blocks, b.row.blocks)));

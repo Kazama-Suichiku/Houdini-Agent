@@ -126,14 +126,68 @@ class ControllerBridgeMixin:
         self.toast.emit(self.tr("已切换到 ") + chosen_lbl)
         self.refreshContext()
 
-    @Slot(str)
-    def focusNode(self, path):
+    @staticmethod
+    def _same_hip(a, b):
+        na = os.path.normcase(os.path.normpath(str(a or "").strip())) if a else ""
+        nb = os.path.normcase(os.path.normpath(str(b or "").strip())) if b else ""
+        return na == nb
+
+    @Slot(str, str)
+    def focusNode(self, path, hip=""):
+        """在 Houdini 里定位节点。hip 是这个路径所属的场景（产生它的那条回复当时的 .hip）：
+        与当前场景不同时，先切到已打开它的 Houdini 实例；都没打开就问用户要不要在当前 Houdini 里打开它。"""
         p = str(path or "").strip()
         # web links are not node paths — open them in the browser
         if p.startswith(("http://", "https://", "www.")):
             url = p if "://" in p else ("https://" + p)
             self._open_browser(url)
             return
+        want = str(hip or "").strip()
+        if want and not self._same_hip(want, self.app_active_hip()):
+            inst = next((i for i in self._houdini_instances if self._same_hip(want, i.get("hip_path"))), None)
+            if inst is not None:
+                self.selectHoudiniInstance(str(inst.get("port", "")))
+            else:
+                self._offer_open_hip_for_node(p, want)
+                return
+        self._focus_node_now(p)
+
+    def _offer_open_hip_for_node(self, path, hip):
+        cur = os.path.basename(self.app_active_hip()) or self.tr("（未连接 Houdini）")
+        name = os.path.basename(hip)
+        if not os.path.isfile(hip):
+            self.toast.emit(self.tr("%s 属于场景 %s，这个文件已不存在（可能从未保存过），当前打开的是 %s")
+                            % (path, name, cur))
+            return
+
+        def do_open():
+            if self._running:
+                self.toast.emit(self.tr("Agent 正在运行，等这一轮结束再切换场景"))
+                return
+
+            def work():
+                from houdini_agent.core.app_tools.checkpoints import _open_hip
+                res = _open_hip(self, {"file_path": hip})
+                if not (isinstance(res, dict) and res.get("success")):
+                    self.toast.emit(self.tr("打开 %s 失败：%s") % (name, (res or {}).get("error") or ""))
+                    return
+                # 心跳要过一会儿才会报新场景：先把当前实例记成新 .hip，后续点击不再重复询问
+                for inst in self._houdini_instances:
+                    if inst.get("active"):
+                        inst["hip_path"] = hip
+                        inst["hip_name"] = name
+                self.houdiniInstancesChanged.emit()
+                self._focus_node_now(path)
+            threading.Thread(target=work, daemon=True).start()
+
+        self._request_confirm(
+            "节点在另一个场景里",
+            self.tr("%s 是在 %s 里的节点，当前 Houdini 打开的是 %s。\n\n"
+                    "要在当前 Houdini 里打开 %s 并定位到这个节点吗？当前场景有未保存的修改时，会先自动存一份检查点。")
+            % (path, name, cur, name),
+            do_open)
+
+    def _focus_node_now(self, p):
         # 在 Houdini 里选中节点并让网络编辑器跳过去（经 Bridge，后台线程执行，不卡界面）
         code = (
             "_n = hou.node(%r)\n"

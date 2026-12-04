@@ -20,7 +20,7 @@ function swatch(i: number) {
 export const mockRows: Row[] = [
   { index: 0, type: "user", payload: { text: "做一个带侵蚀的山地地形，再按坡度撒松树。参考图在附件里。", ts: now - 3600, images: [svg(120, "ref 1"), svg(200, "ref 2")] }, blocks: [] },
   {
-    index: 1, type: "ai", payload: { ts: now - 3590, done_ts: now - 3540, duration_s: 48.3, tool_calls: 7, turn_tokens: 18400 },
+    index: 1, type: "ai", payload: { hip: "D:/Projects/village/village_v3.hip", ts: now - 3590, done_ts: now - 3540, duration_s: 48.3, tool_calls: 7, turn_tokens: 18400 },
     blocks: [
       {
         kind: "exec", label: "已运行 5 个工具",

@@ -1,4 +1,5 @@
 // 链接与剪贴板：节点路径 → focusNode；hagent://panel/<id> → 打开场景面板；外链 → 系统浏览器（openExternalUrl）。
+import { createContext, useContext } from "react";
 import { call, emitLocal, mockMode } from "../../bridge";
 import { pushToast } from "../ui";
 
@@ -10,16 +11,30 @@ export function isNodePath(s: string | undefined | null): boolean {
   return !!s && NODE_PATH_RE.test(s.trim());
 }
 
-export function focusNode(path: string) {
-  call("focusNode", path.trim()).catch(() => undefined);
+/** 节点路径所属的场景（.hip）：助手消息按它产生时的场景提供；为空表示当前场景 */
+export const NodeHipContext = createContext("");
+
+export function useNodeHip(): string {
+  return useContext(NodeHipContext);
+}
+
+/** 定位节点；hip 与当前场景不同时由 Controller 切实例或询问是否打开该场景 */
+export function focusNode(path: string, hip = "") {
+  call("focusNode", path.trim(), hip || "").catch(() => undefined);
+}
+
+/** 悬停提示：带上节点所属的场景文件名 */
+export function nodeTitle(hip: string): string {
+  const name = hip ? hip.split(/[\\/]/).pop() : "";
+  return name ? `在 Houdini 中定位节点（${name}）` : "在 Houdini 中定位节点";
 }
 
 /** Agent 回复里的面板直达链接：hagent://panel/<面板 id 或标题>，hagent://panels 打开面板页 */
 export const PANEL_LINK_RE = /^hagent:\/\/panels?(?:\/(.*))?$/i;
 
-export function openLink(href: string) {
+export function openLink(href: string, hip = "") {
   if (!href) return;
-  if (isNodePath(href)) return focusNode(href);
+  if (isNodePath(href)) return focusNode(href, hip);
   const pm = PANEL_LINK_RE.exec(href);
   if (pm) {
     let id = pm[1] || "";

@@ -79,3 +79,61 @@ def test_focus_missing_node_reports_it():
     ed, toasts = _run("/obj/nope", set())
     assert ed.path is None
     assert any("/obj/nope" in t for t in toasts)
+
+
+def _ctl(instances):
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
+    from PySide6.QtCore import Qt
+    c = Controller(ChatModel())
+    c._houdini_instances = instances
+    calls = {"focus": [], "select": [], "confirm": [], "toasts": []}
+    c._focus_node_now = lambda p: calls["focus"].append(p)
+    c.selectHoudiniInstance = lambda v: calls["select"].append(v) or [
+        i.update(active=str(i["port"]) == v) for i in instances]
+    c._request_confirm = lambda title, body, fn: calls["confirm"].append((body, fn))
+    c.toast.connect(calls["toasts"].append, Qt.DirectConnection)
+    return c, calls
+
+
+def test_node_in_current_hip_jumps_directly():
+    c, calls = _ctl([{"port": 1, "active": True, "hip_path": "D:/scenes/a.hip"}])
+    c.focusNode("/obj/geo1", r"D:\scenes\A.hip")     # 同一个文件：分隔符 / 大小写不同也算
+    assert calls["focus"] == ["/obj/geo1"] and not calls["confirm"]
+
+
+def test_node_in_other_open_instance_switches_to_it():
+    inst = [{"port": 1, "active": True, "hip_path": "D:/scenes/a.hip"},
+            {"port": 2, "active": False, "hip_path": "D:/scenes/b.hip"}]
+    c, calls = _ctl(inst)
+    c.focusNode("/obj/geo1", "D:/scenes/b.hip")
+    assert calls["select"] == ["2"] and calls["focus"] == ["/obj/geo1"]
+
+
+def test_node_in_closed_hip_asks_to_open_it(tmp_path):
+    hip = tmp_path / "b.hip"
+    hip.write_text("x")
+    c, calls = _ctl([{"port": 1, "active": True, "hip_path": "D:/scenes/a.hip"}])
+    c.focusNode("/obj/geo1", str(hip))
+    assert not calls["focus"] and len(calls["confirm"]) == 1
+    assert "b.hip" in calls["confirm"][0][0] and "a.hip" in calls["confirm"][0][0]
+
+
+def test_node_in_missing_hip_only_explains(tmp_path):
+    c, calls = _ctl([{"port": 1, "active": True, "hip_path": "D:/scenes/a.hip"}])
+    c.focusNode("/obj/geo1", str(tmp_path / "gone.hip"))
+    assert not calls["focus"] and not calls["confirm"]
+    assert any("gone.hip" in t for t in calls["toasts"])
+
+
+def test_reply_records_hip_and_follows_scene_switch():
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
+    c = Controller(ChatModel())
+    c._houdini_instances = [{"port": 1, "active": True, "hip_path": "D:/scenes/a.hip"}]
+    c._session = None
+    c._start_run("hi", tools=None, max_iter=None)
+    pay = c._model._items[c._ai_row]["payload"]
+    assert pay["hip"] == "D:/scenes/a.hip"
+    c._retarget_turn_hip({"hip_path": "D:/scenes/b.hip"})
+    assert pay["hip"] == "D:/scenes/b.hip"

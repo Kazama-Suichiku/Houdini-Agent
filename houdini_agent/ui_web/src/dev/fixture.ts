@@ -17,7 +17,7 @@ const ctl: Record<string, any> = {
 const rows = [
   { index: 0, type: "user", payload: { text: "做一个带侵蚀的山地地形，再撒一些松树", ts: 1764640000 }, blocks: [] },
   {
-    index: 1, type: "ai", payload: { ts: 1764640005, duration_s: 41.2, tool_calls: 6, turn_tokens: 12800 },
+    index: 1, type: "ai", payload: { hip: "D:/Projects/terrain/mountain_v2.hip", ts: 1764640005, duration_s: 41.2, tool_calls: 6, turn_tokens: 12800 },
     blocks: [
       { kind: "thinking", dur: "2.1s", text: "先看 /obj 下有没有现成网络，然后用 HeightField 全流程。" },
       {

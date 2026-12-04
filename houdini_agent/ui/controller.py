@@ -2949,7 +2949,9 @@ while _todo and len(_result) < 2000:
 
     def _start_run(self, user_text, tools, max_iter, images=None):
         self._bm = BlockModel()
-        self._ai_row = self._model.append({"type": "ai", "payload": {"bm": self._bm, "ts": time.time()}})
+        # hip：这条回复操作的场景；里面的节点路径点击时按它定位（换了场景会先问要不要打开它）
+        self._ai_row = self._model.append({"type": "ai", "payload": {"bm": self._bm, "ts": time.time(),
+                                                                     "hip": self.app_active_hip()}})
         self._reset_run_state()
         self._turn_id = uuid.uuid4().hex[:10]   # 检查点按轮次去重
         self._turn_guard = {"nudges": 0, "stop_blocks": 0}
@@ -3375,6 +3377,7 @@ while _todo and len(_result) < 2000:
                 updated = self._probe_current_bridge_target()
                 if updated:
                     self._turn_bridge_target = updated
+                    self._retarget_turn_hip(updated)
             return app_res
 
         # 连接诊断/修复与多 Houdini 实例协作：必须在 app 侧执行，绝不走单一默认 bridge
@@ -3443,6 +3446,7 @@ while _todo and len(_result) < 2000:
                 updated = self._probe_current_bridge_target()
                 if updated:
                     self._turn_bridge_target = updated
+                    self._retarget_turn_hip(updated)
             return res
         except BridgeBusyError as e:
             # 主线程忙（模态框/长 cook）被 server 互斥拒绝：连接是好的，
@@ -3450,6 +3454,19 @@ while _todo and len(_result) < 2000:
             return {"success": False, "error": str(e), "busy": True}
         except Exception as e:
             return self._after_bridge_error(e)
+
+    def _retarget_turn_hip(self, target):
+        """本轮中途打开 / 另存了场景：这条回复之后提到的节点属于新的 .hip。"""
+        hip = str((target or {}).get("hip_path") or "").strip()
+        if not hip:
+            return
+        if self._session is not None:
+            self._session.active_hip = hip
+        try:
+            if self._ai_row is not None and self._ai_row < len(self._model._items):
+                self._model._items[self._ai_row].setdefault("payload", {})["hip"] = hip
+        except Exception:
+            pass
 
     @staticmethod
     def _hip_conflict_note(hip, titles):

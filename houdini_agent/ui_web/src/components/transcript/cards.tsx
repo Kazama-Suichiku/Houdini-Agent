@@ -10,7 +10,7 @@ import { t, useLang, useSignal } from "../../hooks";
 import { useCtl } from "../../store";
 import { Button, Spinner, Tooltip, cx, pushToast } from "../ui";
 import { Markdown } from "../markdown/Markdown";
-import { fileUrl, focusNode } from "../markdown/links";
+import { fileUrl, focusNode, useNodeHip } from "../markdown/links";
 import { openLightbox } from "./Lightbox";
 
 /* ---------------- 正文 / 提示条 ---------------- */
@@ -79,6 +79,7 @@ function useOpsPending(): boolean {
 function OpLine({ op, state, onResolve }: { op: Block; state: Resolved; onResolve: (k: "kept" | "reverted") => void }) {
   const L = useLang();
   const live = useOpsPending();
+  const hip = useNodeHip();
   const paths = splitPaths(op.paths);
   const hasDiff = op.old !== undefined || op.new !== undefined;
   return (
@@ -114,7 +115,7 @@ function OpLine({ op, state, onResolve }: { op: Block; state: Resolved; onResolv
         <div className="tr-op-paths">
           {paths.map((p, i) => (
             <Tooltip key={i} label={t(L, "在 Houdini 中定位", "Show in Houdini")}>
-              <button className="tr-path" onClick={() => focusNode(p)}>{p}</button>
+              <button className="tr-path" onClick={() => focusNode(p, hip)}>{p}</button>
             </Tooltip>
           ))}
         </div>

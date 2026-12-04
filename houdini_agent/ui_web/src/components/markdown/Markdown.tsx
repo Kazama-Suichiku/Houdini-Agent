@@ -6,7 +6,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { CodeBlock } from "./CodeBlock";
-import { NODE_PATH_SCAN, PANEL_LINK_RE, isNodePath, openLink, focusNode } from "./links";
+import { NODE_PATH_SCAN, PANEL_LINK_RE, isNodePath, openLink, focusNode, nodeTitle, useNodeHip } from "./links";
 import "./markdown.css";
 
 type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
@@ -53,21 +53,36 @@ function textOf(n: ReactNode): string {
   return "";
 }
 
+function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
+  const hip = useNodeHip();
+  const h = href || "";
+  const node = isNodePath(h);
+  const panel = PANEL_LINK_RE.test(h);
+  return (
+    <a href={h} className={node ? "md-node-link" : panel ? "md-link md-panel-link" : "md-link"}
+      title={node ? nodeTitle(hip) : panel ? "打开场景面板" : h}
+      onClick={(e) => {
+        e.preventDefault();
+        openLink(h, hip);
+      }}>
+      {children}
+    </a>
+  );
+}
+
+function MdNodeCode({ text, children }: { text: string; children?: ReactNode }) {
+  const hip = useNodeHip();
+  return (
+    <code className="md-node-code" role="link" tabIndex={0} title={nodeTitle(hip)}
+      onClick={() => focusNode(text, hip)} onKeyDown={(e) => e.key === "Enter" && focusNode(text, hip)}>
+      {children}
+    </code>
+  );
+}
+
 const components: Components = {
   a({ href, children }) {
-    const h = href || "";
-    const node = isNodePath(h);
-    const panel = PANEL_LINK_RE.test(h);
-    return (
-      <a href={h} className={node ? "md-node-link" : panel ? "md-link md-panel-link" : "md-link"}
-        title={node ? "在 Houdini 中定位节点" : panel ? "打开场景面板" : h}
-        onClick={(e) => {
-          e.preventDefault();
-          openLink(h);
-        }}>
-        {children}
-      </a>
-    );
+    return <MdLink href={href}>{children}</MdLink>;
   },
   pre({ children }) {
     // 围栏代码：children 是 <code className="language-xx">
@@ -79,14 +94,7 @@ const components: Components = {
   },
   code({ className, children }) {
     const text = textOf(children);
-    if (!className && isNodePath(text)) {
-      return (
-        <code className="md-node-code" role="link" tabIndex={0} title="在 Houdini 中定位节点"
-          onClick={() => focusNode(text)} onKeyDown={(e) => e.key === "Enter" && focusNode(text)}>
-          {children}
-        </code>
-      );
-    }
+    if (!className && isNodePath(text)) return <MdNodeCode text={text}>{children}</MdNodeCode>;
     return <code className={className}>{children}</code>;
   },
   table({ children }) {
