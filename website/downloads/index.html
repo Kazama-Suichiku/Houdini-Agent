@@ -161,6 +161,7 @@ hagent --version</pre>
   <div class="ctrl">
     <div class="pills" id="filters">
       <button class="is-on" data-f="all"><span lang="zh">全部</span><span lang="en">All</span> <span data-count></span></button>
+      <button data-f="3.0">3.0</button>
       <button data-f="2.1">2.1</button>
       <button data-f="2.0">2.0</button>
       <button data-f="milestone"><span lang="zh">重要版本</span><span lang="en">Milestones</span></button>
@@ -182,7 +183,11 @@ hagent --version</pre>
 <script src="/assets/site.js"></script>
 <script>
 const RELEASES = [
-  {ver:"2.1.8", date:"2026-11-26", size:"71.2 MB", latest:true, series:"2.1", milestone:true, badge:"DELTA UPDATER",
+  {ver:"3.0.0", date:"2026-12-04", size:"171.2 MB", latest:true, series:"3.0", milestone:true, badge:"UNREAL · CLI",
+   sha:"5632cb2cbaea020215dfc33d236bac5e152205f93d18d618eb4f1c1149fc717b",
+   zh:"改为独立程序以来最大的版本：新增 Unreal Engine 插件（操作正在运行的 UE 编辑器，16 份 UE Skill）、插件机制和命令行版 hagent（Windows / Linux，一行命令安装，也可用 npm、Scoop）；参照 Claude 桌面端的全新界面；Agent 核心对齐 Claude Code（保住缓存的上下文压缩、按需加载工具、子代理、联网搜索、外部 MCP）；41 份对照 Houdini 21 核对过的 Skill；说明文件与自动记忆；Meshy 改为 14 个 Agent 驱动的工具；新图标与帮助中心。",
+   en:"The biggest release since going standalone: an Unreal Engine plugin that drives a running UE editor (16 UE skills), plugins, and the hagent command line (Windows / Linux, one-line install, npm and Scoop); a new interface modeled on the Claude desktop app; an agent core aligned with Claude Code (cache-preserving compaction, on-demand tools, subagents, web search, external MCP); 41 skills checked against Houdini 21; instruction files and automatic memory; Meshy as 14 agent-driven tools; a new icon and help center."},
+  {ver:"2.1.8", date:"2026-11-26", size:"71.2 MB", latest:false, series:"2.1", milestone:true, badge:"DELTA UPDATER",
    sha:"732ff0d18f7dc861b69b1d1225b8a5a18bc07256eb2bc5175dc01a136b357769",
    zh:"全面升级自动更新器至现代桌面标准：引入运行时指纹校验与仅 4.6 MB 的增量补丁包（较 110 MB 全量包节省 96% 下载体积，逐文件覆盖且 Houdini 开着也不锁目录）；新增 HTTP Range 断点续传、GitHub 镜像兜底与单飞并发下载锁；新增退出秒开互斥锁、系统注册表版本号同步、启动健康检查与连续闪退自动回滚，以及 Ed25519 清单非对称验签能力。",
    en:"Modernized auto-updater: introduces runtime-hash delta patch packages (~4.6 MB vs 110 MB full zip, 96% smaller and Houdini-lock resilient), HTTP Range resumable downloads, GitHub mirror fallback, single-flight download lock, startup mutex & crash-loop auto-rollback, Windows Uninstall DisplayVersion sync, and Ed25519 manifest signature verification."},

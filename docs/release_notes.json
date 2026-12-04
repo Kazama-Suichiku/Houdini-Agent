@@ -2,20 +2,39 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复。",
   "releases": [
     {
-      "version": "2.1.8", "date": "2026-11-26",
+      "version": "3.0.0", "date": "2026-12-04",
       "added": [
-        {"zh": "命令行版 hagent：在终端里对话、用 -p 写脚本批量处理（支持 JSON 输出），会话、登录、模型和 Skill 与桌面版共用。Windows 安装版自带 hagent.exe（可选加入 PATH），另有 Windows 与 Linux 独立包。", "en": "Command-line hagent: chat from a terminal or script batch jobs with -p (JSON output supported). Sessions, sign-in, models and Skills are shared with the desktop app. The Windows installer includes hagent.exe (optionally added to PATH); standalone Windows and Linux packages are also available."}
+        {"zh": "Unreal Engine 插件：Agent 像操作 Houdini 一样操作正在运行的 UE 编辑器，能摆 Actor、改材质和蓝图图表、做地形和 PCG、排 Sequencer、调 Niagara、新建并编译 C++ 类。带 16 份 UE Skill，做法都在 UE 5.5 和 5.7 里验证过。", "en": "Unreal Engine plugin: the agent drives a running UE editor the way it drives Houdini. It places actors, edits material and Blueprint graphs, builds landscapes and PCG, cuts Sequencer shots, tunes Niagara, and creates and compiles C++ classes. Comes with 16 UE skills, each verified in UE 5.5 and 5.7."},
+        {"zh": "插件机制：其他软件以插件接入，带自己的工具和 Skill，在 设置 › 插件 里开关，用到时才加载。", "en": "Plugins: other applications connect as plugins with their own tools and skills, switched on in Settings › Plugins and loaded only when used."},
+        {"zh": "命令行版 hagent：在终端里对话、用 -p 写脚本批量处理（支持 JSON 输出），会话、登录、模型和 Skill 与桌面版共用。Windows 安装版自带 hagent.exe（可选加入 PATH），另有 Windows 与 Linux 独立包。", "en": "Command-line hagent: chat from a terminal or script batch jobs with -p (JSON output supported). Sessions, sign-in, models and skills are shared with the desktop app. The Windows installer includes hagent.exe (optionally added to PATH); standalone Windows and Linux packages are also available."},
+        {"zh": "一行命令安装命令行版：Linux 用 curl -fsSL https://houdini-agent.com/install.sh | sh，Windows 用 irm https://houdini-agent.com/install.ps1 | iex；也可以用 npm install -g houdini-agent 或 Scoop 安装。", "en": "Install the command line with one command: curl -fsSL https://houdini-agent.com/install.sh | sh on Linux, irm https://houdini-agent.com/install.ps1 | iex on Windows, or npm install -g houdini-agent and Scoop."},
+        {"zh": "说明文件和自动记忆：在 HOUDINI_AGENT.md 里写给 Agent 的长期说明，它也会把值得记住的事自动存成记忆文件。", "en": "Instructions and memory: write standing instructions for the agent in HOUDINI_AGENT.md, and it saves things worth remembering as memory files on its own."},
+        {"zh": "子代理、联网搜索、外部 MCP 服务器和 hooks.json：大任务可以分给只读或通用子代理，用 Claude 订阅时能联网搜索。", "en": "Subagents, web search, external MCP servers and hooks.json: big jobs can be split across read-only or general subagents, and Claude subscriptions can search the web."}
       ],
       "improved": [
-        {"zh": "版本更新优先下载只含改动部分的小补丁（约 5 MB），不用每次下载完整安装包。", "en": "Updates now download a small patch with just the changes (about 5 MB) instead of the full installer when possible."},
-        {"zh": "更新下载在网络中断后从断点继续，并自动重试；官网和 GitHub 两个下载源互为备用。", "en": "Update downloads resume after a network drop and retry automatically, switching between the website and GitHub if one fails."},
+        {"zh": "全新界面：参照 Claude 桌面端的布局，每条回复的思考和工具调用合在一条可折叠的时间线里；Agent 工作时也能继续发消息，停止立即生效。", "en": "New interface modeled on the Claude desktop app: each reply's thinking and tool calls sit in one collapsible timeline, you can keep sending messages while the agent works, and Stop takes effect at once."},
+        {"zh": "Agent 核心对齐 Claude Code：上下文压缩保住提示缓存、长任务压缩后能接着做；工具按需加载；用推理强度取代「思考」开关；输出被截断时自动续写。", "en": "Agent core aligned with Claude Code: context compaction keeps the prompt cache and long tasks carry on after compaction, tools load on demand, reasoning effort replaces the Thinking switch, and cut-off output continues automatically."},
+        {"zh": "Skill 按 Agent Skills 标准重建：41 份 Houdini Skill，写到的节点、参数、HOM 和 VEX 名字都对照 Houdini 21 核对过。", "en": "Skills rebuilt on the Agent Skills standard: 41 Houdini skills, with every node, parameter, HOM and VEX name checked against Houdini 21."},
+        {"zh": "操作 Houdini 更稳：节点代码像文件一样读和改；每次执行 Python 是一个撤销步骤，出错整体回滚；停止会真正中断 Houdini 里正在跑的代码和 cook；改场景前自动存检查点；ROP 在后台进程里渲染。", "en": "Safer Houdini work: node code is read and edited like a file, each Python run is one undo step that rolls back on error, Stop really interrupts running code and cooks in Houdini, checkpoints are saved before scene changes, and ROPs render in a background process."},
+        {"zh": "Meshy 改成由 Agent 驱动的 14 个工具：概念图、单图或多视图转 3D、重新贴图、重拓扑、绑定、预设动画、导入导出。", "en": "Meshy is now 14 agent-driven tools: concept art, single or multi-view image to 3D, retexturing, remeshing, rigging, preset animations, import and export."},
         {"zh": "全新的应用图标；回复生成时显示品牌动画。", "en": "New app icon, and a brand animation while a reply is being generated."},
-        {"zh": "支持的模型精简：不再提供智谱 GLM。", "en": "Trimmed the supported models: Zhipu GLM is no longer offered."}
+        {"zh": "帮助中心重写：按主题组织的任务式文章（中英），新增命令行版、常见问题、Unreal 等文章，支持搜索。", "en": "Rewrote the help center: task-based articles by topic in Chinese and English, new articles for the command line, FAQ and Unreal, with search."},
+        {"zh": "精简：移除旧的 QML 界面、Houdini 内嵌面板、规则模块、模板库、数据库记忆和「思考」开关；支持的模型里不再提供智谱 GLM。", "en": "Streamlined: removed the old QML interface, the embedded Houdini panel, the rules module, the template library, database memory and the Thinking switch; Zhipu GLM is no longer offered."}
+      ],
+      "fixed": [
+        {"zh": "使用订阅登录时，回复开头在调用工具前偶尔多出一两个乱码字符。", "en": "With subscription sign-in, a reply could start with one or two stray characters before a tool call."}
+      ]
+    },
+    {
+      "version": "2.1.8", "date": "2026-11-26",
+      "added": [],
+      "improved": [
+        {"zh": "版本更新优先下载只含改动部分的小补丁（约 5 MB），不用每次下载完整安装包。", "en": "Updates now download a small patch with just the changes (about 5 MB) instead of the full installer when possible."},
+        {"zh": "更新下载在网络中断后从断点继续，并自动重试；官网和 GitHub 两个下载源互为备用。", "en": "Update downloads resume after a network drop and retry automatically, switching between the website and GitHub if one fails."}
       ],
       "fixed": [
         {"zh": "更新后程序连续两次启动失败时，自动退回到上一个能正常运行的版本。", "en": "If the app fails to start twice in a row after an update, it automatically goes back to the previous working version."},
-        {"zh": "手动点「检查更新」不再把已经下载好的更新状态清掉。", "en": "Clicking Check for updates no longer discards an update that was already downloaded."},
-        {"zh": "使用订阅登录时，回复开头在调用工具前偶尔多出一两个乱码字符。", "en": "With subscription sign-in, a reply could start with one or two stray characters before a tool call."}
+        {"zh": "手动点「检查更新」不再把已经下载好的更新状态清掉。", "en": "Clicking Check for updates no longer discards an update that was already downloaded."}
       ]
     },
     {

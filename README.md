@@ -590,7 +590,7 @@ Agent: [tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asse
 
 ## Version History
 
-- **v3.0.0** *(upcoming)* — **Unreal Engine plugin, new interface, Claude Code-aligned core**: see [What's New in 3.0](#whats-new-in-30).
+- **v3.0.0** *(2026-12-04)* — **Unreal Engine plugin, new interface, Claude Code-aligned core**: see [What's New in 3.0](#whats-new-in-30).
 - **v2.1.8** — **Delta updater**: runtime-hash delta patches (~4.6 MB instead of the 110 MB full package), resumable downloads, GitHub mirror fallback, a single download lock, a startup mutex with crash-loop rollback, Windows version sync and Ed25519-signed manifests.
 - **v2.1.7** — **Updater fix**: silent background updates swap and relaunch on Windows, also for installs on another drive, with file-lock retries, rollback and the uninstaller preserved.
 - **v2.1.6** — **Core overhaul**: Claude Agent SDK-style compaction (cache-safe turns, one structured handoff summary written back to the history, Plan / Todo state kept); Anthropic cache breakpoints; an 85% smaller system prompt; token and cost accounting fixes; a write-target lock so a reconnect never edits another open .hip.
