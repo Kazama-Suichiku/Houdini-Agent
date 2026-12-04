@@ -96,7 +96,7 @@ namespace
 		UEdGraphPin* Pin = FindPinNamed(Node, Name);
 		if (!Pin)
 		{
-			GLastError = Node ? FString::Printf(TEXT("node '%s' has no pin '%s' (pins: %s)"),
+			GLastError = Node ? FString::Printf(TEXT("node %s (%s) has no pin '%s' (pins: %s)"), *Node->GetName(),
 				*Node->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Name, *PinNames(Node))
 				: TEXT("no node given");
 		}

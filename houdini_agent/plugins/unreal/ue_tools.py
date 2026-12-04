@@ -17,7 +17,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 import unreal
 
-from houdini_agent.plugins.unreal import ue_code, ue_material
+from houdini_agent.plugins.unreal import ue_blueprint, ue_code, ue_material
 from houdini_agent.utils import sysmem
 
 MAX_LIST = 500
@@ -1170,6 +1170,7 @@ TOOLS = {
     "run_console_command": run_console_command, "capture_viewport": capture_viewport, "probe_pixel": probe_pixel,
     "execute_python": execute_python,
     **ue_material.TOOLS,
+    **ue_blueprint.TOOLS,
     **ue_code.TOOLS,
 }
 

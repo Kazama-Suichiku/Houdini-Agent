@@ -38,6 +38,8 @@ _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制�
 
 _MAT_ASSET = {"type": "string", "description": "材质或材质函数的资产路径，如 /Game/M/M_Rock"}
 _MAT_PATH = {"type": "string", "description": "进入材质函数：函数调用节点名，多层用 / 分隔（相当于进入 subnet）"}
+_BP_ASSET = {"type": "string", "description": "蓝图资产路径，如 /Game/BP/BP_Door（动画蓝图、控件蓝图也行）"}
+_BP_GRAPH = {"type": "string", "description": "图路径：EventGraph（默认）、函数名、宏名，折叠图用 / 接在所在图后面"}
 
 _VIEWS = ("lit", "unlit", "basecolor", "normal", "roughness", "metallic", "specular", "ao", "depth", "shadingmodel")
 _CAM_PROPS = {
@@ -197,6 +199,45 @@ TOOLS = [
         "能用现成材质函数就别自己搭。",
         {"query": {"type": "string", "description": "如 'lerp'、'blend normal'、'world aligned'、'fresnel'"},
          "kind": {"type": "string", "enum": ["all", "node", "function"]}}, ["query"]),
+    _fn("ue_blueprint_graph", "看蓝图（像 Houdini 里看节点网络）。不给 graph 是全貌：父类、编译状态、所有图（事件图、函数、宏、"
+        "折叠图，按路径寻址）、变量、组件、接口，以及每个事件 / 函数的执行流概要（BeginPlay → Print String → Branch[True: …; False: …]）。"
+        "graph=图路径（EventGraph、函数名、EventGraph/折叠图名）看那张图的节点：标题、调用的函数 / 变量 / 宏、执行流出口、"
+        "数据输入来源（口←节点.口）、没连的输入的默认值、编译器标记，以及没接上的残留节点（大图分页）。"
+        "node=节点名（配 graph）看单个节点全部口（含隐藏 / 高级口和类型）和属性；search=关键词 在所有图里找节点；"
+        "selected=true 读用户在蓝图编辑器里选中的节点。改蓝图前先 run_skill('ue-blueprint')。需要辅助插件 1.7。",
+        {"asset": _BP_ASSET, "graph": _BP_GRAPH,
+         "node": {"type": "string", "description": "节点名，如 K2Node_CallFunction_3"},
+         "search": {"type": "string", "description": "空格分隔的关键词，须同时命中"},
+         "selected": {"type": "boolean"},
+         "offset": {"type": "integer"}, "limit": {"type": "integer", "description": "一页节点数，默认 80，最多 200"}}, ["asset"]),
+    _fn("ue_blueprint_edit", "批量改蓝图的图，一次提交：任何一步失败整体撤回（图和变量还原成改之前）。"
+        "每轮第一次改一个蓝图前自动留检查点（ue_blueprint_restore 回滚）。改完编译，返回编译错误（定位到图和节点）、"
+        "改完后的执行流概要、没接上的残留节点。save=true 且编译通过才保存。"
+        "ops 每项一个操作，在 graph（默认 EventGraph；单个 op 可带 graph 换图）里执行；新节点给 id 以便后面引用，"
+        "不给 x / y 时排在上一个新节点右边。口写成 节点.口（节点名或 id；口用内部名或显示名，执行口是 execute / then）："
+        "add_var {name, type: bool/int/float/string/name/text/vector/rotator/transform/linearcolor/结构体或枚举路径/object:类/class:类，"
+        "前缀 array: / set:, default?, instance_editable?, category?}；"
+        "event {name: BeginPlay/Tick/EndPlay/ActorBeginOverlap/父类事件 C++ 名，其他名字是自定义事件}；"
+        "call {function: 'KismetSystemLibrary.PrintString' / 'Actor.K2_SetActorLocation' / 'self.MyFunction', defaults?: {口: 值}}；"
+        "get / set {variable}；branch；sequence；select；switch {on: int/string/name/枚举路径}；delay {seconds}；"
+        "macro {name: ForEachLoop/ForLoop/WhileLoop/DoOnce/DoN/FlipFlop/Gate/IsValid…, library?}；cast {to: 类, pure?}；"
+        "make_struct / break_struct {struct: Vector/HitResult/路径}；make_array；self；reroute；spawn_actor；"
+        "node {class: K2Node 类名, props?}；add_type {type_id}（ue_blueprint_node_types 找到的任意节点）；"
+        "connect {from: 'a.then', to: 'b.execute'}；disconnect {from, to} 或 {pin}；default {pin, value}；"
+        "set_prop {node, props}；delete {node}；move {node, x, y}；comment {text, nodes:[…]}；"
+        "collapse {nodes:[…], name, to: function（默认，收成函数并在原处调用）/ graph（折叠图）}。引擎自带资产不能改。",
+        {"asset": _BP_ASSET, "graph": _BP_GRAPH,
+         "ops": {"type": "array", "items": {"type": "object"}, "description": "操作列表，按顺序执行"},
+         "save": {"type": "boolean", "description": "编译通过时保存，默认 false"}}, ["asset", "ops"]),
+    _fn("ue_blueprint_restore", "蓝图的检查点（图和变量；不含组件和类设置）：不给 checkpoint 列出全部（最新在前），给了就回滚到那里"
+        "（回滚前把当前状态再存一个检查点，可以滚回来）并重新编译。检查点存在 UE 内存里，UE 重启就没了；回滚后没有保存。",
+        {"asset": _BP_ASSET, "checkpoint": {"type": "string"}}, ["asset"]),
+    _fn("ue_blueprint_node_types", "按关键词找蓝图节点类型：就是图里右键菜单能放的那些（函数调用、变量、事件、流程控制、数学、"
+        "类型转换、各插件的节点），按标题 / 分类 / 关键词匹配，最匹配的在前。每项带 use：可直接放进 ue_blueprint_edit 的操作"
+        "（函数给 call，其余给 add_type + type_id）。graph 决定上下文（函数图里不给事件和延迟类节点）。",
+        {"asset": _BP_ASSET, "graph": _BP_GRAPH,
+         "query": {"type": "string", "description": "如 'print string'、'set timer by event'、'line trace'、'for each'"},
+         "limit": {"type": "integer", "description": "最多返回几项，默认 20"}}, ["asset", "query"]),
     _fn("ue_api_categories", "当前 UE 编辑器的 Python API 分领域概览：每个领域（PCG、几何建模、地形水体、材质、Sequencer…）"
         "有多少类型、主要入口（子系统 / 函数库）。不知道从哪找时先看它。随工程启用的插件变化。"),
     _fn("ue_api_search", "在当前 UE 编辑器的 unreal Python 模块里搜类、结构体、枚举、函数（按名字、成员名、文档匹配）。"
@@ -230,7 +271,7 @@ TOOLS += _cpp_tools.TOOLS
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
             "ue_list_assets", "ue_get_asset", "ue_capture_viewport", "ue_probe_pixel",
-            "ue_material_graph", "ue_material_node_types"} | _cpp_tools.READONLY
+            "ue_material_graph", "ue_material_node_types", "ue_blueprint_graph", "ue_blueprint_node_types"} | _cpp_tools.READONLY
 CONFIRM = _UE_NAMES - READONLY
 
 
@@ -588,7 +629,7 @@ def handle(ctx, name: str, kw: dict):
         if isinstance(info, dict) and int(info.get("bridge_rev") or 1) < 2:
             return {"success": False, "error": "这个 UE 编辑器启动时加载的是旧版 Bridge，不支持 camera / frame 参数，"
                                                "请用户重启 UE 后再用；不带这两个参数的当前视口截图仍可用。"}
-    if name == "ue_material_edit":
+    if name in ("ue_material_edit", "ue_blueprint_edit"):
         kw = dict(kw or {}, _turn=str(getattr(ctx, "_turn_id", "") or ""))   # 每轮第一次改才留检查点
     act = next((b for b in client.discover() if b.get("active")), None)
     t_call = time.time()

@@ -1,6 +1,6 @@
 ---
 name: ue-blueprint
-description: Unreal Blueprints from editor Python — create Blueprint classes (Actor / Pawn / child of a Blueprint), add and configure components (SubobjectDataSubsystem), member variables and their defaults, and build graph logic (events, function calls, variable get/set, pin wiring and defaults, function graphs) through the Houdini Agent helper plugin; inspect existing graphs and run custom events in the editor to test them. Load before any Blueprint work through ue_execute_python. Verified on UE 5.7 and 5.5.
+description: Unreal Blueprints — read and edit node graphs with the ue_blueprint_graph / ue_blueprint_edit / ue_blueprint_restore / ue_blueprint_node_types tools (batches, rollback, compile errors on nodes, checkpoints); from editor Python, create Blueprint classes (Actor / Pawn / child of a Blueprint), add and configure components (SubobjectDataSubsystem), member variables and their defaults, and build graph logic (events, function calls, variable get/set, pin wiring and defaults, function graphs) through the Houdini Agent helper plugin; inspect existing graphs and run custom events in the editor to test them. Load before any Blueprint work through ue_execute_python. Verified on UE 5.7 and 5.5.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -12,6 +12,18 @@ metadata:
 
 ## When to use / prerequisites
 - Make or edit Blueprint classes: prefabs with components, variables, simple gameplay logic. Load `ue-editor-core` first.
+- **Node graphs: use the tools, not Python.** `ue_blueprint_graph` reads a Blueprint (overview with graphs, variables,
+  components and an exec-flow outline per event; `graph=` a path like `EventGraph`, `MyFunction`,
+  `EventGraph/Collapsed Graph`; `node=`, `search=`, `selected=true` for the user's selection in the open editor).
+  `ue_blueprint_edit` applies a batch of ops (add_var, event, call, get / set, branch, sequence, cast, macro, switch,
+  make_struct, connect, default, delete, comment, collapse …) atomically, compiles and returns compiler errors with the
+  node they belong to; the first edit of a turn leaves a checkpoint for `ue_blueprint_restore`.
+  `ue_blueprint_node_types` searches the context-menu node types (English or editor-language titles) for `add_type`.
+  The Python recipes below are for components, class defaults and quick scripted checks.
+- Blueprint vs C++: Blueprint for level / prefab logic, tuning, prototypes and anything designers touch; C++
+  (`ue-cpp`) for heavy per-frame math, new base classes, systems used by many Blueprints, or engine APIs Blueprint
+  does not expose. A common split: C++ base class with BlueprintCallable / BlueprintImplementableEvent functions,
+  Blueprint child for content and wiring.
 - **UE Python can create Blueprints, components, variables and empty function graphs, but cannot add graph nodes or
   wire pins.** The Houdini Agent helper plugin does (`unreal.HoudiniAgentBlueprintLibrary`); it is loaded when the
   agent opens UE (`ue_status` says when it is missing).
@@ -270,4 +282,5 @@ print(bp_describe(bp, 'ResetPose')[:300])
 - `call_method` runs the graph in the editor world (no Play); events that need gameplay (overlaps, input, Tick)
   only run in PIE / game.
 - Not possible (even with the helper): Animation Blueprint anim graphs / state machines, Widget Blueprint designer
-  layout, macros and timelines. Delete nodes with `remove_node`; `BEL.remove_unused_nodes(bp)` cleans orphans.
+  layout and timelines. Macros (ForEachLoop, DoOnce, Gate …) are placed with `ue_blueprint_edit` op `macro`.
+  Delete nodes with `remove_node`; `BEL.remove_unused_nodes(bp)` cleans orphans.

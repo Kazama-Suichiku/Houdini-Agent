@@ -133,14 +133,14 @@ def test_tool_registration_split():
     from houdini_agent.core import app_tools
     names = {t["function"]["name"] for t in app_tools.all_schemas(include_deferred=True)}
     ue = {n for n in names if n.startswith("ue_")}
-    assert len(ue) == 31 and ue <= app_tools.deferred_names()
+    assert len(ue) == 35 and ue <= app_tools.deferred_names()
     assert "ue_list_actors" in app_tools.readonly_names() and "ue_delete_actors" not in app_tools.readonly_names()
     assert {"ue_delete_actors", "ue_execute_python", "ue_setup"} <= app_tools.confirm_names()
     # UE 侧工具名与 App 侧 ue_* 一一对应
     import ast
     from pathlib import Path
     ue_side = set()
-    for mod in ("ue_tools.py", "ue_material.py", "ue_code.py"):
+    for mod in ("ue_tools.py", "ue_material.py", "ue_code.py", "ue_blueprint.py"):
         src = (Path(__file__).resolve().parents[1] / "houdini_agent" / "plugins" / "unreal" / mod).read_text(encoding="utf-8")
         tools_dict = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOOLS")
         ue_side |= {k.value for k in tools_dict.value.keys if k is not None}

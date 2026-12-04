@@ -134,7 +134,7 @@ def _await_file(res, timeout):
 
 
 _HOT_MODULES = ("houdini_agent.plugins.unreal.api_index", "houdini_agent.plugins.unreal.ue_material",
-                "houdini_agent.plugins.unreal.ue_code",
+                "houdini_agent.plugins.unreal.ue_code", "houdini_agent.plugins.unreal.ue_blueprint",
                 "houdini_agent.plugins.unreal.ue_tools")
 _HOT_MTIME = {}
 
