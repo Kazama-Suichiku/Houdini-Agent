@@ -17,6 +17,8 @@ from contextlib import redirect_stderr, redirect_stdout
 
 import unreal
 
+from houdini_agent.utils import sysmem
+
 MAX_LIST = 500
 
 
@@ -1013,22 +1015,7 @@ MIN_FREE_GB_WHILE_RUNNING = 5.0 # 执行中低于它：在下一行 Python 中�
 GC_AFTER_GROWTH_GB = 3.0        # 一次调用让 UE 内存涨了这么多：结束后回收一次
 
 
-def _free_commit_gb():
-    """系统还能提交的内存（物理内存 + 页面文件余量），GB；拿不到时返回 None。"""
-    if sys.platform != "win32":
-        return None
-    import ctypes
-
-    class _MS(ctypes.Structure):
-        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
-                    ("ullAvailPhys", ctypes.c_ulonglong), ("ullTotalPageFile", ctypes.c_ulonglong),
-                    ("ullAvailPageFile", ctypes.c_ulonglong), ("ullTotalVirtual", ctypes.c_ulonglong),
-                    ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-    m = _MS()
-    m.dwLength = ctypes.sizeof(_MS)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
-        return None
-    return m.ullAvailPageFile / 2 ** 30
+_free_commit_gb = sysmem.free_commit_gb
 
 
 def _process_gb():

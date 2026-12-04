@@ -1832,7 +1832,7 @@ class Controller(
                     bg_fail += 1
                 bg_history.append({
                     "op": j.id, "label": j.label, "tool": "execute_shell",
-                    "stage": {"ok": "", "stopped": "已停止", "timeout": "超时"}.get(st, "退出码 %s" % j.returncode),
+                    "stage": {"ok": "", "stopped": "已停止", "timeout": "超时", "oom": "内存不足被终止"}.get(st, "退出码 %s" % j.returncode),
                     "ok": st == "ok", "summary": j.tail(3000), "started": j.started, "ended": j.ended or 0,
                     "command": j.command[:400],
                 })

@@ -358,6 +358,9 @@ def _run_rop(ctx, kw: dict) -> dict:
     mgr = bg_jobs.manager()
 
     if background:
+        refusal = bg_jobs.memory_refusal()
+        if refusal:
+            return {"success": False, "error": refusal}
         job = mgr.start(command, cwd=cwd, env=env, label=label)
         bg_jobs.notify_on_done(ctx, job, hint=_outputs_hint(expected) if expected else
                                "未能预先解析输出路径，请查看日志中的输出信息。")

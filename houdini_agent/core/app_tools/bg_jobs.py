@@ -26,6 +26,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from houdini_agent.utils import sysmem
 from houdini_agent.utils.app_dirs import data_path
 from typing import Callable, Dict, List, Optional
 
@@ -33,6 +34,13 @@ FOREGROUND_MAX = 600
 FOREGROUND_DEFAULT = 120
 OUTPUT_HEAD = 6000
 OUTPUT_TAIL = 14000
+
+# ── 内存保护：后台 hython 烘焙 / 重网格化一次能吃掉近百 GB，把系统可提交内存耗尽后，
+#    桌面窗口管理器崩溃、整台电脑卡死只能强制重启（2026-12-03 实际发生过）。所以：
+MIN_FREE_GB_TO_START = 8.0       # 系统可提交内存低于它：不启动新的后台任务
+MIN_FREE_GB_WHILE_RUNNING = 5.0  # 运行中低于它：终止占内存最多的那个任务（整棵进程树）
+JOB_LIMIT_OF_RAM = 0.75          # 每个任务（含子进程）最多提交物理内存的这个比例，超了分配失败
+WATCH_INTERVAL = 0.5
 
 
 def _log_dir() -> Path:
@@ -102,6 +110,8 @@ class Job:
         self.stopped = False
         self.timed_out = False
         self.proc: Optional[subprocess.Popen] = None
+        self.mem: Optional[sysmem.ProcessJob] = None   # 进程树的作业对象：记账、上限、整树终止
+        self.oom_note = ""                               # 被内存保护终止时的说明
         self._done = threading.Event()
         self.on_done: List[Callable[["Job"], None]] = []
 
@@ -115,6 +125,8 @@ class Job:
     def status(self) -> str:
         if self.running:
             return "running"
+        if self.oom_note:
+            return "oom"
         if self.stopped:
             return "stopped"
         if self.timed_out:
@@ -137,8 +149,28 @@ class Job:
             "job_id": self.id, "label": self.label, "status": self.status(),
             "returncode": self.returncode, "command": self.command[:300],
             "elapsed_s": round((self.ended or time.time()) - self.started, 1),
-            "log": str(self.log_path),
+            "log": str(self.log_path), "note": self.oom_note,
         }
+
+    def memory_gb(self) -> Optional[float]:
+        b = self.mem.memory() if self.mem else None
+        return b / sysmem.GB if b is not None else None
+
+    def kill(self) -> None:
+        """整棵进程树终止：先用作业对象，再兜底 taskkill（作业对象建立前就派生的子进程）。"""
+        if self.mem is not None:
+            self.mem.terminate()
+        if self.proc is not None:
+            _kill_tree(self.proc)
+
+
+def memory_refusal() -> Optional[str]:
+    """系统内存快用光时拒绝启动后台任务的说明；够用时返回 None。"""
+    free = sysmem.free_commit_gb()
+    if free is not None and free < MIN_FREE_GB_TO_START:
+        return ("系统内存快用光了（可提交内存只剩 %.1f GB），没有启动后台任务，免得把电脑卡死。"
+                "先请用户关掉不用的程序（或等别的后台任务结束），再把任务拆小（分块、降分辨率、少帧数）重试。" % free)
+    return None
 
 
 class JobManager:
@@ -146,6 +178,7 @@ class JobManager:
         self._jobs: Dict[str, Job] = {}
         self._lock = threading.Lock()
         self._listeners: List[Callable[[], None]] = []
+        self._watch: Optional[threading.Thread] = None
 
     def subscribe(self, fn: Callable[[], None]) -> None:
         """任务开始 / 结束 / 被停止时回调（界面的任务列表据此刷新）。"""
@@ -175,6 +208,9 @@ class JobManager:
         else:
             kw["start_new_session"] = True
         job.proc = subprocess.Popen(command, **kw)
+        ram = sysmem.total_phys_gb()
+        job.mem = sysmem.ProcessJob(limit_gb=ram * JOB_LIMIT_OF_RAM if ram else None)
+        job.mem.assign(job.proc)
         with self._lock:
             self._jobs[job.id] = job
             # 只保留最近 50 个已结束任务
@@ -182,8 +218,39 @@ class JobManager:
             for j in sorted(done, key=lambda j: j.started)[:-50]:
                 self._jobs.pop(j.id, None)
         threading.Thread(target=self._pump, args=(job, timeout), daemon=True).start()
+        self._ensure_watch()
         self._changed()
         return job
+
+    def _ensure_watch(self) -> None:
+        with self._lock:
+            if self._watch is not None and self._watch.is_alive():
+                return
+            self._watch = threading.Thread(target=self._watch_memory, daemon=True)
+            self._watch.start()
+
+    def _watch_memory(self) -> None:
+        """有任务在跑时盯着系统可提交内存；见底就终止占得最多的任务，让出内存给系统和交互程序。"""
+        while True:
+            running = [j for j in self.list() if j.running]
+            if not running:
+                return
+            free = sysmem.free_commit_gb()
+            if free is not None and free < MIN_FREE_GB_WHILE_RUNNING:
+                self.check_memory(free, running)
+                time.sleep(2.0)       # 等被终止的进程把内存还回来
+            time.sleep(WATCH_INTERVAL)
+
+    def check_memory(self, free_gb: float, running: List[Job]) -> Optional[Job]:
+        sized = [(j.memory_gb() or 0.0, j) for j in running if not j.oom_note]
+        if not sized:
+            return None
+        used, victim = max(sized, key=lambda x: x[0])
+        victim.oom_note = ("[内存保护] 系统可提交内存只剩 %.1f GB，这个任务占了 %.1f GB，已终止整棵进程树，免得电脑卡死。"
+                           "把任务拆小（分块、降分辨率、少帧数）或关掉别的大程序后再跑。" % (free_gb, used))
+        victim.stopped = True
+        victim.kill()
+        return victim
 
     def _pump(self, job: Job, timeout: Optional[float]):
         deadline = (time.time() + timeout) if timeout else None
@@ -193,10 +260,10 @@ class JobManager:
             while proc.poll() is None:
                 if deadline and time.time() > deadline:
                     job.timed_out = True
-                    _kill_tree(proc)
+                    job.kill()
                     return
                 if job.stopped:
-                    _kill_tree(proc)
+                    job.kill()
                     return
                 time.sleep(0.3)
         threading.Thread(target=_watchdog, daemon=True).start()
@@ -216,6 +283,14 @@ class JobManager:
             job.returncode = proc.wait(timeout=10)
         except Exception:
             job.returncode = proc.poll()
+        if job.oom_note:
+            try:
+                with open(job.log_path, "ab") as f:
+                    f.write(("\n%s\n" % job.oom_note).encode("utf-8"))
+            except Exception:
+                pass
+        if job.mem is not None:
+            job.mem.close()
         job.ended = time.time()
         job._done.set()
         for cb in list(job.on_done):
@@ -238,8 +313,7 @@ class JobManager:
         if job is None or not job.running:
             return False
         job.stopped = True
-        if job.proc is not None:
-            _kill_tree(job.proc)
+        job.kill()
         return True
 
 
@@ -279,7 +353,9 @@ def notify_on_done(ctx, job: Job, hint: str = "") -> None:
         text = ("【后台任务完成】%s（job_id=%s）状态: %s，退出码 %s，耗时 %.0fs\n日志: %s\n--- 输出尾部 ---\n%s"
                 % (j.label, j.id, st, j.returncode, (j.ended or time.time()) - j.started,
                    j.log_path, j.tail(4000)))
-        if hint:
+        if j.oom_note:
+            text += "\n" + j.oom_note
+        elif hint:
             text += "\n" + hint
         fn = getattr(ctx, "app_enqueue_feedback", None)
         if fn is not None:
@@ -366,6 +442,9 @@ def _execute_shell(ctx, kw: dict) -> dict:
     label = str(kw.get("description") or "").strip() or command[:60]
 
     if background:
+        refusal = memory_refusal()
+        if refusal:
+            return {"success": False, "error": refusal}
         job = manager().start(command, cwd=cwd, env=env, label=label)
         notify_on_done(ctx, job)
         return {"success": True, "result":
