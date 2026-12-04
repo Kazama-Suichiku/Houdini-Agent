@@ -89,6 +89,7 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   const [preview, setPreview] = useState<string | null>(null);
   const [comp, setComp] = useState<{ trig: "@" | "/"; start: number; items: CItem[]; sel: number } | null>(null);
   const cache = useRef<{ nodes?: { t: number; v: string[] }; slash?: CItem[] }>({});
+  useEffect(() => { cache.current.slash = undefined; }, [lang]);   // 斜杠命令说明跟着界面语言
 
   const setText = useCallback((s: string) => {
     setTextState(s);

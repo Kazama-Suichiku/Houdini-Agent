@@ -51,12 +51,15 @@ _INIT_PROMPT = (
 _RECAP_PROMPT = "用一句话总结这个会话目前的进度和下一步，不要调用工具。"
 
 
+_ARGS_EN = {"<名字>": "<name>", "[模型名]": "[model]", "[强度]": "[effort]", "[要求]": "[request]"}
+
+
 class ControllerSlashMixin:
     def _slash_table(self):
         en = getattr(self, "_lang", "zh") == "en"
         out = []
         for name, args, zh, eng, aliases in _COMMANDS:
-            out.append({"cmd": "/" + name, "args": args, "desc": eng if en else zh, "aliases": list(aliases), "kind": "builtin"})
+            out.append({"cmd": "/" + name, "args": _ARGS_EN.get(args, args) if en else args, "desc": eng if en else zh, "aliases": list(aliases), "kind": "builtin"})
         try:
             from houdini_agent.skills import list_skills
             names = {c["cmd"][1:] for c in out}
@@ -64,7 +67,7 @@ class ControllerSlashMixin:
                 n = str(s.get("name") or "")
                 if n and n not in names and " " not in n:
                     desc = str(s.get("description") or "").split("\n")[0]
-                    out.append({"cmd": "/" + n, "args": "[要求]", "desc": desc[:90], "aliases": [], "kind": "skill"})
+                    out.append({"cmd": "/" + n, "args": "[request]" if en else "[要求]", "desc": desc[:90], "aliases": [], "kind": "skill"})
         except Exception as e:
             print("[slash] list skills failed:", e)
         return out

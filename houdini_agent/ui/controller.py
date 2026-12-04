@@ -187,7 +187,7 @@ class Controller(
         self._init_scene_panels()
         self._scanning_instances = False
         self._scene_path = "/obj"
-        self._scene_sel = "no selection"
+        self._scene_sel = "未选择节点"
         self._running = False
         self._stopping = False      # stop 已请求、尚未生效（等当前工具完成/超时）
         self._pending_images = []   # [(b64, media_type)]，长边已缩到 IMAGE_MAX_EDGE
@@ -381,7 +381,8 @@ class Controller(
             if getattr(sys, "frozen", False) or "_internal" in here.parts:
                 base = data_root()
                 return base / "qml_sessions"
-            return here.parents[2] / "cache" / "qml_sessions"
+            from shared.common_utils import get_cache_dir   # 测试的 conftest 把它重定向到临时目录
+            return Path(get_cache_dir()) / "qml_sessions"
         except Exception:
             return None
 
@@ -958,7 +959,7 @@ class Controller(
     def _get_scene_path(self): return self._scene_path
     scenePath = Property(str, _get_scene_path, notify=sceneChanged)
 
-    def _get_scene_sel(self): return self._scene_sel
+    def _get_scene_sel(self): return self.tr(self._scene_sel)
     sceneSelection = Property(str, _get_scene_sel, notify=sceneChanged)
 
     # ---- 多 Houdini 实例管理（仅独立 Bridge 模式启用） ----
@@ -1093,7 +1094,7 @@ class Controller(
         for k in MODEL_MAP.keys():
             if k == "custom":
                 continue
-            out.append({"key": k, "name": PROVIDER_LABELS.get(k, k),
+            out.append({"key": k, "name": self.tr(PROVIDER_LABELS.get(k, k)),
                         "active": self._provider == k, "models": list(MODEL_MAP.get(k, []))})
         return out
 
@@ -1849,7 +1850,7 @@ class Controller(
             "hipPath": hip_path,
             "hipDir": hip_dir,
             "scenePath": self._scene_path,
-            "sceneSelection": self._scene_sel,
+            "sceneSelection": self.tr(self._scene_sel),
             "ctxPct": max(0.0, min(1.0, ctx_pct)),
             "ctxText": self._ctx_text,
             "tokenText": self._token_text,
@@ -2232,6 +2233,8 @@ class Controller(
         from houdini_agent.utils.lang import set_language
         set_language(lang)
         self.langChanged.emit()
+        self.providerChanged.emit()   # providerLabel / 思考强度标签
+        self.sceneChanged.emit()      # 场景状态行
 
     def _open_api_key(self):
         if not self._session:

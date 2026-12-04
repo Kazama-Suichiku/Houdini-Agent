@@ -165,7 +165,7 @@ class ControllerBridgeMixin:
             ctx = None
         if isinstance(ctx, dict):
             self._scene_path = ctx.get("path") or "/obj"
-            self._scene_sel = ctx.get("selection") or "no selection"
+            self._scene_sel = ctx.get("selection") or "未选择节点"
         else:
             self._scene_sel = "Houdini 未连接"
             self.scanHoudiniInstances()

@@ -211,6 +211,7 @@ UI_EN = {
     "导入失败": "Import failed", "未获得 glb（云端链接可能已过期）": "No glb (cloud link may have expired)",
     "云端 · 可导入": "Cloud · importable", "云资产 · 直接拉到 Houdini": "Cloud assets · pull into Houdini",
     "已连接": "Connected", "未连接": "Not connected", "余额": "Balance",
+    "Houdini 未连接": "Houdini not connected", "未选择节点": "no selection",
     "登录 / 配置 Key": "Sign in / set key", "切换账号": "Switch account", "退出": "Sign out",
     "登录 Meshy 同步你的资产与额度": "Sign in to Meshy to sync your assets & credits",
     "Meshy 账号校验失败": "Meshy account check failed", "已退出 Meshy 账号": "Signed out of Meshy",
