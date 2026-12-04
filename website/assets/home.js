@@ -1,78 +1,421 @@
-/* 首页交互：用例页签、流水线阶段、显示标记图层、功能分类、最新版本。 */
+/* 首页交互与动效：首屏滚动驱动、标题逐词显色、区块淡入、Skill 浏览、一天的活、真实工程轮播、能力节点图、显示标记。 */
 (function () {
-  function group(root, btnSel, key, onPick) {
-    if (!root) return;
-    root.addEventListener("click", function (e) {
-      var b = e.target.closest(btnSel);
-      if (!b || !root.contains(b)) return;
-      root.querySelectorAll(btnSel).forEach(function (x) {
-        x.classList.toggle("is-on", x === b);
-        x.setAttribute("aria-selected", x === b ? "true" : "false");
+  var d = document.documentElement;
+  var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var narrow = function () { return innerWidth <= 900; };
+  var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+  var ease = function (t) { return 1 - Math.pow(1 - t, 3); };
+  var en = function () { return d.dataset.lang === "en"; };
+  function L(o) { return en() ? o.en : o.zh; }
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function bi(o) { return '<span lang="zh">' + esc(o.zh) + '</span><span lang="en">' + esc(o.en) + "</span>"; }
+  function progress(el) {
+    var r = el.getBoundingClientRect();
+    return clamp(-r.top / Math.max(1, r.height - innerHeight), 0, 1);
+  }
+
+  /* ---------------- 首屏 ---------------- */
+  var hero = document.querySelector("[data-hero]");
+  var tiles = [].slice.call(document.querySelectorAll(".tile"));
+  var copy = document.querySelector("[data-hero-copy]");
+  var stage = document.querySelector("[data-hero-stage]");
+  var clipV = stage.querySelector("video");
+  var clips = clipV.dataset.clips.split("|");
+  var clipTabs = [].slice.call(stage.querySelectorAll("[data-clip]"));
+  var clipIdx = 0, stageOn = false;
+  clipTabs.forEach(function (b) { b.appendChild(document.createElement("i")); });
+  tiles.forEach(function (t) {
+    t._x = parseFloat(t.style.getPropertyValue("--x"));
+    t._y = parseFloat(t.style.getPropertyValue("--y"));
+    t._z = parseFloat(t.style.getPropertyValue("--z")) || 1;
+  });
+  function setClip(i, play) {
+    clipIdx = (i + clips.length) % clips.length;
+    clipTabs.forEach(function (b, k) { b.classList.toggle("is-on", k === clipIdx); b.querySelector("i").style.width = "0"; });
+    clipV.src = clips[clipIdx];
+    clipV.poster = clips[clipIdx].replace(".mp4", ".jpg");
+    if (play) clipV.play().catch(function () {});
+  }
+  clipTabs.forEach(function (b, k) { b.addEventListener("click", function () { clipV.dataset.user = ""; setClip(k, true); }); });
+  clipV.addEventListener("ended", function () { setClip(clipIdx + 1, true); });
+  clipV.addEventListener("timeupdate", function () {
+    var i = clipTabs[clipIdx].querySelector("i");
+    if (clipV.duration) i.style.width = (100 * clipV.currentTime / clipV.duration) + "%";
+  });
+  clipV.src = clips[0];
+  function syncClip(visible) {
+    if (visible && !still && clipV.dataset.user !== "paused") { if (clipV.paused) clipV.play().catch(function () {}); }
+    else if (!visible && !clipV.paused) clipV.pause();
+  }
+  function heroFrame() {
+    if (narrow()) {
+      copy.style.cssText = ""; stage.style.cssText = "";
+      var r = stage.getBoundingClientRect();
+      syncClip(r.top < innerHeight * .8 && r.bottom > innerHeight * .2);
+      return;
+    }
+    var p = progress(hero);
+    tiles.forEach(function (t) {
+      var k = p * t._z;
+      t.style.setProperty("--dx", ((t._x - 50) * 22 * k).toFixed(1) + "px");
+      t.style.setProperty("--dy", ((t._y - 50) * 12 * k).toFixed(1) + "px");
+      t.style.setProperty("--o", clamp(1 - p * 1.7, 0, 1).toFixed(3));
+    });
+    copy.style.setProperty("--co", clamp(1 - p * 3.2, 0, 1).toFixed(3));
+    copy.style.setProperty("--cy", (-p * 180).toFixed(1) + "px");
+    copy.style.pointerEvents = p > .25 ? "none" : "";
+    var t = clamp((p - .1) / .5, 0, 1);
+    stage.style.setProperty("--ss", (.42 + .58 * ease(t)).toFixed(4));
+    stage.style.setProperty("--so", clamp(t * 2.2, 0, 1).toFixed(3));
+    stage.style.pointerEvents = t > .5 ? "" : "none";
+    var r2 = hero.getBoundingClientRect();
+    syncClip(t > .45 && r2.bottom > innerHeight * .35);
+    stageOn = t > .45;
+  }
+
+  /* ---------------- 标题逐词 / 逐字显色 ---------------- */
+  var wordHeads = [].slice.call(document.querySelectorAll("[data-words]"));
+  wordHeads.forEach(function (h) {
+    h.querySelectorAll("[lang]").forEach(function (s) {
+      var zh = s.getAttribute("lang") === "zh";
+      var parts = zh ? Array.from(s.textContent) : s.textContent.split(/(\s+)/);
+      s.innerHTML = parts.map(function (w) { return /^\s+$/.test(w) ? w : '<span class="w">' + esc(w) + "</span>"; }).join("");
+    });
+  });
+  function wordsFrame() {
+    wordHeads.forEach(function (h) {
+      var r = h.getBoundingClientRect();
+      var t = still ? 1 : clamp((innerHeight * .88 - r.top) / (innerHeight * .38), 0, 1);
+      h.querySelectorAll("[lang]").forEach(function (s) {
+        var ws = s.querySelectorAll(".w"), n = Math.round(t * ws.length);
+        ws.forEach(function (w, i) { w.classList.toggle("is-in", i < n); });
       });
-      onPick(b.getAttribute(key));
     });
   }
 
-  // 用例页签：切换面板，只播当前面板里的视频
-  var tabs = document.querySelector("[data-tabs]");
-  group(tabs, "[data-tab]", "data-tab", function (id) {
-    tabs.querySelectorAll("[data-panel]").forEach(function (p) { p.classList.toggle("is-on", p.dataset.panel === id); });
-    tabs.querySelectorAll("video").forEach(function (v) {
-      if (v.closest("[data-panel]").dataset.panel === id) v.currentTime = 0;
-      window.HA_syncVideo(v);
+  /* ---------------- 淡入 ---------------- */
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); } });
+  }, { threshold: .2 });
+  document.querySelectorAll("[data-reveal]").forEach(function (el) { io.observe(el); });
+
+  /* ---------------- Skill 浏览：读 /help/skills.json（构建帮助中心时从真实 SKILL.md 生成，只含说明和章节标题） ---------------- */
+  var skillDoc = document.querySelector("[data-skill-doc]");
+  var skillBtns = [].slice.call(document.querySelectorAll("[data-skill]"));
+  var SK = null, skillCur = skillBtns[0].dataset.skill;
+  function showSkill(id) {
+    skillCur = id;
+    skillBtns.forEach(function (b) { b.classList.toggle("is-on", b.dataset.skill === id); });
+    var s = SK && SK[id];
+    var dir = id.indexOf("ue-") === 0 ? "plugins/unreal/skills/" : "skills/";
+    skillDoc.querySelector(".path").textContent = dir + id + "/SKILL.md";
+    if (!s) return;
+    var foot = en() ? s.lines + " lines" + (s.refs ? " · " + s.refs + " reference file" + (s.refs > 1 ? "s" : "") : "")
+                    : s.lines + " 行" + (s.refs ? " · " + s.refs + " 份参考文档" : "");
+    skillDoc.querySelector("pre").innerHTML =
+      '<span class="fm">---</span>\n<span class="k">name:</span> ' + esc(id) + '\n<span class="k">description:</span> ' + esc(s.desc) +
+      '\n<span class="fm">---</span>\n' + s.toc.map(function (l) { return '<span class="h">' + esc(l) + "</span>"; }).join("\n") +
+      '\n\n<span class="fm">' + esc(foot) + "</span>";
+  }
+  skillBtns.forEach(function (b) { b.addEventListener("click", function () { showSkill(b.dataset.skill); }); });
+  showSkill(skillCur);
+  fetch("/help/skills.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { SK = j; showSkill(skillCur); }).catch(function () {});
+
+  /* ---------------- 一天的活 ---------------- */
+  var DAY = [
+    { panel: "#ecd8c8", dock: ["sop", "hda", "skill", "flag", "vp"], img: "/assets/img/layer_all.jpg", cap: "PREVIEW_ALL",
+      prompt: { zh: "沿河谷搭一个森林场景：地形和河网、村落和道路、植被和水系，再摆上建筑、桥、电线和树。每个阶段做成能复用的资产，每个图层都要能单独看", en: "Build a forest along a river valley: terrain and rivers, villages and roads, vegetation and water, then buildings, bridges, power lines and trees. Make each stage a reusable asset and let me view every layer on its own" },
+      steps: [{ zh: "载入地形 Skill，列好五项待办", en: "Loaded the terrain skill, wrote a five-item to-do list" },
+              { zh: "地形与河网 → 村落与道路 → 群落与水系 → 建筑、桥、电线与植被", en: "Terrain & rivers → villages & roads → biomes & water → buildings, bridges, wires & trees" },
+              { zh: "每段存成数字资产，拆出 6 个输出图层", en: "Saved each stage as a digital asset, split out 6 output layers" },
+              { zh: "检查 1244 个节点：0 个错误", en: "Checked 1,244 nodes: 0 errors" }] },
+    { panel: "#d6d3e6", dock: ["sop", "flag", "vp"], img: "/assets/img/layer_water.jpg", cap: "OUT_WATER",
+      prompt: { zh: "把每个输出图层都单独显示检查一遍，再查查有没有报错", en: "Show each output layer on its own, then check for errors" },
+      steps: [{ zh: "计划：4 步，只读检查，等你确认", en: "Plan: 4 read-only steps, waiting for approval" },
+              { zh: "列出 6 个输出图层", en: "Listed 6 output layers" },
+              { zh: "逐层切显示标记并截图", en: "Moved the display flag layer by layer and captured each" },
+              { zh: "0 个错误，12 个警告；显示标记回到 PREVIEW_ALL", en: "0 errors, 12 warnings; display flag back on PREVIEW_ALL" }] },
+    { panel: "#c9dccf", dock: ["skill", "meshy"], img: "/assets/img/crate_3d.jpg", cap: "/obj/supply_crate",
+      prompt: { zh: "画 3 张科幻补给箱的概念图让我挑，再把选中的做成 3D 模型", en: "Draw 3 sci-fi supply crate concepts, then turn the one I pick into a 3D model" },
+      steps: [{ zh: "载入 Meshy Skill，画了 3 张概念图", en: "Loaded the Meshy skill, drew 3 concepts" },
+              { zh: "你选了第三张", en: "You picked the third one" },
+              { zh: "生成带 PBR 贴图的模型", en: "Generated a model with PBR textures" },
+              { zh: "导入 /obj/supply_crate", en: "Imported to /obj/supply_crate" }] },
+  ];
+  var day = document.querySelector("[data-day]");
+  var dayItems = [].slice.call(day.querySelectorAll(".day-item"));
+  var rail = [].slice.call(day.querySelectorAll("[data-goto]"));
+  var panel = day.querySelector(".day-panel");
+  var typed = day.querySelector("[data-typed]"), pbox = day.querySelector(".prompt-box");
+  var stepsEl = day.querySelector("[data-steps]"), result = day.querySelector("[data-result]");
+  var dockEls = [].slice.call(day.querySelectorAll("[data-dock] [data-t]"));
+  var dayIdx = -1, runId = 0, dayVisible = false;
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function runDay(i) {
+    var id = ++runId, s = DAY[i];
+    dayItems.forEach(function (el, k) { el.classList.toggle("is-on", k === i); });
+    rail.forEach(function (el, k) { el.classList.toggle("is-on", k === i); });
+    dockEls.forEach(function (el) { el.classList.toggle("is-on", s.dock.indexOf(el.dataset.t) >= 0); });
+    panel.style.setProperty("--panel", s.panel);
+    pbox.classList.remove("is-sent");
+    typed.textContent = "";
+    stepsEl.innerHTML = "";
+    result.classList.remove("is-in");
+    result.querySelector("img").src = s.img;
+    result.querySelector("figcaption").textContent = s.cap;
+    var text = L(s.prompt);
+    if (still) typed.textContent = text;
+    else for (var c = 0; c < text.length; c++) {
+      if (id !== runId) return;
+      typed.textContent = text.slice(0, c + 1);
+      await wait(en() ? 14 : 34);
+    }
+    await wait(350);
+    if (id !== runId) return;
+    pbox.classList.add("is-sent");
+    for (var k = 0; k < s.steps.length; k++) {
+      var li = document.createElement("li");
+      li.innerHTML = bi(s.steps[k]);
+      stepsEl.appendChild(li);
+      await wait(60);
+      li.classList.add("is-in");
+      await wait(still ? 0 : 650);
+      if (id !== runId) return;
+      li.classList.add("is-done");
+    }
+    await wait(300);
+    if (id === runId) result.classList.add("is-in");
+  }
+  function setDay(i) { if (i !== dayIdx) { dayIdx = i; runDay(i); } }
+  rail.forEach(function (el, k) {
+    el.addEventListener("click", function () {
+      if (narrow()) { dayIdx = -1; setDay(k); return; }
+      var top = day.getBoundingClientRect().top + scrollY;
+      scrollTo({ top: top + (day.offsetHeight - innerHeight) * (k + .5) / DAY.length, behavior: "smooth" });
     });
   });
+  day.querySelector("[data-replay]").addEventListener("click", function () { runDay(Math.max(dayIdx, 0)); });
+  function dayFrame() {
+    var r = day.getBoundingClientRect();
+    var vis = r.top < innerHeight * .6 && r.bottom > innerHeight * .4;
+    if (narrow()) { if (vis && dayIdx < 0) setDay(0); return; }
+    if (!vis) return;
+    setDay(Math.min(DAY.length - 1, Math.floor(progress(day) * DAY.length)));
+  }
 
-  // 流水线阶段：换网络编辑器截图和说明
-  var img = document.querySelector("[data-stage-img]");
-  group(document.querySelector("[data-stages]"), "[data-stage]", "data-stage", function (id) {
-    img.src = "/assets/img/net_" + id + ".jpg";
-    img.alt = id.toUpperCase() + " 节点网络";
-    document.querySelectorAll("[data-stage-text]").forEach(function (t) { t.hidden = t.dataset.stageText !== id; });
-  });
+  /* ---------------- 真实工程轮播 ---------------- */
+  var STORY = [
+    { img: "/assets/img/layer_all.jpg", inset: "/assets/img/net_forest.jpg",
+      q: { zh: "这个河谷森林场景，从地形到电线杆，是 Houdini Agent 一段一段搭出来的。", en: "This forest valley, from the terrain to the power poles, was built stage by stage by Houdini Agent." },
+      m: { zh: "forest_scene_v2.hip · 4 个阶段 · 1244 个节点 · 0 个错误", en: "forest_scene_v2.hip · 4 stages · 1,244 nodes · 0 errors" } },
+    { img: "/assets/img/layer_terrain.jpg", inset: "/assets/img/net_s1.jpg",
+      q: { zh: "先定河网，再生成地形，沿着河道往下切。", en: "Rivers first, then the terrain, carved along the river beds." },
+      m: { zh: "S1_TERRAIN · river_network → terrain_hf → water_carve", en: "S1_TERRAIN · river_network → terrain_hf → water_carve" } },
+    { img: "/assets/img/cam_village.jpg", inset: "/assets/img/net_s2.jpg",
+      q: { zh: "在地形上选村址、修路、排布村落，再把土地利用写回地形。", en: "It picks village sites, lays roads and plots, then writes land use back into the terrain." },
+      m: { zh: "S2_PLAN · settlement_sites → road_network → settlement_layout → land_use", en: "S2_PLAN · settlement_sites → road_network → settlement_layout → land_use" } },
+    { img: "/assets/img/layer_waterfalls.jpg", inset: "/assets/img/net_s3.jpg",
+      q: { zh: "按海拔和坡度分出植被群落，再做湖面和瀑布。", en: "Biomes by altitude and slope, then lakes and waterfalls." },
+      m: { zh: "S3_ECOLOGY · biomes → water_system → terrain_shade", en: "S3_ECOLOGY · biomes → water_system → terrain_shade" } },
+    { img: "/assets/img/cam_power.jpg", inset: "/assets/img/net_s4.jpg",
+      q: { zh: "最后摆上建筑、桥、电线和树，统一做一次碰撞避让。", en: "Finally buildings, bridges, power lines and trees, with one collision pass at the end." },
+      m: { zh: "S4_PLACEMENT · power_lines → buildings → bridges → ecosystem → COLLIDE_*", en: "S4_PLACEMENT · power_lines → buildings → bridges → ecosystem → COLLIDE_*" } },
+    { video: true,
+      q: { zh: "在 Houdini 21 里打开它，逐个阶段、逐个图层看一遍。", en: "Open it in Houdini 21 and walk through every stage and layer." },
+      m: { zh: "Houdini 21 实录 · 视口 + 网络编辑器", en: "Recorded in Houdini 21 · viewport + network editor" } },
+  ];
+  var story = document.querySelector("[data-story]");
+  var sImg = story.querySelector("[data-story-img]"), sInset = story.querySelector("[data-story-inset]");
+  var sVid = story.querySelector("[data-story-video]"), sQuote = story.querySelector("[data-story-quote]");
+  var sMeta = story.querySelector("[data-story-meta]"), sDots = story.querySelector("[data-story-dots]");
+  var sIdx = 0;
+  sDots.innerHTML = STORY.map(function (_, i) { return '<button aria-label="' + (i + 1) + '"></button>'; }).join("");
+  var dots = [].slice.call(sDots.children);
+  function showStory(i) {
+    sIdx = (i + STORY.length) % STORY.length;
+    var s = STORY[sIdx];
+    dots.forEach(function (b, k) { b.classList.toggle("is-on", k === sIdx); });
+    sQuote.style.opacity = 0;
+    setTimeout(function () {
+      sQuote.innerHTML = bi(s.q);
+      sMeta.innerHTML = bi(s.m);
+      sQuote.style.opacity = 1;
+    }, 180);
+    if (s.video) {
+      sImg.hidden = sInset.hidden = true; sVid.hidden = false;
+      sVid.currentTime = 0; sVid.play().catch(function () {});
+    } else {
+      sVid.pause(); sVid.hidden = true; sImg.hidden = sInset.hidden = false;
+      sImg.src = s.img; sInset.src = s.inset;
+    }
+  }
+  story.querySelector("[data-story-prev]").addEventListener("click", function () { showStory(sIdx - 1); });
+  story.querySelector("[data-story-next]").addEventListener("click", function () { showStory(sIdx + 1); });
+  dots.forEach(function (b, k) { b.addEventListener("click", function () { showStory(k); }); });
+  showStory(0);
 
-  // 显示标记：放到哪个输出节点，视口就显示哪一层
-  var lImg = document.querySelector("[data-layer-img]"), flag = document.querySelector("[data-layer-flag]");
-  var layers = document.querySelector("[data-layers]");
-  group(layers, "[data-layer]", "data-layer", function (id) {
-    var name = layers.querySelector('[data-layer="' + id + '"]').textContent.trim();
-    lImg.style.opacity = ".35";
-    var next = new Image();
-    next.onload = function () { lImg.src = next.src; lImg.alt = name + " 视口截图"; lImg.style.opacity = ""; };
-    next.src = "/assets/img/layer_" + id + ".jpg";
-    flag.textContent = "Display · " + name;
-  });
-  // 预取图层与阶段图片，切换时不闪
-  addEventListener("load", function () {
-    ["terrain", "water", "waterfalls", "bridges", "wires", "instances", "all"].forEach(function (n) { new Image().src = "/assets/img/layer_" + n + ".jpg"; });
-    ["s1", "s2", "s3", "s4"].forEach(function (n) { new Image().src = "/assets/img/net_" + n + ".jpg"; });
-  });
-
-  // 功能分类
-  var feat = document.querySelector("[data-feat]");
-  group(feat, "[data-feat-tab]", "data-feat-tab", function (id) {
-    feat.querySelectorAll("[data-feat-panel]").forEach(function (p) { p.classList.toggle("is-on", p.dataset.featPanel === id); });
-  });
-
-  // 最新版本：读帮助中心生成的 /help/releases.json（与软件里「新功能」对话框同源）
-  var list = document.querySelector("[data-release-items]");
-  if (list) fetch("/help/releases.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (rel) {
-    if (!rel) return;
-    var r = rel[0];
-    var dt = r.date.split("-");
-    document.querySelector("[data-release-date]").innerHTML =
-      '<span lang="zh">' + (+dt[0]) + "年" + (+dt[1]) + "月" + (+dt[2]) + '日</span><span lang="en">' +
-      new Date(r.date + "T00:00:00").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) + "</span>";
-    document.querySelectorAll("[data-version],[data-version-badge]").forEach(function (el) { el.textContent = r.version; });
-    var K = { added: ["新增", "New"], improved: ["已改进", "Improved"], fixed: ["已修复", "Fixed"] };
-    var html = "";
-    ["added", "improved", "fixed"].forEach(function (k) {
-      (r[k] || []).forEach(function (it) {
-        html += '<li><em class="k-' + k + '"><span lang="zh">' + K[k][0] + '</span><span lang="en">' + K[k][1] + "</span></em><span>" +
-          '<span lang="zh">' + esc(it.zh) + '</span><span lang="en">' + esc(it.en || it.zh) + "</span></span></li>";
+  /* ---------------- 能力节点图 ---------------- */
+  var G = [
+    { zh: "把事做完", en: "Get it done", a: -150, leaves: [
+      ["Agent / Ask / Plan", "Agent / Ask / Plan", "chat/modes/", "直接动手、只读回答，或先出计划等你确认。", "Act, answer read-only, or plan first and wait for approval."],
+      ["边做边说", "Talk while it works", "chat/composer/", "它工作时也能继续发消息、排队或插话。", "Keep sending messages while it works — queue them or steer."],
+      ["任务面板", "Tasks panel", "tasks/tasks-panel/", "正在运行的对话、后台命令和 Meshy 生成集中在一处。", "Running chats, background commands and Meshy jobs in one place."],
+      ["定时与值班", "Scheduled tasks", "tasks/scheduled/", "按间隔巡检场景，或在某个时间点做一件事。", "Check the scene on an interval or run something at a set time."],
+      ["推理强度", "Reasoning effort", "models/effort-context/", "按任务难度调推理强度，长对话自动压缩上下文。", "Match effort to the task; long chats compact automatically."]] },
+    { zh: "接入工具", en: "Access tools", a: -30, leaves: [
+      ["Unreal Engine", "Unreal Engine", "extend/unreal/", "开启插件后，像操作 Houdini 一样操作正在运行的 Unreal 编辑器。", "With the plugin on, it drives a running Unreal Editor like it drives Houdini."],
+      ["Meshy 3D", "Meshy 3D", "meshy/meshy-generate/", "出概念图、生成带贴图的模型并导入 Houdini。", "Concept images and textured models, imported into Houdini."],
+      ["Meshy 资产库", "Meshy library", "meshy/asset-library/", "账号下生成过的模型和图片，一键导入或交给 Agent 接着做。", "Everything your account generated — import it or hand it back."],
+      ["多家模型", "Many models", "models/providers/", "支持多家供应商和任何 OpenAI / Anthropic 兼容接口。", "Many providers plus any OpenAI- or Anthropic-compatible endpoint."],
+      ["订阅账号登录", "Subscription sign-in", "models/subscription/", "用 ChatGPT、Claude 或 Google 账号登录，不需要 API Key。", "Sign in with ChatGPT, Claude or Google — no API key."],
+      ["MCP 与 hooks", "MCP & hooks", "extend/mcp-hooks/", "接入外部 MCP 服务器，或在关键时刻运行你自己的命令。", "Add external MCP servers or run your own commands at key moments."]] },
+    { zh: "按你的方式", en: "Make it yours", a: 25, leaves: [
+      ["Skill", "Skills", "extend/skills/", "41 份 Houdini、16 份 Unreal 领域手册，也能放你团队自己的。", "41 Houdini and 16 Unreal playbooks — add your team's own too."],
+      ["插件", "Plugins", "extend/plugins/", "接入 Houdini 之外的软件，每个插件单独开关。", "Reach software beyond Houdini; each plugin toggles on its own."],
+      ["HOUDINI_AGENT.md", "HOUDINI_AGENT.md", "memory/instructions/", "写下命名规范、单位、渲染器等长期规则。", "Standing rules: naming, units, renderer and more."],
+      ["场景面板", "Scene panels", "panels/scene-panels/", "把关键参数整理成滑块和开关，不进节点也能调。", "Key parameters as sliders and toggles — no node diving."]] },
+    { zh: "始终可控", en: "Stay in control", a: 150, leaves: [
+      ["执行前确认", "Confirm first", "chat/confirm-undo/", "改场景前先征得你同意。", "Asks before it edits the scene."],
+      ["逐项撤销", "Undo item by item", "chat/confirm-undo/", "每批改动都能逐项或一次撤销。", "Undo each change or the whole batch."],
+      ["检查点", "Checkpoints", "chat/checkpoints/", "自动给场景存快照，随时回滚，不动你的 .hip。", "Automatic scene snapshots to roll back to, without touching your .hip."],
+      ["数据留在本机", "Data stays local", "privacy/data-storage/", "对话、记忆和设置保存在你的电脑上。", "Chats, memory and settings live on your computer."]] },
+    { zh: "连上 Houdini", en: "Connect Houdini", a: 95, leaves: [
+      ["Houdini 19.5+", "Houdini 19.5+", "start/install-launch/", "Windows 10 / 11，Houdini 19.5 及以上。", "Windows 10 / 11 with Houdini 19.5 or newer."],
+      ["多个实例", "Several sessions", "start/connect-houdini/", "同时连接多个 Houdini，在它们之间切换。", "Connect several Houdini sessions and switch between them."],
+      ["不开 Houdini 也能用", "Works offline from Houdini", "trouble/houdini-offline/", "聊天、模型设置和 Meshy 不依赖 Houdini。", "Chat, model setup and Meshy work without Houdini."],
+      ["快捷键", "Shortcuts", "app/keyboard/", "常用操作都有快捷键。", "Keyboard shortcuts for common actions."]] },
+    { zh: "不用从头来", en: "Don't start over", a: -95, leaves: [
+      ["长期记忆", "Memory", "memory/memory/", "跨会话记住你的偏好和项目信息，可查看和删除。", "Remembers preferences and project facts across chats."],
+      ["会话管理", "Sessions", "chat/sessions/", "查找、置顶、分叉、导出会话，重启后都还在。", "Find, pin, fork and export chats; they survive restarts."],
+      ["后台更新", "Background updates", "app/updates/", "新版本在后台下载，方便时重启一次就好。", "Updates download in the background; restart when convenient."]] },
+  ];
+  var graph = document.querySelector("[data-graph]"), hint = document.querySelector("[data-graph-hint]");
+  var hintDefault = hint.innerHTML;
+  var gEls = [];
+  function buildGraph() {
+    var helpBase = en() ? "/help/en/" : "/help/";
+    var html = '<svg aria-hidden="true"></svg><div class="gnode center"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="11" y="3" width="10" height="7" rx="2.5" fill="currentColor"/><rect x="3.5" y="22" width="10" height="7" rx="2.5"/><rect x="18.5" y="22" width="10" height="7" rx="2.5" fill="currentColor"/><path d="M16 10v4M8.5 22v-3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/></svg>Houdini Agent</div>';
+    G.forEach(function (c, ci) {
+      html += '<div class="gnode cat" data-c="' + ci + '">' + bi(c) + "</div>";
+      c.leaves.forEach(function (l, li) {
+        html += '<a class="gnode leaf" data-c="' + ci + '" data-l="' + li + '" href="' + helpBase + l[2] + '">' + bi({ zh: l[0], en: l[1] }) + "</a>";
       });
     });
-    list.innerHTML = html;
+    graph.innerHTML = html;
+    layoutGraph();
+  }
+  function layoutGraph() {
+    if (narrow()) return;
+    var W = graph.clientWidth, H = graph.clientHeight, cx = W / 2, cy = H / 2;
+    var rx = Math.min(W * .26, 300), ry = H * .3;
+    var paths = [];
+    graph.querySelector(".center").style.cssText = "left:" + cx + "px;top:" + cy + "px";
+    G.forEach(function (c, ci) {
+      var a = c.a * Math.PI / 180, x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+      var cat = graph.querySelector('.cat[data-c="' + ci + '"]');
+      cat.style.cssText = "left:" + x + "px;top:" + y + "px";
+      paths.push({ c: ci, d: "M" + cx + " " + cy + " Q" + (cx + x) / 2 + " " + cy + " " + x + " " + y });
+      var n = c.leaves.length, span = 70;
+      c.leaves.forEach(function (_, li) {
+        var aa = a + ((li - (n - 1) / 2) * span / Math.max(1, n - 1)) * Math.PI / 180;
+        var lx = x + Math.cos(aa) * 150, ly = y + Math.sin(aa) * 95;
+        var leaf = graph.querySelector('.leaf[data-c="' + ci + '"][data-l="' + li + '"]');
+        leaf.style.cssText = "left:" + lx + "px;top:" + ly + "px";
+        paths.push({ c: ci, d: "M" + x + " " + y + " L" + lx + " " + ly });
+      });
+    });
+    var svg = graph.querySelector("svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.innerHTML = paths.map(function (p) { return '<path data-c="' + p.c + '" d="' + p.d + '"/>'; }).join("");
+    svg.querySelectorAll("path").forEach(function (p) {
+      var len = Math.ceil(p.getTotalLength());
+      p.style.setProperty("--len", len);
+      p.style.strokeDasharray = len;
+      p.style.strokeDashoffset = graph.classList.contains("is-drawn") || still ? 0 : len;
+    });
+  }
+  graph.addEventListener("mouseover", function (e) {
+    var n = e.target.closest(".gnode[data-c]");
+    graph.classList.toggle("has-hot", !!n);
+    graph.querySelectorAll(".is-hot").forEach(function (x) { x.classList.remove("is-hot"); });
+    if (!n) { hint.innerHTML = hintDefault; return; }
+    graph.querySelectorAll('[data-c="' + n.dataset.c + '"]').forEach(function (x) { x.classList.add("is-hot"); });
+    if (n.dataset.l != null) {
+      var l = G[n.dataset.c].leaves[n.dataset.l];
+      hint.innerHTML = bi({ zh: l[3], en: l[4] });
+    }
+  });
+  graph.addEventListener("mouseleave", function () {
+    graph.classList.remove("has-hot");
+    graph.querySelectorAll(".is-hot").forEach(function (x) { x.classList.remove("is-hot"); });
+    hint.innerHTML = hintDefault;
+  });
+  new IntersectionObserver(function (es, ob) {
+    if (es[0].isIntersecting) {
+      graph.classList.add("is-drawn");
+      graph.querySelectorAll("path").forEach(function (p) { p.style.strokeDashoffset = ""; });
+      ob.disconnect();
+    }
+  }, { threshold: .3 }).observe(graph);
+  buildGraph();
+  new MutationObserver(function () { showSkill(skillCur); buildGraph(); if (graph.classList.contains("is-drawn")) graph.querySelectorAll("path").forEach(function (p) { p.style.strokeDashoffset = 0; }); })
+    .observe(d, { attributes: true, attributeFilter: ["data-lang"] });
+
+  /* ---------------- 显示标记 ---------------- */
+  var FLAGS = [
+    ["OUT_TERRAIN", "terrain", "地形", "the terrain"],
+    ["OUT_WATER", "water", "河流和湖面", "the rivers and lake"],
+    ["OUT_WATERFALLS", "waterfalls", "瀑布", "the waterfalls"],
+    ["OUT_BRIDGES", "bridges", "桥", "the bridges"],
+    ["OUT_POWER_WIRES", "wires", "电线", "the power lines"],
+    ["OUT_INSTANCES", "instances", "建筑和植被的实例点", "the building and tree instances"],
+    ["PREVIEW_ALL", "all", "所有图层合在一起的完整场景", "every layer merged into the full scene"],
+  ];
+  var flagList = document.querySelector("[data-flag-list]"), flagImg = document.querySelector("[data-flag-img]");
+  var mini = document.querySelector("[data-mini-net]");
+  flagList.innerHTML = FLAGS.map(function (f, i) { return '<li data-i="' + i + '">' + f[0] + "</li>"; }).join("");
+  function drawMini(sel) {
+    var s = '<g><rect x="70" y="4" width="80" height="22" rx="6"/><text x="110" y="19" text-anchor="middle">WORLD</text></g>';
+    for (var i = 0; i < 6; i++) {
+      var y = 50 + i * 38, on = i === sel;
+      s += '<path d="M110 26 C110 ' + (y - 10) + " 70 " + (y - 14) + " 70 " + y + '"/>';
+      s += '<path d="M70 ' + (y + 22) + " C70 " + (y + 40) + " 110 " + (288 - 30) + ' 110 288"/>';
+      s += '<g class="' + (on ? "on" : "") + '"><rect x="8" y="' + y + '" width="124" height="22" rx="6"/><text x="16" y="' + (y + 15) + '">' + FLAGS[i][0] + "</text>" +
+        (on ? '<circle class="flag-dot" cx="146" cy="' + (y + 11) + '" r="6"/>' : "") + "</g>";
+    }
+    var on7 = sel === 6;
+    s += '<g class="' + (on7 ? "on" : "") + '"><rect x="58" y="288" width="104" height="24" rx="6"/><text x="110" y="304" text-anchor="middle">PREVIEW_ALL</text>' +
+      (on7 ? '<circle class="flag-dot" cx="176" cy="300" r="6"/>' : "") + "</g>";
+    mini.innerHTML = s;
+  }
+  function setFlag(i) {
+    var f = FLAGS[i];
+    flagList.querySelectorAll("li").forEach(function (li, k) { li.classList.toggle("is-on", k === i); });
+    document.querySelectorAll("[data-flag-name]").forEach(function (b) { b.textContent = f[0]; });
+    document.querySelector("[data-flag-what]").textContent = f[2];
+    document.querySelector("[data-flag-what-en]").textContent = f[3];
+    flagImg.style.opacity = .3;
+    var im = new Image();
+    im.onload = function () { flagImg.src = im.src; flagImg.alt = f[0]; flagImg.style.opacity = ""; };
+    im.src = "/assets/img/layer_" + f[1] + ".jpg";
+    drawMini(i);
+  }
+  flagList.addEventListener("click", function (e) { var li = e.target.closest("li"); if (li) setFlag(+li.dataset.i); });
+  setFlag(1);
+
+  /* ---------------- 版本号 ---------------- */
+  fetch("/help/releases.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (rel) {
+    if (rel && rel[0]) document.querySelectorAll("[data-version]").forEach(function (el) { el.textContent = rel[0].version; });
   }).catch(function () {});
-  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  /* ---------------- 帧循环 ---------------- */
+  var ticking = false;
+  function frame() { ticking = false; heroFrame(); wordsFrame(); dayFrame(); }
+  function req() { if (!ticking) { ticking = true; requestAnimationFrame(frame); } }
+  addEventListener("scroll", req, { passive: true });
+  addEventListener("resize", function () { layoutGraph(); req(); });
+  frame();
+  addEventListener("load", function () {
+    ["terrain", "water", "waterfalls", "bridges", "wires", "instances", "all"].forEach(function (n) { new Image().src = "/assets/img/layer_" + n + ".jpg"; });
+  });
 })();

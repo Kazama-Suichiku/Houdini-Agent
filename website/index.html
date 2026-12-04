@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Houdini Agent — 在 SideFX Houdini 里工作的 AI 助手</title>
-<meta name="description" content="Houdini Agent 是给 SideFX Houdini 用的 AI 助手：读懂节点网络、建节点、写 VEX 和 Python、检查报错、截图核对，每一步改动都能撤销。支持 Windows 与 Houdini 19.5 及以上。">
+<meta name="description" content="Houdini Agent 是给 SideFX Houdini 用的 AI 助手：带着 41 份 Houdini Skill 和 50 多个专用工具，搭场景、写 VEX、查报错、截图核对，每一步改动都能撤销；也能操作 Unreal Engine。支持 Windows 与 Houdini 19.5 及以上。">
 <link rel="canonical" href="https://houdini-agent.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://houdini-agent.com/">
 <meta property="og:title" content="Houdini Agent — 在 SideFX Houdini 里工作的 AI 助手">
-<meta property="og:description" content="读懂节点网络、建节点、写 VEX 和 Python、检查报错、截图核对，每一步改动都能撤销。">
+<meta property="og:description" content="带着 41 份 Houdini Skill 和 50 多个专用工具，在 Houdini 和 Unreal 里替你干活。">
 <meta property="og:image" content="https://houdini-agent.com/assets/img/layer_all.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#faf9f5">
@@ -27,8 +27,9 @@
       Houdini Agent
     </a>
     <nav class="nav" id="nav">
-      <a href="#work"><span lang="zh">能做什么</span><span lang="en">What it does</span></a>
-      <a href="#network"><span lang="zh">节点网络</span><span lang="en">Node networks</span></a>
+      <a href="#skills">Skill</a>
+      <a href="#tools"><span lang="zh">专用工具</span><span lang="en">Tools</span></a>
+      <a href="#unreal">Unreal</a>
       <a href="#features"><span lang="zh">全部功能</span><span lang="en">Features</span></a>
       <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
       <a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a>
@@ -46,225 +47,254 @@
 </header>
 
 <main>
-<!-- ============ 首屏 ============ -->
-<section class="hero">
-  <div class="tiles" aria-hidden="true">
-    <figure class="tile" style="--x:8%;--y:24%;--d:0s"><img src="/assets/img/layer_terrain.jpg" alt=""><figcaption><span lang="zh">侵蚀地形</span><span lang="en">Eroded terrain</span></figcaption></figure>
-    <figure class="tile" style="--x:21%;--y:13%;--d:.6s"><img src="/assets/img/net_s1.jpg" alt=""><figcaption>S1_TERRAIN</figcaption></figure>
-    <figure class="tile" style="--x:7%;--y:50%;--d:1.2s"><img src="/assets/img/cam_falls.jpg" alt=""><figcaption><span lang="zh">瀑布</span><span lang="en">Waterfalls</span></figcaption></figure>
-    <figure class="tile" style="--x:19%;--y:80%;--d:.3s"><img src="/assets/img/layer_water.jpg" alt=""><figcaption><span lang="zh">河网与湖面</span><span lang="en">Rivers &amp; lake</span></figcaption></figure>
-    <figure class="tile" style="--x:6%;--y:88%;--d:1.6s;--s:.8"><img src="/assets/img/net_s3.jpg" alt=""><figcaption>S3_ECOLOGY</figcaption></figure>
-    <figure class="tile" style="--x:80%;--y:12%;--d:.9s"><img src="/assets/img/cam_village.jpg" alt=""><figcaption><span lang="zh">村落布局</span><span lang="en">Village layout</span></figcaption></figure>
-    <figure class="tile" style="--x:93%;--y:30%;--d:.2s"><img src="/assets/img/layer_wires.jpg" alt=""><figcaption><span lang="zh">电线走线</span><span lang="en">Power lines</span></figcaption></figure>
-    <figure class="tile" style="--x:84%;--y:54%;--d:1.4s"><img src="/assets/img/net_s4.jpg" alt=""><figcaption>S4_PLACEMENT</figcaption></figure>
-    <figure class="tile" style="--x:94%;--y:74%;--d:.5s"><img src="/assets/img/layer_instances.jpg" alt=""><figcaption><span lang="zh">植被实例</span><span lang="en">Vegetation instances</span></figcaption></figure>
-    <figure class="tile" style="--x:81%;--y:90%;--d:1.1s;--s:.8"><img src="/assets/img/layer_bridges.jpg" alt=""><figcaption>OUT_BRIDGES</figcaption></figure>
-  </div>
-  <div class="wrap hero-in">
-    <h1 class="serif"><span lang="zh">把 Houdini 交给 Agent</span><span lang="en">Hand Houdini to an agent</span></h1>
-    <p class="hero-sub">
-      <span lang="zh">说出你要的结果。它先读懂节点网络，再建节点、写 VEX、跑 Python、检查报错、截图核对，每一步改动都摆在你面前，随时可以撤销。</span>
-      <span lang="en">Say what you want. It reads the node network first, then builds nodes, writes VEX, runs Python, checks for errors and looks at the viewport — every change in front of you, every change undoable.</span>
-    </p>
-    <div class="hero-cta">
-      <a class="btn btn-dark" data-download href="/download/HoudiniAgent-Setup.exe">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.1 10.4 4v7.2H3V5.1Zm0 13.8 7.4 1.1v-7.1H3v6Zm8.3 1.2L21 21.5v-8.6h-9.7v7.2ZM11.3 3.9V11.2H21V2.5l-9.7 1.4Z"/></svg>
-        <span lang="zh">下载 Windows 版</span><span lang="en">Download for Windows</span>
-      </a>
-      <a class="btn btn-line" href="/help/" data-help><span lang="zh">看看怎么用</span><span lang="en">How it works</span></a>
+<!-- ============ 首屏：滚动时四周的图块散开，中间的产品视频放大 ============ -->
+<section class="hero" data-hero>
+  <div class="hero-pin">
+    <div class="tiles" aria-hidden="true">
+      <figure class="tile" style="--x:6%;--y:16%;--w:132px;--z:.55"><img src="/assets/img/tile/layer_terrain.jpg" alt=""><figcaption><span lang="zh">侵蚀地形</span><span lang="en">Eroded terrain</span></figcaption></figure>
+      <figure class="tile" style="--x:17%;--y:9%;--w:118px;--z:.9"><img src="/assets/img/tile/net_s1.jpg" alt=""><figcaption><span lang="zh">地形流水线</span><span lang="en">Terrain pipeline</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:29%;--y:13%;--w:96px;--z:.35"><img src="/assets/img/tile/cam_falls.jpg" alt=""><figcaption><span lang="zh">瀑布机位</span><span lang="en">Falls camera</span></figcaption></figure>
+      <figure class="tile" style="--x:10%;--y:44%;--w:150px;--z:1"><img src="/assets/img/tile/cam_village.jpg" alt=""><figcaption><span lang="zh">村落布局</span><span lang="en">Village layout</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:1%;--y:66%;--w:104px;--z:.4"><img src="/assets/img/tile/net_s3.jpg" alt=""><figcaption><span lang="zh">生态与水系</span><span lang="en">Ecology &amp; water</span></figcaption></figure>
+      <figure class="tile" style="--x:20%;--y:74%;--w:138px;--z:.75"><img src="/assets/img/tile/layer_water.jpg" alt=""><figcaption><span lang="zh">河网与湖面</span><span lang="en">Rivers &amp; lake</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:8%;--y:92%;--w:100px;--z:.3"><img src="/assets/img/tile/crate_1.jpg" alt=""><figcaption><span lang="zh">概念图</span><span lang="en">Concept art</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:33%;--y:90%;--w:92px;--z:.45"><img src="/assets/img/tile/layer_bridges.jpg" alt=""><figcaption><span lang="zh">桥梁</span><span lang="en">Bridges</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:42%;--y:6%;--w:84px;--z:.3"><img src="/assets/img/tile/net_forest.jpg" alt=""><figcaption><span lang="zh">阶段总览</span><span lang="en">Stage overview</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:60%;--y:8%;--w:90px;--z:.35"><img src="/assets/img/tile/layer_instances.jpg" alt=""><figcaption><span lang="zh">植被散布</span><span lang="en">Scattered trees</span></figcaption></figure>
+      <figure class="tile" style="--x:74%;--y:13%;--w:128px;--z:.8"><img src="/assets/img/tile/crate_3d.jpg" alt=""><figcaption><span lang="zh">Meshy 模型</span><span lang="en">Meshy model</span></figcaption></figure>
+      <figure class="tile" style="--x:90%;--y:8%;--w:112px;--z:.6"><img src="/assets/img/tile/net_s4.jpg" alt=""><figcaption><span lang="zh">建筑与植被</span><span lang="en">Buildings &amp; plants</span></figcaption></figure>
+      <figure class="tile" style="--x:86%;--y:38%;--w:150px;--z:1"><img src="/assets/img/tile/cam_overview.jpg" alt=""><figcaption><span lang="zh">河谷鸟瞰</span><span lang="en">Valley overview</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:99%;--y:56%;--w:100px;--z:.4"><img src="/assets/img/tile/layer_waterfalls.jpg" alt=""><figcaption><span lang="zh">瀑布</span><span lang="en">Waterfalls</span></figcaption></figure>
+      <figure class="tile" style="--x:78%;--y:70%;--w:136px;--z:.7"><img src="/assets/img/tile/cam_power.jpg" alt=""><figcaption><span lang="zh">电线杆</span><span lang="en">Power poles</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:93%;--y:90%;--w:96px;--z:.35"><img src="/assets/img/tile/net_s2.jpg" alt=""><figcaption><span lang="zh">村落规划</span><span lang="en">Village planning</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:64%;--y:92%;--w:88px;--z:.3"><img src="/assets/img/tile/crate_3.jpg" alt=""><figcaption><span lang="zh">补给箱</span><span lang="en">Supply crate</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:52%;--y:96%;--w:80px;--z:.25"><img src="/assets/img/tile/layer_wires.jpg" alt=""><figcaption><span lang="zh">电线走线</span><span lang="en">Power lines</span></figcaption></figure>
+      <figure class="tile is-far" style="--x:69%;--y:30%;--w:84px;--z:.3"><img src="/assets/img/tile/layer_all.jpg" alt=""><figcaption><span lang="zh">完整场景</span><span lang="en">Full scene</span></figcaption></figure>
     </div>
-    <p class="btn-note hero-note"><span lang="zh">版本 <b data-version>2.1.8</b> · Windows 10 / 11 · Houdini 19.5 及以上 · MIT 开源</span><span lang="en">Version <b data-version>2.1.8</b> · Windows 10 / 11 · Houdini 19.5+ · MIT licensed</span></p>
+
+    <div class="hero-copy" data-hero-copy>
+      <h1 class="serif"><span lang="zh">把更多交给它</span><span lang="en">Give Houdini Agent more</span></h1>
+      <p><span lang="zh">交给它一件事，而不只是一个问题。它带着 41 份 Houdini Skill 和 50 多个专用工具，搭场景、写 VEX、查报错，大活小活都行。</span><span lang="en">Hand it a task, not just a question. With 41 Houdini skills and 50+ purpose-built tools, it builds scenes, writes VEX and chases down errors — big jobs and small.</span></p>
+      <div class="hero-cta">
+        <a class="btn btn-dark" data-download href="/download/HoudiniAgent-Setup.exe"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.1 10.4 4v7.2H3V5.1Zm0 13.8 7.4 1.1v-7.1H3v6Zm8.3 1.2L21 21.5v-8.6h-9.7v7.2ZM11.3 3.9V11.2H21V2.5l-9.7 1.4Z"/></svg><span lang="zh">下载 Windows 版</span><span lang="en">Download for Windows</span></a>
+        <a class="btn btn-line" href="/help/" data-help><span lang="zh">看看怎么用</span><span lang="en">See how it works</span></a>
+      </div>
+    </div>
+
+    <div class="hero-stage" data-hero-stage>
+      <div class="clip-tabs" role="tablist">
+        <button class="is-on" data-clip="0"><span lang="zh">搭场景</span><span lang="en">Build</span></button>
+        <button data-clip="1"><span lang="zh">先计划</span><span lang="en">Plan</span></button>
+        <button data-clip="2"><span lang="zh">做资产</span><span lang="en">Assets</span></button>
+      </div>
+      <div class="clip-frame">
+        <video muted playsinline preload="metadata" data-clips="/assets/video/build.mp4|/assets/video/plan.mp4|/assets/video/meshy.mp4" poster="/assets/video/build.jpg"></video>
+        <button class="play-toggle" data-play aria-label="暂停 / 播放"></button>
+      </div>
+    </div>
   </div>
 </section>
 
-<!-- ============ 主演示 ============ -->
-<section class="wrap demo-main">
-  <div class="frame">
-    <video src="/assets/video/scene.mp4" poster="/assets/video/scene.jpg" muted loop playsinline preload="metadata" data-autoplay></video>
-    <button class="play-toggle" data-play aria-label="暂停 / 播放"></button>
-  </div>
-  <p class="frame-cap"><span lang="zh">读懂一个现成的 Houdini 场景：先读网络，再把显示标记切到电线层。对话为演示，节点网络、工具结果和视口画面来自真实工程 forest_scene_v2.hip。</span><span lang="en">Reading an existing Houdini scene: it reads the network first, then moves the display flag to the power-line layer. The chat is staged; the node network, tool results and viewport come from a real project, forest_scene_v2.hip.</span></p>
+<section class="pillars wrap">
+  <div class="pillar" data-reveal><span class="num">01</span><h3><span lang="zh">把杂活从手上拿走</span><span lang="en">Take chores off your plate</span></h3><p><span lang="zh">不只给答案：读网络、批量建节点、写表达式、查报错。省下的时间留给你做判断。</span><span lang="en">More than answers: it reads networks, builds nodes in bulk, writes expressions and chases errors. You keep the time for decisions.</span></p></div>
+  <div class="pillar" data-reveal><span class="num">02</span><h3><span lang="zh">把想法变成能调的场景</span><span lang="en">Turn ideas into scenes you can tweak</span></h3><p><span lang="zh">带着一个模糊的想法来，拿回一条接好线、显示标记放对位置、能直接改参数的节点网络。</span><span lang="en">Bring a rough idea, get back a wired network with the display flag in the right place and parameters ready to tweak.</span></p></div>
+  <div class="pillar" data-reveal><span class="num">03</span><h3><span lang="zh">做没碰过的模块</span><span lang="en">Reach into new territory</span></h3><p><span lang="zh">Pyro、Vellum、KineFX、Solaris……它按写好的 Skill 一步步来，你在旁边看着学。</span><span lang="en">Pyro, Vellum, KineFX, Solaris — it follows a written skill step by step while you watch and learn.</span></p></div>
 </section>
 
-<!-- ============ 让它干活 ============ -->
-<section class="sec" id="work">
+<!-- ============ Skill：核心竞争力 ============ -->
+<section class="skills-sec sec-alt" id="skills">
+  <div class="wrap">
+    <div class="skills-top">
+      <div>
+        <p class="eyebrow"><span lang="zh">Skill 系统</span><span lang="en">The skill system</span></p>
+        <h2 class="serif" data-words><span lang="zh">它懂 Houdini，靠的是 Skill</span><span lang="en">It knows Houdini because of its skills</span></h2>
+      </div>
+      <div>
+        <p><span lang="zh">通用 Agent 凭记忆猜节点名和参数名，猜错了再反复试。Houdini Agent 带着按模块写好的 Skill：节点怎么接、参数叫什么、哪些坑要绕开，动手之前先读。每份 Skill 里的节点类型、参数名、hou 调用和 VEX 函数，都对照从 Houdini 21 导出的完整名单逐个核对过。</span><span lang="en">General agents guess node and parameter names from memory, then retry when the guess is wrong. Houdini Agent carries skills written module by module — how nodes connect, what parameters are called, which traps to avoid — and reads them before it starts. Every node type, parameter, hou call and VEX function in a skill is checked against the full name list exported from Houdini 21.</span></p>
+        <div class="big">
+          <div><b>41</b><span lang="zh">份 Houdini Skill</span><span lang="en">Houdini skills</span></div>
+          <div><b>16</b><span lang="zh">份 Unreal Skill</span><span lang="en">Unreal skills</span></div>
+          <div><b>0</b><span lang="zh">个编造的节点名或参数名</span><span lang="en">invented node or parameter names</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="skill-box">
+      <div class="skill-groups">
+        <div class="skill-group"><h4><span lang="zh">SOP、VEX 与 Python</span><span lang="en">SOPs, VEX &amp; Python</span></h4><div><button data-skill="sop-modeling">sop-modeling</button><button data-skill="sop-attributes">sop-attributes</button><button data-skill="sop-scatter-copy">sop-scatter-copy</button><button data-skill="sop-volumes-vdb">sop-volumes-vdb</button><button data-skill="sop-particles">sop-particles</button><button data-skill="sop-deform-animation">sop-deform-animation</button><button data-skill="curves-sweep">curves-sweep</button><button data-skill="uv-native">uv-native</button><button data-skill="vex-language">vex-language</button><button data-skill="expressions-channels">expressions-channels</button><button data-skill="houdini-python-common">houdini-python-common</button><button data-skill="hda-authoring">hda-authoring</button></div></div>
+        <div class="skill-group"><h4><span lang="zh">模拟与角色</span><span lang="en">Simulation &amp; characters</span></h4><div><button data-skill="pyro">pyro</button><button data-skill="vellum">vellum</button><button data-skill="rbd-destruction">rbd-destruction</button><button data-skill="flip-ocean">flip-ocean</button><button data-skill="dop-simulation">dop-simulation</button><button data-skill="groom">groom</button><button data-skill="muscles-tissue">muscles-tissue</button><button data-skill="kinefx">kinefx</button><button data-skill="crowds">crowds</button><button data-skill="ml-tools">ml-tools</button></div></div>
+        <div class="skill-group"><h4><span lang="zh">环境、渲染与管线</span><span lang="en">Environments, rendering &amp; pipeline</span></h4><div><button data-skill="terrain-heightfield">terrain-heightfield</button><button data-skill="solaris-usd">solaris-usd</button><button data-skill="shading-materials">shading-materials</button><button data-skill="render-preview">render-preview</button><button data-skill="copernicus">copernicus</button><button data-skill="tops-pdg">tops-pdg</button><button data-skill="scene-panel">scene-panel</button></div></div>
+        <div class="skill-group"><h4><span lang="zh">游戏、AI 3D 与 SideFX Labs</span><span lang="en">Games, AI 3D &amp; SideFX Labs</span></h4><div><button data-skill="game-asset-pipeline">game-asset-pipeline</button><button data-skill="game-engine-export">game-engine-export</button><button data-skill="meshy-3d-workflow">meshy-3d-workflow</button><button data-skill="labs-nodes">labs-nodes</button><button data-skill="labs-terrain-biome">labs-terrain-biome</button><button data-skill="labs-geometry-fx">labs-geometry-fx</button><button data-skill="labs-uv-texturing">labs-uv-texturing</button><button data-skill="labs-render-materials">labs-render-materials</button><button data-skill="labs-photogrammetry">labs-photogrammetry</button><button data-skill="labs-tops-pipeline">labs-tops-pipeline</button></div></div>
+        <div class="skill-group"><h4>Unreal Engine</h4><div><button data-skill="ue-editor-core">ue-editor-core</button><button data-skill="ue-world">ue-world</button><button data-skill="ue-landscape">ue-landscape</button><button data-skill="ue-pcg">ue-pcg</button><button data-skill="ue-materials">ue-materials</button><button data-skill="ue-blueprint">ue-blueprint</button><button data-skill="ue-cpp">ue-cpp</button><button data-skill="ue-niagara">ue-niagara</button><button data-skill="ue-sequencer">ue-sequencer</button><button data-skill="ue-animation">ue-animation</button><button data-skill="ue-mesh">ue-mesh</button><button data-skill="ue-geometry-script">ue-geometry-script</button><button data-skill="ue-import">ue-import</button><button data-skill="ue-lighting-render">ue-lighting-render</button><button data-skill="ue-render-debug">ue-render-debug</button><button data-skill="ue-debug">ue-debug</button></div></div>
+      </div>
+      <div class="skill-doc" data-skill-doc>
+        <div class="bar"><i></i><i></i><i></i><span class="path"></span></div>
+        <pre></pre>
+      </div>
+    </div>
+    <p class="skills-note"><span lang="zh">做相关任务时它会先载入对应的 Skill，你也可以在输入框里打 /名称 直接调用。团队自己的流程也能写成 Skill，放进共享目录给所有人用。</span><span lang="en">It loads the matching skill before related work, or call one yourself with /name in the composer. Write your team's own workflows as skills in a shared folder and everyone gets them.</span> <a href="/help/extend/skills/" data-help="extend/skills/"><span lang="zh">了解 Skill</span><span lang="en">About skills</span> →</a></p>
+
+    <div class="vs" data-reveal>
+      <div class="vs-row head"><span></span><span><span lang="zh">通用 Agent</span><span lang="en">A general agent</span></span><span>Houdini Agent</span></div>
+      <div class="vs-row"><b><span lang="zh">节点和参数名</span><span lang="en">Node &amp; parameter names</span></b><span class="gen"><span lang="zh">凭记忆写，不存在的参数要试错几轮才发现</span><span lang="en">Written from memory; made-up parameters surface only after a few failed runs</span></span><span class="ha"><span lang="zh">先读 Skill，不确定的再到你的 Houdini 里查节点类型和文档</span><span lang="en">Reads the skill first, then looks up node types and docs in your own Houdini when unsure</span></span></div>
+      <div class="vs-row"><b><span lang="zh">改场景</span><span lang="en">Editing the scene</span></b><span class="gen"><span lang="zh">写一大段 Python 一口气跑完，出错不好定位</span><span lang="en">One long Python script run in one go; errors are hard to pin down</span></span><span class="ha"><span lang="zh">50 多个 Houdini 专用工具，一步一个动作，每步结果都看得见</span><span lang="en">50+ Houdini-specific tools, one action per step, every result visible</span></span></div>
+      <div class="vs-row"><b><span lang="zh">什么时候算做完</span><span lang="en">When it's done</span></b><span class="gen"><span lang="zh">代码跑通就收工</span><span lang="en">Stops when the code runs</span></span><span class="ha"><span lang="zh">查 cook 错误，再查孤立节点、连线和显示标记，不过关就接着修</span><span lang="en">Checks cook errors, orphan nodes, wiring and display flags, and keeps fixing until it passes</span></span></div>
+      <div class="vs-row"><b><span lang="zh">看结果</span><span lang="en">Seeing the result</span></b><span class="gen"><span lang="zh">看不到视口</span><span lang="en">Can't see the viewport</span></span><span class="ha"><span lang="zh">截视口给能看图的模型核对</span><span lang="en">Captures the viewport so vision models can check it</span></span></div>
+      <div class="vs-row"><b><span lang="zh">改坏了</span><span lang="en">If something breaks</span></b><span class="gen"><span lang="zh">只能靠 Houdini 自己的撤销</span><span lang="en">Only Houdini's own undo</span></span><span class="ha"><span lang="zh">每批改动逐项可撤销，场景自动存检查点，不动你的 .hip</span><span lang="en">Every change undoable item by item, automatic scene checkpoints, your .hip untouched</span></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 专用工具 ============ -->
+<section class="sec" id="tools">
   <div class="wrap">
     <div class="sec-head">
-      <h2 class="serif"><span lang="zh">交给它一件事，不只是一个问题</span><span lang="en">Give it a task, not just a question</span></h2>
-      <p><span lang="zh">它按固定的工作顺序动手：先看清现状，再改，最后自己检查。</span><span lang="en">It works in a fixed order: look first, then change, then check its own work.</span></p>
+      <h2 class="serif" data-words><span lang="zh">配套的专用工具</span><span lang="en">Tools built for Houdini</span></h2>
+      <p><span lang="zh">不是让模型自己拼 Python，而是给它一套 Houdini 里真正用得上的动作。每个工具只做一件事，返回的结果模型和你都看得懂。</span><span lang="en">Instead of leaving the model to piece together Python, it gets a set of actions that matter in Houdini. Each tool does one thing and returns a result both of you can read.</span></p>
     </div>
-    <div class="tabs" data-tabs>
-      <div class="tab-list" role="tablist">
-        <button role="tab" class="is-on" data-tab="read"><span lang="zh">读懂场景</span><span lang="en">Understand a scene</span></button>
-        <button role="tab" data-tab="plan"><span lang="zh">先计划，再动手</span><span lang="en">Plan, then act</span></button>
-        <button role="tab" data-tab="asset"><span lang="zh">生成 3D 资产</span><span lang="en">Generate 3D assets</span></button>
-      </div>
-
-      <div class="tab-panel is-on" data-panel="read">
-        <div class="tp-text">
-          <h3 class="serif"><span lang="zh">接手别人的工程也不慌</span><span lang="en">Pick up someone else's project</span></h3>
-          <p><span lang="zh">它逐层读网络结构，说清每个阶段做什么、数据从哪来到哪去；想单独看某一层，就把显示标记切过去再截图给你看。</span><span lang="en">It reads the network level by level, explains what each stage does and where the data flows, and moves the display flag to the layer you want to see before capturing the viewport.</span></p>
-          <div class="prompt"><span lang="zh">“帮我理一下这个场景是怎么搭的，再把电线单独显示出来看看”</span><span lang="en">“Walk me through how this scene is built, then show me just the power lines”</span></div>
-          <ol class="chain"><li>get_network_structure</li><li>get_network_structure</li><li>set_display_flag</li><li>capture_viewport</li></ol>
-        </div>
-        <div class="frame"><video src="/assets/video/scene.mp4" poster="/assets/video/scene.jpg" muted loop playsinline preload="none" data-autoplay></video><button class="play-toggle" data-play aria-label="暂停 / 播放"></button></div>
-      </div>
-
-      <div class="tab-panel" data-panel="plan">
-        <div class="tp-text">
-          <h3 class="serif"><span lang="zh">先给你看计划</span><span lang="en">See the plan before it runs</span></h3>
-          <p><span lang="zh">切到 Plan 模式，它先列出步骤、每步用哪些工具、哪些步骤有风险；你可以改、可以驳回，确认后才执行。</span><span lang="en">In Plan mode it lists the steps, the tools each one uses and which ones carry risk. Edit it or reject it — nothing runs until you approve.</span></p>
-          <div class="prompt"><span lang="zh">“把每个输出图层都单独显示检查一遍，再查查有没有报错”</span><span lang="en">“Show each output layer on its own, then check for errors”</span></div>
-          <ol class="chain"><li>get_network_structure</li><li>set_display_flag × 6</li><li>capture_viewport</li><li>check_errors</li><li>set_display_flag</li></ol>
-        </div>
-        <div class="frame"><video src="/assets/video/plan.mp4" poster="/assets/video/plan.jpg" muted loop playsinline preload="none" data-autoplay></video><button class="play-toggle" data-play aria-label="暂停 / 播放"></button></div>
-      </div>
-
-      <div class="tab-panel" data-panel="asset">
-        <div class="tp-text">
-          <h3 class="serif"><span lang="zh">从概念图到带贴图的模型</span><span lang="en">From concept art to a textured model</span></h3>
-          <p><span lang="zh">用 Meshy 先出几张概念图让你挑，选定后生成带 PBR 贴图的模型并导入 Houdini；耗时长的任务可以转到后台。</span><span lang="en">With Meshy it drafts concept images for you to pick from, then builds a model with PBR textures and imports it into Houdini. Long jobs can move to the background.</span></p>
-          <div class="prompt"><span lang="zh">“画 3 张科幻补给箱的概念图让我挑，再把选中的做成 3D 模型”</span><span lang="en">“Draw 3 sci-fi supply crate concepts, then turn the one I pick into a 3D model”</span></div>
-          <ol class="chain"><li>run_skill</li><li>tool_search</li><li>meshy_text_to_image</li><li>meshy_image_to_3d</li></ol>
-        </div>
-        <div class="frame"><video src="/assets/video/meshy.mp4" poster="/assets/video/meshy.jpg" muted loop playsinline preload="none" data-autoplay></video><button class="play-toggle" data-play aria-label="暂停 / 播放"></button></div>
-      </div>
+    <div class="tools-grid">
+      <div class="tool-card" data-reveal><h4><span lang="zh">读懂网络</span><span lang="en">Read the network</span></h4><p><span lang="zh">结构、参数、输入、几何体信息、当前选择。</span><span lang="en">Structure, parameters, inputs, geometry info, selection.</span></p><div class="names"><span>get_network_structure</span><span>get_node_parameters</span><span>get_geometry_info</span><span>read_selection</span></div></div>
+      <div class="tool-card" data-reveal><h4><span lang="zh">建节点与连线</span><span lang="en">Build and wire</span></h4><p><span lang="zh">成批创建、写 Wrangle、连线、整理布局。</span><span lang="en">Batch creation, wrangles, wiring, layout.</span></p><div class="names"><span>create_nodes_batch</span><span>create_wrangle_node</span><span>connect_nodes</span><span>layout_nodes</span></div></div>
+      <div class="tool-card" data-reveal><h4><span lang="zh">参数、动画与代码</span><span lang="en">Parameters, animation, code</span></h4><p><span lang="zh">批量改参数、表达式、关键帧，精确修改 Wrangle 代码。</span><span lang="en">Batch parameters, expressions, keyframes, precise wrangle edits.</span></p><div class="names"><span>batch_set_parameters</span><span>set_parm_expression</span><span>set_keyframes</span><span>edit_node_code</span></div></div>
+      <div class="tool-card" data-reveal><h4><span lang="zh">查节点和文档</span><span lang="en">Look things up</span></h4><p><span lang="zh">在你装的 Houdini 里查节点类型和官方文档。</span><span lang="en">Node types and official docs from your own install.</span></p><div class="names"><span>search_node_types</span><span>get_houdini_node_doc</span><span>search_local_doc</span></div></div>
+      <div class="tool-card" data-reveal><h4><span lang="zh">检查与性能</span><span lang="en">Check and profile</span></h4><p><span lang="zh">cook 错误、收尾核对、性能分析。</span><span lang="en">Cook errors, final verification, profiling.</span></p><div class="names"><span>check_errors</span><span>verify_and_summarize</span><span>perf_start_profile</span></div></div>
+      <div class="tool-card" data-reveal><h4><span lang="zh">显示标记与截图</span><span lang="en">Flags and captures</span></h4><p><span lang="zh">把要看的节点设为显示，截视口或整个窗口。</span><span lang="en">Flag the node to show, capture the viewport or window.</span></p><div class="names"><span>set_display_flag</span><span>capture_viewport</span><span>capture_houdini_window</span></div></div>
+      <div class="tool-card" data-reveal><h4><span lang="zh">资产、存档与回滚</span><span lang="en">Assets, saves, rollback</span></h4><p><span lang="zh">打包 HDA、渲染 ROP、存档、回到检查点。</span><span lang="en">Package HDAs, run ROPs, save, restore checkpoints.</span></p><div class="names"><span>save_as_hda</span><span>run_rop</span><span>save_hip</span><span>restore_checkpoint</span></div></div>
+      <div class="tool-card" data-reveal><h4><span lang="zh">面板与多实例</span><span lang="en">Panels and sessions</span></h4><p><span lang="zh">做场景控制面板，同时管多个 Houdini、跨实例搬节点。</span><span lang="en">Build scene panels, manage several Houdini sessions, move nodes between them.</span></p><div class="names"><span>save_scene_panel</span><span>list_houdini_instances</span><span>transfer_nodes_between_instances</span></div></div>
     </div>
-    <p class="fine"><span lang="zh">演示视频由真实的界面组件录制，对话内容为示意；补给箱概念图是示意图片。</span><span lang="en">Demo videos are recorded from the real interface components with staged conversations; the crate concept images are illustrations.</span></p>
   </div>
 </section>
 
-<!-- ============ 节点网络 ============ -->
-<section class="sec sec-alt" id="network">
+<!-- ============ Unreal Engine ============ -->
+<section class="sec sec-alt" id="unreal">
+  <div class="wrap ue">
+    <div>
+      <p class="eyebrow">Unreal Engine</p>
+      <h2 class="serif" data-words><span lang="zh">Unreal 里也一样</span><span lang="en">The same, in Unreal</span></h2>
+      <p class="ue-lead"><span lang="zh">打开 Unreal 插件，它就能操作正在运行的 UE 编辑器：摆 Actor、改材质和蓝图图表、做地形和 PCG、排 Sequencer、调 Niagara，还能新建 C++ 类并编译。在 Houdini 里做好的资产，也能直接导进 UE。</span><span lang="en">Turn on the Unreal plugin and it drives a running UE editor: place actors, edit material and Blueprint graphs, build landscapes and PCG, cut Sequencer shots, tune Niagara, even create and compile C++ classes. Assets made in Houdini go straight into UE.</span></p>
+      <div class="big">
+        <div><b>35</b><span lang="zh">个 UE 工具</span><span lang="en">UE tools</span></div>
+        <div><b>16</b><span lang="zh">份 UE Skill</span><span lang="en">UE skills</span></div>
+        <div><b>5.5 · 5.7</b><span lang="zh">实测版本</span><span lang="en">tested versions</span></div>
+      </div>
+      <a class="link-arrow" href="/help/extend/unreal/" data-help="extend/unreal/"><span lang="zh">Unreal 插件说明</span><span lang="en">About the Unreal plugin</span> →</a>
+    </div>
+    <ul class="ue-list" data-reveal>
+      <li><b><span lang="zh">关卡与 Actor</span><span lang="en">Levels &amp; actors</span></b><span class="mono">ue_list_actors · ue_spawn_actor · ue_modify_actors</span></li>
+      <li><b><span lang="zh">材质与蓝图图表</span><span lang="en">Material &amp; Blueprint graphs</span></b><span class="mono">ue_material_edit · ue_blueprint_edit</span></li>
+      <li><b><span lang="zh">地形、PCG、World Partition</span><span lang="en">Landscape, PCG, World Partition</span></b><span class="mono">ue-landscape · ue-pcg · ue-world</span></li>
+      <li><b>Sequencer · Niagara</b><span class="mono">ue-sequencer · ue-niagara</span></li>
+      <li><b><span lang="zh">C++ 类与编译</span><span lang="en">C++ classes &amp; builds</span></b><span class="mono">ue_cpp_new_class · ue_cpp_build</span></li>
+      <li><b><span lang="zh">导入与视口</span><span lang="en">Import &amp; viewport</span></b><span class="mono">ue_import_files · ue_capture_viewport</span></li>
+      <li><b><span lang="zh">改之前先存检查点</span><span lang="en">Checkpoints before edits</span></b><span><span lang="zh">材质、蓝图图表首次修改前，以及每次 C++ 编译成功后</span><span lang="en">Before the first material or Blueprint edit, and after each C++ build</span></span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 一天里交给它的活 ============ -->
+<section class="sec sec-alt" id="work">
   <div class="wrap">
     <div class="sec-head">
-      <h2 class="serif"><span lang="zh">节点网络，一层一层看清楚</span><span lang="en">Node networks, one layer at a time</span></h2>
-      <p><span lang="zh">一个真实的森林工程：四个阶段串成流水线，WORLD 之后按图层拆开，再由 PREVIEW_ALL 合并。显示标记放在哪个节点上，视口里就只看到那一层。</span><span lang="en">A real forest project: four stages in one pipeline, split into layers after WORLD and merged again by PREVIEW_ALL. Wherever the display flag sits, that is what the viewport shows.</span></p>
+      <h2 class="serif" data-words><span lang="zh">让它替你干活</span><span lang="en">Put it to work</span></h2>
+      <p><span lang="zh">随手交代，或者排进时间表；做的时候你可以插话，改动保留之前都能撤销。看看一天里能交给它什么。</span><span lang="en">Hand things off as they come or on a schedule, steer while it works, and undo anything before you keep it. Here's a day with it.</span></p>
     </div>
-
-    <div class="pipeline" data-stages>
-      <button data-stage="s1" class="is-on"><b>S1_TERRAIN</b><span lang="zh">地形与河网</span><span lang="en">Terrain &amp; rivers</span></button>
-      <i></i>
-      <button data-stage="s2"><b>S2_PLAN</b><span lang="zh">选址、道路、土地利用</span><span lang="en">Sites, roads, land use</span></button>
-      <i></i>
-      <button data-stage="s3"><b>S3_ECOLOGY</b><span lang="zh">群落、水系、着色</span><span lang="en">Biomes, water, shading</span></button>
-      <i></i>
-      <button data-stage="s4"><b>S4_PLACEMENT</b><span lang="zh">建筑、桥、电线、植被</span><span lang="en">Buildings, bridges, wires, plants</span></button>
-    </div>
-    <div class="stage-view">
-      <div class="frame frame-dark"><img data-stage-img src="/assets/img/net_s1.jpg" alt="S1_TERRAIN 节点网络" loading="lazy"></div>
-      <div class="stage-text">
-        <div data-stage-text="s1"><h3 class="mono">S1_TERRAIN</h3><p class="chain-inline">river_network → terrain_hf → water_carve → WORLD_OUT</p><p><span lang="zh">先定河网，再生成高度场并沿河道下切，输出 19 个 HF 图层和河网，结果缓存到 TERRAIN_CACHE。</span><span lang="en">Rivers first, then the heightfield carved along them: 19 heightfield layers plus the river network, cached in TERRAIN_CACHE.</span></p></div>
-        <div data-stage-text="s2" hidden><h3 class="mono">S2_PLAN</h3><p class="chain-inline">settlement_sites → road_network → settlement_layout → human_imprint → land_use</p><p><span lang="zh">在地形上选村址、修路、排布村落，再把人为痕迹和土地利用写回高度场。</span><span lang="en">Picks village sites, lays roads and plots, then writes human imprint and land use back into the heightfield.</span></p></div>
-        <div data-stage-text="s3" hidden><h3 class="mono">S3_ECOLOGY</h3><p class="chain-inline">biomes → water_system → terrain_shade</p><p><span lang="zh">按海拔和坡度分生物群落，生成湖面和瀑布，最后给地表着色。</span><span lang="en">Biomes by altitude and slope, then lakes and waterfalls, then terrain shading.</span></p></div>
-        <div data-stage-text="s4" hidden><h3 class="mono">S4_PLACEMENT</h3><p class="chain-inline">power_lines → streetlights → settlement_build → buildings → bridges → ecosystem → COLLIDE_*</p><p><span lang="zh">依次摆放电线、路灯、村落、建筑、桥和植被，最后统一做一次碰撞避让再写回 WORLD。</span><span lang="en">Places power lines, streetlights, the village, buildings, bridges and vegetation, then runs one collision pass before writing back to WORLD.</span></p></div>
+  </div>
+  <div class="day" data-day>
+    <div class="day-pin wrap">
+      <ol class="day-rail">
+        <li class="is-on" data-goto="0">09:00</li><li data-goto="1">13:00</li><li data-goto="2">16:00</li>
+      </ol>
+      <div class="day-text">
+        <div class="day-item is-on">
+          <span class="chip"><span lang="zh">场景搭建</span><span lang="en">Scene building</span></span>
+          <h3 class="serif"><span lang="zh">沿河谷搭一个森林场景</span><span lang="en">Build a forest along a river valley</span></h3>
+          <p><span lang="zh">它把活拆成四个阶段，每段存成能复用的数字资产，接成一条流水线，最后按图层拆开输出，自己查完错再给你看。</span><span lang="en">It splits the job into four stages, saves each as a reusable digital asset, chains them into a pipeline, splits the result into layers and checks its own work before showing you.</span></p>
+        </div>
+        <div class="day-item">
+          <span class="chip"><span lang="zh">检查</span><span lang="en">Review</span></span>
+          <h3 class="serif"><span lang="zh">逐层检查输出图层</span><span lang="en">Check every output layer</span></h3>
+          <p><span lang="zh">在 Plan 模式下，它先列出步骤等你点头，再把显示标记逐层切过去截图，最后放回原处。</span><span lang="en">In Plan mode it lists the steps and waits for your go-ahead, then moves the display flag layer by layer, captures each one and puts it back.</span></p>
+        </div>
+        <div class="day-item">
+          <span class="chip"><span lang="zh">资产</span><span lang="en">Assets</span></span>
+          <h3 class="serif"><span lang="zh">做一个补给箱模型</span><span lang="en">Make a supply crate</span></h3>
+          <p><span lang="zh">它用 Meshy 先画三张概念图让你挑，选定后生成带贴图的模型，直接导入场景。</span><span lang="en">With Meshy it draws three concepts for you to pick from, then builds a textured model and imports it into the scene.</span></p>
+        </div>
       </div>
-    </div>
-
-    <h3 class="sub-title serif"><span lang="zh">把显示标记切到不同的输出节点</span><span lang="en">Move the display flag between output nodes</span></h3>
-    <div class="layers" data-layers>
-      <div class="layer-list" role="tablist">
-        <button data-layer="terrain" class="is-on">OUT_TERRAIN</button>
-        <button data-layer="water">OUT_WATER</button>
-        <button data-layer="waterfalls">OUT_WATERFALLS</button>
-        <button data-layer="bridges">OUT_BRIDGES</button>
-        <button data-layer="wires">OUT_POWER_WIRES</button>
-        <button data-layer="instances">OUT_INSTANCES</button>
-        <button data-layer="all" class="is-merge">PREVIEW_ALL</button>
+      <div class="day-panel">
+        <div class="panel-bg" aria-hidden="true"><svg viewBox="0 0 600 400" preserveAspectRatio="none"><path d="M-20 80 C120 40 180 160 320 120 S520 40 640 90M-20 220 C100 180 220 300 360 250 S540 170 640 230M-20 340 C140 300 260 400 400 360 S560 300 640 350" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+        <div class="convo" data-convo>
+          <div class="prompt-box"><p data-typed></p><div class="pb-bar"><span>+</span><span class="pb-model">claude-opus-5-5 · <i lang="zh">中</i><i lang="en">Medium</i></span><span class="pb-send">↑</span></div></div>
+          <ul class="steps" data-steps></ul>
+          <figure class="result" data-result><img alt=""><figcaption></figcaption></figure>
+        </div>
       </div>
-      <div class="frame frame-dark layer-view"><img data-layer-img src="/assets/img/layer_terrain.jpg" alt="OUT_TERRAIN 视口截图" loading="lazy"><span class="flag" data-layer-flag>Display · OUT_TERRAIN</span></div>
-    </div>
-
-    <div class="net-video">
-      <div class="frame frame-dark"><video src="/assets/video/network.mp4" poster="/assets/video/network.jpg" muted loop playsinline preload="none" data-autoplay></video><button class="play-toggle" data-play aria-label="暂停 / 播放"></button></div>
-      <p class="frame-cap"><span lang="zh">在 Houdini 21 里录下的真实画面：从 /obj 进入 forest_scene，逐个看四个阶段，再把显示标记依次切到每个输出图层。</span><span lang="en">Captured in Houdini 21: from /obj into forest_scene, through the four stages, then the display flag moved across every output layer.</span></p>
+      <div class="day-tools">
+        <button class="btn btn-line btn-sm" data-replay><span lang="zh">重播</span><span lang="en">Replay</span> ↻</button>
+        <div class="dock" data-dock><span data-t="sop">SOP</span><span data-t="hda">HDA</span><span data-t="skill">Skill</span><span data-t="flag"><span lang="zh">显示标记</span><span lang="en">Display flag</span></span><span data-t="vp"><span lang="zh">视口截图</span><span lang="en">Viewport</span></span><span data-t="meshy">Meshy</span></div>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- ============ 工作规则 ============ -->
-<section class="sec" id="rules">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2 class="serif"><span lang="zh">每一步都有章法</span><span lang="en">Every step follows the rules</span></h2>
-      <p><span lang="zh">这些是写进 Agent 工作规则里的要求，不是宣传语。</span><span lang="en">These are written into the agent's working rules, not marketing copy.</span></p>
+<!-- ============ 一个真实的工程 ============ -->
+<section class="sec" id="project">
+  <div class="wrap story" data-story>
+    <div class="story-media">
+      <img data-story-img src="/assets/img/layer_all.jpg" alt="">
+      <img class="story-inset" data-story-inset src="/assets/img/net_forest.jpg" alt="">
+      <video data-story-video muted playsinline loop preload="none" src="/assets/video/network.mp4" poster="/assets/video/network.jpg" hidden></video>
+      <div class="story-nav"><button data-story-prev aria-label="上一张">←</button><button data-story-next aria-label="下一张">→</button></div>
     </div>
-    <ol class="rules">
-      <li><b><span lang="zh">先读，再改</span><span lang="en">Read before editing</span></b><p><span lang="zh">动手前先看网络和参数，不猜节点类型和参数名；建错类型就查节点类型和文档。</span><span lang="en">Inspects networks and parameters before changing them; never guesses node types or parameter names, and looks them up after a wrong guess.</span></p><code>get_network_structure · get_node_parameters · search_node_types</code></li>
-      <li><b><span lang="zh">按 Skill 做</span><span lang="en">Follow the skill</span></b><p><span lang="zh">地形、烟火、Vellum、RBD、USD 等领域各有一份 Skill，动手前先载入，里面的节点名和参数都对照 Houdini 21 校验过。</span><span lang="en">Terrain, Pyro, Vellum, RBD, USD and more each have a skill, loaded before work starts; node and parameter names in them are checked against Houdini 21.</span></p><code>run_skill</code></li>
-      <li><b><span lang="zh">成批建节点，用返回的路径</span><span lang="en">Build in batches, use returned paths</span></b><p><span lang="zh">优先用 Wrangle 写 VEX，再成批建节点；之后一律用工具返回的真实路径，不假设节点名。</span><span lang="en">Prefers a Wrangle for VEX, then batch creation, and always uses the paths the tool returns instead of assuming names.</span></p><code>create_wrangle_node · create_nodes_batch · connect_nodes</code></li>
-      <li><b><span lang="zh">显示标记放对地方</span><span lang="en">Display flag in the right place</span></b><p><span lang="zh">要给你看的结果，显示标记就放在那个节点上。</span><span lang="en">The display flag goes on the node you are meant to see.</span></p><code>set_display_flag</code></li>
-      <li><b><span lang="zh">自己检查，再整理</span><span lang="en">Check, then tidy up</span></b><p><span lang="zh">改完先查 cook 错误、逐项核对并修好，再整理节点布局；能看图的模型还会截图确认。</span><span lang="en">After editing it checks cook errors, verifies and fixes what it finds, then lays out the network; vision models also capture the viewport.</span></p><code>check_errors · verify_and_summarize · layout_nodes · capture_viewport</code></li>
-      <li><b><span lang="zh">随时能回去</span><span lang="en">Always reversible</span></b><p><span lang="zh">每轮第一次修改前自动给场景做检查点，不动你的 .hip；每批改动都能逐项或一次撤销。</span><span lang="en">Snapshots the scene before its first edit each turn without touching your .hip; every batch of changes can be undone item by item or all at once.</span></p><code>list_checkpoints · restore_checkpoint</code></li>
-    </ol>
+    <div class="story-text">
+      <blockquote class="serif" data-story-quote></blockquote>
+      <p class="story-meta" data-story-meta></p>
+      <div class="story-dots" data-story-dots></div>
+    </div>
   </div>
 </section>
 
-<!-- ============ 全部功能 ============ -->
+<!-- ============ 换一种方式工作 + 能力节点图 ============ -->
 <section class="sec sec-alt" id="features">
   <div class="wrap">
-    <div class="sec-head">
-      <h2 class="serif"><span lang="zh">看看它能做什么</span><span lang="en">See what it can do</span></h2>
+    <div class="sec-head"><h2 class="serif" data-words><span lang="zh">换一种方式用 Houdini</span><span lang="en">A different way to work in Houdini</span></h2></div>
+    <div class="pillars pillars-in">
+      <div class="pillar" data-reveal><span class="num">01</span><h3><span lang="zh">不用想好专业说法</span><span lang="en">You don't need the right words</span></h3><p><span lang="zh">像跟同事说话一样说出想要的效果。它自己拆步骤，需要你拍板时会停下来问，做完把结果放进视口。</span><span lang="en">Describe the look like you would to a colleague. It works out the steps, stops when it needs your call, and leaves the result in the viewport.</span></p></div>
+      <div class="pillar" data-reveal><span class="num">02</span><h3><span lang="zh">最后由你说了算</span><span lang="en">You have the final say</span></h3><p><span lang="zh">改场景前可以先问你；每批改动都能逐项撤销，还有自动检查点。Plan 模式下不点头不动手。</span><span lang="en">It can ask before touching the scene; every batch can be undone item by item, and checkpoints are automatic. In Plan mode nothing runs without your yes.</span></p></div>
+      <div class="pillar" data-reveal><span class="num">03</span><h3><span lang="zh">不用每次从头讲</span><span lang="en">You don't need to start over</span></h3><p><span lang="zh">它记得你的习惯和项目约定，照存好的 Skill 做事，也能按时间表自己巡检场景。</span><span lang="en">It remembers your habits and project rules, follows saved skills your way, and can check the scene on a schedule.</span></p></div>
     </div>
-    <div class="feat" data-feat>
-      <div class="feat-nav" role="tablist">
-        <button class="is-on" data-feat-tab="do"><span lang="zh">把事做完</span><span lang="en">Get it done</span></button>
-        <button data-feat-tab="connect"><span lang="zh">接入工具</span><span lang="en">Connect tools</span></button>
-        <button data-feat-tab="yours"><span lang="zh">按你的方式</span><span lang="en">Make it yours</span></button>
-        <button data-feat-tab="control"><span lang="zh">始终可控</span><span lang="en">Stay in control</span></button>
-        <button data-feat-tab="keep"><span lang="zh">不用从头来</span><span lang="en">Don't start over</span></button>
-      </div>
-      <div class="feat-body">
-        <div class="feat-grid is-on" data-feat-panel="do">
-          <a href="/help/chat/modes/" data-help="chat/modes/"><b><span lang="zh">Agent、Ask、Plan 三种模式</span><span lang="en">Agent, Ask and Plan modes</span></b><span lang="zh">直接动手、只读回答，或先出计划等你确认。</span><span lang="en">Act directly, answer read-only, or plan first and wait for approval.</span></a>
-          <a href="/help/chat/composer/" data-help="chat/composer/"><b><span lang="zh">边做边说</span><span lang="en">Talk while it works</span></b><span lang="zh">Agent 工作时也能继续发消息、排队或插话。</span><span lang="en">Keep sending messages while it works — queue them or steer the current run.</span></a>
-          <a href="/help/tasks/tasks-panel/" data-help="tasks/tasks-panel/"><b><span lang="zh">任务面板</span><span lang="en">Tasks panel</span></b><span lang="zh">正在运行的对话、后台命令和 Meshy 生成集中在一处，随时查看或停止。</span><span lang="en">Running chats, background commands and Meshy jobs in one place, ready to inspect or stop.</span></a>
-          <a href="/help/tasks/scheduled/" data-help="tasks/scheduled/"><b><span lang="zh">值班与定时任务</span><span lang="en">Watch and scheduled tasks</span></b><span lang="zh">按间隔巡检场景、监听 Meshy 任务，或在某个时间点执行一件事。</span><span lang="en">Check the scene on an interval, watch Meshy jobs, or run something at a set time.</span></a>
-        </div>
-        <div class="feat-grid" data-feat-panel="connect">
-          <a href="/help/models/providers/" data-help="models/providers/"><b><span lang="zh">多家模型供应商</span><span lang="en">Many model providers</span></b><span lang="zh">也能接入任何 OpenAI 或 Anthropic 兼容的接口，在输入框里随时切换模型。</span><span lang="en">Plus any OpenAI- or Anthropic-compatible endpoint; switch models right from the composer.</span></a>
-          <a href="/help/models/subscription/" data-help="models/subscription/"><b><span lang="zh">订阅账号登录</span><span lang="en">Sign in with a subscription</span></b><span lang="zh">用 ChatGPT、Claude 或 Google 账号登录，直接用订阅额度，不需要 API Key。</span><span lang="en">Use a ChatGPT, Claude or Google account and its plan — no API key needed.</span></a>
-          <a href="/help/meshy/meshy-generate/" data-help="meshy/meshy-generate/"><b><span lang="zh">Meshy 3D 生成</span><span lang="en">Meshy 3D generation</span></b><span lang="zh">出概念图、生成带贴图的模型并导入 Houdini。</span><span lang="en">Concept images, textured models, imported straight into Houdini.</span></a>
-          <a href="/help/meshy/asset-library/" data-help="meshy/asset-library/"><b><span lang="zh">Meshy 资产库</span><span lang="en">Meshy asset library</span></b><span lang="zh">账号下生成过的模型和图片，一键导入、导出或交给 Agent 接着做。</span><span lang="en">Everything your account has generated — import, export, or hand it back to the agent.</span></a>
-          <a href="/help/extend/unreal/" data-help="extend/unreal/"><b>Unreal Engine</b><span lang="zh">开启插件后，像操作 Houdini 一样操作正在运行的 Unreal 编辑器。</span><span lang="en">With the plugin on, it drives a running Unreal Editor the same way it drives Houdini.</span></a>
-          <a href="/help/extend/mcp-hooks/" data-help="extend/mcp-hooks/"><b><span lang="zh">外部 MCP 与 hooks</span><span lang="en">External MCP and hooks</span></b><span lang="zh">接入外部 MCP 服务器的工具，或在关键时刻运行你自己的命令。</span><span lang="en">Add tools from external MCP servers, or run your own commands at key moments.</span></a>
-        </div>
-        <div class="feat-grid" data-feat-panel="yours">
-          <a href="/help/extend/skills/" data-help="extend/skills/"><b>Skill</b><span lang="zh">写好的工作流说明，做相关任务时先读再按步骤动手；也能放你自己团队的 Skill。</span><span lang="en">Written workflows it reads before related work; add your team's own skills too.</span></a>
-          <a href="/help/memory/instructions/" data-help="memory/instructions/"><b>HOUDINI_AGENT.md</b><span lang="zh">写下命名规范、单位、渲染器等长期规则，每次对话自动带上。</span><span lang="en">Naming, units, renderer and other standing rules, included in every chat.</span></a>
-          <a href="/help/panels/scene-panels/" data-help="panels/scene-panels/"><b><span lang="zh">场景面板</span><span lang="en">Scene panels</span></b><span lang="zh">把关键参数整理成滑块、开关和下拉菜单，不进节点也能调场景。</span><span lang="en">Key parameters as sliders, toggles and menus — adjust the scene without opening nodes.</span></a>
-          <a href="/help/extend/plugins/" data-help="extend/plugins/"><b><span lang="zh">插件</span><span lang="en">Plugins</span></b><span lang="zh">接入 Houdini 之外的软件，每个插件都能单独开关。</span><span lang="en">Reach software beyond Houdini; each plugin switches on and off on its own.</span></a>
-          <a href="/help/app/settings/" data-help="app/settings/"><b><span lang="zh">界面设置</span><span lang="en">Interface settings</span></b><span lang="zh">语言、外观主题、字体和确认方式，大部分改动立即生效。</span><span lang="en">Language, themes, fonts and confirmation — most changes apply at once.</span></a>
-        </div>
-        <div class="feat-grid" data-feat-panel="control">
-          <a href="/help/chat/confirm-undo/" data-help="chat/confirm-undo/"><b><span lang="zh">执行前确认与撤销</span><span lang="en">Confirm and undo</span></b><span lang="zh">修改场景前先征得同意；已做的改动可以逐项或全部撤销。</span><span lang="en">Ask before editing the scene; undo changes one by one or all at once.</span></a>
-          <a href="/help/chat/checkpoints/" data-help="chat/checkpoints/"><b><span lang="zh">回退与检查点</span><span lang="en">Rewind and checkpoints</span></b><span lang="zh">把对话退回到某条消息之前并撤销之后的改动，或回滚到自动检查点。</span><span lang="en">Rewind the chat and undo later changes, or roll the scene back to a checkpoint.</span></a>
-          <a href="/help/privacy/data-storage/" data-help="privacy/data-storage/"><b><span lang="zh">数据留在本机</span><span lang="en">Your data stays local</span></b><span lang="zh">对话、记忆和设置保存在你的电脑上，只把完成任务所需的内容发给你选的服务。</span><span lang="en">Chats, memory and settings live on your computer; only what a task needs goes to the service you chose.</span></a>
-          <a href="/help/privacy/telemetry/" data-help="privacy/telemetry/"><b><span lang="zh">匿名统计可关闭</span><span lang="en">Telemetry you can turn off</span></b><span lang="zh">只统计通过本软件发起的 Meshy 任务用量，不收集对话、场景或文件。</span><span lang="en">Only counts Meshy usage started from the app — never chats, scenes or files.</span></a>
-        </div>
-        <div class="feat-grid" data-feat-panel="keep">
-          <a href="/help/memory/memory/" data-help="memory/memory/"><b><span lang="zh">长期记忆</span><span lang="en">Long-term memory</span></b><span lang="zh">跨会话记住你的偏好和项目信息，可以查看、编辑和删除。</span><span lang="en">Remembers preferences and project facts across chats — view, edit or delete them.</span></a>
-          <a href="/help/chat/sessions/" data-help="chat/sessions/"><b><span lang="zh">会话管理</span><span lang="en">Sessions</span></b><span lang="zh">新建、查找、置顶、重命名、分叉、导出会话，重启后都还在。</span><span lang="en">Create, find, pin, rename, fork and export chats; they survive restarts.</span></a>
-          <a href="/help/start/connect-houdini/" data-help="start/connect-houdini/"><b><span lang="zh">多个 Houdini 实例</span><span lang="en">Several Houdini sessions</span></b><span lang="zh">同时连接多个 Houdini，在它们之间切换。</span><span lang="en">Connect several Houdini sessions at once and switch between them.</span></a>
-          <a href="/help/app/updates/" data-help="app/updates/"><b><span lang="zh">后台更新</span><span lang="en">Background updates</span></b><span lang="zh">新版本在后台下载，方便的时候重启一次就好。</span><span lang="en">New versions download in the background; restart once when convenient.</span></a>
-        </div>
-      </div>
+
+    <div class="graph-head">
+      <h2 class="serif" data-words><span lang="zh">看看它能做什么</span><span lang="en">See what it can do</span></h2>
+      <a class="btn btn-line btn-sm" href="/help/" data-help><span lang="zh">查看全部功能</span><span lang="en">See all features</span> →</a>
     </div>
+    <div class="graph" data-graph aria-label="功能节点图"></div>
+    <p class="graph-hint" data-graph-hint><span lang="zh">把鼠标放在节点上看说明，点开看帮助文章。</span><span lang="en">Hover a node for details; click it for the help article.</span></p>
   </div>
 </section>
 
-<!-- ============ 最新版本 ============ -->
-<section class="sec" id="latest">
-  <div class="wrap latest">
-    <div>
-      <p class="eyebrow"><span lang="zh">最新版本</span><span lang="en">Latest release</span></p>
-      <h2 class="serif" data-release-date><span lang="zh">2026年11月26日</span><span lang="en">November 26, 2026</span></h2>
-      <span class="badge mono" data-version-badge>2.1.8</span>
+<!-- ============ 显示标记 ============ -->
+<section class="sec" id="flags">
+  <div class="wrap">
+    <h2 class="flag-sentence serif">
+      <span lang="zh">把显示标记放在 <b data-flag-name>OUT_WATER</b> 上，视口里就只剩<b data-flag-what>河流和湖面</b>。</span>
+      <span lang="en">Put the display flag on <b data-flag-name>OUT_WATER</b> and the viewport shows only <b data-flag-what-en>the rivers and lake</b>.</span>
+    </h2>
+    <div class="flags" data-flags>
+      <div class="flag-col">
+        <h4><span lang="zh">输出节点</span><span lang="en">Output node</span></h4>
+        <ul data-flag-list></ul>
+      </div>
+      <div class="flag-view">
+        <div class="stack s3"></div><div class="stack s2"></div>
+        <figure><img data-flag-img src="/assets/img/layer_water.jpg" alt=""></figure>
+      </div>
+      <div class="flag-col">
+        <h4><span lang="zh">网络里的位置</span><span lang="en">In the network</span></h4>
+        <svg class="mini-net" data-mini-net viewBox="0 0 220 330" aria-hidden="true"></svg>
+      </div>
     </div>
-    <div class="latest-body">
-      <ul data-release-items></ul>
-      <a class="link-arrow" href="/help/release-notes/" data-help="release-notes/"><span lang="zh">查看全部更新日志</span><span lang="en">All release notes</span> →</a>
-    </div>
+    <p class="fine"><span lang="zh">截图来自 Houdini Agent 搭的 forest_scene_v2.hip，在 Houdini 21 里逐个切换显示标记截取。</span><span lang="en">Captured in Houdini 21 from forest_scene_v2.hip, the scene Houdini Agent built, moving the display flag one output at a time.</span></p>
   </div>
 </section>
 
@@ -273,24 +303,27 @@
   <div class="wrap faq-wrap">
     <h2 class="serif"><span lang="zh">常见问题</span><span lang="en">FAQ</span></h2>
     <div class="faq">
-      <details open><summary><span lang="zh">需要什么环境？</span><span lang="en">What do I need?</span></summary><p><span lang="zh">Windows 10 或 11（64 位），Houdini 19.5 或更高版本。程序自带运行所需的 Python 和界面组件，Houdini 里只加载一个很小的连接插件，不会改动你的场景或 Houdini 安装目录。</span><span lang="en">Windows 10 or 11 (64-bit) and Houdini 19.5 or newer. The app bundles its own Python and UI; Houdini only loads a small bridge plugin and nothing in your scene or Houdini install is changed.</span></p></details>
+      <details><summary><span lang="zh">Houdini Agent 是什么？</span><span lang="en">What is Houdini Agent?</span></summary><p><span lang="zh">一个在 SideFX Houdini 里干活的 AI 助手。你用平常的话说出想要的结果，它读懂当前场景，建节点、写 VEX 和 Python、检查报错、截图核对，改动都摆在你面前，可以撤销。</span><span lang="en">An AI assistant that works inside SideFX Houdini. Say what you want in plain words; it reads the scene, builds nodes, writes VEX and Python, checks for errors and looks at the viewport — every change in front of you, every change undoable.</span></p></details>
+      <details><summary><span lang="zh">需要什么环境？</span><span lang="en">What do I need?</span></summary><p><span lang="zh">Windows 10 或 11（64 位），Houdini 19.5 或更高版本。程序自带运行所需的 Python 和界面组件，Houdini 里只加载一个很小的连接插件，不会改动你的场景或 Houdini 安装目录。</span><span lang="en">Windows 10 or 11 (64-bit) and Houdini 19.5 or newer. The app bundles its own Python and UI; Houdini only loads a small bridge plugin and nothing in your scene or Houdini install is changed.</span></p></details>
       <details><summary><span lang="zh">要付费吗？需要 API Key 吗？</span><span lang="en">Does it cost anything? Do I need an API key?</span></summary><p><span lang="zh">Houdini Agent 本身免费，以 MIT 许可开源。模型调用用你自己的 API Key，或者直接登录 ChatGPT、Claude、Google 订阅账号；费用由对应服务收取。Meshy 生成使用你 Meshy 账号的额度。</span><span lang="en">Houdini Agent is free and MIT licensed. Models run on your own API key, or sign in with a ChatGPT, Claude or Google subscription; those services bill you directly. Meshy generation uses your Meshy credits.</span></p></details>
       <details><summary><span lang="zh">会不会把我的场景改坏？</span><span lang="en">Can it break my scene?</span></summary><p><span lang="zh">你可以要求它改场景前先确认；每批改动都能逐项或一次性撤销；每轮第一次修改前程序会自动做检查点，不动你的 .hip 文件。Ask 模式只读，Plan 模式先出计划等你确认。</span><span lang="en">You can require confirmation before scene edits, undo each batch item by item or all at once, and the app checkpoints the scene before the first edit of every turn without touching your .hip. Ask mode is read-only; Plan mode waits for your approval.</span></p></details>
       <details><summary><span lang="zh">我的数据会发到哪里？</span><span lang="en">Where does my data go?</span></summary><p><span lang="zh">对话、记忆和设置都保存在你的电脑上，只有完成任务所需的内容会发给你选择的模型服务。匿名用量统计只记录通过本软件发起的 Meshy 任务用了多少额度，可以随时在设置里关闭。</span><span lang="en">Chats, memory and settings stay on your computer; only what a task needs is sent to the model service you chose. Anonymous telemetry only counts Meshy credits used through the app and can be turned off in Settings.</span></p></details>
       <details><summary><span lang="zh">没打开 Houdini 能用吗？</span><span lang="en">Does it work without Houdini open?</span></summary><p><span lang="zh">可以。聊天、配置模型和 Meshy 生成都不依赖 Houdini；之后打开 Houdini，程序会自动连上。</span><span lang="en">Yes. Chat, model settings and Meshy generation don't need Houdini; open Houdini later and the app connects on its own.</span></p></details>
-      <details><summary><span lang="zh">怎么更新？</span><span lang="en">How do updates work?</span></summary><p><span lang="zh">程序在后台检查并下载新版本，你在方便的时候重启一次即可。每个版本的改动见更新日志。</span><span lang="en">The app checks for and downloads new versions in the background; restart once when it suits you. See the release notes for what changed.</span></p></details>
+      <details><summary><span lang="zh">怎么更新？</span><span lang="en">How do updates work?</span></summary><p><span lang="zh">程序在后台检查并下载新版本，你在方便的时候重启一次即可。每个版本的改动见<a href="/help/release-notes/" data-help="release-notes/">更新日志</a>。</span><span lang="en">The app checks for and downloads new versions in the background; restart once when it suits you. See the <a href="/help/release-notes/" data-help="release-notes/">release notes</a> for what changed.</span></p></details>
     </div>
   </div>
 </section>
 
-<!-- ============ 下载 ============ -->
+<!-- ============ 结尾 ============ -->
 <section class="sec cta">
   <div class="wrap">
-    <h2 class="serif"><span lang="zh">在 Houdini 里试试看</span><span lang="en">Try it in Houdini</span></h2>
+    <h2 class="serif"><span lang="zh">不知道从哪开始？<br>先装上试试。</span><span lang="en">Not sure where to start?<br>Just try it.</span></h2>
+    <p><span lang="zh">装好后打开 Houdini，说一句你想要的效果。</span><span lang="en">Install it, open Houdini, and say what you want to see.</span></p>
     <div class="hero-cta">
       <a class="btn btn-dark" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载 Windows 版</span><span lang="en">Download for Windows</span></a>
       <a class="btn btn-line" href="/downloads/"><span lang="zh">历史版本</span><span lang="en">Older versions</span></a>
     </div>
+    <p class="btn-note"><span lang="zh">版本 <b data-version>2.1.8</b> · Windows 10 / 11 · Houdini 19.5 及以上 · MIT 开源 · <a href="/help/release-notes/" data-help="release-notes/">更新日志</a></span><span lang="en">Version <b data-version>2.1.8</b> · Windows 10 / 11 · Houdini 19.5+ · MIT licensed · <a href="/help/release-notes/" data-help="release-notes/">Release notes</a></span></p>
   </div>
 </section>
 </main>

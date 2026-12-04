@@ -8,7 +8,8 @@
   /help/<topic>/<article>/  文章页
   /help/release-notes/      更新日志（docs/release_notes.json，与软件里「新功能」对话框同源）
   /help/search-zh.json      站内搜索索引（search-en.json 同理）
-  /help/releases.json       最近几个版本的更新内容，官网首页的「最新版本」读这里
+  /help/releases.json       最近几个版本的更新内容，官网首页读版本号
+  /help/skills.json         内置 Skill 的名称、说明、章节标题和行数（不含正文），官网首页的 Skill 浏览器读这里
 软件里的帮助入口（F1、帮助菜单、故障排查、设置里的"了解详情"）都直接打开这些地址。
 
 用法：python tools/build_help_site.py          （生成后用 deploy/remote_deploy.py 的 content 模式同步到服务器）
@@ -219,6 +220,25 @@ def release_notes_html(lang):
     return "".join(out)
 
 
+SKILL_DIRS = (REPO / "houdini_agent" / "skills", REPO / "houdini_agent" / "plugins" / "unreal" / "skills")
+
+
+def skills_excerpt():
+    """{name: {desc, toc, lines}}：只公开 description、章节标题和行数，Skill 正文不上官网。"""
+    out = {}
+    for root in SKILL_DIRS:
+        for md in sorted(root.glob("*/SKILL.md")):
+            _, fm, body = md.read_text(encoding="utf-8").split("---", 2)
+            m = re.search(r"^description:\s*(.+)$", fm, re.M)
+            desc = m.group(1).strip().strip("'\"") if m else ""
+            lines = body.strip().splitlines()
+            toc = [l.rstrip() for l in lines if re.match(r"#{1,3} ", l)][:24]
+            refs = md.parent / "references"
+            out[md.parent.name] = {"desc": desc, "toc": toc, "lines": len(lines),
+                                   "refs": len(list(refs.iterdir())) if refs.is_dir() else 0}
+    return out
+
+
 def build(out_dir=OUT):
     data = load()
     if out_dir.exists():
@@ -235,6 +255,7 @@ def build(out_dir=OUT):
 
     notes = json.loads((REPO / "docs" / "release_notes.json").read_text(encoding="utf-8"))["releases"]
     (out_dir / "releases.json").write_text(json.dumps(notes[:3], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (out_dir / "skills.json").write_text(json.dumps(skills_excerpt(), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     pages = 0
     for lang in LANGS:

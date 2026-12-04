@@ -2,7 +2,7 @@
 
 用法（先在 houdini_agent/ui_web 下 npm run dev，默认端口 5179）：
     python tools/record_promo.py                 # 录全部
-    python tools/record_promo.py scene meshy   # 只录指定的
+    python tools/record_promo.py build meshy   # 只录指定的
 可选环境变量：
     PROMO_URL       开发服务器地址（默认 http://localhost:5179）
     PROMO_CHROME    Chromium 可执行文件（默认用 Playwright 自带的）
@@ -50,9 +50,9 @@ def wait_text(page, text, timeout=60):
     page.get_by_text(text, exact=False).first.wait_for(timeout=timeout * 1000)
 
 
-def demo_scene(page):
+def demo_build(page):
     page.wait_for_timeout(1200)
-    say(page, "帮我理一下这个场景是怎么搭的，再把电线单独显示出来看看")
+    say(page, "沿河谷搭一个森林场景：地形和河网、村落和道路、植被和水系，再摆上建筑、桥、电线和树。每个阶段做成能复用的资产，每个图层都要能单独看")
     wait_done(page)
     page.wait_for_timeout(3500)
 
@@ -82,7 +82,7 @@ def demo_plan(page):
     page.wait_for_timeout(3000)
 
 
-DEMOS = {"scene": demo_scene, "meshy": demo_meshy, "plan": demo_plan}
+DEMOS = {"build": demo_build, "meshy": demo_meshy, "plan": demo_plan}
 
 
 def chrome_path():

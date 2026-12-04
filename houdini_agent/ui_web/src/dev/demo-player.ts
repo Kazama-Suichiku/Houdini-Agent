@@ -1,7 +1,7 @@
 // 官网宣传视频用的脚本化演示（只在 npm run dev 的 mock 模式下、URL 带 ?demo=<名字> 时载入）。
 // 用真实的前端组件渲染：按时间线发出与后端相同的 row / state 事件。tools/record_promo.py 用 Playwright 驱动并录屏。
-// 对话是虚构的；工具名、调用顺序遵循 core/system_prompt.py 的工作规则。场景演示用的是真实工程 forest_scene_v2.hip：
-// 网络结构、check_errors 结果取自对它真实调用这些工具的输出，视口图是切换显示标记后从 Houdini 截下来的。
+// 对话是虚构的；工具名、调用顺序遵循 core/system_prompt.py 的工作规则。场景用的是 Houdini Agent 搭出来的真实工程 forest_scene_v2.hip：
+// 节点名、连线、check_errors 结果取自对它真实调用工具的输出，视口图是切换显示标记后从 Houdini 截下来的。
 import { emitLocal } from "../bridge";
 import { useApp } from "../store";
 import { demoReset } from "./mock-shell";
@@ -10,7 +10,6 @@ import crate1 from "./demo-assets/crate_1.jpg?url";
 import crate2 from "./demo-assets/crate_2.jpg?url";
 import crate3 from "./demo-assets/crate_3.jpg?url";
 import crate3d from "./demo-assets/crate_3d.jpg?url";
-import vpWires from "./demo-assets/vp_wires.jpg?url";
 import vpAll from "./demo-assets/vp_all.jpg?url";
 import vpTerrain from "./demo-assets/vp_terrain.jpg?url";
 
@@ -88,51 +87,69 @@ async function think(r: ReturnType<typeof ai>, ex: any, text: string, ms: number
 function begin() { setCtl({ running: true, statusPhase: "thinking", promptSuggestion: "" }); }
 function end() { setCtl({ running: false, statusPhase: "" }); }
 
-/* ---------------- 演示 1：读懂一个现成的场景，按显示标记逐层看 ---------------- */
-const NET_FOREST = [
-  "## 网络结构: /obj/forest_scene", "网络类型: geo · 节点数量: 30", "",
-  "- `S1_TERRAIN` (sop/forest::stage_terrain)", "- `TERRAIN_CACHE` (sop/filecache::2.0)", "- `S2_PLAN` (sop/forest::stage_plan)",
-  "- `S3_ECOLOGY` (sop/forest::stage_ecology)", "- `S4_PLACEMENT` (sop/forest::stage_placement)", "- `WORLD` (sop/null)",
-  "- `GET_TERRAIN` → `OUT_TERRAIN`", "- `GET_WATER` → `OUT_WATER`", "- `GET_WATERFALLS` → `OUT_WATERFALLS`",
-  "- `GET_BRIDGES` → `OUT_BRIDGES`", "- `GET_POWER_WIRES` → `OUT_POWER_WIRES`", "- `OUT_INSTANCES` (sop/null)",
-  "- `PREVIEW_ALL` (sop/merge) [显示]", "", "### 连接关系:",
-  "- TERRAIN_CACHE → S2_PLAN → S3_ECOLOGY → S4_PLACEMENT → WORLD", "- WORLD → GET_* → OUT_* → PREVIEW_ALL",
-].join("\n");
-const NET_S4 = [
-  "## 网络结构: /obj/forest_scene/S4_PLACEMENT", "",
-  "- power_lines → streetlights → settlement_build → buildings → bridges → ecosystem → MERGE_INSTANCE_LAYERS",
-  "- COLLIDE_GET_* → COLLIDE_FOOTPRINT → COLLIDE_RESOLVE → COLLIDE_APPLY → COLLIDE_CLEAN → COLLIDE_PUT → WORLD_OUT",
-].join("\n");
+/* ---------------- 演示 1：从零搭一个森林场景（forest_scene_v2.hip 就是 Houdini Agent 搭出来的） ---------------- */
+// 节点名、阶段内部的连线、check_errors 的数字都取自这个工程的真实结构；对话和时长是压缩过的示意。
+const STAGES = [
+  { todo: "S1 地形与河网", path: "S1_TERRAIN", hda: "forest::stage_terrain",
+    nodes: ["WORLD_EMPTY", "river_network", "terrain_hf", "water_carve", "WORLD_OUT"] },
+  { todo: "S2 选址、道路与土地利用", path: "S2_PLAN", hda: "forest::stage_plan",
+    nodes: ["settlement_sites", "road_network", "settlement_layout", "human_imprint", "land_use", "WORLD_OUT"] },
+  { todo: "S3 群落、水系与着色", path: "S3_ECOLOGY", hda: "forest::stage_ecology",
+    nodes: ["biomes", "water_system", "terrain_shade", "WORLD_OUT"] },
+  { todo: "S4 电线、建筑、桥与植被", path: "S4_PLACEMENT", hda: "forest::stage_placement",
+    nodes: ["power_lines", "streetlights", "settlement_build", "buildings", "bridges", "ecosystem", "MERGE_INSTANCE_LAYERS",
+            "COLLIDE_FOOTPRINT", "COLLIDE_RESOLVE", "COLLIDE_APPLY", "COLLIDE_CLEAN", "COLLIDE_PUT", "WORLD_OUT"] },
+];
 
-async function scene(text: string) {
+async function build(text: string) {
   user(text);
   begin();
   await sleep(700);
   const r = ai();
   const ex = r.add({ kind: "exec", label: "", tools: [], shells: [] });
-  await think(r, ex, "先读网络再动手：看 /obj/forest_scene 的阶段和输出图层", 1200);
-  await tool(r, ex, "get_network_structure", "/obj/forest_scene", 700, NET_FOREST);
-  await tool(r, ex, "get_network_structure", "/obj/forest_scene/S4_PLACEMENT", 700, NET_S4);
-  await think(r, ex, "电线是 S4 的 power_lines 产出的，从 WORLD 取出后落到 OUT_POWER_WIRES；把显示标记切过去就只看电线", 1300);
-  await tool(r, ex, "set_display_flag", "/obj/forest_scene/OUT_POWER_WIRES", 600, "显示标记：PREVIEW_ALL → OUT_POWER_WIRES");
-  await tool(r, ex, "capture_viewport", "Persp · 1600×1055", 1500, "已截图");
-  ex.label = `已运行 ${ex.tools.length - 2} 个工具`;
+  await think(r, ex, "拆成四个阶段串成流水线，每段读上一段的 WORLD 再写回；每段做成 HDA 方便复用，最后按图层拆输出", 1400);
+  await tool(r, ex, "run_skill", "terrain-heightfield", 500, "已加载 Skill：地形与高度场");
+  const items = [...STAGES.map((st, i) => ({ id: String(i + 1), text: st.todo, status: "pending" })),
+    { id: "5", text: "拆成图层输出，检查并截图", status: "pending" }];
+  await tool(r, ex, "add_todo", "5 项", 300, "已添加 5 项待办");
+  const todo = r.add({ kind: "todo", items });
+  for (let i = 0; i < STAGES.length; i++) {
+    const st = STAGES[i];
+    items[i].status = "in_progress"; r.upd();
+    const at = "/obj/forest_scene/" + st.path;
+    await tool(r, ex, "create_nodes_batch", `${at} · ${st.nodes.length} 个节点`, 900, "已创建：" + st.nodes.join("、"));
+    if (i === 0) await tool(r, ex, "create_node", "/obj/forest_scene/TERRAIN_CACHE · filecache", 400, "已创建 /obj/forest_scene/TERRAIN_CACHE");
+    await tool(r, ex, "save_as_hda", `${at} → ${st.hda}`, 600, `已保存为数字资产 ${st.hda}`);
+    items[i].status = "done";
+    await tool(r, ex, "update_todo", String(i + 1), 200, "已完成：" + st.todo);
+  }
+  items[4].status = "in_progress"; r.upd();
+  await tool(r, ex, "create_nodes_batch", "/obj/forest_scene · WORLD、GET_* ×5、OUT_* ×6、PREVIEW_ALL", 900,
+    "已创建 WORLD → GET_TERRAIN / GET_WATER / GET_WATERFALLS / GET_BRIDGES / GET_POWER_WIRES → OUT_* → PREVIEW_ALL");
+  await tool(r, ex, "set_display_flag", "/obj/forest_scene/PREVIEW_ALL", 400, "显示标记：PREVIEW_ALL");
+  await tool(r, ex, "check_errors", "/obj/forest_scene", 1300, "检查了 1244 个节点：0 个错误，12 个警告（merge 输入属性不一致）");
+  await tool(r, ex, "verify_and_summarize", "/obj/forest_scene", 900, "6 个输出图层都有几何体，流水线连接完整");
+  await tool(r, ex, "layout_nodes", "/obj/forest_scene", 300, "已整理 30 个节点的布局");
+  await tool(r, ex, "capture_viewport", "Persp · 1600×1055", 1400, "已截图");
+  items[4].status = "done";
+  ex.label = `已运行 ${ex.tools.length - 1} 个工具`;
   r.upd();
-  r.add({ kind: "nodeop", opId: "d1", badge: "~", text: "显示标记", old: "PREVIEW_ALL", new: "OUT_POWER_WIRES", paths: "/obj/forest_scene/OUT_POWER_WIRES" });
+  void todo;
+  r.add({ kind: "nodeop", opId: "b1", badge: "+30", text: "创建了 30 个节点和 4 个数字资产", paths: "/obj/forest_scene" });
   await sleep(400);
-  r.add({ kind: "image", src: abs(vpWires) });
+  r.add({ kind: "image", src: abs(vpAll) });
   await sleep(900);
   await stream(r, [
-    "`/obj/forest_scene` 是一条四段流水线，每段读上一段的 WORLD 再写回：", "",
+    "场景搭好了，`/obj/forest_scene` 是一条四段流水线：", "",
     "| 阶段 | 做什么 |", "|---|---|",
     "| `S1_TERRAIN` | river_network → terrain_hf → water_carve，结果缓存到 `TERRAIN_CACHE` |",
-    "| `S2_PLAN` | 选址、道路、村落布局、土地利用 |",
-    "| `S3_ECOLOGY` | 生物群落、水系、地表着色 |",
+    "| `S2_PLAN` | 选址 → 道路 → 村落布局 → 人为痕迹 → 土地利用 |",
+    "| `S3_ECOLOGY` | 生物群落 → 水系（湖面、瀑布）→ 地表着色 |",
     "| `S4_PLACEMENT` | 电线 → 路灯 → 村落 → 建筑 → 桥 → 植被，最后统一碰撞避让 |", "",
-    "`WORLD` 之后按图层拆成 `OUT_TERRAIN`、`OUT_WATER`、`OUT_POWER_WIRES` 等，`PREVIEW_ALL` 把它们合并。",
-    "现在显示标记在 `OUT_POWER_WIRES`，视口里只剩电线；看完把标记切回 `/obj/forest_scene/PREVIEW_ALL` 就是完整场景。",
+    "`WORLD` 之后按图层拆成 `OUT_TERRAIN`、`OUT_WATER`、`OUT_WATERFALLS`、`OUT_BRIDGES`、`OUT_POWER_WIRES`、`OUT_INSTANCES`，显示标记在合并它们的 `PREVIEW_ALL` 上。",
+    "想单独看哪一层，把显示标记切到对应的 `OUT_*` 就行。",
   ].join("\n"));
-  r.finish(4, 11800);
+  r.finish(ex.tools.length - 1, 48200);
   setCtl({ pendingOps: 1 });
   end();
 }
@@ -223,9 +240,9 @@ async function plan(text: string) {
   end();
 }
 
-const DEMOS: Record<string, (t: string) => Promise<void>> = { scene, meshy, plan };
+const DEMOS: Record<string, (t: string) => Promise<void>> = { build, meshy, plan };
 
-const TITLES: Record<string, string> = { scene: "森林场景结构梳理", meshy: "科幻补给箱资产", plan: "逐层检查输出图层" };
+const TITLES: Record<string, string> = { build: "河谷森林场景", meshy: "科幻补给箱资产", plan: "逐层检查输出图层" };
 
 export function installDemo(name: string) {
   if ((window as any).__demoReady) return;   // StrictMode 下 effect 会跑两次
@@ -239,7 +256,7 @@ export function installDemo(name: string) {
     if (replyWaiter) { const r = replyWaiter; replyWaiter = null; r(t); return true; }
     w.__demoDone = false;
     // 真实后端是先返回、再异步推 row；同步推会让首页输入框在清空前就被卸载
-    setTimeout(() => void (DEMOS[name] || scene)(t).then(() => { w.__demoDone = true; }), 60);
+    setTimeout(() => void (DEMOS[name] || build)(t).then(() => { w.__demoDone = true; }), 60);
     return true;
   };
   const theme = new URLSearchParams(location.search).get("theme");
