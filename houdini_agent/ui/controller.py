@@ -2759,6 +2759,16 @@ while _todo and len(_result) < 2000:
                                       "provider": s.get("provider", self._provider),
                                       "model": s.get("model", self._model_name)}
                                      for s in self._sessions]}
+            # 桌面版和命令行版可以同时开着，共用这份清单：另一个进程新建、本进程不知道的会话
+            # （会话文件还在 = 没被删）保留在清单末尾，不被这次写盘抹掉。
+            mine = {s["id"] for s in self._sessions}
+            try:
+                disk = json.loads((self._cache_dir / "manifest.json").read_text(encoding="utf-8"))
+                manifest["sessions"] += [e for e in disk.get("sessions", [])
+                                         if e.get("id") and e["id"] not in mine
+                                         and (self._cache_dir / ("session_%s.json" % e["id"])).exists()]
+            except (OSError, ValueError, AttributeError):
+                pass
             (self._cache_dir / "manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
             # 只重写有变化的会话：rows / history 每次快照都是新对象，比较身份即可。

@@ -1,0 +1,1291 @@
+# -*- coding: utf-8 -*-
+"""Houdini Agent 命令行版。
+
+终端里跑的是桌面版同一个 Controller（不开窗口）：同样的模型与登录、Agent / Ask / Plan 模式、
+计划确认、执行前确认、检查点与撤销、Skill、Meshy、Unreal 插件、长期记忆、会话记录
+（和桌面版共用，两边都能接着聊）。对话行经 WebBridge 拿到，与网页前端是同一份数据。
+"""
+
+import argparse
+import json
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+from . import term
+from .term import c, clip
+
+DESCRIPTION = "Houdini Agent 命令行版：在终端里让 Agent 操作 Houdini / Unreal。"
+
+EPILOG = """常用：
+  hagent                         进入交互模式（新会话）
+  hagent -c                      接着上一次的会话
+  hagent -r <会话ID>             打开指定会话
+  hagent -p "检查 /obj 下的报错"  执行一条消息后退出（适合脚本）
+  hagent -p "..." --mode Ask --output json
+  hagent tool <工具名> '<JSON>'   不经过 AI，直接调用一个 Houdini 工具
+  hagent py "print(hou.hipFile.path())"
+交互模式里输入 /help 查看全部命令。"""
+
+
+# --------------------------------------------------------------------------------------
+# 参数
+# --------------------------------------------------------------------------------------
+
+def build_parser():
+    ap = argparse.ArgumentParser(prog="hagent", description=DESCRIPTION, epilog=EPILOG,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("-p", "--print", dest="prompt", metavar="消息",
+                    help="非交互：发送这条消息，输出回复后退出（- 表示从标准输入读）")
+    ap.add_argument("-c", "--continue", dest="cont", action="store_true", help="接着最近一次的会话")
+    ap.add_argument("-r", "--resume", metavar="会话ID", help="打开指定会话（ID 前缀即可，见 /sessions）")
+    ap.add_argument("--mode", choices=("Agent", "Ask", "Plan"), help="模式（默认 Agent）")
+    ap.add_argument("--provider", help="供应商（见 /provider）")
+    ap.add_argument("--model", help="模型（见 /model）")
+    ap.add_argument("--effort", help="推理强度")
+    ap.add_argument("--image", action="append", default=[], metavar="路径", help="随消息附一张图片（可重复）")
+    ap.add_argument("-y", "--yes", action="store_true",
+                    help="自动同意执行前确认和计划（非交互模式下不加则一律拒绝）")
+    ap.add_argument("--output", choices=("text", "json", "stream-json"), default="text",
+                    help="非交互模式的输出格式")
+    ap.add_argument("--wait-houdini", type=float, default=None, metavar="秒",
+                    help="非交互模式：发消息前最多等 Houdini 连上多少秒（默认：Houdini 开着就等 15 秒）")
+    ap.add_argument("-v", "--verbose", action="store_true", help="显示思考全文、工具结果详情和执行的代码")
+    ap.add_argument("--no-color", action="store_true", help="不输出颜色")
+    ap.add_argument("--version", action="store_true", help="显示版本")
+    sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("instances", help="列出在线的 Houdini 实例（JSON）")
+    sub.add_parser("context", help="当前场景上下文（JSON）")
+    sub.add_parser("tools", help="列出 Houdini 侧工具")
+    t = sub.add_parser("tool", help="直接调用一个 Houdini 侧工具，不经过 AI")
+    t.add_argument("name")
+    t.add_argument("args", nargs="?", default="", help="JSON 对象，或 @文件")
+    py = sub.add_parser("py", help="在 Houdini 里执行 Python（execute_python）")
+    py.add_argument("code", help="代码，或 @文件")
+    for p in (sub.choices["context"], t, py):
+        p.add_argument("--port", type=int, help="Bridge 端口（默认：最近启动的实例）")
+        p.add_argument("--timeout", type=float, default=180.0, help="单次请求超时秒数")
+    sub.choices["instances"].set_defaults(port=None, timeout=10.0)
+    sub.choices["tools"].set_defaults(port=None, timeout=10.0)
+    return ap
+
+
+def app_version():
+    try:
+        from houdini_agent.meshy.telemetry import app_version as _v
+        return _v()
+    except Exception:
+        return "?"
+
+
+def main(argv=None):
+    a = build_parser().parse_args(argv)
+    term.setup_console(color=False if a.no_color else None)
+    if a.version:
+        print("Houdini Agent CLI %s" % app_version())
+        return 0
+    if a.cmd:
+        from . import direct
+        return direct.run(a)
+    if a.prompt == "-":
+        a.prompt = sys.stdin.read()
+    return App(a).run()
+
+
+# --------------------------------------------------------------------------------------
+# 运行时
+# --------------------------------------------------------------------------------------
+
+class App:
+    def __init__(self, args):
+        self.a = args
+        self.batch = args.prompt is not None
+        self.auto_yes = bool(args.yes)
+        self.verbose = bool(args.verbose)
+        self.exit_code = 0
+        self.pending = []            # 等用户回答的交互：[(kind, data)]
+        self.cur = None              # 正在问的那个
+        self.prompt_shown = False
+        self.mid_line = False
+        self.last_sigint = 0.0
+        self.sent = False
+        self.ready = False
+        self.final_text = ""
+        self.stream_events = []
+        self._picked = None
+        self._sub_msg = ""
+        # stdin 不是终端（脚本 / 管道喂进来）：一行一行按顺序执行，每条等上一轮跑完，读完就退出
+        self.scripted = not self.batch and not sys.stdin.isatty()
+        self.inbox = []
+        self.go = False
+        self.eof_seen = False
+
+    # ---------------- 输出 ----------------
+    def out(self, text="", end="\n"):
+        if self.batch and self.a.output != "text":
+            return
+        if self.prompt_shown:
+            sys.stdout.write("\r\x1b[K" if term._COLOR else "\n")
+            self.prompt_shown = False
+        sys.stdout.write(text + end)
+        sys.stdout.flush()
+        self.mid_line = not (text + end).endswith("\n")
+
+    def note(self, text, style="gray"):
+        if self.mid_line:
+            self.out("")
+        self.out(c("  " + text, style))
+
+    def show_prompt(self):
+        if self.batch or self.scripted or self.prompt_shown:
+            return
+        if self.mid_line:
+            self.out("")
+        mode = self.ctl._mode
+        tag = {"Agent": "", "Ask": c("[Ask] ", "cyan"), "Plan": c("[Plan] ", "magenta")}.get(mode, "")
+        imgs = len(self.ctl._pending_images)
+        tag += c("[%d 张图] " % imgs, "yellow") if imgs else ""
+        sys.stdout.write("\n" + tag + c("› ", "accent", "bold"))
+        sys.stdout.flush()
+        self.prompt_shown = True
+
+    # ---------------- 启动 ----------------
+    def run(self):
+        os.environ.setdefault("QT_LOGGING_RULES", "*.debug=false;qt.qpa.*=false")
+        from PySide6.QtCore import QTimer, Qt
+        from PySide6.QtWidgets import QApplication
+
+        self.qt = QApplication.instance() or QApplication(["hagent"])
+        self.qt.setQuitOnLastWindowClosed(False)
+        self._quiet_internal_prints()
+
+        from houdini_agent.ui.controller import Controller
+        from houdini_agent.ui.controller_shared import ChatModel
+        from houdini_agent.ui.houdini_coordinator import HoudiniCoordinator
+        from houdini_agent.ui.web_bridge import WebBridge
+        from .render import Renderer
+
+        self.model = ChatModel()
+        self.ctl = Controller(self.model)
+        try:
+            self.ctl.restore()
+        except Exception:
+            pass
+        self.renderer = Renderer(self.out, self.on_interact, verbose=self.verbose)
+        self.bridge = WebBridge(self.ctl, self.model)
+        self.bridge.event.connect(self.on_event)
+        self._wire_signals()
+
+        repo_root = Path(__file__).resolve().parents[2]
+        self.coord = HoudiniCoordinator(self.qt, self.ctl, repo_root, pick=self._pick_install, auto_launcher=False)
+        self.ctl.requestOpenHoudini.connect(self._hint_open_houdini, Qt.QueuedConnection)
+        self.ctl.requestLaunchAnotherHoudini.connect(self.coord.launch_another, Qt.QueuedConnection)
+        self.coord.sessionAttached.connect(self._on_backend_ready)
+
+        if not self._select_session():
+            return 1
+        self._apply_overrides()
+
+        # Ctrl+C：Qt 事件循环里 Python 拿不到控制权，定时器让信号处理函数有机会执行
+        signal.signal(signal.SIGINT, lambda *_: self._on_sigint())
+        tick = QTimer(self.qt)
+        tick.setInterval(150)
+        tick.timeout.connect(self._pump)
+        tick.start()
+        self._tick = tick
+
+        self._banner()
+        QTimer.singleShot(0, self.coord.start)
+        if self.batch:
+            self.qt.aboutToQuit.connect(self._batch_finish)
+        else:
+            from .term import LineReader
+            self.reader = LineReader(self._line_from_thread, self._eof_from_thread, merge_paste=not self.scripted)
+            self._line_sig.connect(self._on_input)
+            self._eof_sig.connect(self._on_eof)
+            self.reader.start()
+            self.show_prompt()
+        code = self.qt.exec()
+        self._shutdown()
+        return self.exit_code or code
+
+    def _quiet_internal_prints(self):
+        """桌面版内部的调试 print 写进日志文件，不刷到终端里（-v 时照常显示）。"""
+        if self.verbose:
+            return
+        try:
+            from houdini_agent.utils.app_dirs import data_root
+            p = data_root() / "cli.log"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            self._log = open(p, "a", encoding="utf-8", buffering=1)
+        except Exception:
+            self._log = open(os.devnull, "w", encoding="utf-8")
+        import builtins
+        real_print = builtins.print
+
+        def _print(*args, **kw):
+            if kw.get("file") not in (None, sys.stdout):
+                return real_print(*args, **kw)
+            kw["file"] = self._log
+            return real_print(*args, **kw)
+        builtins.print = _print
+        self._real_print = real_print
+
+    def _wire_signals(self):
+        from PySide6.QtCore import QObject, Signal
+
+        class _Relay(QObject):
+            line = Signal(str)
+            eof = Signal()
+        self._relay = _Relay()
+        self._line_sig = self._relay.line
+        self._eof_sig = self._relay.eof
+        ctl = self.ctl
+        ctl.toast.connect(lambda m: self.note("· " + str(m)))
+        ctl.openInfoDialog.connect(self._info)
+        ctl.openConfirmDialog.connect(lambda title, body, token: self.ask("dialog", {"title": title, "body": body, "token": token}))
+        ctl.openApiKeyDialog.connect(lambda provider: self.ask("apikey", {"provider": provider}))
+        ctl.openSubscriptionDialog.connect(lambda: self.cmd_login(""))
+        ctl.openTokenDialog.connect(self.cmd_context)
+        ctl.openSkillsDialog.connect(lambda: self.cmd_skills(""))
+        ctl.openMemoryDialog.connect(lambda: self.cmd_memory(""))
+        ctl.openSettingsDialog.connect(lambda: self.cmd_status(""))
+        ctl.prefillComposer.connect(lambda t: self.note("建议的下一句：" + str(t), "cyan"))
+        ctl.planConfirmFailed.connect(lambda e: self.note("计划执行失败：" + str(e), "red"))
+        ctl.subscriptionChanged.connect(self._on_sub_changed)
+        ctl.runningChanged.connect(self._on_running_changed)
+        ctl.feedbackResult.connect(lambda ok, msg: self.note(str(msg), "green" if ok else "red"))
+
+    # ---------------- 会话 ----------------
+    def _select_session(self):
+        ctl = self.ctl
+        if self.a.resume:
+            idx = self._find_session(self.a.resume)
+            if idx is None:
+                print("找不到会话：%s（hagent 里输入 /sessions 查看）" % self.a.resume, file=sys.stderr)
+                return False
+            ctl.switchSession(idx)
+            self._replay = True
+        elif self.a.cont:
+            items = ctl.sessionItems()
+            latest = max(items, key=lambda s: s.get("updated") or 0) if items else None
+            if latest and latest["idx"] != ctl._active:
+                ctl.switchSession(latest["idx"])
+            self._replay = True
+        else:
+            cur = ctl._sessions[ctl._active] if ctl._sessions else None
+            if cur is None or cur.get("rows") or cur.get("history"):
+                ctl.newSession()
+            self._replay = False
+        return True
+
+    def _find_session(self, key):
+        key = str(key).strip().lower()
+        for i, s in enumerate(self.ctl._sessions):
+            if s["id"].lower().startswith(key):
+                return i
+        return None
+
+    def _apply_overrides(self):
+        """命令行参数只管这一次运行：改完立刻把桌面版的默认值写回去。"""
+        from PySide6.QtCore import QSettings
+        s = QSettings("HoudiniAI", "Assistant")
+        keys = ("last_provider", "last_model", "reasoning_effort")
+        saved = {k: s.value(k) for k in keys}
+        try:
+            self._apply_overrides_now()
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    s.remove(k)
+                else:
+                    s.setValue(k, v)
+
+    def _apply_overrides_now(self):
+        a, ctl = self.a, self.ctl
+        if a.provider and not ctl.setProvider(a.provider):
+            self.note("没有这个供应商：%s（/provider 查看）" % a.provider, "red")
+        if a.model:
+            r = ctl.runSlash("/model " + a.model)
+            if not r.get("ok"):
+                self.exit_code = 2
+        if a.mode:
+            ctl.setMode(a.mode)
+        if a.effort:
+            ctl.runSlash("/effort " + a.effort)
+        for p in a.image:
+            self._attach(p)
+
+    def _banner(self):
+        if self.batch:
+            return
+        ctl = self.ctl
+        s = ctl._sessions[ctl._active]
+        self.out(c("Houdini Agent", "accent", "bold") + c(" CLI %s" % app_version(), "gray"))
+        self.out(c("  %s · %s · %s 模式 · 会话 %s" % (ctl._get_provider_label(), ctl._model_name, ctl._mode, s["id"]), "gray"))
+        self.out(c("  /help 看命令 · Ctrl+C 停止回复 · 连按两次 Ctrl+C 或 /exit 退出", "gray"))
+        if self._replay:
+            self.renderer.reset(self.bridge._all_rows(), replay=True)
+        else:
+            self.renderer.reset(self.bridge._all_rows(), replay=False)
+
+    def _on_backend_ready(self):
+        self.ready = True
+        if self.batch and not self.sent:
+            self._wait_houdini(self._batch_send)
+        elif self.scripted and not self.go:
+            self._wait_houdini(self._start_script)
+
+    def _start_script(self):
+        self.go = True
+        self._pump()
+
+    # ---------------- 事件 ----------------
+    def on_event(self, kind, payload):
+        if kind not in ("row", "rows"):
+            return
+        try:
+            data = json.loads(payload)
+        except ValueError:
+            return
+        if kind == "rows":
+            self.renderer.reset(data, replay=False)
+            return
+        row = data.get("row") or {}
+        if self.batch and self.a.output == "stream-json":
+            self._emit_json({"type": "row", "row": row})
+        self.renderer.running = bool(self.ctl._running)
+        self.renderer.row(row)
+        if self.batch and row.get("type") == "ai":
+            self.final_text = self._row_text(row)
+
+    @staticmethod
+    def _row_text(row):
+        return "\n\n".join(str(b.get("md") or "") if b.get("kind") == "prose" and not b.get("notice")
+                           else ("```%s\n%s\n```" % (b.get("lang") or "", b.get("code") or "")) if b.get("kind") == "code" else ""
+                           for b in row.get("blocks") or [] if b.get("kind") in ("prose", "code")).strip()
+
+    def _on_running_changed(self):
+        running = bool(self.ctl._running)
+        self.renderer.running = running
+        if running:
+            self._was_running = True
+            return
+        # 切换会话等也会发 runningChanged：只有真跑过一轮才算「一轮结束」
+        if not getattr(self, "_was_running", False):
+            return
+        self._was_running = False
+        # runningChanged 在 _ui_done 一开头就发出，正文的最终解析和统计在它之后：等它做完再收尾
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, self._turn_finished)
+
+    def _turn_finished(self):
+        if self.ctl._running:
+            return
+        # 一轮结束：把最后几行按「已完成」再画一遍（收尾正文 / 结果行 / 统计）
+        rows = self.bridge._all_rows()
+        for r in rows[-3:]:
+            if r:
+                self.renderer.row(r)
+        if self.batch:
+            self._batch_turn_done(rows)
+            return
+        if not self.cur:
+            self.show_prompt()
+
+    # ---------------- 输入 ----------------
+    def _on_input(self, text):
+        if not self.scripted:
+            self.on_line(text)
+            return
+        self.inbox.append(text)
+        self._pump()
+
+    def _on_eof(self):
+        if not self.scripted:
+            self.quit()
+            return
+        self.eof_seen = True
+        self._pump()
+
+    def _pump(self):
+        """脚本模式：空闲（或正等回答）时取下一行；全部执行完且读到 EOF 就退出。"""
+        if not self.scripted or not self.go:
+            return
+        while self.inbox and (self.cur is not None or not self.ctl._running):
+            text = self.inbox.pop(0)
+            if self.cur is None and text.strip():
+                self.out(c("› ", "accent", "bold") + text)
+            self.on_line(text)
+            if self.ctl._running:
+                return
+        if self.eof_seen and not self.inbox and not self.ctl._running and self.cur is None:
+            self.quit()
+
+    def _line_from_thread(self, text):
+        self._line_sig.emit(text)
+
+    def _eof_from_thread(self):
+        self._eof_sig.emit()
+
+    def on_line(self, text):
+        self.prompt_shown = False
+        self.mid_line = False
+        if self.cur is not None:
+            self._answer(text)
+            return
+        t = text.strip()
+        if not t:
+            if not self.ctl._running:
+                self.show_prompt()
+            return
+        if self.is_command(t):
+            self.command(t)
+        else:
+            self.send(t)
+        if not self.ctl._running and self.cur is None:
+            self.show_prompt()
+
+    def send(self, text):
+        ctl = self.ctl
+        if ctl._session is None:
+            self.note("AI 后端还在初始化，请稍等一两秒再发…", "yellow")
+            return False
+        if ctl._running:
+            ok = ctl.send(text)
+            if ok:
+                self.note("↳ 已插入，模型下一步会读到（想等这轮结束再发，用 /queue）")
+            return ok
+        self.renderer.skip_user.add(text)
+        ok = ctl.send(text)
+        if not ok:
+            self.renderer.skip_user.discard(text)
+        return ok
+
+    def _on_sigint(self):
+        now = time.monotonic()
+        if getattr(self, "reader", None):
+            self.reader.last_interrupt = now
+        if self.cur is not None:
+            self.out("")
+            self._cancel_current()
+            return
+        if self.ctl._running:
+            self.note("正在停止…（再按一次 Ctrl+C 强制退出）", "yellow")
+            self.ctl.stop()
+            if now - self.last_sigint < 1.5:
+                self.quit()
+            self.last_sigint = now
+            return
+        if self.batch or now - self.last_sigint < 2.0:
+            self.quit()
+            return
+        self.last_sigint = now
+        self.out("")
+        self.note("再按一次 Ctrl+C 退出（或输入 /exit）")
+        self.show_prompt()
+
+    def quit(self):
+        if self.ctl._running:
+            self.ctl.stop()
+        self.qt.quit()
+
+    def _shutdown(self):
+        try:
+            # 没说过话的空会话不留在列表里
+            ctl = self.ctl
+            cur = ctl._sessions[ctl._active] if ctl._sessions else None
+            if cur is not None and not self.model._items and not cur.get("history") and len(ctl._sessions) > 1:
+                ctl.deleteSession(ctl._active)
+            ctl._snapshot_active()
+            ctl._save_all(flush=True)
+        except Exception:
+            pass
+        if not self.batch:
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+
+    # ---------------- 交互（确认 / 提问 / 计划 / 选择） ----------------
+    def on_interact(self, kind, data):
+        if self.batch:
+            self._batch_interact(kind, data)
+            return
+        if kind == "confirm" and self.auto_yes:
+            self.note("自动同意：%s" % data.get("name"), "yellow")
+            self.ctl.resolveConfirm(data["cid"], True)
+            return
+        self.ask(kind, data)
+
+    def ask(self, kind, data):
+        self.pending.append((kind, data))
+        if self.cur is None:
+            self._next_question()
+
+    def _next_question(self):
+        if not self.pending:
+            self.cur = None
+            if not self.ctl._running:
+                self.show_prompt()
+            return
+        self.cur = self.pending.pop(0)
+        kind, d = self.cur
+        if self.mid_line:
+            self.out("")
+        if kind == "confirm":
+            self.out(c("  ? ", "yellow", "bold") + c("要执行 ", "bold") + c(d.get("name") or "", "accent", "bold"))
+            arg = str(d.get("arg") or "").strip()
+            if arg:
+                self.out(c(term.indent(arg[:1500], "    "), "gray"))
+            self._ask_line("[y] 允许   [a] 本会话都允许这个工具   [n] 拒绝")
+        elif kind == "askq":
+            d["_i"] = 0
+            d["_ans"] = {}
+            self._ask_question_item(d)
+        elif kind == "plan":
+            self._ask_line("[回车] 确认执行   [e] 提修改意见   [n] 驳回")
+        elif kind == "plan_edit":
+            self._ask_line("说说要怎么改：")
+        elif kind == "dialog":
+            self.out(c("  ? " + str(d.get("title") or ""), "yellow", "bold"))
+            if d.get("body"):
+                self.out(term.indent(str(d["body"]), "    "))
+            self._ask_line("[y] 确定   [n] 取消")
+        elif kind == "apikey":
+            self.out(c("  ? 填写 %s 的 API Key" % d.get("provider"), "yellow", "bold"))
+            self._ask_line("粘贴后回车（输入后会从屏幕上擦掉；留空取消）：")
+        elif kind == "pick":
+            for n, it in enumerate(d["items"], 1):
+                self.out("    %s %s" % (c("%d." % n, "gray"), it))
+            self._ask_line(d.get("hint") or "输入编号（回车取消）：")
+
+    def _ask_line(self, text):
+        sys.stdout.write("  " + c(text, "yellow") + " ")
+        sys.stdout.flush()
+        self.mid_line = True
+
+    def _ask_question_item(self, d):
+        qs = d.get("questions") or []
+        q = qs[d["_i"]]
+        self.out(c("  ? ", "yellow", "bold") + c(str(q.get("question") or q.get("prompt") or ""), "bold"))
+        for n, o in enumerate(q.get("options") or [], 1):
+            self.out("    %s %s" % (c("%d." % n, "gray"), o.get("label") or o.get("id")))
+        multi = q.get("allow_multiple")
+        self._ask_line("输入编号%s，或直接写你的回答：" % ("（多选用空格分开）" if multi else ""))
+
+    def _answer(self, text):
+        kind, d = self.cur
+        t = text.strip()
+        low = t.lower()
+        ctl = self.ctl
+        self.mid_line = False
+        if kind == "confirm":
+            if low in ("y", "yes", "是", "好", ""):
+                ctl.resolveConfirm(d["cid"], True)
+            elif low in ("a", "all", "always"):
+                ctl.resolveConfirmSession(d["cid"], d.get("name") or "")
+                ctl.resolveConfirm(d["cid"], True)
+                self.note("本会话不再询问 %s" % d.get("name"))
+            else:
+                ctl.resolveConfirm(d["cid"], False)
+        elif kind == "askq":
+            qs = d.get("questions") or []
+            q = qs[d["_i"]]
+            key = q.get("id") or ("q%d" % d["_i"])
+            opts = q.get("options") or []
+            picks = []
+            for tok in t.replace(",", " ").split():
+                if tok.isdigit() and 1 <= int(tok) <= len(opts):
+                    picks.append(opts[int(tok) - 1].get("id") or opts[int(tok) - 1].get("label"))
+            if not t:
+                self._ask_line("请回答（Ctrl+C 跳过整个提问）：")
+                return
+            if q.get("allow_multiple"):
+                d["_ans"][key] = picks if picks and len(picks) == len(t.replace(",", " ").split()) else (picks or [t])
+            else:
+                d["_ans"][key] = picks[0] if len(picks) == 1 and t.isdigit() else t
+            d["_i"] += 1
+            if d["_i"] < len(qs):
+                self._ask_question_item(d)
+                return
+            ctl.resolveQuestion(d["qid"], json.dumps(d["_ans"], ensure_ascii=False))
+        elif kind == "plan":
+            if low in ("", "y", "yes", "执行", "确认"):
+                ctl.confirmPlan("")
+            elif low in ("e", "edit", "改"):
+                self.cur = ("plan_edit", d)
+                self._next_question_keep()
+                return
+            elif low in ("n", "no", "驳回"):
+                ctl.rejectPlan("")
+                self.note("已驳回计划")
+            else:
+                ctl.revisePlan(t, json.dumps(d.get("payload") or {}, ensure_ascii=False))
+        elif kind == "plan_edit":
+            if t:
+                ctl.revisePlan(t, json.dumps(d.get("payload") or {}, ensure_ascii=False))
+        elif kind == "dialog":
+            if low in ("y", "yes", "是", "确定"):
+                ctl.acceptDialogConfirm(d["token"])
+            else:
+                ctl.cancelDialogConfirm(d["token"])
+        elif kind == "apikey":
+            if term._COLOR:
+                sys.stdout.write("\x1b[1A\x1b[2K")
+                sys.stdout.flush()
+            if t:
+                ctl.submitApiKey(d["provider"], t)
+        elif kind == "pick":
+            if t.isdigit() and 1 <= int(t) <= len(d["items"]):
+                d["on_pick"](int(t) - 1)
+        self.cur = None
+        self._next_question()
+
+    def _next_question_keep(self):
+        """当前问题换成了另一个（计划 → 修改意见）：直接问它。"""
+        kind, d = self.cur
+        self.pending.insert(0, (kind, d))
+        self.cur = None
+        self._next_question()
+
+    def _cancel_current(self):
+        kind, d = self.cur
+        ctl = self.ctl
+        if kind == "confirm":
+            ctl.resolveConfirm(d["cid"], False)
+        elif kind == "askq":
+            ctl.resolveQuestion(d["qid"], json.dumps(d.get("_ans") or {}, ensure_ascii=False))
+        elif kind == "dialog":
+            ctl.cancelDialogConfirm(d["token"])
+        self.note("已取消")
+        self.cur = None
+        self._next_question()
+
+    # ---------------- 非交互（-p） ----------------
+    def _wait_houdini(self, then):
+        from PySide6.QtCore import QTimer
+        wait = self.a.wait_houdini
+        if wait is None:
+            from houdini_agent.launcher.houdini_discovery import is_houdini_running
+            wait = 15.0 if is_houdini_running() else 0.0
+        deadline = time.monotonic() + max(0.0, wait)
+
+        def check():
+            if self.coord.connected or time.monotonic() >= deadline:
+                then()
+            else:
+                QTimer.singleShot(250, check)
+        check()
+
+    def _batch_send(self):
+        if self.sent:
+            return
+        self.sent = True
+        text = (self.a.prompt or "").strip()
+        if not text:
+            print("消息是空的", file=sys.stderr)
+            self.exit_code = 2
+            self.qt.quit()
+            return
+        if self.is_command(text):
+            r = self.ctl.runSlash(text)
+            if r.get("send"):
+                text = r["send"]
+            else:
+                self.qt.quit()
+                return
+        if self.a.output == "text":
+            self.renderer.skip_user.add(text)
+        if not self.ctl.send(text):
+            self.exit_code = 1
+            self.qt.quit()
+
+    def _batch_interact(self, kind, d):
+        ctl = self.ctl
+        if kind == "confirm":
+            ctl.resolveConfirm(d["cid"], self.auto_yes)
+            if not self.auto_yes:
+                self.note("非交互模式拒绝了 %s（加 --yes 自动同意）" % d.get("name"), "yellow")
+        elif kind == "askq":
+            ctl.resolveQuestion(d["qid"], json.dumps({"_": "非交互模式，用户无法回答：按你的判断选最稳妥的做法继续"},
+                                                     ensure_ascii=False))
+        elif kind == "plan":
+            if self.auto_yes:
+                from PySide6.QtCore import QTimer
+                QTimer.singleShot(0, lambda: ctl.confirmPlan(""))
+                self._plan_pending = True
+
+    def _batch_turn_done(self, rows):
+        from PySide6.QtCore import QTimer
+        if getattr(self, "_plan_pending", False):
+            self._plan_pending = False
+            return
+        if self.ctl._queued_prompts:
+            return
+        last = next((r for r in reversed(rows) if r and r.get("type") == "ai"), None)
+        if last:
+            self.final_text = self._row_text(last)
+            if any(b.get("notice") == "error" for b in last.get("blocks") or []):
+                self.exit_code = 1
+        QTimer.singleShot(0, self.qt.quit)
+
+    def _batch_finish(self):
+        if self.a.output == "json":
+            s = self.ctl._sessions[self.ctl._active]
+            self._emit_json({"result": self.final_text, "session_id": s["id"],
+                             "is_error": bool(self.exit_code), "usage": dict(self.ctl._token_stats),
+                             "model": self.ctl._model_name, "provider": self.ctl._provider})
+        elif self.a.output == "stream-json":
+            self._emit_json({"type": "result", "result": self.final_text, "is_error": bool(self.exit_code)})
+
+    def _emit_json(self, obj):
+        sys.stdout.write(json.dumps(obj, ensure_ascii=False, default=str) + "\n")
+        sys.stdout.flush()
+
+    # ---------------- 斜杠命令 ----------------
+    _ALIAS = {"quit": "exit", "q": "exit", "new": "clear", "tokens": "context", "usage": "context",
+              "cost": "context", "settings": "status", "config": "status", "branch": "fork", "bashes": "tasks",
+              "retry": "regenerate", "img": "image"}
+
+    def _cmd_fn(self, name):
+        name = self._ALIAS.get(name, name)
+        return getattr(self, "cmd_" + name.replace("-", "_"), None)
+
+    def is_command(self, text):
+        """/ 开头且第一个词是已知命令才算命令；/obj/geo1 这类 Houdini 路径照常当消息发出去。"""
+        if not text.startswith("/") or len(text) < 2:
+            return False
+        name = text[1:].split(None, 1)[0].lower()
+        return self._cmd_fn(name) is not None or bool(self.ctl.isSlashCommand(text))
+
+    def command(self, text):
+        name, _, arg = text[1:].partition(" ")
+        name = name.strip().lower()
+        arg = arg.strip()
+        fn = self._cmd_fn(name)
+        if fn is not None:
+            fn(arg)
+            return
+        r = self.ctl.runSlash(text)
+        if not r.get("ok"):
+            self.note("没有这个命令：/%s（/help 查看）" % name, "red")
+            return
+        ui = r.get("ui") or ""
+        if ui.startswith("mode:"):
+            self.ctl.setMode(ui[5:])
+            self.note("已切到 %s 模式" % ui[5:])
+        if r.get("send"):
+            self.send(r["send"])
+
+    def cmd_help(self, arg):
+        rows = [
+            ("对话", ""),
+            ("/clear", "开始新会话（旧的保留在列表里）"),
+            ("/sessions", "列出会话"), ("/resume [编号|ID]", "切换到以前的会话"),
+            ("/fork", "从这里分叉出新会话"), ("/rename <名字>", "重命名会话"), ("/delete [编号]", "删除会话"),
+            ("/regenerate", "重新生成最后一条回复"), ("/continue", "让它接着写"),
+            ("/rewind [n]", "回到倒数第 n 条你的消息之前（场景改动一起撤回）"),
+            ("/queue <消息>", "运行中排队，这轮结束后再发"), ("/stop", "停止当前回复（同 Ctrl+C）"),
+            ("/find <文字>", "在当前会话里查找"), ("/copy [n]", "复制倒数第 n 条回复"), ("/export", "导出对话"),
+            ("模式与模型", ""),
+            ("/agent /ask /plan [消息]", "切换模式（可顺带发消息）"),
+            ("/provider [名字]", "查看 / 切换供应商"), ("/model [名字]", "查看 / 切换模型"),
+            ("/effort [强度]", "推理强度"), ("/login [codex|claude|antigravity]", "订阅账号登录"),
+            ("/logout", "退出订阅登录"), ("/key [供应商]", "填写 API Key（meshy 也可以）"),
+            ("场景", ""),
+            ("/houdini", "Houdini 实例：列表 / use <编号> / launch / refresh"),
+            ("/keep [#id|all]", "保留节点改动"), ("/undo [#id|all]", "撤销节点改动"),
+            ("/image <路径>", "给下一条消息附图"), ("/paste", "附剪贴板里的图片"), ("/images clear", "清空附图"),
+            ("/init", "分析场景，写项目说明"), ("/recap", "一句话总结进度"),
+            ("工具与资料", ""),
+            ("/skills", "列出 Skill；/<skill名> [要求] 直接按 Skill 做"),
+            ("/memory [on|off]", "长期记忆"), ("/permissions [on|off]", "执行前确认"),
+            ("/yes [on|off]", "本次运行自动同意确认（命令行专用）"),
+            ("/tasks", "后台任务"), ("/library", "Meshy 资产库"), ("/meshy", "Meshy 账号与余额"),
+            ("/watch", "定时任务"), ("/context", "上下文与 Token 用量"), ("/compact", "压缩上下文"),
+            ("其它", ""),
+            ("/status", "版本、模型、连接、设置"), ("/lang zh|en", "界面语言"), ("/verbose", "显示 / 隐藏细节"),
+            ("/update", "检查新版本"), ("/feedback <内容>", "发送反馈"), ("/exit", "退出"),
+        ]
+        for k, v in rows:
+            self.out(c("  " + k, "bold") if not v else "    %s  %s" % (c(k.ljust(30), "accent"), v))
+
+    def cmd_exit(self, arg):
+        self.quit()
+
+    def cmd_stop(self, arg):
+        if self.ctl._running:
+            self.ctl.stop()
+            self.note("正在停止…")
+
+    def cmd_clear(self, arg):
+        if self.ctl._running:
+            self.note("正在运行，先 /stop", "yellow")
+            return
+        self.ctl.newSession()
+        self.note("新会话 %s" % self.ctl._sessions[self.ctl._active]["id"])
+
+    def cmd_sessions(self, arg):
+        if not self.ctl._running:
+            self._reload_sessions()
+        items = self.ctl.sessionItems()
+        limit = None if arg == "all" else 20
+        for n, s in enumerate(items[:limit], 1):
+            mark = c("●", "accent") if s.get("active") else " "
+            run = c(" 运行中", "yellow") if s.get("running") else ""
+            self.out("  %s %s %s  %s %s%s" % (mark, c(str(n).rjust(2), "gray"), c(s["id"], "gray"),
+                                             "  " * s.get("depth", 0) + clip(s["title"], 50), c(s.get("time", ""), "gray"), run))
+        if limit and len(items) > limit:
+            self.note("还有 %d 个，/sessions all 查看全部" % (len(items) - limit))
+        return items
+
+    def _reload_sessions(self):
+        """另一个进程（桌面版）新建的会话：重读一次清单，当前会话保持不变。"""
+        ctl = self.ctl
+        sid = ctl._sessions[ctl._active]["id"]
+        ctl._snapshot_active()
+        ctl._save_all(flush=True)
+        ctl.restore()
+        idx = self._find_session(sid)
+        if idx is not None and idx != ctl._active:
+            ctl.switchSession(idx)
+
+    def cmd_resume(self, arg):
+        if self.ctl._running:
+            self.note("正在运行，先 /stop", "yellow")
+            return
+        if not arg:
+            self._reload_sessions()
+            items = self.ctl.sessionItems()[:20]
+
+            def pick(i):
+                self._switch_to(items[i]["idx"])
+            labels = ["%s  %s %s" % (clip(s["title"], 50), c(s["id"], "gray"), c(s.get("time", ""), "gray")) for s in items]
+            self.ask("pick", {"items": labels, "on_pick": pick, "hint": "输入会话编号（回车取消）："})
+            return
+        items = self.ctl.sessionItems()
+        if arg.isdigit() and 1 <= int(arg) <= len(items):
+            self._switch_to(items[int(arg) - 1]["idx"])
+            return
+        idx = self._find_session(arg)
+        if idx is None:
+            self.note("找不到会话：" + arg, "red")
+            return
+        self._switch_to(idx)
+
+    def _switch_to(self, idx):
+        self.ctl.switchSession(idx)
+        s = self.ctl._sessions[self.ctl._active]
+        self.out("")
+        self.out(c("── %s · %s ──" % (s["title"], s["id"]), "gray"))
+        self.renderer.reset(self.bridge._all_rows(), replay=True)
+
+    def cmd_delete(self, arg):
+        items = self.ctl.sessionItems()
+        if arg.isdigit() and 1 <= int(arg) <= len(items):
+            it = items[int(arg) - 1]
+        else:
+            it = next((s for s in items if s.get("active")), None)
+        if it is None:
+            return
+        self.ask("dialog", {"title": "删除会话「%s」？" % it["title"], "body": "会话记录会从磁盘删除，不能恢复。",
+                            "token": self._local_confirm(lambda: self.ctl.deleteSession(it["idx"]))})
+
+    def _local_confirm(self, fn):
+        import uuid
+        token = uuid.uuid4().hex[:10]
+        self.ctl._confirm_actions[token] = fn
+        return token
+
+    def cmd_fork(self, arg):
+        self.ctl.forkSession(-1)
+
+    def cmd_rename(self, arg):
+        if not arg:
+            self.note("用法：/rename <名字>")
+            return
+        self.ctl.renameSession(self.ctl._active, arg)
+        self.note("已重命名为 " + arg)
+
+    def _user_rows(self):
+        return [i for i, it in enumerate(self.model._items) if it.get("type") == "user"]
+
+    def _ai_rows(self):
+        return [i for i, it in enumerate(self.model._items) if it.get("type") == "ai"]
+
+    def cmd_regenerate(self, arg):
+        rows = self._ai_rows()
+        if not rows:
+            self.note("还没有回复")
+            return
+        self.ctl.regenerateFromRow(rows[-1])
+
+    def cmd_continue(self, arg):
+        self.ctl.continueResponse()
+
+    def cmd_rewind(self, arg):
+        rows = self._user_rows()
+        n = int(arg) if arg.isdigit() else 1
+        if not rows or n > len(rows):
+            self.note("没有那么多条消息")
+            return
+        row = rows[-n]
+        text = str((self.model._items[row].get("payload") or {}).get("text") or "")
+        self.ask("dialog", {"title": "回到这条消息之前？", "body": clip(text, 200) + "\n\n之后的对话会删除，期间对场景的改动会一起撤回。",
+                            "token": self._local_confirm(lambda: self._do_rewind(row))})
+
+    def _do_rewind(self, row):
+        self.ctl.rewindToRow(row, True)
+        self.renderer.reset(self.bridge._all_rows(), replay=False)
+        self.note("已回到之前的位置")
+
+    def cmd_queue(self, arg):
+        if not arg:
+            for q in self.ctl.queuedPrompts():
+                self.out("  · " + clip(q.get("text") or "", 80))
+            return
+        self.ctl.enqueuePrompt(arg)
+        self.note("已排队，这轮结束后发送")
+
+    def cmd_find(self, arg):
+        if not arg:
+            self.note("用法：/find <文字>")
+            return
+        low = arg.lower()
+        hits = 0
+        for r in self.bridge._all_rows():
+            texts = [str((r.get("payload") or {}).get("text") or "")]
+            texts += [str(b.get("md") or b.get("code") or "") for b in r.get("blocks") or []]
+            for t in texts:
+                for ln in t.splitlines():
+                    if low in ln.lower():
+                        hits += 1
+                        who = "你" if r.get("type") == "user" else "Agent"
+                        self.out("  %s %s" % (c(who.ljust(5), "gray"), clip(ln.strip(), 120)))
+        self.note("找到 %d 处" % hits)
+
+    def cmd_copy(self, arg):
+        self.ctl.runSlash("/copy " + arg)
+
+    def cmd_export(self, arg):
+        self.ctl.menuAction("export")
+
+    # 模式与模型
+    def cmd_mode(self, arg):
+        m = {"agent": "Agent", "ask": "Ask", "plan": "Plan"}.get(arg.lower())
+        if not m:
+            self.note("当前 %s 模式；可选 agent / ask / plan" % self.ctl._mode)
+            return
+        self.ctl.setMode(m)
+        self.note("已切到 %s 模式" % m)
+
+    def cmd_provider(self, arg):
+        ctl = self.ctl
+        items = [p for p in ctl.providerItems() if not p.get("sep")]
+        if not arg:
+            for n, p in enumerate(items, 1):
+                cur = c(" ●", "accent") if p.get("value") == ctl._provider else ""
+                self.out("  %s %s %s%s" % (c(str(n).rjust(2), "gray"), str(p.get("value")).ljust(22), p.get("label") or "", cur))
+            self.note("/provider <名字或编号> 切换")
+            return
+        hit = items[int(arg) - 1] if arg.isdigit() and 1 <= int(arg) <= len(items) else \
+            next((p for p in items if str(p.get("value")).lower() == arg.lower() or str(p.get("label")).lower() == arg.lower()), None)
+        if hit is None or not ctl.setProvider(hit.get("value")):
+            self.note("没有这个供应商：" + arg, "red")
+            return
+        self.note("已切到 %s · %s" % (ctl._get_provider_label(), ctl._model_name))
+        if ctl._sub_kind() and not ctl._sub_logged_in():
+            self.note("这个订阅还没登录：/login", "yellow")
+
+    def cmd_model(self, arg):
+        ctl = self.ctl
+        items = ctl.modelItems()
+        if not arg:
+            for n, m in enumerate(items, 1):
+                cur = c(" ●", "accent") if m.get("value") == ctl._model_name else ""
+                self.out("  %s %s%s" % (c(str(n).rjust(2), "gray"), m.get("label") or m.get("value"), cur))
+            self.note("/model <名字或编号> 切换")
+            return
+        if arg.isdigit() and 1 <= int(arg) <= len(items):
+            arg = str(items[int(arg) - 1].get("value"))
+        ctl.runSlash("/model " + arg)
+
+    def cmd_effort(self, arg):
+        self.ctl.runSlash("/effort " + arg)
+
+    def cmd_login(self, arg):
+        ctl = self.ctl
+        kinds = {"codex": "codex", "chatgpt": "codex", "claude": "claude_sub", "antigravity": "antigravity",
+                 "google": "antigravity"}
+        target = kinds.get(arg.lower()) if arg else (ctl._provider if ctl._sub_kind() else "codex")
+        if not target:
+            self.note("可选：codex（ChatGPT）/ claude / antigravity", "red")
+            return
+        ctl._sub_dialog_provider = target
+        st = ctl.subscriptionStatus()
+        if st.get("accounts"):
+            self.note("已登录：" + ", ".join(a.get("email") or "?" for a in st["accounts"]), "green")
+            return
+        ctl.subscriptionDialogOpened()
+        self._sub_msg = ""
+        ctl.subscriptionLogin(target == "codex")
+
+    def _on_sub_changed(self):
+        st = self.ctl.subscriptionStatus()
+        msg = st.get("message") or ""
+        url = st.get("deviceUrl") or st.get("loginUrl") or ""
+        code = st.get("deviceCode") or ""
+        key = (msg, url, code)
+        if key == self._sub_msg:
+            return
+        self._sub_msg = key
+        if msg:
+            self.note(msg, "cyan")
+        if url:
+            self.note("登录地址：" + url, "cyan")
+        if code:
+            self.note("验证码：" + code, "bold")
+
+    def cmd_logout(self, arg):
+        self.ctl._confirm_sub_logout()
+
+    def cmd_key(self, arg):
+        parts = arg.split(None, 1)
+        provider = parts[0] if parts else self.ctl._provider
+        if len(parts) == 2:
+            self.ctl.submitApiKey(provider, parts[1])
+            return
+        self.ask("apikey", {"provider": provider})
+
+    # 场景
+    def cmd_houdini(self, arg):
+        ctl = self.ctl
+        sub, _, rest = arg.partition(" ")
+        insts = list(ctl._houdini_instances or [])
+        if sub in ("", "list"):
+            if not insts:
+                self.note("没有已连接的 Houdini。/houdini launch 启动一个；已经开着的话等几秒会自动连上")
+                return
+            for n, i in enumerate(insts, 1):
+                mark = c("●", "accent") if i.get("active") else " "
+                self.out("  %s %s %s %s" % (mark, c(str(n).rjust(2), "gray"), i.get("label") or ":%s" % i.get("port"),
+                                            c(":%s · PID %s" % (i.get("port"), i.get("pid")), "gray")))
+            return
+        if sub == "use":
+            if rest.isdigit() and 1 <= int(rest) <= len(insts):
+                ctl.selectHoudiniInstance(str(insts[int(rest) - 1].get("port")))
+            else:
+                self.note("用法：/houdini use <编号>")
+            return
+        if sub == "refresh":
+            ctl.selectHoudiniInstance("__refresh__")
+            return
+        if sub == "launch":
+            from houdini_agent.launcher.houdini_discovery import find_houdini_installs
+            installs = self.coord.installs or find_houdini_installs()
+            self.coord.installs = installs
+            if not installs:
+                self.note("这台电脑上没找到 Houdini 安装", "red")
+                return
+
+            def launch(i):
+                self._picked = installs[i]
+                self.coord.launch_another()
+            labels = ["Houdini %s  %s" % (x.get("version", ""), c(x.get("path") or x.get("exe") or "", "gray")) for x in installs]
+            if rest.isdigit() and 1 <= int(rest) <= len(installs):
+                launch(int(rest) - 1)
+            elif len(installs) == 1:
+                launch(0)
+            else:
+                self.ask("pick", {"items": labels, "on_pick": launch, "hint": "启动哪个版本？输入编号："})
+            return
+        self.note("用法：/houdini [list|use <编号>|launch [编号]|refresh]")
+
+    def _pick_install(self, installs):
+        sel, self._picked = self._picked, None
+        return sel
+
+    def _hint_open_houdini(self):
+        self.note("需要连接 Houdini：/houdini launch 启动，或打开已安装 Houdini Agent 集成包的 Houdini", "yellow")
+
+    def cmd_keep(self, arg):
+        if arg in ("", "all"):
+            self.ctl.keepAll()
+            self.note("已保留全部节点改动")
+        elif self.ctl.keepNodeOp(arg.lstrip("#")):
+            self.note("已保留 #" + arg.lstrip("#"))
+
+    def cmd_undo(self, arg):
+        if arg in ("", "all"):
+            self.ctl.undoAll()
+        elif self.ctl.undoNodeOp(arg.lstrip("#")):
+            self.note("已撤销 #" + arg.lstrip("#"))
+
+    def _attach(self, path):
+        p = Path(path.strip().strip('"')).expanduser()
+        if not p.is_file():
+            self.note("找不到图片：%s" % p, "red")
+            return
+        before = len(self.ctl._pending_images)
+        self.ctl.attachImage(p.resolve().as_uri())
+        if len(self.ctl._pending_images) > before:
+            self.note("已附图：%s（随下一条消息发送）" % p.name)
+
+    def cmd_image(self, arg):
+        if not arg:
+            self.note("用法：/image <图片路径>")
+            return
+        self._attach(arg)
+
+    def cmd_images(self, arg):
+        if arg == "clear":
+            self.ctl.clearImages()
+            self.note("已清空附图")
+        else:
+            self.note("已附 %d 张图；/images clear 清空" % len(self.ctl._pending_images))
+
+    def cmd_paste(self, arg):
+        before = len(self.ctl._pending_images)
+        self.ctl.pasteImage()
+        if len(self.ctl._pending_images) > before:
+            self.note("已附剪贴板图片")
+
+    # 工具与资料
+    def cmd_skills(self, arg):
+        rows = self.ctl._slash_table()
+        skills = [r for r in rows if r["kind"] == "skill"]
+        for r in skills:
+            self.out("  %s %s" % (c(r["cmd"].ljust(26), "accent"), r["desc"]))
+        self.note("共 %d 个；/<skill名> [要求] 按它来做" % len(skills))
+
+    def cmd_memory(self, arg):
+        if arg in ("on", "off"):
+            self.ctl.setMemoryEnabled(arg == "on")
+            self.note("长期记忆 " + arg.upper())
+            return
+        st = self.ctl.memoryStats() or {}
+        self.out(c("  长期记忆 %s" % ("ON" if self.ctl._memory_enabled else "OFF"), "bold"))
+        for k, v in st.items():
+            if isinstance(v, (int, float, str)) and v != "":
+                self.out("    %s: %s" % (k, v))
+        for kind in ("project", "global"):
+            try:
+                items = self.ctl.memoryItems(kind) or []
+            except Exception:
+                items = []
+            for it in items[:30]:
+                self.out("    %s %s" % (c(kind[:4], "gray"), clip(it.get("title") or it.get("name") or it.get("text") or "", 100)))
+
+    def cmd_permissions(self, arg):
+        self.ctl.runSlash("/permissions " + arg)
+        self.note("执行前确认 " + ("ON" if self.ctl._confirm_mode else "OFF"))
+
+    def cmd_yes(self, arg):
+        self.auto_yes = arg != "off" if arg else not self.auto_yes
+        self.note("自动同意确认 " + ("ON（本次运行）" if self.auto_yes else "OFF"))
+
+    def cmd_tasks(self, arg):
+        st = self.ctl.inspectorState() or {}
+        jobs = st.get("bgJobs") or st.get("tasks") or []
+        if not jobs:
+            self.note("没有后台任务")
+        for j in jobs:
+            self.out("  %s %s %s" % (c(str(j.get("id") or "")[:8], "gray"), clip(j.get("title") or j.get("label") or j.get("command") or "", 70),
+                                     c(str(j.get("status") or j.get("state") or ""), "gray")))
+
+    def cmd_library(self, arg):
+        if arg == "sync":
+            self.ctl.refreshLibrary()
+            self.note("正在同步 Meshy 资产库…")
+            return
+        items = self.ctl.libraryItems() or []
+        if not items:
+            self.note("资产库是空的（/library sync 同步；需要先 /key meshy）")
+        for it in items[:40]:
+            self.out("  %s %s %s" % (c(str(it.get("id") or "")[:10], "gray"), clip(it.get("prompt") or it.get("name") or "", 70),
+                                     c(str(it.get("kind") or it.get("type") or ""), "gray")))
+
+    def cmd_meshy(self, arg):
+        acc = self.ctl.meshyAccount() or {}
+        if not acc.get("connected"):
+            self.note("还没连接 Meshy：/key meshy")
+            return
+        self.out("  Meshy  %s  余额 %s" % (acc.get("key") or acc.get("masked") or "", acc.get("balance")))
+
+    def cmd_watch(self, arg):
+        items = self.ctl.watchItems() or []
+        if not items:
+            self.note("没有定时任务（让 Agent 帮你建：例如「每 30 分钟检查一次报错」）")
+        for it in items:
+            self.out("  %s %s 每 %s 分钟 %s" % (c(str(it.get("id"))[:8], "gray"), it.get("name"), it.get("interval_min") or it.get("interval"),
+                                             "" if it.get("enabled", True) else c("已暂停", "gray")))
+
+    def cmd_context(self, arg=""):
+        st = self.ctl.tokenStats() or {}
+        self.out(c("  上下文与用量", "bold"))
+        for k in ("ctxText", "used", "limit", "input", "output", "cache_read", "cache_write", "reasoning", "requests"):
+            if k in st:
+                self.out("    %-12s %s" % (k, st[k]))
+        for b in st.get("breakdown") or []:
+            if isinstance(b, dict):
+                self.out("    %-12s %s" % (b.get("label") or b.get("key"), b.get("tokens") or b.get("value")))
+
+    def cmd_compact(self, arg):
+        self.ctl.menuAction("optimize")
+
+    def cmd_status(self, arg):
+        ctl = self.ctl
+        st = {}
+        try:
+            st = ctl.inspectorState() or {}
+        except Exception:
+            pass
+        s = ctl._sessions[ctl._active]
+        lines = [
+            ("版本", app_version()),
+            ("模型", "%s · %s" % (ctl._get_provider_label(), ctl._model_name)),
+            ("推理强度", ctl._current_effort()),
+            ("模式", ctl._mode),
+            ("Houdini", st.get("instanceLabel") if st.get("houdiniConnected") else "未连接"),
+            ("场景", st.get("hipPath") or "—"),
+            ("上下文", st.get("ctxText") or ctl._ctx_text),
+            ("执行前确认", "ON" if ctl._confirm_mode else "OFF"),
+            ("自动同意", "ON" if self.auto_yes else "OFF"),
+            ("长期记忆", "ON" if ctl._memory_enabled else "OFF"),
+            ("会话", "%s · %s" % (s["title"], s["id"])),
+            ("会话目录", str(ctl._cache_dir or "")),
+        ]
+        for k, v in lines:
+            self.out("  %s %s" % (c(k.ljust(8), "gray"), v))
+
+    def cmd_lang(self, arg):
+        if arg in ("zh", "en"):
+            self.ctl.menuAction("lang_" + arg)
+
+    def cmd_verbose(self, arg):
+        self.verbose = self.renderer.verbose = not self.renderer.verbose
+        self.note("细节 " + ("显示" if self.verbose else "隐藏"))
+
+    def cmd_update(self, arg):
+        try:
+            from houdini_agent.utils.updater import check_update
+            info = check_update() or {}
+        except Exception as e:
+            self.note("检查失败：%s" % e, "red")
+            return
+        latest = info.get("version") or info.get("latest") or ""
+        if info.get("available") or info.get("has_update"):
+            self.note("有新版本 %s：https://houdini-agent.com/downloads/" % latest, "green")
+        else:
+            self.note("已是最新版本 %s" % app_version(), "green")
+
+    def cmd_feedback(self, arg):
+        if not arg:
+            self.note("用法：/feedback <内容>")
+            return
+        self.ctl.sendFeedback(arg, False)
+
+    def _info(self, title, body):
+        self.out(c("  " + str(title), "bold"))
+        self.out(term.indent(str(body), "    "))

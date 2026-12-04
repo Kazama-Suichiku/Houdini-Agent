@@ -742,7 +742,35 @@ class AIClientStreamingMixin:
 
         return {'ok': False, 'error': '请求失败'}
 
-    def chat_stream(self,
+    def chat_stream(self, *args, **kwargs) -> Generator[Dict[str, Any], None, None]:
+        """流式 Chat API（参数见 _chat_stream_impl）。
+
+        订阅代理偶尔在工具调用前吐出一两个孤立字符（"b"、"ф"、"め"…）作为正文：
+        回复开头不超过 3 个非空白字符、紧接着就是工具调用时，把这几个字符丢掉。
+        """
+        held = []
+        settled = False
+        for item in self._chat_stream_impl(*args, **kwargs):
+            kind = item.get("type")
+            if not settled:
+                if kind == "content":
+                    held.append(item)
+                    if len("".join(h["content"] for h in held).strip()) > 3:
+                        settled = True
+                        yield from held
+                        held = []
+                    continue
+                if kind in ("tool_call", "tool_args_delta"):
+                    settled = True
+                    held = []
+                elif kind in ("done", "error", "stopped"):
+                    settled = True
+                    yield from held
+                    held = []
+            yield item
+        yield from held
+
+    def _chat_stream_impl(self,
                     messages: List[Dict[str, str]],
                     model: str = 'gpt-5.2',
                     provider: str = 'openai',
