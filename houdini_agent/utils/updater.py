@@ -36,6 +36,13 @@ _API_LATEST_RELEASE = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO
 # 内容含版本号、说明首行、安装包直链及其 size / sha256。
 _MANIFEST_URL = "https://houdini-agent.com/download/latest.json"
 
+
+def _manifest_url_override() -> str:
+    """环境变量 HA_UPDATE_MANIFEST_URL：换一份版本清单（测试 / 自建镜像，例如
+    tools/e2e_update.ps1 在本机起的 http://127.0.0.1:<端口>/latest.json）。
+    设了它就只认这份清单：不回退 GitHub，也不加官网稳定直链，更新全程不访问官网。"""
+    return (os.environ.get("HA_UPDATE_MANIFEST_URL") or "").strip()
+
 # 项目根目录（VERSION 文件所在目录）
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 _VERSION_FILE = _PROJECT_ROOT / "VERSION"
@@ -214,7 +221,7 @@ def _valid_manifest(m) -> bool:
 def _fetch_manifest(requests, timeout):
     """官网版本清单。返回 (manifest | None, 错误描述)。"""
     try:
-        resp = requests.get(_MANIFEST_URL, timeout=timeout,
+        resp = requests.get(_manifest_url_override() or _MANIFEST_URL, timeout=timeout,
                             headers={"Cache-Control": "no-cache", "Accept": "application/json"})
         if resp.status_code != 200:
             return None, "官网版本清单返回 %s" % resp.status_code
@@ -318,7 +325,7 @@ def check_update(timeout: float = 8.0) -> dict:
         _fill_from_manifest(result, m)
     else:
         errors.append(err)
-        data, err = _fetch_github(requests, cache, timeout)
+        data, err = (None, "") if _manifest_url_override() else _fetch_github(requests, cache, timeout)
         if data:
             _save_etag_cache(cache)
             _fill_from_release(result, data)
@@ -451,7 +458,7 @@ def installer_sources(cache=None) -> list:
                 out.append({"url": str(a["browser_download_url"]), "size": int(a.get("size") or 0),
                             "sha256": sha, "label": "GitHub"})
                 break
-    if not any(o["url"] == _STABLE_INSTALLER_URL for o in out):
+    if not _manifest_url_override() and not any(o["url"] == _STABLE_INSTALLER_URL for o in out):
         sha = str(m["installer"].get("sha256") or "").lower() if (m and mv == target) else ""
         size = int(m["installer"].get("size") or 0) if (m and mv == target) else 0
         out.append({"url": _STABLE_INSTALLER_URL, "size": size, "sha256": sha, "label": "官网稳定链接"})
@@ -840,6 +847,19 @@ def get_staged_update():
     return None
 
 
+def _replace_dir(src, dst, tries=20, delay=0.5):
+    """把刚解压好的目录改名到位。刚写出的几千个文件常被索引 / 杀毒等进程短暂打开，
+    Windows 上目录改名会因此报 PermissionError：等一会儿重试，而不是直接放弃这个更新包。"""
+    for i in range(tries):
+        try:
+            os.replace(str(src), str(dst))
+            return
+        except PermissionError:
+            if i + 1 == tries:
+                raise
+            time.sleep(delay)
+
+
 # 进程级单飞下载锁：后台 silentUpdateCheck 正在下载时，用户手动点「立即更新」
 # 会直接挂载到同一个下载任务接收进度并共享结果，彻底杜绝双线程写同一文件踩踏。
 _STAGE_LOCK = threading.Lock()
@@ -934,6 +954,8 @@ def _stage_update_impl(_p, cache=None) -> dict:
     staged_root.mkdir(parents=True, exist_ok=True)
     tmp_dir = _updates_dir() / "tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
+    # 每个没用上的来源记一条原因：全部失败时一起报出来，不只剩最后一个来源的错误
+    errors = []
 
     # 1) 最快路径：轻量化增量补丁包（~1.5 MB），仅当本机 RUNTIME_HASH 与清单一致且目录可写
     local_rt = get_local_runtime_hash().lower() if writable else ""
@@ -954,7 +976,7 @@ def _stage_update_impl(_p, cache=None) -> dict:
                     if _read_staged_version_file(extract_tmp) == target_ver:
                         if final_dir.exists():
                             shutil.rmtree(final_dir, ignore_errors=True)
-                        os.replace(str(extract_tmp), str(final_dir))
+                        _replace_dir(extract_tmp, final_dir)
                         meta = {
                             "version": target_ver,
                             "name": rel_name,
@@ -970,14 +992,16 @@ def _stage_update_impl(_p, cache=None) -> dict:
                         _p(100)
                         return {"success": True, "cached": False, "staged": meta, "error": ""}
                     shutil.rmtree(extract_tmp, ignore_errors=True)
-            except Exception:
-                pass
+                    err = "补丁包里的版本号不是 %s" % target_ver
+            except Exception as e:
+                err = str(e) or type(e).__name__
             finally:
                 try:
                     if zip_path.exists():
                         zip_path.unlink()
                 except OSError:
                     pass
+            errors.append("%s：%s" % (src.get("label") or src["url"], err))
 
     # 2) 全量静默原子替换（支持官网 + GitHub 镜像兜底，带 HTTP Range 断点续传）
     zips = [z for z in full_zip_sources(cache) if z.get("version") == target_ver] if writable else []
@@ -1002,9 +1026,9 @@ def _stage_update_impl(_p, cache=None) -> dict:
                     if final_dir.exists():
                         shutil.rmtree(final_dir, ignore_errors=True)
                     if cand == extract_tmp:
-                        os.replace(str(extract_tmp), str(final_dir))
+                        _replace_dir(extract_tmp, final_dir)
                     else:
-                        os.replace(str(cand), str(final_dir))
+                        _replace_dir(cand, final_dir)
                         shutil.rmtree(extract_tmp, ignore_errors=True)
                     meta = {
                         "version": target_ver,
@@ -1025,8 +1049,9 @@ def _stage_update_impl(_p, cache=None) -> dict:
                         zip_path.unlink()
                 except OSError:
                     pass
-        except Exception:
-            pass
+                err = "更新包里没有 Houdini Agent.exe"
+        except Exception as e:
+            err = str(e) or type(e).__name__
         finally:
             # 仅当完整解包后才删 zip；若网络中途断开则保留 .part 供下次断点续传
             if (staged_root / target_ver / "Houdini Agent.exe").is_file():
@@ -1035,12 +1060,13 @@ def _stage_update_impl(_p, cache=None) -> dict:
                         zip_path.unlink()
                 except OSError:
                     pass
+        errors.append("%s：%s" % (src.get("label") or src["url"], err))
 
     # 3) 回退：静默预下载并校验安装包到 staged 目录（点击重启无需再等下载）
     sources = installer_sources(cache)
     inst_target = staged_root / ("HoudiniAgent-Setup-%s.exe" % target_ver)
     part_target = staged_root / ("HoudiniAgent-Setup-%s.exe.part" % target_ver)
-    errors = []
+    skipped = list(errors)
     for src in sources:
         _p(0)
         try:
@@ -1059,6 +1085,8 @@ def _stage_update_impl(_p, cache=None) -> dict:
                 "sha256": src.get("sha256") or "",
                 "writable": writable,
             }
+            if skipped:
+                meta["skipped"] = skipped      # 为什么没用上增量补丁 / 全量包（诊断用）
             _staged_meta_file().write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
             _cleanup_old_staged(keep_ver=target_ver)
             _p(100)
@@ -1094,7 +1122,8 @@ _SWAP_SCRIPT_TEMPLATE = r"""param(
     [string]$VerifyFile = "",
     [string]$RollbackDir = "",
     [string]$FromVer = "",
-    [string]$ToVer = ""
+    [string]$ToVer = "",
+    [string]$UninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E4B9C2-3A6D-4F18-9C2E-1D5A7F0E9C44}_is1"
 )
 $ErrorActionPreference = "Stop"
 
@@ -1130,6 +1159,22 @@ function MoveEntry($src, $dst) {
     }
 }
 
+# Files that were just written (the staged copy) or just closed are often held open for a moment
+# by indexing / antivirus; a directory rename then fails with "access denied". Retry for ~10 s.
+function MoveWithRetry($src, $dst) {
+    $lastErr = $null
+    for ($retry = 0; $retry -lt 20; $retry++) {
+        try {
+            MoveEntry $src $dst
+            return
+        } catch {
+            $lastErr = $_
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    throw ("cannot move " + $src + " to " + $dst + ": " + $lastErr.Exception.Message)
+}
+
 # Put the entries of $fromDir in place of the app's own entries, which are moved to $asideDir.
 # On any failure, everything already moved is moved back and the error is rethrown;
 # nothing of the installed version is ever deleted before the new one is fully in place.
@@ -1143,24 +1188,12 @@ function SwapIn($fromDir, $asideDir) {
     try {
         foreach ($item in @(Get-ChildItem -LiteralPath $AppDir -Force)) {
             if (ShouldPreserve $item.Name) { continue }
-            $ok = $false
-            $lastErr = $null
-            for ($retry = 0; $retry -lt 20; $retry++) {
-                try {
-                    MoveEntry $item.FullName (Join-Path $asideDir $item.Name)
-                    $ok = $true
-                    break
-                } catch {
-                    $lastErr = $_
-                    Start-Sleep -Milliseconds 500
-                }
-            }
-            if (-not $ok) { throw ("cannot move " + $item.Name + " aside: " + $lastErr.Exception.Message) }
+            MoveWithRetry $item.FullName (Join-Path $asideDir $item.Name)
             $out.Add($item.Name)
         }
         foreach ($item in @(Get-ChildItem -LiteralPath $fromDir -Force)) {
             if (ShouldPreserve $item.Name) { continue }
-            MoveEntry $item.FullName (Join-Path $AppDir $item.Name)
+            MoveWithRetry $item.FullName (Join-Path $AppDir $item.Name)
             $in.Add($item.Name)
         }
     } catch {
@@ -1169,12 +1202,12 @@ function SwapIn($fromDir, $asideDir) {
         $intact = $true
         for ($i = $in.Count - 1; $i -ge 0; $i--) {
             $n = $in[$i]
-            try { MoveEntry (Join-Path $AppDir $n) (Join-Path $fromDir $n) }
+            try { MoveWithRetry (Join-Path $AppDir $n) (Join-Path $fromDir $n) }
             catch { $intact = $false; Log ("cannot move new " + $n + " back: " + $_.Exception.Message) }
         }
         for ($i = $out.Count - 1; $i -ge 0; $i--) {
             $n = $out[$i]
-            try { MoveEntry (Join-Path $asideDir $n) (Join-Path $AppDir $n) }
+            try { MoveWithRetry (Join-Path $asideDir $n) (Join-Path $AppDir $n) }
             catch { $intact = $false; Log ("cannot put " + $n + " back: " + $_.Exception.Message) }
         }
         if ($intact) {
@@ -1187,11 +1220,19 @@ function SwapIn($fromDir, $asideDir) {
     }
 }
 
+# Only the uninstall entry registered for this install folder: another copy of the app
+# (portable folder, second install) must not rewrite the version shown for the registered one.
 function UpdateRegistryVersion($ver) {
     if (-not $ver) { return }
     try {
-        $regPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E4B9C2-3A6D-4F18-9C2E-1D5A7F0E9C44}_is1"
+        $regPath = $UninstallKey
         if (Test-Path -LiteralPath $regPath) {
+            $loc = [string](Get-ItemProperty -LiteralPath $regPath).InstallLocation
+            $mine = [System.IO.Path]::GetFullPath($AppDir).TrimEnd('\')
+            if (-not $loc -or -not [string]::Equals([System.IO.Path]::GetFullPath($loc).TrimEnd('\'), $mine, [System.StringComparison]::OrdinalIgnoreCase)) {
+                Log ("registry entry is for " + $loc + ", not updated")
+                return
+            }
             Set-ItemProperty -LiteralPath $regPath -Name "DisplayVersion" -Value $ver -ErrorAction SilentlyContinue
             Set-ItemProperty -LiteralPath $regPath -Name "DisplayName" -Value ("Houdini Agent " + $ver) -ErrorAction SilentlyContinue
             Log ("updated HKCU DisplayVersion=" + $ver)

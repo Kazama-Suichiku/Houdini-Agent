@@ -49,6 +49,12 @@ function Sign-File([string]$Path) {
     if ($LASTEXITCODE -ne 0) { throw "签名失败：$Path (exit $LASTEXITCODE)" }
 }
 
+# 可复现构建：同样的源码和依赖要打出逐字节相同的冻结运行时，RUNTIME_HASH 才对得上、增量补丁才用得上。
+# PyInstaller 默认把构建时间写进 exe 的 PE 头，base_library.zip 里的模块顺序又随 Python 哈希种子变，
+# 两次构建的 RUNTIME_HASH 永远不同。固定这两样（时间戳取常量：取提交时间的话每次发版也都会变）。
+$env:SOURCE_DATE_EPOCH = "1704067200"
+$env:PYTHONHASHSEED = "0"
+
 $Ver = (Get-Content (Join-Path $Root "VERSION") -Raw).Trim()
 $DistInstaller = Join-Path $Root "dist_installer"
 if (!(Test-Path $DistInstaller)) { New-Item -ItemType Directory -Path $DistInstaller | Out-Null }

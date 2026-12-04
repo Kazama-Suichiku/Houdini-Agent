@@ -6,6 +6,7 @@ import glob
 import hashlib
 import json
 import os
+import shutil
 
 import pytest
 
@@ -61,6 +62,7 @@ class FakeRequests:
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(updater, "_ETAG_CACHE_FILE", tmp_path / "update_cache.json")
     monkeypatch.setattr(updater, "get_local_version", lambda: "2.0.16")
+    monkeypatch.delenv("HA_UPDATE_MANIFEST_URL", raising=False)
 
     def use(routes):
         fake = FakeRequests(routes)
@@ -134,6 +136,18 @@ class TestCheckUpdate:
         env({MANIFEST_URL: Resp(200, {"version": ""}), GITHUB_URL: Resp(200, release())})
         assert updater.check_update()["source"] == "github"
 
+    def test_manifest_url_override_is_the_only_source(self, env, monkeypatch):
+        local = "http://127.0.0.1:8765/latest.json"
+        monkeypatch.setenv("HA_UPDATE_MANIFEST_URL", local)
+        fake = env({local: Resp(200, manifest("2.0.17"))})
+        r = updater.check_update()
+        assert r["has_update"] and r["source"] == "manifest"
+        assert fake.calls == [local]
+        fake = env({local: Resp(404), GITHUB_URL: Resp(200, release("2.0.18"))})
+        r = updater.check_update()
+        assert fake.calls == [local]                       # 不回退 GitHub
+        assert r["remote_version"] == "2.0.17" and r["stale"]   # 只剩这份清单的缓存
+
 
 # ---------------------------------------------------------------- download sources + verification
 class TestInstallerSources:
@@ -150,6 +164,11 @@ class TestInstallerSources:
     def test_no_cache_falls_back_to_stable(self):
         srcs = updater.installer_sources({})
         assert [s["url"] for s in srcs] == [updater._STABLE_INSTALLER_URL]
+
+    def test_manifest_url_override_drops_stable_link(self, monkeypatch):
+        monkeypatch.setenv("HA_UPDATE_MANIFEST_URL", "http://127.0.0.1:8765/latest.json")
+        srcs = updater.installer_sources({"manifest": manifest()})
+        assert [s["label"] for s in srcs] == ["官网"]
 
 
 # ---------------------------------------------------------------- bug-class guard
@@ -282,6 +301,41 @@ class TestSilentBackgroundUpdate:
         assert os.path.isfile(r["staged"]["path"])
         # Program Files 只读目录需要 UAC，退出时不应静默弹 UAC
         assert updater.can_apply_silently_on_exit(r["staged"]) is False
+
+    def test_stage_fallback_to_installer_records_why_full_zip_failed(self, env, tmp_path, monkeypatch):
+        """全量包没用上而退回安装包时，原因要留下来（以前被 except: pass 吞掉，只看得到"变成了安装包模式"）。"""
+        app_dir = tmp_path / "app"
+        app_dir.mkdir()
+        monkeypatch.setattr(updater, "_user_state_dir", lambda: tmp_path / "state")
+        monkeypatch.setattr(updater, "app_install_dir", lambda: app_dir)
+        bad_zip = b"not a zip" * (200 * 1024)
+        inst_bytes = b"MZ" + b"x" * (1200 * 1024)
+        m = manifest("2.1.5", sha=hashlib.sha256(inst_bytes).hexdigest(), size=len(inst_bytes))
+        m["full_zip"] = {"url": "https://houdini-agent.com/download/HoudiniAgent-Full-2.1.5.zip",
+                         "size": len(bad_zip), "sha256": hashlib.sha256(bad_zip).hexdigest()}
+        updater._save_etag_cache({"manifest": m})
+        env({m["full_zip"]["url"]: Resp(200, content=bad_zip), m["installer"]["url"]: Resp(200, content=inst_bytes)})
+        r = updater.stage_update()
+        assert r["success"] and r["staged"]["mode"] == "installer"
+        assert len(r["staged"]["skipped"]) == 1 and r["staged"]["skipped"][0].startswith("官网更新包：")
+
+    def test_replace_dir_retries_while_files_are_briefly_held(self, tmp_path, monkeypatch):
+        calls = []
+        real = os.replace
+
+        def flaky(src, dst):
+            calls.append(src)
+            if len(calls) < 3:
+                raise PermissionError(5, "Access is denied")
+            real(src, dst)
+        monkeypatch.setattr(updater.os, "replace", flaky)
+        (tmp_path / "a").mkdir()
+        updater._replace_dir(tmp_path / "a", tmp_path / "b", delay=0)
+        assert len(calls) == 3 and (tmp_path / "b").is_dir()
+        calls.clear()
+        (tmp_path / "c").mkdir()
+        with pytest.raises(PermissionError):
+            updater._replace_dir(tmp_path / "c", tmp_path / "d", tries=2, delay=0)
 
     def test_apply_staged_swap_spawns_hidden_helper(self, tmp_path, monkeypatch):
         state_dir = tmp_path / "state"
@@ -592,7 +646,7 @@ def _fake_app(d, ver):
         (d / "_internal" / ("m%d.pyd" % i)).write_text(ver)
 
 
-def _run_swap_script(tmp_path, app, staged, mode="swap"):
+def _run_swap_script(tmp_path, app, staged, mode="swap", extra=()):
     import subprocess
     script = tmp_path / "apply_update.ps1"
     script.write_text(updater._SWAP_SCRIPT_TEMPLATE, encoding="utf-8-sig")
@@ -601,7 +655,7 @@ def _run_swap_script(tmp_path, app, staged, mode="swap"):
                     "-File", str(script), "-WaitPid", "0", "-AppDir", str(app), "-StagedDir", str(staged),
                     "-MetaFile", str(tmp_path / "staged.json"), "-Relaunch", "0", "-LogFile", str(log),
                     "-Mode", mode, "-ToVer", "9.9.9",
-                    "-VerifyFile", str(tmp_path / "pending_verify.json")], check=True, timeout=300)
+                    "-VerifyFile", str(tmp_path / "pending_verify.json"), *extra], check=True, timeout=300)
     return log.read_text(encoding="utf-8-sig")
 
 
@@ -623,6 +677,20 @@ def test_swap_failure_leaves_installed_version_intact(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")
+def test_swap_waits_out_a_briefly_held_staged_file(tmp_path):
+    """刚解压的暂存文件被索引 / 杀毒短暂打开时，把新版本搬进安装目录要重试，而不是整次更新失败。"""
+    import threading
+    app, staged = tmp_path / "app", tmp_path / "staged"
+    _fake_app(app, "old")
+    _fake_app(staged, "new")
+    f = open(staged / "_internal" / "m3.pyd", "rb")
+    threading.Timer(3.0, f.close).start()
+    log = _run_swap_script(tmp_path, app, staged)
+    assert "swap succeeded" in log and "update failed" not in log
+    assert (app / "_internal" / "VERSION").read_text() == "new"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")
 def test_swap_and_restore_round_trip(tmp_path):
     app, staged = tmp_path / "app", tmp_path / "staged"
     _fake_app(app, "old")
@@ -637,3 +705,30 @@ def test_swap_and_restore_round_trip(tmp_path):
     assert (app / "_internal" / "VERSION").read_text() == "old"
     assert not (app / "_update_bak").exists() and not (app / "_update_failed").exists()
     assert (app / "config" / "settings.json").read_text() == "user"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")
+def test_swap_updates_only_the_uninstall_entry_of_this_folder(tmp_path):
+    """替换的是另一份安装（便携目录 / 第二个安装）时，不能改掉注册安装的卸载项版本号。"""
+    import winreg
+    sub = r"Software\HoudiniAgentUpdaterTest_%d" % os.getpid()
+    key = "HKCU:\\" + sub
+    other = tmp_path / "other"
+    try:
+        for target, expect in ((other, "1.0.0"), (tmp_path / "app", "9.9.9")):
+            app, staged = tmp_path / "app", tmp_path / ("staged_" + target.name)
+            if not app.exists():
+                _fake_app(app, "old")
+            _fake_app(staged, "new")
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, sub) as k:
+                winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, str(target) + "\\")
+                winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, "1.0.0")
+            log = _run_swap_script(tmp_path, app, staged, extra=("-UninstallKey", key))
+            assert "swap succeeded" in log
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub) as k:
+                assert winreg.QueryValueEx(k, "DisplayVersion")[0] == expect
+            shutil.rmtree(app / "_update_bak")
+            (tmp_path / "apply.log").unlink()
+        assert "not updated" not in log and "updated HKCU DisplayVersion=9.9.9" in log
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
