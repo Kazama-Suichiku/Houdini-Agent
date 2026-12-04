@@ -8,7 +8,7 @@ HoudiniAgent-Setup-<版本>.exe 存在且大小与本地一致，再写清单，
 永远不会指向一个还不存在 / 不完整的文件。
 
 用法：
-    HA_SSH_PASS='密码' python deploy/publish_manifest.py "dist_installer/HoudiniAgent-Setup-2.0.17.exe" \\
+    python deploy/publish_manifest.py "dist_installer/HoudiniAgent-Setup-2.0.17.exe" \\
         --notes "说明首行（会显示在客户端的检查更新对话框里）" [--name "v2.0.17 — 标题"]
 
 版本号取安装包文件名里的版本，并与仓库根 VERSION 核对。
@@ -22,10 +22,8 @@ import sys
 import time
 import urllib.request
 
-import paramiko
+from ssh_conn import connect
 
-HOST = os.environ.get("HA_SSH_HOST", "43.160.222.28")
-USER = os.environ.get("HA_SSH_USER", "ubuntu")
 DLDIR = "/var/www/ha-downloads"
 SITE = "https://houdini-agent.com/download/"
 REPO_URL = "https://github.com/Kazama-Suichiku/Houdini-Agent"
@@ -153,9 +151,7 @@ def main():
 
     body = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
 
-    c = paramiko.SSHClient()
-    c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    c.connect(HOST, 22, USER, os.environ["HA_SSH_PASS"], timeout=20, look_for_keys=False, allow_agent=False)
+    c = connect()
     sftp = c.open_sftp()
     with sftp.open("/tmp/latest.json", "wb") as f:
         f.write(body)

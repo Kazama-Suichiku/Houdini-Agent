@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-部署 Meshy 用量埋点后端到主站服务器（paramiko，密码从环境变量读取）。
+部署 Meshy 用量埋点后端到主站服务器（paramiko，登录见 deploy/ssh_conn.py）。
 
 做的事：
   1. 上传 server.py 到 /opt/ha-telemetry/
@@ -9,18 +9,17 @@
   4. 自检：本地 curl /api/health 与 /api/telemetry/stats
 
 用法：
-    HA_SSH_PASS='密码' python deploy/telemetry_server/deploy_telemetry.py
+    python deploy/telemetry_server/deploy_telemetry.py
 
-密码只从环境变量 HA_SSH_PASS 读取，不写进文件。
+登录优先用部署密钥 ~/.ssh/ha_deploy_ed25519，没有时用 HA_SSH_PASS 或终端提示输入的密码。
 """
 import os
 import sys
 import posixpath
-import paramiko
 
-HOST = os.environ.get("HA_SSH_HOST", "43.160.222.28")
-USER = os.environ.get("HA_SSH_USER", "ubuntu")
-PASS = os.environ["HA_SSH_PASS"]
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from ssh_conn import HOST, USER, connect  # noqa: E402
+
 DOMAIN = "houdini-agent.com"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,9 +32,7 @@ for p in (LOCAL_SERVER, LOCAL_UNIT, LOCAL_NGINX):
     if not os.path.isfile(p):
         sys.exit("missing local file: " + p)
 
-c = paramiko.SSHClient()
-c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-c.connect(HOST, 22, USER, PASS, timeout=20, look_for_keys=False, allow_agent=False)
+c = connect()
 print("[connected] %s@%s" % (USER, HOST))
 
 

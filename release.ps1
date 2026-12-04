@@ -4,7 +4,10 @@
 #   powershell -ExecutionPolicy Bypass -File release.ps1 -Clean     # 先清理再构建
 #   powershell -ExecutionPolicy Bypass -File release.ps1 -UploadOnly # 跳过构建，只传最新产物
 #   ... -PublishNpm   上传后再 npm publish（先 npm login；其他渠道见 packaging/README.md）
-# 密码运行时安全输入（不写文件、不进命令历史）。
+# 登录服务器优先用部署密钥 ~/.ssh/ha_deploy_ed25519（见 deploy\ssh_conn.py），没有时运行时安全输入密码。
+# 一次性装密钥（会提示输入一次服务器密码）：
+#   ssh-keygen -t ed25519 -N '""' -f $HOME\.ssh\ha_deploy_ed25519
+#   Get-Content $HOME\.ssh\ha_deploy_ed25519.pub | ssh ubuntu@43.160.222.28 "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
 # 前置：Inno Setup 6 + pip install pyinstaller paramiko
 # ============================================================
 param(
@@ -41,15 +44,19 @@ Write-Host "==> 待上传：$($exe.Name)" -ForegroundColor Cyan
 python (Join-Path $Root "tools\update_channels.py")
 if ($LASTEXITCODE -ne 0) { throw "更新发布渠道清单失败" }
 
-# 3) 安全输入密码
-$secure = Read-Host "服务器 SSH 密码 (ubuntu@houdini-agent.com)" -AsSecureString
-$bstr   = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-$plain  = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+# 3) 没有部署密钥时安全输入密码
+$plain = $null
+$key = if ($env:HA_SSH_KEY) { $env:HA_SSH_KEY } else { Join-Path $HOME ".ssh\ha_deploy_ed25519" }
+if (-not (Test-Path $key)) {
+    $secure = Read-Host "服务器 SSH 密码 (ubuntu@houdini-agent.com)" -AsSecureString
+    $bstr   = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    $plain  = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+}
 
 # 4) 上传
 try {
-    $env:HA_SSH_PASS = $plain
+    if ($plain) { $env:HA_SSH_PASS = $plain }
     $up = Join-Path $Root "deploy\upload_installer.py"
     python $up $exe.FullName $exe.Name "HoudiniAgent-Setup.exe"
     if ($LASTEXITCODE -ne 0) { throw "上传失败" }

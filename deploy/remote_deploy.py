@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
 """
-Houdini Agent 主页 — 远程部署脚本（通过 paramiko，密码从环境变量读取）
+Houdini Agent 主页 — 远程部署脚本（paramiko，登录见 deploy/ssh_conn.py）
 
 用法：
     全量（装 Nginx + 证书 + 配置 + 同步网页）：
-        HA_SSH_PASS='密码' python deploy/remote_deploy.py
+        python deploy/remote_deploy.py
     仅更新网页内容（跳过 Nginx/证书/配置，快）：
-        HA_SSH_PASS='密码' HA_DEPLOY_MODE=content python deploy/remote_deploy.py
+        HA_DEPLOY_MODE=content python deploy/remote_deploy.py
     仅更换 SSL 证书（续期后用；先核对证书与私钥匹配，旧证书留 .bak，nginx -t 不过自动换回）：
         HA_DEPLOY_MODE=cert python deploy/remote_deploy.py
 
-密码从环境变量 HA_SSH_PASS 读取；没设时在终端里提示输入（不回显），都不写进文件。
+登录优先用部署密钥 ~/.ssh/ha_deploy_ed25519，没有时用 HA_SSH_PASS 或终端提示输入的密码。
 网页目录 website/ 会被整体递归同步到服务器 webroot。
 """
-import os, sys, paramiko, posixpath
+import os, sys, posixpath
+from ssh_conn import HOST, USER, connect
 
-HOST   = os.environ.get("HA_SSH_HOST", "43.160.222.28")
-USER   = os.environ.get("HA_SSH_USER", "ubuntu")
-PASS   = os.environ.get("HA_SSH_PASS") or __import__("getpass").getpass(f"SSH password for {os.environ.get('HA_SSH_USER', 'ubuntu')}@{os.environ.get('HA_SSH_HOST', '43.160.222.28')}: ")
 MODE   = os.environ.get("HA_DEPLOY_MODE", "full")   # full | content
 DOMAIN = "houdini-agent.com"
 WEBROOT= "/var/www/houdini-agent"
@@ -34,8 +32,7 @@ LOCAL_KEY  = os.path.join(CERT_DIR, "houdini-agent.com.key")
 if not os.path.isdir(WEBSITE):
     sys.exit("website/ not found")
 
-c = paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-c.connect(HOST, 22, USER, PASS, timeout=20, look_for_keys=False, allow_agent=False)
+c = connect()
 print(f"[connected] {USER}@{HOST}  mode={MODE}")
 
 def run(cmd, timeout=600, allow_fail=False):

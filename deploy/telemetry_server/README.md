@@ -24,7 +24,7 @@ Nginx 把 `https://houdini-agent.com/api/` 反代到本地 `127.0.0.1:8000`（�
 ## 部署
 
 ```bash
-HA_SSH_PASS='服务器密码' python deploy/telemetry_server/deploy_telemetry.py
+python deploy/telemetry_server/deploy_telemetry.py
 ```
 
 ## 接口

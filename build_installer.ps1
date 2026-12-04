@@ -147,4 +147,4 @@ Step "全部完成"
 
 Write-Host ""
 Write-Host "安装程序已生成：$($out.FullName)" -ForegroundColor Green
-Write-Host "上传到网站：HA_SSH_PASS='密码' python deploy/upload_installer.py `"$($out.FullName)`""
+Write-Host "上传到网站：python deploy/upload_installer.py `"$($out.FullName)`""
