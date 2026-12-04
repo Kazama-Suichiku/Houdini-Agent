@@ -695,14 +695,19 @@ _EXAMPLE = json.dumps({"mcpServers": {
 }}, ensure_ascii=False, indent=2)
 
 
+def reconnect() -> list:
+    """重新读取配置并重连全部服务器（开发者菜单"重新加载配置"、list_mcp_servers reconnect=true）。"""
+    with _lock:
+        for s in _servers.values():
+            s.close()
+            s.status = "未连接"
+            s.last_attempt = 0.0
+    return mcp_schemas(force=True)
+
+
 def _list_servers(kw: dict) -> dict:
     if kw.get("reconnect"):
-        with _lock:
-            for s in _servers.values():
-                s.close()
-                s.status = "未连接"
-                s.last_attempt = 0.0
-        mcp_schemas(force=True)
+        reconnect()
     else:
         mcp_schemas()
     p = config_path()

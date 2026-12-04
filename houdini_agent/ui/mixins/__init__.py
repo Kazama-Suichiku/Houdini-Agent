@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from .app_tools_mixin import ControllerAppToolsMixin
 from .bridge_mixin import ControllerBridgeMixin
+from .dev_mixin import ControllerDevMixin
 from .file_tools_mixin import ControllerFileToolsMixin
 from .management_mixin import ControllerManagementMixin
 from .markdown_mixin import ControllerMarkdownMixin

@@ -91,3 +91,10 @@
 }
 .prj-path { display: flex; gap: 8px; align-items: center; }
 .prj-path > :first-child { flex: 1; min-width: 0; }
+
+/* 键盘快捷键 */
+.dlg-keys { display: flex; flex-direction: column; gap: 14px; max-height: 60vh; overflow: auto; }
+.dlg-keys h4 { margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); }
+.dlg-keys-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border-subtle, var(--border)); }
+.dlg-keys-row:last-child { border-bottom: none; }
+.dlg-keys-k { display: flex; gap: 6px; flex-shrink: 0; }

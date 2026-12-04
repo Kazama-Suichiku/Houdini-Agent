@@ -1,6 +1,6 @@
 // 命令面板（Ctrl+K）：后端 commandPaletteItems(query) 的动作 / 会话 / 模型 / 节点 + 前端本地条目
 // （设置页、主题、语言、对话框入口），模糊匹配后统一排序；runPaletteItem 执行后端条目。
-// 同时承载全局快捷键（Ctrl+K / Ctrl+N / Ctrl+Shift+O / Ctrl+,）与 paletteUiAction 信号。
+// 同时承载全局快捷键（Ctrl+K / Ctrl+N / Ctrl+Shift+O / Ctrl+, / Ctrl+/ / F1 / F12）与 paletteUiAction 信号。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Box, Command, Cpu, CornerDownLeft, FileCode2, GitFork, LayoutTemplate, MessageSquare,
@@ -10,7 +10,7 @@ import { callWindow, emitLocal } from "../../bridge";
 import { useApp, useCtl } from "../../store";
 import { t, useLang, useSignal } from "../../hooks";
 import { cx } from "../ui";
-import { act, openDialog, openPanel, query, useLocalEvent } from "../sidebar/rpc";
+import { act, openDialog, openHelp, openPanel, query, useLocalEvent } from "../sidebar/rpc";
 import "./palette.css";
 
 interface PItem { kind: string; val: string; title: string; sub?: string; tag?: string; run?: () => void; local?: boolean }
@@ -78,6 +78,8 @@ function useLocalItems(lang: "zh" | "en"): PItem[] {
 
 export function CommandPalette() {
   const lang = useLang();
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const hasWindow = useApp((s) => !!s.win);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -91,6 +93,16 @@ export function CommandPalette() {
   // 全局快捷键
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F12") {   // 网页开发者工具（只有独立窗口有）
+        e.preventDefault();
+        callWindow("showDevTools").catch(() => {});
+        return;
+      }
+      if (e.key === "F1") {
+        e.preventDefault();
+        openHelp(langRef.current);
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey) return;
       const k = e.key.toLowerCase();
@@ -103,6 +115,9 @@ export function CommandPalette() {
       } else if (k === "," && !e.shiftKey) {
         e.preventDefault();
         openDialog("settings");
+      } else if (k === "/" && !e.shiftKey) {
+        e.preventDefault();
+        openDialog("shortcuts");
       }
     };
     window.addEventListener("keydown", onKey);

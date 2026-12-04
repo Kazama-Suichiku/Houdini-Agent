@@ -25,6 +25,20 @@ export function act<T = any>(method: string, ...args: unknown[]): Promise<T | un
   });
 }
 
+/* ---------- 帮助菜单的外链 ---------- */
+const REPO = "https://github.com/Kazama-Suichiku/Houdini-Agent";
+export const HELP_URLS = { site: "https://houdini-agent.com", issues: REPO + "/issues/new" };
+
+/** 使用说明（F1）：仓库 README，中文界面打开中文版 */
+export function openHelp(lang: string) {
+  act("openExternalUrl", lang === "en" ? REPO + "#readme" : REPO + "/blob/main/README_CN.md");
+}
+
+/** 发送反馈：先把诊断信息复制到剪贴板（后端 toast 提示），再打开新建 issue 页 */
+export function sendFeedback() {
+  act("copyDiagnostics").then(() => act("openExternalUrl", HELP_URLS.issues));
+}
+
 export function hasSlot(name: string): boolean {
   const m = useApp.getState().methods?.controller;
   return Array.isArray(m) && m.includes(name);

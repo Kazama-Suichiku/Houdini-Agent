@@ -32,6 +32,7 @@ from .controller_shared import ChatModel
 from .mixins import (
     ControllerAppToolsMixin,
     ControllerBridgeMixin,
+    ControllerDevMixin,
     ControllerFileToolsMixin,
     ControllerManagementMixin,
     ControllerMarkdownMixin,
@@ -49,6 +50,7 @@ from .mixins import (
 class Controller(
     ControllerAppToolsMixin,
     ControllerBridgeMixin,
+    ControllerDevMixin,
     ControllerFileToolsMixin,
     ControllerManagementMixin,
     ControllerMarkdownMixin,

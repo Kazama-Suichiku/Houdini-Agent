@@ -10,15 +10,16 @@ import {
 } from "./SimpleDialogs";
 import { SubscriptionDialog } from "./SubscriptionDialog";
 import { ProjectDialog } from "./ProjectDialog";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { rpc } from "./rpc";
 import "./dialogs.css";
 
-type Simple = "subscription" | "token" | "font" | "project" | "houdini-picker";
+type Simple = "subscription" | "token" | "font" | "project" | "houdini-picker" | "shortcuts";
 
 export function DialogsHost() {
   const [settings, setSettings] = useState<{ open: boolean; page: SettingsPage }>({ open: false, page: "general" });
   const [simple, setSimple] = useState<Record<Simple, boolean>>({
-    subscription: false, token: false, font: false, project: false, "houdini-picker": false,
+    subscription: false, token: false, font: false, project: false, "houdini-picker": false, shortcuts: false,
   });
   const [confirms, setConfirms] = useState<ConfirmReq[]>([]);
   const [info, setInfo] = useState<{ title: string; body: string } | null>(null);
@@ -61,6 +62,7 @@ export function DialogsHost() {
       case "custom-provider": openSettings("models"); break;
       case "token": case "tokens": case "context": show("token"); break;
       case "font": show("font"); break;
+      case "shortcuts": show("shortcuts"); break;
       case "project": case "projects": show("project"); break;
       case "houdini-picker": case "houdini": show("houdini-picker"); break;
       case "library": rpc("setLibraryOpen", true).catch(() => {}); break;
@@ -75,6 +77,7 @@ export function DialogsHost() {
       <ProjectDialog open={simple.project} onClose={() => hide("project")} />
       <TokenDialog open={simple.token} onClose={() => hide("token")} />
       <FontDialog open={simple.font} onClose={() => hide("font")} />
+      <ShortcutsDialog open={simple.shortcuts} onClose={() => hide("shortcuts")} />
       <HoudiniPickerDialog open={simple["houdini-picker"]} onClose={() => hide("houdini-picker")} />
       <SubscriptionDialog open={simple.subscription} onClose={() => hide("subscription")} />
       <ApiKeyDialog provider={apiKey} onClose={() => setApiKey(null)} />

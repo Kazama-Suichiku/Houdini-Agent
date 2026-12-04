@@ -234,6 +234,7 @@ export interface MenuItem {
   onSelect?: () => void;
   separator?: boolean;
   header?: boolean;
+  submenu?: boolean;   // 右侧画箭头：点了换到下一级页面
 }
 
 export function Menu({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
@@ -251,6 +252,7 @@ export function Menu({ items, onClose }: { items: MenuItem[]; onClose: () => voi
             {it.icon && <span className="ui-menu-icon">{it.icon}</span>}
             <span className="ui-menu-label">{it.label}{it.hint && <span className="ui-menu-hint">{it.hint}</span>}</span>
             {it.shortcut && <kbd className="ui-kbd">{it.shortcut}</kbd>}
+            {it.submenu && <span className="ui-menu-sub">›</span>}
             {it.checked !== undefined && <span className="ui-menu-check">{it.checked ? "✓" : ""}</span>}
           </button>
         ))}

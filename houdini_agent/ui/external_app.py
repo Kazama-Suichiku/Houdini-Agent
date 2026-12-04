@@ -247,6 +247,25 @@ class WindowBridge(QObject):
         if callable(self._quick_opener):
             self._quick_opener()
 
+    @Slot()
+    def showDevTools(self):
+        """主窗口网页的 Chromium 开发者工具（F12），单独一个窗口；再按一次把它提到前面。"""
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+        view = self._win.centralWidget() if self._win is not None else None
+        if not isinstance(view, QWebEngineView):
+            return
+        dev = getattr(self, "_devtools", None)
+        if dev is None:
+            dev = QWebEngineView()
+            dev.setWindowTitle("Houdini Agent — DevTools")
+            dev.setWindowIcon(_app_icon())
+            dev.resize(1100, 760)
+            view.page().setDevToolsPage(dev.page())
+            self._devtools = dev
+        dev.show()
+        dev.raise_()
+        dev.activateWindow()
+
 
 class ExternalWindow(QMainWindow):
     """Native frameless desktop window (Windows 11 DWM rounded corners + Aero Snap + 8-edge resize)."""
@@ -832,6 +851,13 @@ def show_tool():
             pass
 
     QTimer.singleShot(5000, _mark_healthy)
+    # 界面卡顿看门狗：卡住超过几秒就把各线程的调用栈记进 diagnostics/freeze_*.txt
+    try:
+        from houdini_agent.utils.diagnostics import FreezeWatchdog
+        app._hagent_watchdog = getattr(app, "_hagent_watchdog", None) or FreezeWatchdog(
+            on_freeze=lambda p: controller._log_external("[freeze] 界面卡顿现场已记录：%s" % p))
+    except Exception as exc:
+        print("[external] freeze watchdog failed:", exc)
     app._hagent_external_window = win
     return win
 

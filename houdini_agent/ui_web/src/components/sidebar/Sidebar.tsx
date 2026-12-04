@@ -2,14 +2,15 @@
 // 置顶 / 按日期分组的最近会话（分叉子会话缩进）、底部账号行 + 设置菜单。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Blocks, Box, Brain, ChevronDown, Clock, SlidersHorizontal, Download, FolderKanban, GitFork, Info, MoreHorizontal,
+  Activity, Blocks, BookOpen, Box, Brain, ChevronDown, ChevronLeft, CircleHelp, ClipboardCopy, Clock, Code2, FileText,
+  FolderOpen, Globe, Keyboard, MessageSquareWarning, RotateCw, ScrollText, Wrench, SlidersHorizontal, Download, FolderKanban, GitFork, Info, MoreHorizontal,
   PanelLeftClose, Pencil, Pin, PinOff, Plus, Puzzle, RefreshCw, Search, Settings, Trash2, Type, UserRound, X, Zap,
 } from "lucide-react";
 import { callWindow } from "../../bridge";
 import { useApp, useCtl } from "../../store";
 import { t, useLang, useSignal } from "../../hooks";
 import { Button, Dialog, IconButton, Menu, Popover, Spinner, Tooltip, cx, type MenuItem } from "../ui";
-import { act, openDialog, openPanel, query, useSessions, type SessionItem } from "./rpc";
+import { HELP_URLS, act, openDialog, openHelp, openPanel, query, sendFeedback, useSessions, type SessionItem } from "./rpc";
 import "./sidebar.css";
 import { UpdateCard } from "../update/Update";
 
@@ -323,6 +324,7 @@ function AccountRow({ lang }: { lang: Lang }) {
   const hasWindow = useApp((s) => !!s.win);
   const [sub, setSub] = useState<{ email?: string; plan?: string } | null>(null);
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState<"main" | "help" | "dev">("main");
   const btnRef = useRef<HTMLButtonElement>(null);
 
   const loadSub = () => {
@@ -357,12 +359,47 @@ function AccountRow({ lang }: { lang: Lang }) {
   const bottom: MenuItem[] = [
     ...(hasWindow ? [{ key: "quick", label: t(lang, "快速输入窗口", "Quick entry window"), icon: <Zap />,
       onSelect: () => { callWindow("openQuickWindow").catch(() => {}); } }] : []),
-    { key: "update", label: t(lang, "检查更新", "Check for updates"), icon: <RefreshCw />,
-      onSelect: () => act("checkForUpdates") },
+    // 不关菜单，换成帮助 / 开发者页（Menu 先 onClose 再 onSelect，这里再打开）
+    { key: "help", label: t(lang, "帮助", "Help"), icon: <CircleHelp />, submenu: true, onSelect: () => { setPage("help"); setOpen(true); } },
+    { key: "dev", label: t(lang, "开发者", "Developer"), icon: <Code2 />, submenu: true, onSelect: () => { setPage("dev"); setOpen(true); } },
+  ];
+  const helpItems: MenuItem[] = [
+    { key: "docs", label: t(lang, "使用说明", "Help"), icon: <BookOpen />, shortcut: "F1", onSelect: () => openHelp(lang) },
+    { key: "keys", label: t(lang, "键盘快捷键", "Keyboard shortcuts"), icon: <Keyboard />, shortcut: "Ctrl+/", onSelect: () => openDialog("shortcuts") },
+    { key: "log", label: t(lang, "更新日志", "Release notes"), icon: <ScrollText />,
+      onSelect: () => { query<string>("releasesUrl").then((u) => u && act("openExternalUrl", u)).catch(() => {}); } },
+    { key: "h1", label: "", separator: true },
+    { key: "trouble", label: t(lang, "故障排查", "Troubleshooting"), icon: <Wrench />, submenu: true, onSelect: () => { setPage("dev"); setOpen(true); } },
+    { key: "feedback", label: t(lang, "发送反馈…", "Send feedback…"), icon: <MessageSquareWarning />,
+      hint: t(lang, "附诊断信息", "with diagnostics"), onSelect: sendFeedback },
+    { key: "site", label: t(lang, "官网", "Website"), icon: <Globe />, onSelect: () => act("openExternalUrl", HELP_URLS.site) },
+    { key: "h2", label: "", separator: true },
+    { key: "update", label: t(lang, "检查更新…", "Check for updates…"), icon: <RefreshCw />, onSelect: () => act("checkForUpdates") },
     { key: "about", label: t(lang, "关于 Houdini Agent", "About Houdini Agent") + (version ? `  v${version}` : ""), icon: <Info />,
       onSelect: () => openDialog("about") },
   ];
-  const close = () => setOpen(false);
+  const path = (kind: string) => () => act("openDevPath", kind);
+  const devItems: MenuItem[] = [
+    ...(hasWindow ? [{ key: "devtools", label: t(lang, "开发者工具（网页）", "Developer tools (web page)"), icon: <Code2 />,
+      shortcut: "F12", onSelect: () => { callWindow("showDevTools").catch(() => {}); } }, { key: "s0", label: "", separator: true }] : []),
+    { key: "logs", label: t(lang, "打开日志目录", "Open logs folder"), icon: <FolderOpen />, onSelect: path("data") },
+    { key: "chat", label: "chat.log", icon: <FileText />, onSelect: path("chat_log") },
+    { key: "launcher", label: "launcher.log", icon: <FileText />, onSelect: path("launcher_log") },
+    { key: "bridge", label: t(lang, "Houdini 连接日志", "Houdini bridge log"), icon: <FileText />, onSelect: path("bridge_log") },
+    { key: "tools", label: t(lang, "工具调用记录", "Tool call log"), icon: <FileText />, onSelect: path("tool_calls") },
+    { key: "s1", label: "", separator: true },
+    { key: "config", label: t(lang, "打开配置目录", "Open config folder"), icon: <FolderOpen />, onSelect: path("config") },
+    { key: "reload", label: t(lang, "重新加载配置", "Reload configuration"), hint: t(lang, "Skill · MCP · 模型", "Skills · MCP · models"),
+      icon: <RotateCw />, onSelect: () => act("reloadDevConfig") },
+    { key: "s2", label: "", separator: true },
+    { key: "diag", label: t(lang, "复制诊断信息", "Copy diagnostics"), icon: <ClipboardCopy />, onSelect: () => act("copyDiagnostics") },
+    { key: "threads", label: t(lang, "导出线程现场", "Dump thread stacks"), icon: <Activity />, onSelect: () => act("dumpThreads") },
+    { key: "freeze", label: t(lang, "卡顿记录", "Freeze reports"), hint: t(lang, "卡住几秒会自动记录", "recorded automatically"),
+      icon: <FolderOpen />, onSelect: path("diagnostics") },
+  ];
+  const close = () => { setOpen(false); setPage("main"); };
+  const sub2 = page === "help" ? { title: t(lang, "帮助", "Help"), items: helpItems }
+    : page === "dev" ? { title: t(lang, "开发者", "Developer"), items: devItems } : null;
 
   return (
     <div className="sb-account">
@@ -375,6 +412,14 @@ function AccountRow({ lang }: { lang: Lang }) {
         <Settings className="sb-account-gear" />
       </button>
       <Popover open={open} onClose={close} anchor={btnRef.current} placement="top-start" className="sb-account-menu">
+        {sub2 ? (<>
+          <button className="ui-menu-item" onClick={() => setPage("main")}>
+            <span className="ui-menu-icon"><ChevronLeft /></span>
+            <span className="ui-menu-label">{sub2.title}</span>
+          </button>
+          <div className="ui-menu-sep" />
+          <Menu items={sub2.items} onClose={close} />
+        </>) : (<>
         {sub?.email && <div className="sb-acc-email">{sub.email}</div>}
         <Menu items={top} onClose={close} />
         <div className="ui-menu-sep" />
@@ -397,6 +442,7 @@ function AccountRow({ lang }: { lang: Lang }) {
         </div>
         <div className="ui-menu-sep" />
         <Menu items={bottom} onClose={close} />
+        </>)}
       </Popover>
     </div>
   );

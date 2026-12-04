@@ -212,6 +212,8 @@ UI_EN = {
     "云端 · 可导入": "Cloud · importable", "云资产 · 直接拉到 Houdini": "Cloud assets · pull into Houdini",
     "已连接": "Connected", "未连接": "Not connected", "余额": "Balance",
     "Houdini 未连接": "Houdini not connected", "未选择节点": "no selection",
+    "还没有这个文件：": "File does not exist yet: ", "诊断信息已复制": "Diagnostics copied",
+    "已重新加载 Skill，正在重连 MCP 并刷新模型列表": "Skills reloaded; reconnecting MCP and refreshing models",
     "登录 / 配置 Key": "Sign in / set key", "切换账号": "Switch account", "退出": "Sign out",
     "登录 Meshy 同步你的资产与额度": "Sign in to Meshy to sync your assets & credits",
     "Meshy 账号校验失败": "Meshy account check failed", "已退出 Meshy 账号": "Signed out of Meshy",

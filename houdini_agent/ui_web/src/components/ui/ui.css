@@ -122,3 +122,5 @@
   animation: ui-pop var(--dur) var(--ease); max-width: 520px;
 }
 .ui-toast.is-error { background: var(--danger); color: #fff; }
+
+.ui-menu-sub { margin-left: auto; padding-left: 8px; color: var(--text-muted); font-size: 15px; line-height: 1; }
