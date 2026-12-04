@@ -590,6 +590,7 @@ Agent: [tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asse
 
 ## Version History
 
+- **v3.0.1** *(2026-12-04)* — Redesigned interactive CLI (welcome panel, docked input box, live status, command completion); `-v` shows the version; fixed the missing plugins folder in the 3.0.0 packages.
 - **v3.0.0** *(2026-12-04)* — **Unreal Engine plugin, new interface, Claude Code-aligned core**: see [What's New in 3.0](#whats-new-in-30).
 - **v2.1.8** — **Delta updater**: runtime-hash delta patches (~4.6 MB instead of the 110 MB full package), resumable downloads, GitHub mirror fallback, a single download lock, a startup mutex with crash-loop rollback, Windows version sync and Ed25519-signed manifests.
 - **v2.1.7** — **Updater fix**: silent background updates swap and relaunch on Windows, also for installs on another drive, with file-lock retries, rollback and the uninstaller preserved.

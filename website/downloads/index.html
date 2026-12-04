@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#faf9f5">
 <link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/boot.js"></script>
@@ -183,7 +184,11 @@ hagent --version</pre>
 <script src="/assets/site.js"></script>
 <script>
 const RELEASES = [
-  {ver:"3.0.0", date:"2026-12-04", size:"171.2 MB", latest:true, series:"3.0", milestone:true, badge:"UNREAL · CLI",
+  {ver:"3.0.1", date:"2026-12-04", size:"173.1 MB", latest:true, series:"3.0", milestone:false, badge:"FIXES",
+   sha:"1075c4786f7fa9fe4d2477532183e394298aa0335503f3fd28f495f5e3f66ffd",
+   zh:"修复 3.0.0 漏装插件目录（Unreal 插件不可用、命令行启动刷错误）；修复 Claude 订阅回复混入思考片段和乱码；修复内存保护在页面文件还能扩大时就让 Houdini / UE 崩溃，内存吃紧时先回收并提醒保存；修复 Agent 列出选项请你选择时没等回答就自己开工；命令行版 hagent 交互界面重做，-v 改为显示版本。",
+   en:"Fixes the 3.0.0 packages missing the plugins folder (Unreal plugin unusable, CLI startup errors); fixes stray thinking and garbled text in Claude subscription replies; fixes the memory guard crashing Houdini / UE while the page file could still grow, and it now frees memory and asks you to save before the limit; fixes the agent picking an option itself instead of waiting for your choice. Redesigned interactive mode for the hagent CLI; -v now shows the version."},
+  {ver:"3.0.0", date:"2026-12-04", size:"171.2 MB", latest:false, series:"3.0", milestone:true, badge:"UNREAL · CLI",
    sha:"5632cb2cbaea020215dfc33d236bac5e152205f93d18d618eb4f1c1149fc717b",
    zh:"改为独立程序以来最大的版本：新增 Unreal Engine 插件（操作正在运行的 UE 编辑器，16 份 UE Skill）、插件机制和命令行版 hagent（Windows / Linux，一行命令安装，也可用 npm、Scoop）；参照 Claude 桌面端的全新界面；Agent 核心对齐 Claude Code（保住缓存的上下文压缩、按需加载工具、子代理、联网搜索、外部 MCP）；41 份对照 Houdini 21 核对过的 Skill；说明文件与自动记忆；Meshy 改为 14 个 Agent 驱动的工具；新图标与帮助中心。",
    en:"The biggest release since going standalone: an Unreal Engine plugin that drives a running UE editor (16 UE skills), plugins, and the hagent command line (Windows / Linux, one-line install, npm and Scoop); a new interface modeled on the Claude desktop app; an agent core aligned with Claude Code (cache-preserving compaction, on-demand tools, subagents, web search, external MCP); 41 skills checked against Houdini 21; instruction files and automatic memory; Meshy as 14 agent-driven tools; a new icon and help center."},

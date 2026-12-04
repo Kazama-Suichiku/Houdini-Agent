@@ -13,6 +13,7 @@
 <meta name="theme-color" content="#faf9f5" />
 <link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192" />
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 <script>try{localStorage.setItem('ha_lang','en')}catch(e){}</script>
 <script src="/assets/boot.js"></script>
@@ -41,12 +42,42 @@
   <main class="hc-main"><article class="hc-page hc-article"><button class="hc-browse-btn" data-hc-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>Browse topics</button><div class="hc-search-wrap is-inline" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Search help articles…" autocomplete="off" aria-label="Search help articles…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="No matching articles. Try other words." data-unit="results" data-searching="Searching…"></div></div><nav class="hc-crumbs" aria-label="breadcrumb"><a href="/help/en/">Help Center</a><i>›</i><a href="/help/en/cli/">Command line (hagent)</a></nav><h1>Use hagent in interactive mode</h1><div class="hc-meta"><a class="hc-meta-col" href="/help/en/cli/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg>Command line (hagent)</a><span>Updated December 4, 2026</span></div><div class="hc-md"><p>Run <code>hagent</code> on its own for interactive mode: type a request and press <code>Enter</code>, and the agent's thinking, tool calls and scene changes appear live in the terminal.</p>
 <h2 id="start-a-conversation">Start a conversation</h2>
 <ol class="hc-steps">
-<li>Run <code>hagent</code> in a terminal. It starts a new session by default.</li>
-<li>Type your request after the <code>›</code> prompt and press <code>Enter</code>.</li>
-<li>When the reply ends, the prompt comes back for your next message.</li>
+<li>Run <code>hagent</code> in a terminal. It starts a new session by default. The welcome panel at the top shows the version, current model, mode, working folder, tips and what's new in this version.</li>
+<li>Type your request after <code>❯</code> in the input box at the bottom and press <code>Enter</code>.</li>
+<li>Replies appear above the input box, which stays at the bottom so you can keep typing at any time.</li>
 </ol>
-<p>Tags before the prompt show the current state: <code>[Ask]</code> or <code>[Plan]</code> is the current mode, and a yellow image count shows how many images will go with your next message.</p>
-<div class="hc-callout is-tip"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>Tip</div><p>Pasted multi-line text is merged into one message. To add a line break yourself, type a backslash <code>\</code> at the end of the line and press <code>Enter</code>.</p></div>
+<p>The status bar under the input box shows the current mode, the Houdini connection and the reasoning effort. While a reply is running, the line above the input box shows what the agent is doing and how long it has taken. A yellow image count shows how many images will go with your next message.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Enter</code></td>
+<td>Send</td>
+</tr>
+<tr>
+<td><code>Ctrl+J</code></td>
+<td>New line (pasted multi-line text is kept as is and sent as one message)</td>
+</tr>
+<tr>
+<td><code>/</code> + <code>Tab</code></td>
+<td>Complete commands and skills, with a description next to each</td>
+</tr>
+<tr>
+<td><code>Shift+Tab</code></td>
+<td>Switch between Agent, Plan and Ask mode</td>
+</tr>
+<tr>
+<td><code>↑</code> / <code>↓</code></td>
+<td>Browse what you've typed in this run</td>
+</tr>
+</tbody>
+</table>
+<div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>Note</div><p>When output is redirected, input comes from a pipe, or the terminal has no color (<code>--no-color</code>, <code>NO_COLOR</code>), hagent uses plain line input instead: the prompt is <code>›</code>, and typing a backslash <code>\</code> at the end of a line before <code>Enter</code> adds a line break.</p></div>
 <p>Input that starts with <code>/</code> but whose first word isn't a known command (for example <code>/obj/geo1 why is this erroring</code>) is sent as a normal message, not treated as a command.</p>
 <h2 id="stop-a-reply-and-exit">Stop a reply and exit</h2>
 <table>
@@ -58,12 +89,24 @@
 </thead>
 <tbody>
 <tr>
+<td><code>Esc</code> (during a reply)</td>
+<td>Stops the current reply</td>
+</tr>
+<tr>
+<td><code>Ctrl+C</code> (with text in the input box)</td>
+<td>Clears the input box</td>
+</tr>
+<tr>
 <td><code>Ctrl+C</code> (during a reply)</td>
 <td>Stops the current reply; press again within 1.5 seconds to exit</td>
 </tr>
 <tr>
 <td><code>Ctrl+C</code> (when idle)</td>
 <td>Shows a hint; press again within 2 seconds to exit</td>
+</tr>
+<tr>
+<td><code>Ctrl+D</code> (empty input box)</td>
+<td>Exits</td>
 </tr>
 <tr>
 <td><code>/exit</code> (or <code>/quit</code>, <code>/q</code>)</td>
@@ -119,7 +162,7 @@
 </ul>
 <p>You can also attach images at startup with <code>--image path</code>, which can be repeated.</p>
 <h2 id="see-more-detail">See more detail</h2>
-<p>By default only a short summary of tool calls is shown. Type <code>/verbose</code>, or start with <code>-v</code>, to show the full thinking, tool result details and the code being run. Type <code>/verbose</code> again to hide them.</p>
+<p>By default only a short summary of tool calls is shown. Type <code>/verbose</code>, or start with <code>--verbose</code>, to show the full thinking, tool result details and the code being run. Type <code>/verbose</code> again to hide them.</p>
 <h2 id="undo-scene-changes">Undo scene changes</h2>
 <p>The agent's node changes can be undone just like in the desktop app:</p>
 <ul>

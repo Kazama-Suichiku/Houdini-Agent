@@ -277,6 +277,7 @@ def page(lang, title, body, nav, alt_path, cur_path, desc="", top_search=True, t
 <meta name="theme-color" content="#faf9f5" />
 <link rel="icon" href="/assets/favicon.svg?v={FAVICON_V}" type="image/svg+xml" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192" />
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 <script>try{{localStorage.setItem('ha_lang','{lang}')}}catch(e){{}}</script>
 <script src="/assets/boot.js"></script>
@@ -424,10 +425,14 @@ def build(out_dir=OUT):
     for f in ("help.css", "help.js"):
         shutil.copy2(ASSETS / f, out_dir / f)
 
+    indexed = []
+
     def write(path, text):
         p = out_dir / path.lstrip("/").removeprefix("help/") / "index.html"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
+        if 'content="noindex"' not in text:
+            indexed.append(path)
 
     notes = json.loads((REPO / "docs" / "release_notes.json").read_text(encoding="utf-8"))["releases"]
     (out_dir / "releases.json").write_text(json.dumps(notes[:3], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -532,7 +537,19 @@ def build(out_dir=OUT):
                 raise SystemExit("redirect would overwrite a real page: %s" % old)
             write(base(lang) + old, redirect_page(target, lang))
         (out_dir / ("search-%s.json" % lang)).write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    if out_dir == OUT:
+        write_sitemap(indexed)
     return pages
+
+
+def write_sitemap(help_paths):
+    """website/sitemap.xml：首页、下载页和帮助中心的全部正式页面（跳转页不收录），robots.txt 指向它。"""
+    urls = ["/", "/downloads/"] + sorted(set(help_paths))
+    body = "".join("  <url><loc>%s%s</loc></url>\n" % (SITE, esc(u)) for u in urls)
+    (REPO / "website" / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s</urlset>\n' % body,
+        encoding="utf-8")
 
 
 def more_help(lang):

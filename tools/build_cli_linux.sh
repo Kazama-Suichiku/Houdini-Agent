@@ -11,7 +11,8 @@
 # 兼容：glibc ≥ 2.28 的 x86_64 发行版（Rocky / RHEL 8+、Ubuntu 20.04+、Debian 11+）。
 #
 # 用法（任意 x86_64 Linux / WSL，需联网）：bash tools/build_cli_linux.sh [输出目录]
-# 构建用的临时文件放在 $HA_BUILD_TMP（默认 输出目录/.build），结束后删除。
+# 构建用的临时文件放在 $HA_BUILD_TMP（默认 /tmp 下的新目录），结束后删除；
+# uv 和独立 Python 缓存在 $HA_BUILD_CACHE（默认 ~/.cache/houdini-agent-build），第二次起不用再下载。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,19 +20,23 @@ VER="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 OUT="${1:-$ROOT/dist_installer}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
-TMP="${HA_BUILD_TMP:-$OUT/.build}"
+# 临时目录放在 Linux 自己的文件系统上：在 WSL 里往 /mnt/c 装 PySide6、numpy 这几万个小文件要慢好几倍
+TMP="${HA_BUILD_TMP:-$(mktemp -d -t hagent-cli-XXXXXX)}"
+# uv 与下载的独立 Python 跨次构建复用（uv 自己的包缓存默认也在 ~/.cache/uv）
+CACHE="${HA_BUILD_CACHE:-$HOME/.cache/houdini-agent-build}"
 PKG="$TMP/HoudiniAgent-CLI"
 PYVER="3.12"
-DEPS=(PySide6-Essentials requests trafilatura PyYAML Pillow numpy beautifulsoup4 cryptography)
+DEPS=(PySide6-Essentials requests trafilatura PyYAML Pillow numpy beautifulsoup4 cryptography prompt_toolkit wcwidth)
 
 rm -rf "$TMP"; mkdir -p "$PKG"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "==> [1/5] 准备独立 Python $PYVER（python-build-standalone，经 uv 下载）"
-python3 -m pip install -q --target "$TMP/uvpkg" --break-system-packages uv
-UV="$TMP/uvpkg/bin/uv"
-UV_PYTHON_INSTALL_DIR="$TMP/pythons" "$UV" python install "$PYVER" >/dev/null
-SRC_PY="$(find "$TMP/pythons" -maxdepth 1 -type d -name "cpython-$PYVER*-linux-x86_64-gnu" | head -1)"
+mkdir -p "$CACHE"
+UV="$CACHE/uvpkg/bin/uv"
+[ -x "$UV" ] || python3 -m pip install -q --target "$CACHE/uvpkg" --break-system-packages uv
+UV_PYTHON_INSTALL_DIR="$CACHE/pythons" "$UV" python install "$PYVER" >/dev/null
+SRC_PY="$(find "$CACHE/pythons" -maxdepth 1 -type d -name "cpython-$PYVER*-linux-x86_64-gnu" | sort -V | tail -1)"
 [ -n "$SRC_PY" ] || { echo "没有找到下载的 Python" >&2; exit 1; }
 cp -a "$SRC_PY" "$PKG/python"
 PY="$PKG/python/bin/python3"
@@ -92,7 +97,7 @@ chmod +x "$PKG/hagent" "$PKG/install.sh"
 
 echo "==> [5/5] 自检并打包"
 "$PKG/hagent" --version
-QT_QPA_PLATFORM=offscreen "$PY" -E -s -c "import sys; sys.path.insert(0, '$APP'); import houdini_agent.cli.app, houdini_agent.ui.controller, PySide6.QtWidgets; print('imports ok')"
+QT_QPA_PLATFORM=offscreen "$PKG/hagent" --self-test
 TGZ="$OUT/HoudiniAgent-CLI-$VER-linux-x64.tar.gz"
 tar -C "$TMP" -czf "$TGZ" HoudiniAgent-CLI
 echo "完成：$TGZ ($(du -h "$TGZ" | cut -f1))"

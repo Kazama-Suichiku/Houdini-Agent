@@ -37,9 +37,9 @@ hagent <子命令> [参数]            不经过 AI，直接和 Houdini 通信
 | `-y`, `--yes` | 自动同意执行前确认和计划；非交互模式下不加则一律拒绝 |
 | `--output text|json|stream-json` | 非交互模式的输出格式，默认 `text` |
 | `--wait-houdini <秒>` | 非交互模式：发消息前最多等 Houdini 连上多少秒；默认 Houdini 开着就等 15 秒 |
-| `-v`, `--verbose` | 显示思考全文、工具结果详情和执行的代码 |
+| `--verbose` | 显示思考全文、工具结果详情和执行的代码 |
 | `--no-color` | 不输出颜色 |
-| `--version` | 显示版本 |
+| `-v`, `--version` | 显示版本 |
 
 ## 子命令
 

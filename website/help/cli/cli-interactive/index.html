@@ -13,6 +13,7 @@
 <meta name="theme-color" content="#faf9f5" />
 <link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192" />
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 <script>try{localStorage.setItem('ha_lang','zh')}catch(e){}</script>
 <script src="/assets/boot.js"></script>
@@ -41,12 +42,42 @@
   <main class="hc-main"><article class="hc-page hc-article"><button class="hc-browse-btn" data-hc-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>浏览主题</button><div class="hc-search-wrap is-inline" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="搜索帮助文章…" autocomplete="off" aria-label="搜索帮助文章…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="没有找到相关文章，换个说法试试。" data-unit="条结果" data-searching="正在搜索…"></div></div><nav class="hc-crumbs" aria-label="breadcrumb"><a href="/help/">帮助中心</a><i>›</i><a href="/help/cli/">命令行版 hagent</a></nav><h1>在交互模式中使用 hagent</h1><div class="hc-meta"><a class="hc-meta-col" href="/help/cli/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg>命令行版 hagent</a><span>更新于 2026年12月4日</span></div><div class="hc-md"><p>直接运行 <code>hagent</code> 进入交互模式：输入要求、按 <code>Enter</code> 发送，Agent 的思考、工具调用和场景改动会实时显示在终端里。</p>
 <h2 id="开始对话">开始对话</h2>
 <ol class="hc-steps">
-<li>在终端运行 <code>hagent</code>。默认开一个新会话。</li>
-<li>在 <code>›</code> 提示符后输入你的要求，按 <code>Enter</code> 发送。</li>
-<li>回复结束后提示符重新出现，接着输入下一条。</li>
+<li>在终端运行 <code>hagent</code>。默认开一个新会话，顶部的欢迎面板显示版本、当前模型、模式、工作目录、上手提示和这个版本的新功能。</li>
+<li>在底部输入框的 <code>❯</code> 后输入你的要求，按 <code>Enter</code> 发送。</li>
+<li>回复显示在输入框上方，输入框一直留在最底下，随时可以接着输入。</li>
 </ol>
-<p>提示符前的标记表示当前状态：<code>[Ask]</code>、<code>[Plan]</code> 是当前模式，<code>[N 张图]</code> 是随下一条消息发送的图片数量。</p>
-<div class="hc-callout is-tip"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>提示</div><p>粘贴的多行文字会合并成一条消息发送。想手动换行，在行尾输入反斜杠 <code>\</code> 再按 <code>Enter</code>。</p></div>
+<p>输入框下方的状态栏显示当前模式、Houdini 连接状态和推理强度。回复进行中，输入框上方会显示 Agent 正在做什么和已用时间。<code>[N 张图]</code> 是随下一条消息发送的图片数量。</p>
+<table>
+<thead>
+<tr>
+<th>按键</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Enter</code></td>
+<td>发送</td>
+</tr>
+<tr>
+<td><code>Ctrl+J</code></td>
+<td>换行（粘贴的多行文字原样保留，作为一条消息发送）</td>
+</tr>
+<tr>
+<td><code>/</code> + <code>Tab</code></td>
+<td>补全命令和 Skill，候选旁边显示说明</td>
+</tr>
+<tr>
+<td><code>Shift+Tab</code></td>
+<td>在 Agent、Plan、Ask 三种模式之间切换</td>
+</tr>
+<tr>
+<td><code>↑</code> / <code>↓</code></td>
+<td>翻看本次输入过的内容</td>
+</tr>
+</tbody>
+</table>
+<div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>说明</div><p>输出被重定向、从管道读输入或终端不支持颜色（<code>--no-color</code>、<code>NO_COLOR</code>）时，hagent 改用逐行输入：提示符是 <code>›</code>，行尾输入反斜杠 <code>\</code> 再按 <code>Enter</code> 可以换行。</p></div>
 <p>以 <code>/</code> 开头、但第一个词不是已知命令的内容（例如 <code>/obj/geo1 里为什么报错</code>）会当作普通消息发出，不会被当成命令。</p>
 <h2 id="停止回复和退出">停止回复和退出</h2>
 <table>
@@ -58,12 +89,24 @@
 </thead>
 <tbody>
 <tr>
+<td><code>Esc</code>（回复进行中）</td>
+<td>停止当前回复</td>
+</tr>
+<tr>
+<td><code>Ctrl+C</code>（输入框里有文字）</td>
+<td>清空输入框</td>
+</tr>
+<tr>
 <td><code>Ctrl+C</code>（回复进行中）</td>
 <td>停止当前回复；1.5 秒内再按一次直接退出</td>
 </tr>
 <tr>
 <td><code>Ctrl+C</code>（空闲时）</td>
 <td>提示「再按一次 Ctrl+C 退出」，2 秒内再按一次退出</td>
+</tr>
+<tr>
+<td><code>Ctrl+D</code>（输入框为空）</td>
+<td>退出</td>
 </tr>
 <tr>
 <td><code>/exit</code>（或 <code>/quit</code>、<code>/q</code>）</td>
@@ -119,7 +162,7 @@
 </ul>
 <p>启动时也可以用 <code>--image 路径</code> 附图，参数可以重复。</p>
 <h2 id="看到更多细节">看到更多细节</h2>
-<p>默认只显示简要的工具调用过程。输入 <code>/verbose</code> 或启动时加 <code>-v</code>，会显示思考全文、工具结果详情和执行的代码，再输入一次 <code>/verbose</code> 隐藏。</p>
+<p>默认只显示简要的工具调用过程。输入 <code>/verbose</code> 或启动时加 <code>--verbose</code>，会显示思考全文、工具结果详情和执行的代码，再输入一次 <code>/verbose</code> 隐藏。</p>
 <h2 id="撤销场景改动">撤销场景改动</h2>
 <p>Agent 的节点改动和桌面版一样可以撤销：</p>
 <ul>

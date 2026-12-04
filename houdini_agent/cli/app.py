@@ -30,6 +30,37 @@ EPILOG = """常用：
 交互模式里输入 /help 查看全部命令。"""
 
 
+HELP_ROWS = [
+    ("对话", ""),
+    ("/clear", "开始新会话（旧的保留在列表里）"),
+    ("/sessions", "列出会话"), ("/resume [编号|ID]", "切换到以前的会话"),
+    ("/fork", "从这里分叉出新会话"), ("/rename <名字>", "重命名会话"), ("/delete [编号]", "删除会话"),
+    ("/regenerate", "重新生成最后一条回复"), ("/continue", "让它接着写"),
+    ("/rewind [n]", "回到倒数第 n 条你的消息之前（场景改动一起撤回）"),
+    ("/queue <消息>", "运行中排队，这轮结束后再发"), ("/stop", "停止当前回复（同 Ctrl+C）"),
+    ("/find <文字>", "在当前会话里查找"), ("/copy [n]", "复制倒数第 n 条回复"), ("/export", "导出对话"),
+    ("模式与模型", ""),
+    ("/agent /ask /plan [消息]", "切换模式（可顺带发消息）"),
+    ("/provider [名字]", "查看 / 切换供应商"), ("/model [名字]", "查看 / 切换模型"),
+    ("/effort [强度]", "推理强度"), ("/login [codex|claude|antigravity]", "订阅账号登录"),
+    ("/logout", "退出订阅登录"), ("/key [供应商]", "填写 API Key（meshy 也可以）"),
+    ("场景", ""),
+    ("/houdini", "Houdini 实例：列表 / use <编号> / launch / refresh"),
+    ("/keep [#id|all]", "保留节点改动"), ("/undo [#id|all]", "撤销节点改动"),
+    ("/image <路径>", "给下一条消息附图"), ("/paste", "附剪贴板里的图片"), ("/images clear", "清空附图"),
+    ("/init", "分析场景，写项目说明"), ("/recap", "一句话总结进度"),
+    ("工具与资料", ""),
+    ("/skills", "列出 Skill；/<skill名> [要求] 直接按 Skill 做"),
+    ("/memory [on|off]", "长期记忆"), ("/permissions [on|off]", "执行前确认"),
+    ("/yes [on|off]", "本次运行自动同意确认（命令行专用）"),
+    ("/tasks", "后台任务"), ("/library", "Meshy 资产库"), ("/meshy", "Meshy 账号与余额"),
+    ("/watch", "定时任务"), ("/context", "上下文与 Token 用量"), ("/compact", "压缩上下文"),
+    ("其它", ""),
+    ("/status", "版本、模型、连接、设置"), ("/lang zh|en", "界面语言"), ("/verbose", "显示 / 隐藏细节"), ("/release-notes", "这个版本的更新日志"),
+    ("/update", "检查新版本"), ("/feedback <内容>", "发送反馈"), ("/exit", "退出"),
+]
+
+
 # --------------------------------------------------------------------------------------
 # 参数
 # --------------------------------------------------------------------------------------
@@ -52,9 +83,10 @@ def build_parser():
                     help="非交互模式的输出格式")
     ap.add_argument("--wait-houdini", type=float, default=None, metavar="秒",
                     help="非交互模式：发消息前最多等 Houdini 连上多少秒（默认：Houdini 开着就等 15 秒）")
-    ap.add_argument("-v", "--verbose", action="store_true", help="显示思考全文、工具结果详情和执行的代码")
+    ap.add_argument("-v", "--version", action="store_true", help="显示版本")
+    ap.add_argument("--verbose", action="store_true", help="显示思考全文、工具结果详情和执行的代码")
     ap.add_argument("--no-color", action="store_true", help="不输出颜色")
-    ap.add_argument("--version", action="store_true", help="显示版本")
+    ap.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)   # 构建脚本检查打包产物
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("instances", help="列出在线的 Houdini 实例（JSON）")
     sub.add_parser("context", help="当前场景上下文（JSON）")
@@ -80,12 +112,31 @@ def app_version():
         return "?"
 
 
+def self_test():
+    """导入所有按需加载的模块并确认插件都在：打包漏掉依赖时在构建阶段就失败，而不是用户一打开就崩。"""
+    from houdini_agent import plugins
+    from houdini_agent.ui import controller  # noqa: F401
+    from . import direct, tui  # noqa: F401
+    found = [p.id for p in plugins.all_plugins()]
+    if "unreal" not in found:
+        print("plugins missing: %r" % found)
+        return 1
+    broken = [p.id for p in plugins.all_plugins() if p.tools and plugins.tool_module(p.id) is None]
+    if broken:
+        print("plugin tools failed to load: %r" % broken)
+        return 1
+    print("imports ok")
+    return 0
+
+
 def main(argv=None):
     a = build_parser().parse_args(argv)
     term.setup_console(color=False if a.no_color else None)
     if a.version:
         print("Houdini Agent CLI %s" % app_version())
         return 0
+    if a.self_test:
+        return self_test()
     if a.cmd:
         from . import direct
         return direct.run(a)
@@ -121,10 +172,23 @@ class App:
         self.inbox = []
         self.go = False
         self.eof_seen = False
+        self.tui = None              # 交互终端里的底部输入框（tui.PromptUI）
+        self._partial = ""           # 输入框模式下还没凑满一行的输出
+        self._run_since = time.monotonic()
 
     # ---------------- 输出 ----------------
     def out(self, text="", end="\n"):
         if self.batch and self.a.output != "text":
+            return
+        if self.tui is not None:
+            # 输入框常驻底部，回复写在它上方：只能整行输出，半行先攒着
+            buf = self._partial + text + end
+            head, sep, self._partial = buf.rpartition("\n")
+            if sep:
+                # 输入框运行时 Windows 控制台关掉了「换行自动回到行首」：每行显式回车
+                sys.stdout.write(head.replace("\r\n", "\n").replace("\n", "\r\n") + "\r\n")
+                sys.stdout.flush()
+            self.mid_line = bool(self._partial)
             return
         if self.prompt_shown:
             sys.stdout.write("\r\x1b[K" if term._COLOR else "\n")
@@ -134,11 +198,22 @@ class App:
         self.mid_line = not (text + end).endswith("\n")
 
     def note(self, text, style="gray"):
+        line = c("  " + text, style)
+        if self.tui is not None and self._partial:
+            # 正文还有半行没写出去：提示先插在上面，那半行留着接着写，不把一句话截成两段
+            sys.stdout.write(line + "\r\n")
+            sys.stdout.flush()
+            return
         if self.mid_line:
             self.out("")
-        self.out(c("  " + text, style))
+        self.out(line)
 
     def show_prompt(self):
+        if self.tui is not None:
+            if self.mid_line:
+                self.out("")
+            self.tui.refresh()
+            return
         if self.batch or self.scripted or self.prompt_shown:
             return
         if self.mid_line:
@@ -203,16 +278,89 @@ class App:
         QTimer.singleShot(0, self.coord.start)
         if self.batch:
             self.qt.aboutToQuit.connect(self._batch_finish)
-        else:
-            from .term import LineReader
-            self.reader = LineReader(self._line_from_thread, self._eof_from_thread, merge_paste=not self.scripted)
-            self._line_sig.connect(self._on_input)
-            self._eof_sig.connect(self._on_eof)
-            self.reader.start()
-            self.show_prompt()
+        elif self.scripted or not self._start_tui():
+            self._start_line_reader()
         code = self.qt.exec()
         self._shutdown()
         return self.exit_code or code
+
+    def _start_line_reader(self):
+        from .term import LineReader
+        self.reader = LineReader(self._line_from_thread, self._eof_from_thread, merge_paste=not self.scripted)
+        self._line_sig.connect(self._on_input)
+        self._eof_sig.connect(self._on_eof)
+        self.reader.start()
+        self.show_prompt()
+
+    def _start_tui(self):
+        try:
+            from . import tui
+            if not (term._COLOR and tui.can_use()):
+                return False
+            self.tui = tui.PromptUI(self, self._post)
+            self.tui.start()
+            return True
+        except Exception as e:
+            self.tui = None
+            self.note("输入框启动失败，改用逐行输入：%s" % e, "yellow")
+            return False
+
+    def _post(self, fn, *args):
+        """从输入框线程把调用投递回主线程（Qt 事件循环）。"""
+        self._call_sig.emit((fn, args))
+
+    # ---------------- 输入框要的状态与回调（tui.PromptUI 调用） ----------------
+    def status(self):
+        ctl = self.ctl
+        coord = getattr(self, "coord", None)
+        ok = bool(coord and coord.connected)
+        label = "Houdini 已连接"
+        if ok:
+            try:
+                label = (ctl.inspectorState() or {}).get("instanceLabel") or label
+            except Exception:
+                pass
+        try:
+            effort = ctl._current_effort()
+        except Exception:
+            effort = ""
+        return {"running": bool(ctl._running), "since": self._run_since, "activity": self.renderer.activity,
+                "mode": ctl._mode, "images": len(ctl._pending_images), "houdini_ok": ok,
+                "houdini": label if ok else "Houdini 未连接", "effort": effort, "yes": self.auto_yes}
+
+    def commands(self):
+        if not hasattr(self, "_cmd_cache"):
+            out = []
+            for k, v in HELP_ROWS:
+                for tok in k.split():
+                    if tok.startswith("/") and v:
+                        out.append((tok, v))
+            try:
+                out += [(r["cmd"], r["desc"]) for r in self.ctl._slash_table() if r["kind"] == "skill"]
+            except Exception:
+                pass
+            self._cmd_cache = out
+        return self._cmd_cache
+
+    def on_mode(self, m):
+        if self.ctl.setMode(m):
+            self.tui.refresh()
+
+    def on_stop(self):
+        if self.ctl._running:
+            self.ctl.stop()
+            self.note("正在停止…", "yellow")
+
+    def on_sigint(self):
+        self._on_sigint()
+
+    def on_eof(self):
+        self.quit()
+
+    def on_line_error(self, msg):
+        self.tui = None
+        self.note("输入框出错，改用逐行输入：%s" % msg, "yellow")
+        self._start_line_reader()
 
     def _quiet_internal_prints(self):
         """桌面版内部的调试 print 写进日志文件，不刷到终端里（-v 时照常显示）。"""
@@ -242,7 +390,10 @@ class App:
         class _Relay(QObject):
             line = Signal(str)
             eof = Signal()
+            call = Signal(object)
         self._relay = _Relay()
+        self._call_sig = self._relay.call
+        self._call_sig.connect(lambda fa: fa[0](*fa[1]))
         self._line_sig = self._relay.line
         self._eof_sig = self._relay.eof
         ctl = self.ctl
@@ -326,9 +477,19 @@ class App:
             return
         ctl = self.ctl
         s = ctl._sessions[ctl._active]
-        self.out(c("Houdini Agent", "accent", "bold") + c(" CLI %s" % app_version(), "gray"))
-        self.out(c("  %s · %s · %s 模式 · 会话 %s" % (ctl._get_provider_label(), ctl._model_name, ctl._mode, s["id"]), "gray"))
-        self.out(c("  /help 看命令 · Ctrl+C 停止回复 · 连按两次 Ctrl+C 或 /exit 退出", "gray"))
+        from . import tui
+        if not self.scripted and term._COLOR and tui.can_use():
+            others = [x for i, x in enumerate(ctl._sessions) if i != ctl._active and (x.get("rows") or x.get("history"))]
+            for ln in tui.welcome({
+                    "version": app_version(), "greeting": "欢迎回来！" if others else "欢迎使用 Houdini Agent",
+                    "model": ctl._model_name, "provider": ctl._get_provider_label(), "mode": ctl._mode,
+                    "sid": s["id"], "cwd": os.getcwd(),
+                    "session": s.get("title") if self._replay else ""}):
+                self.out(ln)
+        else:
+            self.out(c("Houdini Agent", "accent", "bold") + c(" CLI %s" % app_version(), "gray"))
+            self.out(c("  %s · %s · %s 模式 · 会话 %s" % (ctl._get_provider_label(), ctl._model_name, ctl._mode, s["id"]), "gray"))
+            self.out(c("  /help 看命令 · Ctrl+C 停止回复 · 连按两次 Ctrl+C 或 /exit 退出", "gray"))
         if self._replay:
             self.renderer.reset(self.bridge._all_rows(), replay=True)
         else:
@@ -374,6 +535,8 @@ class App:
         running = bool(self.ctl._running)
         self.renderer.running = running
         if running:
+            if not getattr(self, "_was_running", False):
+                self._run_since = time.monotonic()
             self._was_running = True
             return
         # 切换会话等也会发 runningChanged：只有真跑过一轮才算「一轮结束」
@@ -437,9 +600,15 @@ class App:
         self.prompt_shown = False
         self.mid_line = False
         if self.cur is not None:
+            if self.tui is not None:
+                shown = "•" * min(len(text.strip()), 12) if self.tui.secret else text.strip()
+                self.out(c("  ❯ ", "yellow") + c(shown or "（回车）", "gray"))
             self._answer(text)
             return
         t = text.strip()
+        if self.tui is not None and t and self.is_command(t):
+            self.out("")
+            self.out(c("❯ ", "accent", "bold") + c(t, "bold"))
         if not t:
             if not self.ctl._running:
                 self.show_prompt()
@@ -459,8 +628,12 @@ class App:
         if ctl._running:
             ok = ctl.send(text)
             if ok:
+                if self.tui is not None:
+                    self.out(c("❯ ", "accent", "bold") + c(text, "bold"))
                 self.note("↳ 已插入，模型下一步会读到（想等这轮结束再发，用 /queue）")
             return ok
+        if self.tui is not None:
+            return ctl.send(text)      # 输入框提交后自己擦掉，回显交给对话行
         self.renderer.skip_user.add(text)
         ok = ctl.send(text)
         if not ok:
@@ -486,7 +659,8 @@ class App:
             self.quit()
             return
         self.last_sigint = now
-        self.out("")
+        if self.tui is None:
+            self.out("")
         self.note("再按一次 Ctrl+C 退出（或输入 /exit）")
         self.show_prompt()
 
@@ -506,7 +680,9 @@ class App:
             ctl._save_all(flush=True)
         except Exception:
             pass
-        if not self.batch:
+        if self._partial:
+            self.out("")
+        if not self.batch and self.tui is None:
             sys.stdout.write("\n")
             sys.stdout.flush()
 
@@ -527,6 +703,9 @@ class App:
             self._next_question()
 
     def _next_question(self):
+        if self.tui is not None:
+            self.tui.ask = None
+            self.tui.secret = False
         if not self.pending:
             self.cur = None
             if not self.ctl._running:
@@ -564,6 +743,11 @@ class App:
             self._ask_line(d.get("hint") or "输入编号（回车取消）：")
 
     def _ask_line(self, text):
+        if self.tui is not None:
+            self.tui.ask = text
+            self.tui.secret = self.cur is not None and self.cur[0] == "apikey"
+            self.tui.refresh()
+            return
         sys.stdout.write("  " + c(text, "yellow") + " ")
         sys.stdout.flush()
         self.mid_line = True
@@ -634,7 +818,7 @@ class App:
             else:
                 ctl.cancelDialogConfirm(d["token"])
         elif kind == "apikey":
-            if term._COLOR:
+            if term._COLOR and self.tui is None:
                 sys.stdout.write("\x1b[1A\x1b[2K")
                 sys.stdout.flush()
             if t:
@@ -782,37 +966,8 @@ class App:
             self.send(r["send"])
 
     def cmd_help(self, arg):
-        rows = [
-            ("对话", ""),
-            ("/clear", "开始新会话（旧的保留在列表里）"),
-            ("/sessions", "列出会话"), ("/resume [编号|ID]", "切换到以前的会话"),
-            ("/fork", "从这里分叉出新会话"), ("/rename <名字>", "重命名会话"), ("/delete [编号]", "删除会话"),
-            ("/regenerate", "重新生成最后一条回复"), ("/continue", "让它接着写"),
-            ("/rewind [n]", "回到倒数第 n 条你的消息之前（场景改动一起撤回）"),
-            ("/queue <消息>", "运行中排队，这轮结束后再发"), ("/stop", "停止当前回复（同 Ctrl+C）"),
-            ("/find <文字>", "在当前会话里查找"), ("/copy [n]", "复制倒数第 n 条回复"), ("/export", "导出对话"),
-            ("模式与模型", ""),
-            ("/agent /ask /plan [消息]", "切换模式（可顺带发消息）"),
-            ("/provider [名字]", "查看 / 切换供应商"), ("/model [名字]", "查看 / 切换模型"),
-            ("/effort [强度]", "推理强度"), ("/login [codex|claude|antigravity]", "订阅账号登录"),
-            ("/logout", "退出订阅登录"), ("/key [供应商]", "填写 API Key（meshy 也可以）"),
-            ("场景", ""),
-            ("/houdini", "Houdini 实例：列表 / use <编号> / launch / refresh"),
-            ("/keep [#id|all]", "保留节点改动"), ("/undo [#id|all]", "撤销节点改动"),
-            ("/image <路径>", "给下一条消息附图"), ("/paste", "附剪贴板里的图片"), ("/images clear", "清空附图"),
-            ("/init", "分析场景，写项目说明"), ("/recap", "一句话总结进度"),
-            ("工具与资料", ""),
-            ("/skills", "列出 Skill；/<skill名> [要求] 直接按 Skill 做"),
-            ("/memory [on|off]", "长期记忆"), ("/permissions [on|off]", "执行前确认"),
-            ("/yes [on|off]", "本次运行自动同意确认（命令行专用）"),
-            ("/tasks", "后台任务"), ("/library", "Meshy 资产库"), ("/meshy", "Meshy 账号与余额"),
-            ("/watch", "定时任务"), ("/context", "上下文与 Token 用量"), ("/compact", "压缩上下文"),
-            ("其它", ""),
-            ("/status", "版本、模型、连接、设置"), ("/lang zh|en", "界面语言"), ("/verbose", "显示 / 隐藏细节"),
-            ("/update", "检查新版本"), ("/feedback <内容>", "发送反馈"), ("/exit", "退出"),
-        ]
-        for k, v in rows:
-            self.out(c("  " + k, "bold") if not v else "    %s  %s" % (c(k.ljust(30), "accent"), v))
+        for k, v in HELP_ROWS:
+            self.out(c("  " + k, "bold") if not v else "    %s  %s" % (c(term.ljust(k, 30), "accent"), v))
 
     def cmd_exit(self, arg):
         self.quit()
@@ -965,7 +1120,7 @@ class App:
                     if low in ln.lower():
                         hits += 1
                         who = "你" if r.get("type") == "user" else "Agent"
-                        self.out("  %s %s" % (c(who.ljust(5), "gray"), clip(ln.strip(), 120)))
+                        self.out("  %s %s" % (c(term.ljust(who, 5), "gray"), clip(ln.strip(), 120)))
         self.note("找到 %d 处" % hits)
 
     def cmd_copy(self, arg):
@@ -1159,7 +1314,7 @@ class App:
         rows = self.ctl._slash_table()
         skills = [r for r in rows if r["kind"] == "skill"]
         for r in skills:
-            self.out("  %s %s" % (c(r["cmd"].ljust(26), "accent"), r["desc"]))
+            self.out("  %s %s" % (c(term.ljust(r["cmd"], 26), "accent"), r["desc"]))
         self.note("共 %d 个；/<skill名> [要求] 按它来做" % len(skills))
 
     def cmd_memory(self, arg):
@@ -1260,7 +1415,22 @@ class App:
             ("会话目录", str(ctl._cache_dir or "")),
         ]
         for k, v in lines:
-            self.out("  %s %s" % (c(k.ljust(8), "gray"), v))
+            self.out("  %s %s" % (c(term.ljust(k, 9), "gray"), v))
+
+    def cmd_release_notes(self, arg):
+        from houdini_agent.utils import release_notes
+        ver = arg or app_version()
+        rel = next((r for r in release_notes.load("zh") if r["version"] == ver), None)
+        if rel is None:
+            self.note("没有 %s 的更新日志" % ver, "red")
+            return
+        self.out(c("  v%s · %s" % (rel["version"], rel["date"]), "accent", "bold"))
+        for key, label in (("added", "新增"), ("improved", "改进"), ("fixed", "修复")):
+            if rel[key]:
+                self.out(c("  " + label, "bold"))
+                for x in rel[key]:
+                    self.out("    · " + x)
+        self.note("完整历史：https://houdini-agent.com/help/release-notes/")
 
     def cmd_lang(self, arg):
         if arg in ("zh", "en"):

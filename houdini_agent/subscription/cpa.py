@@ -540,6 +540,11 @@ class CPAManager:
             "    - %s" % q(st["key"]),
             "oauth:",
             "  auth-dir: %s" % q(self.auth_dir.as_posix()),
+            # CPA 默认把 Claude OAuth 请求伪装成 Claude Code（注入它的系统提示等），与我们自己的
+            # 长系统提示冲突，模型会在正文里吐出思考片段和乱码（�、标签残片、日文）。
+            "  providers:",
+            "    claude:",
+            "      disable-claude-cloak-mode: true",
             # 通常只有一个账号：上游偶发断流（empty_stream / 5xx）时 CPA 默认把它冷却 60 秒，
             # 期间所有请求本地直接 503 "no auth available"。关掉临时错误冷却，改为原地重试。
             # 配额（429）冷却保留——那是真的用完了。

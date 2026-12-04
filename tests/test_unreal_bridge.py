@@ -147,7 +147,8 @@ def test_tool_registration_split():
     # App 侧自己处理的：状态 / 启动 / 插件开关 / C++（UE 侧只给它们提供 project_info、code_* 这些内部调用）
     app_only = {"ue_status", "ue_setup", "ue_list_plugins", "ue_set_plugins", "ue_cpp_info", "ue_cpp_new_class",
                 "ue_cpp_build", "ue_cpp_restore"}
-    internal = {"ue_project_info", "ue_code_class_info", "ue_code_live_status", "ue_code_live_compile"}
+    internal = {"ue_project_info", "ue_code_class_info", "ue_code_live_status", "ue_code_live_compile",
+                "ue_trim_memory"}   # 内存保护用，不给模型
     assert {"ue_" + n for n in ue_side} - internal == ue - app_only
 
 

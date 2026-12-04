@@ -133,6 +133,20 @@ def test_announce_detection():
     assert not tg.announces_without_acting("需要我继续做 u5 吗")
 
 
+def test_list_of_choices_is_a_question_not_an_announcement():
+    # 实际误判：选项里的“我会用后台进程分块跑”被当成宣布下一步，模型被催着自己挑了一项做
+    choice = ("你先看看。看完告诉我先做哪件：\n\n- 查黄带、棕色裸地这些地表问题；\n"
+              "- 把 Houdini 里改好的内容导出到 UE（我会用后台进程分块跑，Houdini 不用开）。")
+    assert not tg.announces_without_acting(choice)
+    assert not tg.announces_without_acting(choice.replace("：\n\n", "：\n"))   # 引导句与列表同一段
+    assert not tg.announces_without_acting("两种做法：\n1. 先烘焙\n2. 直接导出\n\n你想用哪种")
+    # 引导句本身在宣布、列表是步骤：仍然要提醒
+    assert tg.announces_without_acting("接下来我将：\n- 建地形\n- 散树")
+    assert tg.announces_without_acting("地形好了。\n\n下一步我会做这些：\n\n1. 散树\n2. 加河流")
+    # 列表汇报结果：不提醒
+    assert not tg.announces_without_acting("完成了：\n- 地形 4 个节点\n- 散布 1200 棵树")
+
+
 def test_nudge_priority_and_background_note():
     m = tg.nudge_message("好的", pending_plan=["u4 散布"], pending_todos=["x"])
     assert "u4 散布" in m and "update_plan_step" in m

@@ -69,6 +69,7 @@
 | `/status` | 版本、模型、推理强度、模式、Houdini 连接、场景、会话目录等；别名 `/settings`、`/config` |
 | `/lang zh|en` | 界面语言 |
 | `/verbose` | 显示 / 隐藏思考全文、工具结果和执行的代码 |
+| `/release-notes [版本]` | 查看这个版本（或指定版本）的更新日志 |
 | `/update` | 检查新版本 |
 | `/feedback <内容>` | 发送反馈 |
 | `/exit` | 退出；别名 `/quit`、`/q` |

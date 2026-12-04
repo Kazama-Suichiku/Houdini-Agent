@@ -2,6 +2,19 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复。",
   "releases": [
     {
+      "version": "3.0.1", "date": "2026-12-04",
+      "improved": [
+        {"zh": "命令行版 hagent 的交互界面重做：启动时的欢迎面板显示版本、模型、工作目录、上手提示和新功能；输入框常驻在底部，回复在上方流式显示，运行中能看到 Agent 正在做什么和用时；状态栏显示模式、Houdini 连接和推理强度；输入 / 弹出命令和 Skill 补全，Shift+Tab 切换模式，Esc 停止回复。", "en": "Redesigned interactive mode for the hagent CLI: a welcome panel with the version, model, working folder, tips and what's new; an input box that stays at the bottom while replies stream above it, with a live line showing what the agent is doing and for how long; a status bar with the mode, Houdini connection and reasoning effort; command and skill completion when you type /, Shift+Tab to switch modes and Esc to stop a reply."},
+        {"zh": "hagent -v 改为显示版本（与 --version 相同），显示细节改用 --verbose；新增 /release-notes 命令查看更新日志。", "en": "hagent -v now shows the version (same as --version); use --verbose for details. New /release-notes command shows the release notes."}
+      ],
+      "fixed": [
+        {"zh": "3.0.0 的安装包漏装了插件目录：桌面版和命令行版都用不了 Unreal 插件，命令行启动时还会刷出一串插件加载失败的提示。", "en": "The 3.0.0 packages were missing the plugins folder, so the Unreal plugin didn't work in the desktop app or the CLI, and the CLI printed plugin loading errors at startup."},
+        {"zh": "用 Claude 订阅登录时，回复里偶尔混进英文思考片段、标签残片和乱码字符。", "en": "With a Claude subscription, replies sometimes contained stray English thinking, tag fragments and garbled characters."},
+        {"zh": "Agent 用列表让你选下一步做什么时，有时会被误判成“只说不做”，没等你回答就自己挑一项开始做。", "en": "When the agent ended its reply by listing options for you to choose from, it was sometimes treated as stalling and went ahead with one of them without waiting for your answer."},
+        {"zh": "内存保护会在页面文件还能自动扩大时就提前拒绝 Houdini / UE 申请内存，导致它们在内存其实够用时崩溃；现在把页面文件可扩大的部分也算进去。内存真正吃紧时，会先让 UE 回收一次内存并提醒先保存，而不是直接撞上限。", "en": "The memory guard could refuse Houdini and UE memory while the page file could still grow, crashing them when there was actually enough memory. It now counts the room the page file can grow into, and when memory really runs low it first has UE free unused memory and asks you to save, instead of going straight to the hard limit."}
+      ]
+    },
+    {
       "version": "3.0.0", "date": "2026-12-04",
       "added": [
         {"zh": "Unreal Engine 插件：Agent 像操作 Houdini 一样操作正在运行的 UE 编辑器，能摆 Actor、改材质和蓝图图表、做地形和 PCG、排 Sequencer、调 Niagara、新建并编译 C++ 类。带 16 份 UE Skill，做法都在 UE 5.5 和 5.7 里验证过。", "en": "Unreal Engine plugin: the agent drives a running UE editor the way it drives Houdini. It places actors, edits material and Blueprint graphs, builds landscapes and PCG, cuts Sequencer shots, tunes Niagara, and creates and compiles C++ classes. Comes with 16 UE skills, each verified in UE 5.5 and 5.7."},

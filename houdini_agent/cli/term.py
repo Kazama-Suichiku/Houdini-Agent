@@ -2,6 +2,7 @@
 """终端：UTF-8 / ANSI 颜色、宽度、行输入（读线程 + 粘贴合并 + Ctrl+C）。"""
 
 import os
+import re
 import shutil
 import sys
 import threading
@@ -35,6 +36,8 @@ def setup_console(color=None):
     _COLOR = bool(color)
 
 
+_ANSI = re.compile(chr(27) + r"\[[0-9;]*m")
+
 _CODES = {"dim": "2", "bold": "1", "italic": "3", "red": "31", "green": "32", "yellow": "33",
           "blue": "34", "magenta": "35", "cyan": "36", "gray": "90", "accent": "38;5;209"}
 
@@ -47,6 +50,19 @@ def c(text, *styles):
 
 def width():
     return max(40, min(shutil.get_terminal_size((100, 30)).columns, 160))
+
+
+def dwidth(s):
+    """终端里占的格数（中文等全角字符算两格，颜色转义不算）。"""
+    from wcwidth import wcswidth, wcwidth
+    s = _ANSI.sub("", str(s))
+    w = wcswidth(s)
+    return w if w >= 0 else sum(max(wcwidth(ch), 0) for ch in s)
+
+
+def ljust(s, n):
+    """按显示宽度左对齐（str.ljust 按字符数算，中文会错位）。"""
+    return s + " " * max(0, n - dwidth(s))
 
 
 def clip(text, n):

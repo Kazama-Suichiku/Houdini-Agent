@@ -37,9 +37,9 @@ hagent <subcommand> [arguments]   Talk to Houdini directly, without the AI
 | `-y`, `--yes` | Approve confirmations and plans automatically; without it, non-interactive runs deny them all |
 | `--output text|json|stream-json` | Output format for non-interactive runs; `text` by default |
 | `--wait-houdini <seconds>` | Non-interactive runs: how long to wait for Houdini to connect before sending; by default 15 seconds if Houdini is running |
-| `-v`, `--verbose` | Show the full thinking, tool result details and the code being run |
+| `--verbose` | Show the full thinking, tool result details and the code being run |
 | `--no-color` | No colored output |
-| `--version` | Show the version |
+| `-v`, `--version` | Show the version |
 
 ## Subcommands
 

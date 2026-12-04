@@ -32,6 +32,9 @@ def app_datas(with_web_ui=True):
     datas += datas_for("houdini_agent/houdini_package", "houdini_agent/houdini_package")
     # skills 的 SKILL.md 是运行时按 __file__ 读的纯数据，不会随模块进 PYZ。
     datas += datas_for("houdini_agent/skills", "houdini_agent/skills")
+    # 插件（Unreal 等）：加载器按 __file__ 扫描目录里的 plugin.json，插件自带的 skills、UE 插件源码和
+    # 预编译二进制也都按路径读取，整个目录必须以文件形式存在。
+    datas += datas_for("houdini_agent/plugins", "houdini_agent/plugins")
     # 帮助 › 更新日志读这份；运行时在 _MEIPASS/docs。
     datas += datas_for("docs/release_notes.json", "docs")
     datas += datas_for("houdini_agent/utils/mcp/node_inputs.json", "houdini_agent/utils/mcp")
@@ -74,6 +77,10 @@ def hidden_imports(qt_excludes):
         "houdini_agent.bridge.server",
         "houdini_agent.launcher.houdini_discovery",
         "houdini_agent.utils.mcp",
+        # lib/ 下的 prompt_toolkit / wcwidth 作为数据拷入，PyInstaller 不分析它们的 import，
+        # 它们用到的标准库要在这里点名（xml.dom 缺了命令行交互界面直接起不来）
+        "xml.dom.minidom", "xml.parsers.expat", "asyncio", "asyncio.windows_events", "concurrent.futures",
+        "codeop", "colorsys", "shlex", "dataclasses", "contextvars", "selectors", "queue", "textwrap",
     ]
     return [m for m in h if m not in qt_excludes]
 
@@ -81,6 +88,7 @@ def hidden_imports(qt_excludes):
 # 从产物里物理剔除未用 Qt 模块的 DLL / 资源 / qml / 语言包
 # （collect_data_files 的 Qt 通配会把所有模块拉进来，这里按名字过滤）。
 _STRIP = (
+    "/__pycache__/",
     # 前端源码与依赖只在开发机构建用（bridge_payload 整目录拷贝 houdini_agent 时会带上）
     "/ui_web/node_modules/", "/ui_web/src/", "/ui_web/package", "/ui_web/tsconfig", "/ui_web/vite.config",
     "/ui_web/index.html", "/ui_web/.gitignore", "/ui_web/protocol.md",

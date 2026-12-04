@@ -69,6 +69,7 @@ In hagent's interactive mode, commands that start with `/` manage sessions, mode
 | `/status` | Version, model, reasoning effort, mode, Houdini connection, scene, session folder and more; aliases `/settings`, `/config` |
 | `/lang zh|en` | Interface language |
 | `/verbose` | Show or hide the full thinking, tool results and the code being run |
+| `/release-notes [version]` | Show the release notes for this version (or the one given) |
 | `/update` | Check for a new version |
 | `/feedback <text>` | Send feedback |
 | `/exit` | Exit; aliases `/quit`, `/q` |

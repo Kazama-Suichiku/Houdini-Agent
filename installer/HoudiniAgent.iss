@@ -44,6 +44,9 @@ OutputBaseFilename=HoudiniAgent-Setup-{#AppVersion}
 SetupIconFile=..\assets\houdini-agent.ico
 Compression=lzma2/max
 SolidCompression=yes
+; 多线程 LZMA2（压缩在独立进程里按块并行），体积几乎不变、编译快数倍
+LZMAUseSeparateProcess=yes
+LZMANumBlockThreads=8
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible

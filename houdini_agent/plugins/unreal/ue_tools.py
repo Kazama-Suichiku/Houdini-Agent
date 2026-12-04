@@ -1059,6 +1059,16 @@ def _memory_refusal():
     return None
 
 
+def trim_memory(args, stop):
+    """App 的内存保护在系统内存吃紧时调用（不给模型用）：回收已经没人引用的对象
+    （旧着色器、导入中间数据、卸掉的分区里的 Actor）。内存紧张时也必须能跑，所以不做 _memory_refusal。"""
+    before = _process_gb()
+    unreal.SystemLibrary.collect_garbage()
+    after = _process_gb()
+    return _ok({"before_gb": round(before, 2) if before is not None else None,
+                "after_gb": round(after, 2) if after is not None else None})
+
+
 def execute_python(args, stop):
     code = str(args.get("code") or "")
     if not code.strip():
@@ -1168,7 +1178,7 @@ TOOLS = {
     "select_actors": select_actors, "list_assets": list_assets, "get_asset": get_asset,
     "import_files": import_files, "open_level": open_level, "save": save,
     "run_console_command": run_console_command, "capture_viewport": capture_viewport, "probe_pixel": probe_pixel,
-    "execute_python": execute_python,
+    "execute_python": execute_python, "trim_memory": trim_memory,
     **ue_material.TOOLS,
     **ue_blueprint.TOOLS,
     **ue_code.TOOLS,

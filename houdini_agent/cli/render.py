@@ -50,6 +50,7 @@ class Renderer:
         self.skip_user = set()           # 本终端自己发出的文字，不再回显
         self.running = False
         self.asked = set()               # 已经发起过交互的 cid / qid / 计划
+        self.activity = ""               # 输入框上方的状态：正在做什么
 
     # ---------------- 事件入口 ----------------
     def reset(self, rows, replay):
@@ -217,6 +218,8 @@ class Renderer:
             self.out("", end="")
         else:
             new = ""                      # 重新解析改了已输出的部分：不回头改，接着写后面的
+        if new and not settled:
+            self.activity = "正在回复…"
         if new:
             self.out(_prose_fmt(new, at_line_start=(not st.prose or st.prose.endswith("\n"))), end="")
             st.prose = text
@@ -233,6 +236,8 @@ class Renderer:
             state = r.get("state")
             name = r.get("name") or ""
             if state == "think":
+                if r.get("time") in ("", "…") and not history:
+                    self.activity = "思考中…"
                 if r.get("time") not in ("", "…") and n not in seen:
                     seen[n] = "done"
                     if history:
@@ -243,6 +248,8 @@ class Renderer:
                         self.out(c(indent(clip(r["detail"], 1200), "    "), "gray"))
                 continue
             if state == "run":
+                if not history:
+                    self.activity = "正在运行 %s…" % name
                 if n not in seen and (r.get("t0") or history):
                     seen[n] = "started"
                     self.out(c("  ● ", "accent") + c(name, "bold") + c(self._arg(r), "gray"))

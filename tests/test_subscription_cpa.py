@@ -108,6 +108,9 @@ def test_config_is_localhost_only_with_key_and_proxy(mgr, monkeypatch):
     assert 'secret-key: ""' in text and "disable-control-panel: true" in text
     assert json.dumps(mgr.auth_dir.as_posix()) in text
     assert 'proxy-url: "http://127.0.0.1:7890"' in text
+    # Claude Code 伪装会让订阅回复混入思考与乱码，必须关掉（v8 配置路径 oauth.providers.claude）
+    assert "oauth:\n  auth-dir:" in text
+    assert "\n  providers:\n    claude:\n      disable-claude-cloak-mode: true\n" in text
     # key / port persist across manager instances
     again = cpa.CPAManager(base=mgr.base)
     assert again.client_key() == mgr.client_key() and again.port == mgr.port

@@ -1,13 +1,13 @@
 {
-    "version": "3.0.0",
+    "version": "3.0.1",
     "description": "Houdini Agent command line (hagent): the AI agent for SideFX Houdini, in your terminal",
     "homepage": "https://houdini-agent.com",
     "license": "MIT",
     "notes": "Run 'hagent' to start. Docs: https://houdini-agent.com/help/cli/",
     "architecture": {
         "64bit": {
-            "url": "https://houdini-agent.com/download/HoudiniAgent-CLI-3.0.0-win64.zip",
-            "hash": "448f754f30a2d5ef6b68582ff79e2ba87192e1184f2a56276e2f43c85ad4164e"
+            "url": "https://houdini-agent.com/download/HoudiniAgent-CLI-3.0.1-win64.zip",
+            "hash": "795a8d3654d7f3c4872b716e295282d13eadde884f7e94e0736b4a65059a3d6f"
         }
     },
     "extract_dir": "hagent",

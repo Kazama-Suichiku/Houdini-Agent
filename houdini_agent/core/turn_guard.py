@@ -69,19 +69,49 @@ _ANNOUNCE = re.compile(
     r"(接下来|下一步|然后我|我(将|会|要|来|先|再|马上|现在)|让我|现在(开始|来|去|就)|马上(开始|就)|开始(创建|搭建|制作|编写|修复|处理|执行)"
     r"|let me|i'll|i will|i'm going to|next,? i|now i('ll| will)|going to)", re.I)
 _QUESTION = re.compile(r"[?？]|(吗|呢|是否|要不要|需不需要|还是|请确认|请告诉我|告诉我)[^。.!！]*$")
+# 列表前的引导句是在让用户挑选（“看完告诉我先做哪件：”），句中任意位置出现即可
+_CHOICE = re.compile(r"[?？]|告诉我|请确认|请选|选一|哪(个|件|种|一|些|条|样|项)|要不要|需不需要|是否|还是")
+_LIST_LINE = re.compile(r"^\s*([-*•·]|\d+[.)、]|[（(]?[a-zA-Z一二三四五六七八九十][)）.、])\s*")
+
+
+def _paragraphs(text: str) -> list:
+    t = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+    return [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]
 
 
 def _last_paragraph(text: str) -> str:
-    t = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
-    parts = [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]
+    parts = _paragraphs(text)
     return parts[-1] if parts else ""
+
+
+def _list_lead(parts: list) -> Optional[str]:
+    """回复以列表收尾时返回列表前的引导文字（可能为空串）；不是列表收尾返回 None。"""
+    lines = "\n\n".join(parts).splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines or not _LIST_LINE.match(lines[-1]):
+        return None
+    i = len(lines)
+    while i > 0 and (_LIST_LINE.match(lines[i - 1]) or not lines[i - 1].strip()
+                     or lines[i - 1].startswith((" ", "\t"))):   # 列表项、空行、续行
+        i -= 1
+    lead = [ln for ln in lines[:i] if ln.strip()]
+    return lead[-1].strip() if lead else ""
 
 
 def announces_without_acting(final_text: str) -> bool:
     """回复结尾在宣布要做什么，而不是在汇报结果或向用户提问。"""
-    tail = _last_paragraph(final_text)
+    parts = _paragraphs(final_text)
+    tail = parts[-1] if parts else ""
     if not tail or len(tail) > 600:
         return False
+    lead = _list_lead(parts)
+    if lead is not None:
+        # 以列表收尾：看列表前的引导句。是在请用户挑选就算提问；只有引导句本身在宣布下一步才算。
+        # 列表项里的说明（“我会用后台进程分块跑”）是选项内容，不是宣布。
+        if not lead or _CHOICE.search(lead):
+            return False
+        return bool(_ANNOUNCE.search(lead))
     if _QUESTION.search(tail):
         return False
     last_sentences = re.split(r"(?<=[。.!！])\s*", tail)
