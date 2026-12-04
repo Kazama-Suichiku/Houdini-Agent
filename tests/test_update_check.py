@@ -629,7 +629,8 @@ def test_swap_and_restore_round_trip(tmp_path):
     _fake_app(staged, "new")
     (app / "config").mkdir()
     (app / "config" / "settings.json").write_text("user")
-    assert "swap succeeded" in _run_swap_script(tmp_path, app, staged)
+    log = _run_swap_script(tmp_path, app, staged)
+    assert "swap succeeded" in log and "icon cache refreshed" in log and "icon refresh error" not in log
     assert (app / "_internal" / "VERSION").read_text() == "new"
     assert (app / "_update_bak" / "_internal" / "VERSION").read_text() == "old"
     assert "restored" in _run_swap_script(tmp_path, app, app / "_update_bak", mode="restore")

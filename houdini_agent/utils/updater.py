@@ -1386,7 +1386,9 @@ try {
 # of the old exe on the taskbar and shortcuts until it is told to refresh.
 if ($swapped -and $Mode -ne "patch") {
     try {
-        Start-Process -FilePath (Join-Path $env:SystemRoot "System32\ie4uinit.exe") -ArgumentList "-show" -WindowStyle Hidden -Wait
+        # SHCNE_ASSOCCHANGED: same notification Inno Setup sends with ChangesAssociations=yes
+        Add-Type -Namespace HA -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);'
+        [HA.Shell]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
         Log "icon cache refreshed"
     } catch {
         Log ("icon refresh error: " + $_.Exception.Message)
