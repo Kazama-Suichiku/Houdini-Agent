@@ -69,6 +69,17 @@ try {
             Write-Host "    (没有 $([IO.Path]::GetFileName($f))，跳过)" -ForegroundColor DarkYellow
         }
     }
+    # 应用内更新：全量包 + 增量补丁，传完再写 /download/latest.json（清单会核对线上文件大小，所以必须最后写）
+    foreach ($z in @("HoudiniAgent-App-$ver.zip", "HoudiniAgent-Patch-$ver.zip")) {
+        $f = Join-Path $Root "dist_installer\$z"
+        if (-not (Test-Path $f)) { throw "dist_installer 下没有 $z，请先构建" }
+        python $up $f $z
+        if ($LASTEXITCODE -ne 0) { throw "上传失败：$z" }
+    }
+    $rel = $notes.releases | Where-Object { $_.version -eq $ver } | Select-Object -First 1
+    $headline = @($rel.added + $rel.improved + $rel.fixed)[0].zh
+    python (Join-Path $Root "deploy\publish_manifest.py") $exe.FullName --notes $headline --name "v$ver"
+    if ($LASTEXITCODE -ne 0) { throw "写更新清单 latest.json 失败" }
 }
 finally {
     Remove-Item Env:HA_SSH_PASS -ErrorAction SilentlyContinue
