@@ -5,11 +5,11 @@ Run `hagent` on its own for interactive mode: type a request and press `Enter`, 
 
 ## Start a conversation
 
-1. Run `hagent` in a terminal. It starts a new session by default. The welcome panel at the top shows the version, current model, mode, working folder, tips and what's new in this version.
-2. Type your request after `❯` in the input box at the bottom and press `Enter`.
+1. Run `hagent` in a terminal. It starts a new session by default. The welcome screen at the top shows the logo, version, current model, mode, working folder, what's new in this version and tips.
+2. Type your request after `▸` in the input box at the bottom and press `Enter`.
 3. Replies appear above the input box, which stays at the bottom so you can keep typing at any time.
 
-The status bar under the input box shows the current mode, the Houdini connection and the reasoning effort. While a reply is running, the line above the input box shows what the agent is doing and how long it has taken. A yellow image count shows how many images will go with your next message.
+The status bar under the input box shows the current mode, the connected Houdini and open scene, and how full the context is (it's compacted automatically at 85%), with the model and reasoning effort on the right. While a reply is running, the line above the input box shows what the agent is doing and how long it has taken. `▣ N images` shows how many images will go with your next message.
 
 | Key | Action |
 |-----|--------|
@@ -20,7 +20,21 @@ The status bar under the input box shows the current mode, the Houdini connectio
 | `↑` / `↓` | Browse what you've typed in this run |
 
 > [!NOTE]
-> When output is redirected, input comes from a pipe, or the terminal has no color (`--no-color`, `NO_COLOR`), hagent uses plain line input instead: the prompt is `›`, and typing a backslash `\` at the end of a line before `Enter` adds a line break.
+> When output is redirected, input comes from a pipe, or the terminal has no color (`--no-color`, `NO_COLOR`), hagent uses plain line input instead: the prompt is `▸`, and typing a backslash `\` at the end of a line before `Enter` adds a line break.
+
+## Reading the output
+
+| What you see | Meaning |
+|--------------|---------|
+| A full-width shaded line starting with `▍` | Your message |
+| `∴ 思考 1.2s` | How long the agent thought and what about (`/verbose` shows all of it) |
+| `◇ tool  arguments` | The agent called a tool |
+| `╰ ✓` / `╰ ✕` | The tool succeeded / failed; `⊘` means a safety rule blocked it, `◷` means Houdini was busy |
+| A block with line numbers and green/red shading | The diff of a file or node-code edit: `+` added, `−` removed. The first 24 lines are shown; `/diff` shows all of it |
+| Lines starting with `+` / `−` / `~` | Scene changes: nodes created, nodes deleted, parameters changed (old → new). `/undo` reverts them, `/keep` keeps them |
+| `☰ 待办` | The agent's to-do list and progress |
+
+Headings, lists, tables and code blocks in replies are laid out properly, with syntax highlighting. When Python fails, the code that ran is shown under the result.
 
 Input that starts with `/` but whose first word isn't a known command (for example `/obj/geo1 why is this erroring`) is sent as a normal message, not treated as a command.
 

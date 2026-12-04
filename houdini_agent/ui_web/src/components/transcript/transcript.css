@@ -168,6 +168,20 @@
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .pr-detail.is-warn { border-color: color-mix(in srgb, var(--warn) 35%, var(--border)); }
+.pr-diff-stat { display: inline-flex; gap: 4px; font-family: var(--font-mono); font-size: var(--fs-xs); }
+.pr-diff-stat b { font-weight: 600; }
+.pr-diff-stat .is-add, .pr-diff-line.is-add .pr-diff-mark { color: var(--ok); }
+.pr-diff-stat .is-del, .pr-diff-line.is-del .pr-diff-mark { color: var(--danger); }
+.pr-diff { margin: 4px 0 8px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; background: var(--code-bg); }
+.pr-diff-path { padding: 6px 12px; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2); border-bottom: 1px solid var(--border); }
+.pr-diff-body { max-height: 360px; overflow: auto; padding: 4px 0; font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1.55; }
+.pr-diff-line { display: flex; min-width: max-content; padding-right: 12px; color: var(--text); }
+.pr-diff-line.is-add { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.pr-diff-line.is-del { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.pr-diff-line.is-gap { color: var(--text-muted); }
+.pr-diff-no { width: 4ch; flex: none; text-align: right; color: var(--text-muted); user-select: none; }
+.pr-diff-mark { width: 3ch; flex: none; text-align: center; user-select: none; }
+.pr-diff-text { white-space: pre; }
 .pr-shell { margin: 4px 0 8px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; background: var(--code-bg); }
 .pr-shell pre { margin: 0; padding: 10px 12px; font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1.55; overflow: auto; }
 .pr-shell-code { max-height: 300px; white-space: pre; color: var(--text); }

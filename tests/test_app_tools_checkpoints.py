@@ -186,3 +186,41 @@ def test_untitled_scene(tmp_path):
 
 def test_handle_ignores_other_tools(tmp_path):
     assert cp.handle(FakeCtx(tmp_path), "create_node", {}) is None
+
+
+class OpenCtx(FakeCtx):
+    def __init__(self, tmp, dirty):
+        super().__init__(tmp)
+        self.dirty = dirty
+
+    def app_houdini_python(self, code, timeout=None, undo_label=""):
+        if "hasUnsavedChanges" in code and "saveAsBackup" not in code:
+            self.calls.append(("state", code))
+            return {"success": True, "value": {"path": self.hip, "dirty": self.dirty}, "stdout": "", "error": ""}
+        if "_A[\"file\"]" in code and "hipFile.load" in code and "orig" not in code:
+            g = {}
+            exec(code.split("\n", 2)[0] + "\n" + code.split("\n", 2)[1], g)
+            self.calls.append(("open", g["_A"]["file"]))
+            return {"success": True, "value": {"hip_path": g["_A"]["file"], "nodes": 3}, "stdout": "", "error": ""}
+        return super().app_houdini_python(code, timeout, undo_label)
+
+
+def test_open_hip_checkpoints_unsaved_scene_first(tmp_path):
+    hip = tmp_path / "forest.hip"
+    hip.write_bytes(b"x")
+    ctx = OpenCtx(tmp_path, dirty=True)
+    res = cp.handle(ctx, "open_hip", {"file_path": str(hip)})
+    assert res["success"], res
+    kinds = [k for k, _ in ctx.calls if k != "path"]
+    assert kinds == ["state", "snapshot", "open"] and "检查点" in res["result"]
+    ctx2 = OpenCtx(tmp_path, dirty=False)
+    assert cp.handle(ctx2, "open_hip", {"file_path": str(hip)})["success"]
+    assert [k for k, _ in ctx2.calls] == ["state", "open"]
+
+
+def test_open_hip_rejects_bad_paths(tmp_path):
+    ctx = OpenCtx(tmp_path, dirty=False)
+    assert "不存在" in cp.handle(ctx, "open_hip", {"file_path": str(tmp_path / "no.hip")})["error"]
+    (tmp_path / "a.txt").write_text("x")
+    assert "只能打开" in cp.handle(ctx, "open_hip", {"file_path": str(tmp_path / "a.txt")})["error"]
+    assert ctx.calls == []

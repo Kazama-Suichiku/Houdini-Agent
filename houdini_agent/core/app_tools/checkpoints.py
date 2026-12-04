@@ -380,9 +380,17 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {
             "checkpoint_id": {"type": "string", "description": "list_checkpoints 返回的检查点 ID"},
         }, "required": ["checkpoint_id"]}}},
+    {"type": "function", "function": {
+        "name": "open_hip",
+        "description": "在当前连接的 Houdini 里打开一个 .hip / .hiplc / .hipnc 场景文件（替换当前场景）。"
+                       "当前场景有未保存的修改时，先自动存一份检查点（可用 restore_checkpoint 找回），不会弹保存对话框。"
+                       "只在用户要求打开某个文件时使用。",
+        "parameters": {"type": "object", "properties": {
+            "file_path": {"type": "string", "description": "场景文件的绝对路径"},
+        }, "required": ["file_path"]}}},
 ]
 READONLY = {"list_checkpoints"}
-CONFIRM = {"restore_checkpoint"}
+CONFIRM = {"restore_checkpoint", "open_hip"}
 DEFERRED: set = set()
 
 
@@ -447,7 +455,52 @@ def _restore(ctx, kw: dict) -> dict:
             % (cid, entry.get("time_str", ""), orig or "(未命名)", pre["entry"]["id"], pre["entry"]["id"])}
 
 
+_OPEN_CODE = r'''
+hou.hipFile.load(_A["file"], suppress_save_prompt=True, ignore_load_warnings=True)
+_result = {"hip_path": hou.hipFile.path(), "nodes": len(hou.node("/obj").children())}
+'''
+
+HIP_EXTS = (".hip", ".hiplc", ".hipnc")
+
+
+def _open_hip(ctx, kw: dict) -> dict:
+    raw = str(kw.get("file_path") or "").strip().strip('"')
+    if not raw:
+        return {"success": False, "error": "缺少 file_path"}
+    path = Path(os.path.expandvars(os.path.expanduser(raw)))
+    if path.suffix.lower() not in HIP_EXTS:
+        return {"success": False, "error": "只能打开 .hip / .hiplc / .hipnc 场景文件: %s" % raw}
+    if not path.is_file():
+        return {"success": False, "error": "文件不存在: %s" % path}
+    fn = getattr(ctx, "app_houdini_python", None)
+    if fn is None or not _connected(ctx):
+        return {"success": False, "error": "没有连接的 Houdini：先用 repair_houdini_connection 启动或连接 Houdini"}
+    st = fn("_result = {'path': hou.hipFile.path(), 'dirty': bool(hou.hipFile.hasUnsavedChanges())}", timeout=30)
+    if not isinstance(st, dict) or not st.get("success"):
+        return {"success": False, "error": "读取当前场景状态失败: %s" % (st or {}).get("error", ""),
+                "busy": bool((st or {}).get("busy"))}
+    cur = st.get("value") or {}
+    saved_note = ""
+    if cur.get("dirty"):
+        pre = save_checkpoint(ctx, tool_name="open_hip", turn_id="pre-open",
+                              note="打开 %s 前未保存的场景" % path.name)
+        if not pre.get("success"):
+            return {"success": False, "error": "当前场景有未保存的修改，存检查点失败，已中止打开: %s"
+                    % pre.get("error", "")}
+        saved_note = ("原场景 %s 有未保存的修改，已存为检查点 %s（list_checkpoints 在原场景下可见，"
+                      "restore_checkpoint 可找回）。" % (cur.get("path") or "untitled.hip", pre["entry"]["id"]))
+    res = fn(args_prelude({"file": str(path).replace("\\", "/")}) + _OPEN_CODE, timeout=600)
+    if not isinstance(res, dict) or not res.get("success"):
+        return {"success": False, "error": "打开失败: %s" % (res or {}).get("error", ""),
+                "busy": bool((res or {}).get("busy"))}
+    val = res.get("value") or {}
+    return {"success": True, "result": "已打开 %s（/obj 下 %s 个节点）。%s"
+            % (val.get("hip_path") or path, val.get("nodes", "?"), saved_note)}
+
+
 def handle(ctx, name: str, kw: dict):
+    if name == "open_hip":
+        return _open_hip(ctx, kw)
     if name == "list_checkpoints":
         return _list(ctx)
     if name == "restore_checkpoint":

@@ -54,7 +54,7 @@ def test_renderer_prose_tools_and_confirm():
         {"kind": "confirm", "cid": "c1", "name": "run_python", "arg": "print(1)", "state": "pending"},
     ]}
     text = _render([row])
-    assert "list_children(/obj)" in text
+    assert "◇ list_children  /obj" in text and "╰ ✓ /obj" in text
     assert "共 1 个节点" in text
     assert "ASK:confirm" in text
     # 同一个确认只问一次
@@ -89,3 +89,43 @@ def test_release_channel_manifests_match_version():
     assert mod.check(mod.version()) == []
     launcher = (root / "packaging" / "npm" / "bin" / "hagent.js").read_text(encoding="utf-8")
     assert "HoudiniAgent-CLI-${VERSION}-win64.zip" in launcher and ".sha256" in launcher
+
+
+def test_renderer_markdown_lines_and_tables():
+    md = "## 结果\n- 第一项 `box1`\n\n| 节点 | 状态 |\n|---|---|\n| /obj/geo1 | 正常 |\n| `/obj` | 空 |\n结束"
+    text = _render([{"index": 2, "type": "ai", "payload": {}, "blocks": [{"kind": "prose", "md": md}]}])
+    assert "结果" in text and "## " not in text
+    assert "• 第一项 box1" in text
+    assert "┌" in text and "│ /obj/geo1 │ 正常 │" in text and "│ /obj      │ 空   │" in text
+    assert text.rstrip().endswith("结束")
+
+
+def test_renderer_streams_prose_by_whole_lines():
+    term._COLOR = False
+    lines = []
+    r = Renderer(lambda t="", end="\n": lines.append(t), lambda k, d: None)
+    r.running = True
+    row = {"index": 5, "type": "ai", "payload": {}, "blocks": [{"kind": "prose", "md": "第一行\n第二"}]}
+    r.row(row)
+    assert lines[-1] == "第一行"                       # 没写完的半行先不输出
+    row["blocks"][0]["md"] = "第一行\n第二行写完了"
+    row["payload"]["done_ts"] = 1
+    r.running = False
+    r.row(row)
+    assert lines[-1] == "第二行写完了"
+
+
+def test_renderer_shows_diff_and_denials():
+    from houdini_agent.utils import textdiff
+    d = textdiff.unified("a\nb\nc\n", "a\nB\nc\n")
+    row = {"index": 3, "type": "ai", "payload": {}, "blocks": [
+        {"kind": "exec", "shells": [], "tools": [
+            {"state": "ok", "name": "edit_file", "arg": "x.py", "detail": "已修改 x.py",
+             "diff": {"path": "x.py", "text": d}},
+            {"state": "warn", "name": "execute_python", "arg": "hou.hipFile.load",
+             "detail": "⛔ 安全拦截: 禁止用 hou.hipFile 加载"},
+        ]}]}
+    text = _render([row])
+    assert "╭ x.py  +1 −1" in text
+    assert "   2 − b" in text and "   2 + B" in text
+    assert "⛔" not in text and "⊘ 已拦截 · 禁止用 hou.hipFile 加载" in text

@@ -39,6 +39,7 @@
 | 命令 | 作用 |
 |------|------|
 | `/houdini` | Houdini 实例列表；`/houdini use <编号>` 切换，`/houdini launch` 启动，`/houdini refresh` 刷新 |
+| `/diff [n]` | 完整显示最近 n 处文件 / 节点代码改动（默认 1） |
 | `/keep [#id|all]` | 保留节点改动 |
 | `/undo [#id|all]` | 撤销节点改动 |
 | `/image <路径>` | 给下一条消息附图；别名 `/img` |

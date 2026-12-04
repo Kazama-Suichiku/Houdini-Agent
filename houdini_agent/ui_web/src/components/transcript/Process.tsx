@@ -12,7 +12,8 @@ import { highlight } from "../markdown/highlight";
 import { fmtSecs, parseSecs } from "./util";
 
 type ThinkStep = { kind: "think"; text: string; preview: string; secs: number; open: boolean };
-type ToolStep = { kind: "tool"; name: string; arg: string; time: string; state: string; detail: string; t0: number; progress: string };
+type Diff = { path: string; text: string };
+type ToolStep = { kind: "tool"; name: string; arg: string; time: string; state: string; detail: string; t0: number; progress: string; diff: Diff | null };
 type ShellStep = { kind: "shell"; py: boolean; code: string; out: string; success: boolean };
 type Step = ThinkStep | ToolStep | ShellStep;
 
@@ -47,7 +48,7 @@ function collect(blocks: Block[]): Step[] {
             continue;
           }
         }
-        out.push({ kind: "tool", name: String(r.name || ""), arg: String(r.arg || ""), time: String(r.time || ""), state: String(r.state || "ok"), detail: String(r.detail || ""), t0: Number(r.t0) || 0, progress: String(r.progress || "") });
+        out.push({ kind: "tool", name: String(r.name || ""), arg: String(r.arg || ""), time: String(r.time || ""), state: String(r.state || "ok"), detail: String(r.detail || ""), t0: Number(r.t0) || 0, progress: String(r.progress || ""), diff: r.diff && r.diff.text ? { path: String(r.diff.path || ""), text: String(r.diff.text) } : null });
       }
       shells.forEach((s: any, i: number) => { if (!used.has(i)) out.push(shellStep(s)); });
     } else if (b.kind === "shell") {
@@ -124,11 +125,55 @@ function Elapsed({ since }: { since: number }) {
   return sec >= 3 ? <span className="pr-tool-time">{fmtSecs(sec, L)}</span> : null;
 }
 
+/** 文件 / 节点代码改动（textdiff.unified 的格式：「@@ 旧行,新行」分块，行首 空格/-/+） */
+function diffStats(text: string) {
+  let add = 0, del = 0;
+  for (const l of text.split("\n")) {
+    if (l.startsWith("+")) add++;
+    else if (l.startsWith("-")) del++;
+  }
+  return { add, del };
+}
+
+function DiffView({ diff }: { diff: Diff }) {
+  const rows: { cls: string; no: string; mark: string; text: string }[] = [];
+  let a = 0, b = 0;
+  for (const l of diff.text.split("\n")) {
+    if (l.startsWith("@@")) {
+      const m = /^@@ (\d+),(\d+)/.exec(l);
+      if (m) {
+        if (rows.length) rows.push({ cls: "is-gap", no: "", mark: "", text: "⋯" });
+        a = Number(m[1]); b = Number(m[2]);
+      } else rows.push({ cls: "is-gap", no: "", mark: "", text: l.slice(3) });
+      continue;
+    }
+    const tag = l.charAt(0), body = l.slice(1);
+    if (tag === "+") rows.push({ cls: "is-add", no: String(b++), mark: "+", text: body });
+    else if (tag === "-") rows.push({ cls: "is-del", no: String(a++), mark: "−", text: body });
+    else { rows.push({ cls: "", no: String(b), mark: "", text: body }); a++; b++; }
+  }
+  return (
+    <div className="pr-diff">
+      <div className="pr-diff-path">{diff.path}</div>
+      <div className="pr-diff-body">
+        {rows.map((r, i) => (
+          <div key={i} className={cx("pr-diff-line", r.cls)}>
+            <span className="pr-diff-no">{r.no}</span>
+            <span className="pr-diff-mark">{r.mark}</span>
+            <span className="pr-diff-text">{r.text || " "}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; active: boolean; live: boolean }) {
   const L = useLang();
   const [open, setOpen] = useState(false);
   const Icon = toolIcon(step.name);
-  const has = step.detail.trim().length > 0;
+  const has = step.detail.trim().length > 0 || !!step.diff;
+  const ds = step.diff ? diffStats(step.diff.text) : null;
   const running = step.state === "run" && live;
   // 被停止：执行中被打断，或回复已结束但工具没回结果
   const stale = step.state === "stopped" || (step.state === "run" && !live);
@@ -143,6 +188,7 @@ const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; 
           <span className={cx("pr-tool-name", running && "shimmer-text")}>{step.name}</span>
           {step.arg && <span className="pr-tool-arg">{step.arg}</span>}
           <span className="pr-tool-meta">
+            {ds && <span className="pr-diff-stat"><b className="is-add">+{ds.add}</b><b className="is-del">−{ds.del}</b></span>}
             {running ? <Elapsed since={step.t0} /> : step.time && <span className="pr-tool-time">{step.time}</span>}
             {running ? <Spinner size={11} /> : warn ? (
               <span className="pr-warn" title={t(L, "有警告", "Warning")}><AlertTriangle size={12} /></span>
@@ -153,7 +199,8 @@ const ToolRow = memo(function ToolRow({ step, active, live }: { step: ToolStep; 
           </span>
         </button>
         {running && step.progress && <div className="pr-tool-progress">{step.progress}</div>}
-        {open && has && <pre className={cx("pr-detail", warn && "is-warn")}>{step.detail}</pre>}
+        {open && step.detail.trim() && <pre className={cx("pr-detail", warn && "is-warn")}>{step.detail}</pre>}
+        {open && step.diff && <DiffView diff={step.diff} />}
       </div>
     </div>
   );

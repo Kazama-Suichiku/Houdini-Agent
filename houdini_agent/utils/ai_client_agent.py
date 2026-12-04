@@ -1098,7 +1098,7 @@ class AIClientAgentMixin:
                 'create_wrangle_node', 'copy_node', 'set_display_flag', 'undo_redo',
                 'set_node_parameter', 'batch_set_parameters', 'execute_python',
                 'run_skill', 'layout_nodes', 'collapse_into_subnet',
-                'save_hip', 'switch_houdini_instance', 'run_in_houdini_instance',
+                'save_hip', 'open_hip', 'restore_checkpoint', 'switch_houdini_instance', 'run_in_houdini_instance',
                 'transfer_nodes_between_instances', 'edit_node_code',
             })
             has_mutation = any(

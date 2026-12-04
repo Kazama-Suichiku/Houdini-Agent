@@ -32,6 +32,10 @@ export const mockRows: Row[] = [
           { state: "ok", name: "create_nodes_batch", arg: "heightfield → noise → erode", time: "1.4s", detail: "创建 5 个节点：\n/obj/terrain/heightfield1\n/obj/terrain/hf_noise1\n/obj/terrain/hf_erode1\n/obj/terrain/hf_scatter1\n/obj/terrain/OUT" },
           { state: "warn", name: "set_node_parameter", arg: "hf_erode1 / iterations", time: "0.3s", detail: "参数名不存在：iterations（应为 erodability）" },
           { state: "ok", name: "execute_python", arg: "读取 erodability", time: "0.0s", detail: "0.35" },
+          { state: "ok", name: "edit_node_code", arg: "/obj/terrain/mask_by_height", time: "0.2s",
+            detail: "已修改 /obj/terrain/mask_by_height/snippet：替换 1 处（首处在第 1 行）",
+            diff: { path: "/obj/terrain/mask_by_height · snippet",
+                    text: "@@ 1,1\n-f@mask = @height > 120;\n+float h = fit(@height, 80, 160, 0, 1);\n+f@mask = smooth(0, 1, h);\n // 给侵蚀用的遮罩" } },
         ],
         shells: [
           { shellKind: "execute_python", code: "n = hou.node('/obj/terrain/hf_erode1')\nprint(n.parm('erodability').eval())", output: "0.35", error: "", success: true },

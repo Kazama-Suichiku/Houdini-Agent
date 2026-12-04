@@ -39,6 +39,7 @@ In hagent's interactive mode, commands that start with `/` manage sessions, mode
 | Command | What it does |
 |---------|--------------|
 | `/houdini` | List Houdini instances; `/houdini use <number>` switches, `/houdini launch` starts one, `/houdini refresh` refreshes |
+| `/diff [n]` | Show the last n file or node-code edits in full (default 1) |
 | `/keep [#id|all]` | Keep node changes |
 | `/undo [#id|all]` | Undo node changes |
 | `/image <path>` | Attach an image to the next message; alias `/img` |

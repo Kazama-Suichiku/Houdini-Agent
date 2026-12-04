@@ -3078,7 +3078,8 @@ while _todo and len(_result) < 2000:
             detail = ""
             if isinstance(r, dict):
                 detail = str(r.get("result") or r.get("error") or "")
-            self._sigToolResult.emit(n, ok, detail[:400])
+            diff = r.get("_diff") if ok and isinstance(r, dict) else None
+            self._sigToolResult.emit(n, ok, detail[:400], diff if isinstance(diff, dict) else None)
             self._collect_node_names(a, r)
             if n in ("execute_python", "execute_shell") and isinstance(r, dict):
                 self._sigShell.emit(json.dumps({
@@ -3369,6 +3370,11 @@ while _todo and len(_result) < 2000:
         # App 侧扩展工具（core/app_tools：文件写改/后台任务/子代理/外部 MCP/检查点…）
         app_res = _app_tools.dispatch(self, tool_name, kwargs)
         if app_res is not None:
+            # 打开 / 回滚场景会换掉当前 .hip：按新场景重设本轮写目标锁，后续改动才不会被当成“场景被换了”拦下
+            if tool_name in ("open_hip", "restore_checkpoint") and isinstance(app_res, dict) and app_res.get("success"):
+                updated = self._probe_current_bridge_target()
+                if updated:
+                    self._turn_bridge_target = updated
             return app_res
 
         # 连接诊断/修复与多 Houdini 实例协作：必须在 app 侧执行，绝不走单一默认 bridge
@@ -4083,8 +4089,7 @@ while _todo and len(_result) < 2000:
                 self._flush()
                 return
 
-    @Slot(str, bool, str)
-    def _ui_tool_result(self, name, ok, detail):
+    def _ui_tool_result(self, name, ok, detail, diff=None):
         # 本轮各个过程组里找最早一个同名、还在运行的行（工具按调用顺序回结果）
         for b in self._blocks:
             if b.get("kind") != "exec":
@@ -4093,6 +4098,8 @@ while _todo and len(_result) < 2000:
             if row is not None:
                 row["state"] = "ok" if ok else "warn"
                 row["detail"] = detail
+                if diff and diff.get("text"):
+                    row["diff"] = {"path": str(diff.get("path") or ""), "text": str(diff["text"])}
                 row.pop("progress", None)
                 if not any(r.get("state") == "run" for r in b["tools"]):
                     n = sum(1 for r in b["tools"] if r.get("state") != "think")

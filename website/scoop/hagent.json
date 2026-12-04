@@ -7,7 +7,7 @@
     "architecture": {
         "64bit": {
             "url": "https://houdini-agent.com/download/HoudiniAgent-CLI-3.0.2-win64.zip",
-            "hash": "4d469f628ac4f3abec19564763263a22ce241c9b6c60b783deabb78d96dbe8fe"
+            "hash": "1878265acc2bfded85335bcd282ee6c8365c4aef463c7ca157ad0d11b141652b"
         }
     },
     "extract_dir": "hagent",

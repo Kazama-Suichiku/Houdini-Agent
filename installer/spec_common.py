@@ -80,7 +80,7 @@ def hidden_imports(qt_excludes):
         # lib/ 下的 prompt_toolkit / wcwidth 作为数据拷入，PyInstaller 不分析它们的 import，
         # 它们用到的标准库要在这里点名（xml.dom 缺了命令行交互界面直接起不来）
         "xml.dom.minidom", "xml.parsers.expat", "asyncio", "asyncio.windows_events", "concurrent.futures",
-        "codeop", "colorsys", "shlex", "dataclasses", "contextvars", "selectors", "queue", "textwrap",
+        "codeop", "colorsys", "shlex", "dataclasses", "contextvars", "selectors", "queue", "textwrap", "difflib", "unicodedata",
     ]
     return [m for m in h if m not in qt_excludes]
 

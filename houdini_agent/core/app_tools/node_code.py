@@ -16,6 +16,8 @@ import hashlib
 import re
 from typing import Optional, Tuple
 
+from houdini_agent.utils import textdiff
+
 from .checkpoints import args_prelude
 
 # 依次尝试的代码参数名（Wrangle / Python SOP / Python 脚本类节点 / VOP 内联代码）
@@ -280,7 +282,8 @@ def edit_node_code(ctx, kw: dict) -> dict:
         parts.append("已解锁 HDA 实例 %s；改动只在这个实例里，要写回资产定义需另行保存 HDA。" % wv["unlocked"])
     if wv.get("errors"):
         parts.append("节点当前报错（可能是上次 cook 的结果，用 check_errors 确认）：\n" + "\n".join(wv["errors"]))
-    return {"success": True, "result": "\n".join(parts)}
+    return {"success": True, "result": "\n".join(parts),
+            "_diff": {"path": "%s · %s" % (a["node_path"], parm), "text": textdiff.unified(code, out)}}
 
 
 _HANDLERS = {"read_node_code": read_node_code, "edit_node_code": edit_node_code}

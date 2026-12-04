@@ -15,7 +15,8 @@ import threading
 import time
 from pathlib import Path
 
-from . import term
+from . import mdterm, term
+from .render import user_block
 from .term import c, clip
 
 DESCRIPTION = "Houdini Agent 命令行版：在终端里让 Agent 操作 Houdini / Unreal。"
@@ -47,6 +48,7 @@ HELP_ROWS = [
     ("/logout", "退出订阅登录"), ("/key [供应商]", "填写 API Key（meshy 也可以）"),
     ("场景", ""),
     ("/houdini", "Houdini 实例：列表 / use <编号> / launch / refresh"),
+    ("/diff [n]", "完整显示最近 n 处文件 / 节点代码改动"),
     ("/keep [#id|all]", "保留节点改动"), ("/undo [#id|all]", "撤销节点改动"),
     ("/image <路径>", "给下一条消息附图"), ("/paste", "附剪贴板里的图片"), ("/images clear", "清空附图"),
     ("/init", "分析场景，写项目说明"), ("/recap", "一句话总结进度"),
@@ -118,7 +120,11 @@ def self_test():
     """导入所有按需加载的模块并确认插件都在：打包漏掉依赖时在构建阶段就失败，而不是用户一打开就崩。"""
     from houdini_agent import plugins
     from houdini_agent.ui import controller  # noqa: F401
-    from . import direct, tui  # noqa: F401
+    from houdini_agent.utils import textdiff
+    from . import direct, mdterm, render, tui  # noqa: F401
+    # 排版要用到的标准库（unicodedata 是扩展模块、difflib 只被 lib/ 里的代码引用）真的能跑
+    mdterm.diff_block("x.py", textdiff.unified("a", "中文"))
+    tui.mark_lines(4)
     found = [p.id for p in plugins.all_plugins()]
     if "unreal" not in found:
         print("plugins missing: %r" % found)
@@ -157,6 +163,14 @@ def main(argv=None):
 # 运行时
 # --------------------------------------------------------------------------------------
 
+def _k(n):
+    try:
+        n = int(n or 0)
+    except (TypeError, ValueError):
+        return "0"
+    return "%.1fk" % (n / 1000.0) if n >= 1000 else str(n)
+
+
 class App:
     def __init__(self, args):
         self.a = args
@@ -183,6 +197,8 @@ class App:
         self.tui = None              # 交互终端里的底部输入框（tui.PromptUI）
         self._partial = ""           # 输入框模式下还没凑满一行的输出
         self._run_since = time.monotonic()
+        self._ctx_pct = None         # 上下文占用比例（状态栏）
+        self._ctx_at = 0.0
 
     # ---------------- 输出 ----------------
     def out(self, text="", end="\n"):
@@ -230,7 +246,7 @@ class App:
         tag = {"Agent": "", "Ask": c("[Ask] ", "cyan"), "Plan": c("[Plan] ", "magenta")}.get(mode, "")
         imgs = len(self.ctl._pending_images)
         tag += c("[%d 张图] " % imgs, "yellow") if imgs else ""
-        sys.stdout.write("\n" + tag + c("› ", "accent", "bold"))
+        sys.stdout.write("\n" + tag + c("▸ ", "accent", "bold"))
         sys.stdout.flush()
         self.prompt_shown = True
 
@@ -334,7 +350,22 @@ class App:
             effort = ""
         return {"running": bool(ctl._running), "since": self._run_since, "activity": self.renderer.activity,
                 "mode": ctl._mode, "images": len(ctl._pending_images), "houdini_ok": ok,
-                "houdini": label if ok else "Houdini 未连接", "effort": effort, "yes": self.auto_yes}
+                "houdini": label if ok else "Houdini 未连接", "effort": effort, "yes": self.auto_yes,
+                "ctx": self._ctx_pct, "model": ctl._model_name}
+
+    def _refresh_ctx(self, force=False):
+        """状态栏的上下文占用：主线程里算（tokenStats 要读会话），最多 3 秒一次。"""
+        now = time.monotonic()
+        if not force and now - self._ctx_at < 3.0:
+            return
+        self._ctx_at = now
+        try:
+            if self.ctl._session is not None:
+                self._ctx_pct = float((self.ctl.tokenStats() or {}).get("ctx_pct") or 0.0)
+        except Exception:
+            pass
+        if self.tui is not None:
+            self.tui.refresh()
 
     def commands(self):
         if not hasattr(self, "_cmd_cache"):
@@ -518,6 +549,7 @@ class App:
 
     def _on_backend_ready(self):
         self.ready = True
+        self._refresh_ctx(force=True)
         if self.batch and not self.sent:
             self._wait_houdini(self._batch_send)
         elif self.scripted and not self.go:
@@ -543,6 +575,8 @@ class App:
             self._emit_json({"type": "row", "row": row})
         self.renderer.running = bool(self.ctl._running)
         self.renderer.row(row)
+        if self.tui is not None:
+            self._refresh_ctx()
         if self.batch and row.get("type") == "ai":
             self.final_text = self._row_text(row)
 
@@ -571,6 +605,7 @@ class App:
     def _turn_finished(self):
         if self.ctl._running:
             return
+        self._refresh_ctx(force=True)
         # 一轮结束：把最后几行按「已完成」再画一遍（收尾正文 / 结果行 / 统计）
         rows = self.bridge._all_rows()
         for r in rows[-3:]:
@@ -604,7 +639,8 @@ class App:
         while self.inbox and (self.cur is not None or not self.ctl._running):
             text = self.inbox.pop(0)
             if self.cur is None and text.strip():
-                self.out(c("› ", "accent", "bold") + text)
+                for ln in user_block(text):
+                    self.out(ln)
             self.on_line(text)
             if self.ctl._running:
                 return
@@ -623,13 +659,14 @@ class App:
         if self.cur is not None:
             if self.tui is not None:
                 shown = "•" * min(len(text.strip()), 12) if self.tui.secret else text.strip()
-                self.out(c("  ❯ ", "yellow") + c(shown or "（回车）", "gray"))
+                self.out(c("  ▸ ", "yellow") + c(shown or "（回车）", "gray"))
             self._answer(text)
             return
         t = text.strip()
         if self.tui is not None and t and self.is_command(t):
             self.out("")
-            self.out(c("❯ ", "accent", "bold") + c(t, "bold"))
+            for ln in user_block(t):
+                self.out(ln)
         if not t:
             if not self.ctl._running:
                 self.show_prompt()
@@ -650,7 +687,8 @@ class App:
             ok = ctl.send(text)
             if ok:
                 if self.tui is not None:
-                    self.out(c("❯ ", "accent", "bold") + c(text, "bold"))
+                    for ln in user_block(text):
+                        self.out(ln)
                 self.note("↳ 已插入，模型下一步会读到（想等这轮结束再发，用 /queue）")
             return ok
         if self.tui is not None:
@@ -737,11 +775,20 @@ class App:
         if self.mid_line:
             self.out("")
         if kind == "confirm":
-            self.out(c("  ? ", "yellow", "bold") + c("要执行 ", "bold") + c(d.get("name") or "", "accent", "bold"))
+            self.out("")
+            self.out("  " + c("╭ ", "yellow") + c("需要你确认  ", "yellow", "bold") + c(d.get("name") or "", "blue", "bold"))
             arg = str(d.get("arg") or "").strip()
             if arg:
-                self.out(c(term.indent(arg[:1500], "    "), "gray"))
-            self._ask_line("[y] 允许   [a] 本会话都允许这个工具   [n] 拒绝")
+                lines = arg[:3000].splitlines()
+                name = d.get("name")
+                lang = "python" if name == "execute_python" else "shell" if name == "execute_shell" else "text"
+                for ln in lines[:16]:
+                    self.out("  " + c("│ ", "yellow") + mdterm.highlight(ln.expandtabs(4), lang))
+                if len(lines) > 16:
+                    self.out("  " + c("│ ", "yellow") + c("… 还有 %d 行" % (len(lines) - 16), "gray"))
+            self.out("  " + c("╰ ", "yellow") + c("y", "teal", "bold") + c(" 允许   ", "gray") + c("a", "blue", "bold")
+                     + c(" 本会话都允许这个工具   ", "gray") + c("n", "rose", "bold") + c(" 拒绝", "gray"))
+            self._ask_line("允许执行 %s 吗？(y / a / n)" % (d.get("name") or ""))
         elif kind == "askq":
             d["_i"] = 0
             d["_ans"] = {}
@@ -1402,13 +1449,36 @@ class App:
 
     def cmd_context(self, arg=""):
         st = self.ctl.tokenStats() or {}
-        self.out(c("  上下文与用量", "bold"))
-        for k in ("ctxText", "used", "limit", "input", "output", "cache_read", "cache_write", "reasoning", "requests"):
-            if k in st:
-                self.out("    %-12s %s" % (k, st[k]))
-        for b in st.get("breakdown") or []:
-            if isinstance(b, dict):
-                self.out("    %-12s %s" % (b.get("label") or b.get("key"), b.get("tokens") or b.get("value")))
+        used, limit = int(st.get("ctx_used") or 0), int(st.get("ctx_limit") or 0)
+        pct = float(st.get("ctx_pct") or 0.0)
+        self.out("  " + c("上下文  ", "accent", "bold") + c("%s / %s" % (_k(used), _k(limit)), "bold")
+                 + c("  %d%%  ·  距自动压缩还有 %s" % (round(pct * 100), _k(st.get("until_compact"))), "gray"))
+        parts = [("对话", "bd_messages", "#7AA2F7"), ("系统提示", "bd_system", "#BB9AF7"),
+                 ("内置工具", "bd_systools", "#7DCFFF"), ("MCP 工具", "bd_mcp", "#2DD4BF"),
+                 ("插件工具", "bd_plugin", "#73DACA"), ("技能", "bd_skills", "#E0AF68"), ("记忆", "bd_memory", "#FF9E64")]
+        if st.get("has_breakdown") and limit:
+            W = max(20, min(term.width() - 8, 72))
+            seg, acc = "", 0
+            for _, key, col in parts:
+                n = int(round(int(st.get(key) or 0) / limit * W))
+                seg += c("█" * n, col)
+                acc += n
+            self.out("  " + seg + c("░" * max(0, W - acc), "faint"))
+            for label, key, col in parts:
+                v = int(st.get(key) or 0)
+                if v:
+                    self.out("  %s %s %s" % (c("■", col), c(term.ljust(label, 10), "gray"), _k(v)))
+        self.out("")
+        self.out("  " + c("用量  ", "accent", "bold") + c("%d 次请求 · 输入 %s · 输出 %s · 缓存命中 %d%%" % (
+            int(st.get("requests") or 0), _k(st.get("input")), _k(st.get("output")),
+            round(float(st.get("cache_hit_rate") or 0) * 100)), "gray"))
+
+    def cmd_diff(self, arg):
+        try:
+            n = max(1, int(arg or 1))
+        except ValueError:
+            n = 1
+        self.renderer.show_diffs(n)
 
     def cmd_compact(self, arg):
         self.ctl.menuAction("optimize")

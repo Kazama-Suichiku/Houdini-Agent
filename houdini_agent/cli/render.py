@@ -2,9 +2,17 @@
 """把桌面版的对话行（WebBridge 的 rows / row 事件，与网页前端同一份数据）画到终端。
 
 终端只能往下写，所以：
-- 正文边生成边输出（只追加新写出的部分）；代码块写完整后再整块输出；
-- 工具行开始执行时打一行「● 工具名(参数)」，结束时打「⎿ 结果」；思考结束后打一行摘要；
-- 确认卡 / 提问卡 / 计划卡出现时交给 on_interact，由 App 在输入行上问用户。
+- 正文按整行输出（行内格式、表格要整行 / 整表到齐才排得对），代码块写完整后再整块输出；
+- 工具行开始执行时打一行「◇ 工具名  参数」，结束时打「╰ ✓ 结果」，改了文件 / 节点代码的再接一块 diff；
+- 思考结束后打一行摘要；节点改动、待办、计划、Meshy 进度各有自己的样式；
+- 确认卡 / 提问卡 / 计划卡出现时交给 on_interact，由 App 在输入框上问用户。
+
+视觉约定（配色见 term.PALETTE）：
+    ▍ 你说的话（整行底色）
+    ∴ 思考 1.2s  在想什么…
+    ◇ 工具名  参数                       ← 蓝
+      ╰ ✓ 结果 · 0.8s                     ← 成功青 / 失败玫瑰红 / 被拦截琥珀
+    + 新建 /obj/geo1/box1                 ← 场景改动
 """
 
 import json
@@ -12,9 +20,11 @@ import os
 import time
 from urllib.parse import unquote, urlparse
 
-from .term import c, clip, indent, width
+from . import mdterm
+from .term import c, dwidth, indent, width
 
 TOOL_DETAIL_LINES = 6
+DIFF_LINES = 24          # 默认每块 diff 显示的行数，/diff 看完整
 
 
 def file_path_of(src):
@@ -30,14 +40,35 @@ def file_path_of(src):
     return s
 
 
+def one_line(text, n):
+    """压成一行并按显示宽度截断（中文占两格）。"""
+    return mdterm.fit(" ".join(str(text or "").split()), max(8, n))
+
+
+def user_block(text):
+    """用户说的话：左边一道紫色竖条 + 整行浅底色。"""
+    W = max(20, width() - 1)
+    out = []
+    for ln in (str(text).splitlines() or [""]):
+        body = mdterm.fit(ln.expandtabs(4), W - 3)
+        out.append(c("▍", "violet", "bg:bg.user") + c(" " + body + " " * max(0, W - 2 - dwidth(body)), "text", "bold", "bg:bg.user"))
+    return out
+
+
 class RowState:
     def __init__(self):
         self.done = 0            # 已整块输出完的块数
-        self.prose = ""          # 当前正在流式输出的正文块已输出的文字
+        self.prose = ""          # 当前正在流式输出的正文块已收到的文字
+        self.pend = ""           # 还没凑满一行的正文
+        self.table = []          # 正在攒的表格行
+        self.fence = None        # 正文里未闭合的 ``` 代码段语言（None = 不在代码段里）
+        self.fence_n = 0
         self.tools = {}          # exec 块下标 -> {行号: "started"|"done"}
-        self.shells = {}         # exec 块下标 -> 已输出的 python / shell 数
+        self.shells = {}         # exec 块下标 -> 已输出的 python / shell 下标集合
+        self.wait = {}           # exec 块下标 -> 结果已出、代码还没输出的 execute_python / execute_shell
         self.seen = {}           # 块下标 -> 上次输出时的签名（todo / meshy / 计划等会原地更新的块）
         self.footer = False
+        self.undo_hint = False
 
 
 class Renderer:
@@ -51,6 +82,12 @@ class Renderer:
         self.running = False
         self.asked = set()               # 已经发起过交互的 cid / qid / 计划
         self.activity = ""               # 输入框上方的状态：正在做什么
+        self.diffs = []                  # 本次运行里出现过的 diff：[(路径, diff 文本)]，/diff 查看
+        self._tag = None                 # 上一行输出是什么（工具结果紧跟在自己那行下面时不用再写工具名）
+
+    def w(self, text="", tag=None):
+        self._tag = tag
+        self.out(text)
 
     # ---------------- 事件入口 ----------------
     def reset(self, rows, replay):
@@ -92,13 +129,11 @@ class Renderer:
         if not history and text in self.skip_user:
             self.skip_user.discard(text)
             return
-        lines = text.splitlines() or [""]
-        self.out("")
-        self.out(c("› ", "accent", "bold") + c(lines[0], "bold"))
-        for ln in lines[1:]:
-            self.out("  " + c(ln, "bold"))
+        self.w("")
+        for ln in user_block(text):
+            self.w(ln)
         for im in p.get("images") or []:
-            self.out(c("  [图片] " + file_path_of(im), "gray"))
+            self.w("  " + c("▣ ", "violet") + c(file_path_of(im), "gray"))
 
     # ---------------- AI 行 ----------------
     def _ai(self, idx, row, history):
@@ -116,7 +151,7 @@ class Renderer:
             if not settled:
                 break
             st.done = i + 1
-            st.prose = ""
+            st.prose, st.pend, st.table, st.fence = "", "", [], None
             i += 1
         # 已经输出完的块里，会原地更新的（todo / meshy 进度）再看一眼
         for j in range(min(st.done, len(blocks))):
@@ -131,13 +166,13 @@ class Renderer:
     def _footer(self, p):
         bits = []
         if p.get("duration_s"):
-            bits.append("%ss" % p["duration_s"])
+            bits.append(_fmt_secs(p["duration_s"]))
         if p.get("tool_calls"):
             bits.append("%d 个工具" % p["tool_calls"])
         if p.get("turn_tokens"):
             bits.append("%s tokens" % _fmt_k(p["turn_tokens"]))
         if bits:
-            self.out(c("  " + " · ".join(bits), "gray"))
+            self.w(c("  ◦ " + " · ".join(bits), "faint"))
 
     def _block(self, st, i, b, settled, history):
         """输出第 i 块。返回 True = 这块已经完全输出（之后不再看它）。"""
@@ -147,17 +182,14 @@ class Renderer:
         if k == "code":
             if not settled:
                 return False
-            lang = b.get("lang") or ""
-            self.out(c("  ```" + lang, "gray"))
-            for ln in str(b.get("code") or "").splitlines():
-                self.out("  " + c(ln, "cyan"))
-            self.out(c("  ```", "gray"))
+            for ln in mdterm.code_block(b.get("code"), b.get("lang") or ""):
+                self.w(ln)
             return True
         if k == "exec":
             return self._exec(st, i, b, settled, history)
         if k in ("thinking", "thinking_group"):
             if settled and self.verbose:
-                self.out(c(indent(clip(b.get("text") or "", 400), "  ✻ "), "gray"))
+                self.w(c(indent(one_line(b.get("text") or "", 400), "  ∴ "), "faint", "italic"))
             return settled
         if k == "todo":
             self._todo(st, i, b)
@@ -165,14 +197,14 @@ class Renderer:
         if k in ("nodeop", "nodeop_group"):
             if not settled:
                 return False
-            self._nodeops(b.get("ops") or [b], history)
+            self._nodeops(st, b.get("ops") or [b], history)
             return True
         if k == "image":
-            self.out(c("  ▣ 图片：", "gray") + file_path_of(b.get("src")))
+            self.w("  " + c("▣ 图片  ", "violet") + c(file_path_of(b.get("src")), "gray"))
             return True
         if k == "concept":
             for im in b.get("images") or []:
-                self.out(c("  ▣ ", "gray") + file_path_of(im.get("src") if isinstance(im, dict) else im))
+                self.w("  " + c("▣ ", "violet") + c(file_path_of(im.get("src") if isinstance(im, dict) else im), "gray"))
             return settled
         if k == "meshy":
             if history or b.get("done"):
@@ -187,17 +219,18 @@ class Renderer:
         if k == "compaction":
             if b.get("state") == "running" and not history:
                 return False
-            self.out(c("  ⟳ 上下文已压缩 %s → %s tokens" % (_fmt_k(b.get("before_tokens")), _fmt_k(b.get("after_tokens"))), "gray")
-                     if b.get("state") != "running" else c("  ⟳ 正在压缩上下文…", "gray"))
+            self.w(c("  ⟳ 上下文已压缩  ", "gray") + c(_fmt_k(b.get("before_tokens")), "rose") + c(" → ", "faint")
+                   + c(_fmt_k(b.get("after_tokens")), "teal") + c(" tokens", "gray"))
             return True
         if k == "steer":
             if history:
-                self.out(c("  ↳ 你在运行中补充：", "gray") + str(b.get("text") or ""))
+                self.w(c("  ↳ 运行中补充：", "gray") + str(b.get("text") or ""))
             return True
         if k in ("queued", "planstream"):
             return settled
         return settled
 
+    # ---------------- 正文 ----------------
     def _prose(self, st, b, settled):
         text = str(b.get("md") or "")
         notice = b.get("notice")
@@ -205,28 +238,65 @@ class Renderer:
             if not settled:
                 return False
             if notice == "error":
-                self.out(c("  ✗ " + text, "red"))
+                self.w("")
+                self.w(c("  ✕ ", "rose", "bold") + c(mdterm.no_emoji(text), "rose"))
                 if b.get("hint"):
-                    self.out(c("    " + str(b["hint"]), "yellow"))
+                    self.w(c("    " + str(b["hint"]), "amber"))
             else:
-                self.out(c("  ■ " + text, "gray"))
+                self.w(c("  ■ " + text, "gray"))
             return True
         if st.prose and text.startswith(st.prose):
             new = text[len(st.prose):]
         elif not st.prose:
             new = text
-            self.out("", end="")
+            if text.strip():
+                self.w("")
         else:
             new = ""                      # 重新解析改了已输出的部分：不回头改，接着写后面的
         if new and not settled:
             self.activity = "正在回复…"
         if new:
-            self.out(_prose_fmt(new, at_line_start=(not st.prose or st.prose.endswith("\n"))), end="")
             st.prose = text
+            st.pend += new
+            *lines, st.pend = st.pend.split("\n")
+            for ln in lines:
+                self._prose_line(st, ln)
         if settled:
-            self.out("")
+            if st.pend:
+                self._prose_line(st, st.pend)
+                st.pend = ""
+            self._flush_table(st)
+            if st.fence is not None:
+                self.w(c("  ╰" + "─" * 20, "faint"))
+                st.fence = None
             return True
         return False
+
+    def _prose_line(self, st, ln):
+        if ln.lstrip().startswith("```"):
+            self._flush_table(st)
+            if st.fence is None:
+                st.fence, st.fence_n = ln.strip()[3:].strip(), 0
+                self.w("  " + c("╭─ ", "faint") + c(st.fence or "code", "gray"))
+            else:
+                st.fence = None
+                self.w("  " + c("╰" + "─" * 20, "faint"))
+            return
+        if st.fence is not None:
+            st.fence_n += 1
+            self.w("  " + c("│ ", "faint") + mdterm.highlight(ln.expandtabs(4), st.fence))
+            return
+        if mdterm.is_table_line(ln):
+            st.table.append(ln)
+            return
+        self._flush_table(st)
+        self.w(mdterm.line(ln))
+
+    def _flush_table(self, st):
+        if st.table:
+            for ln in mdterm.table(st.table):
+                self.w(ln)
+            st.table = []
 
     # ---------------- 过程组：思考 + 工具 + Python ----------------
     def _exec(self, st, i, b, settled, history):
@@ -243,51 +313,112 @@ class Renderer:
                     if history:
                         continue
                     pre = r.get("arg") or ""
-                    self.out(c("  ✻ 思考 %s%s" % (r.get("time"), ("  " + clip(pre, width() - 20)) if pre else ""), "gray"))
+                    head = "  ∴ 思考 %s" % r.get("time")
+                    self.w(c(head, "faint") + (c("  " + one_line(pre, width() - dwidth(head) - 4), "faint", "italic") if pre else ""))
                     if self.verbose and r.get("detail"):
-                        self.out(c(indent(clip(r["detail"], 1200), "    "), "gray"))
+                        self.w(c(indent(one_line(r["detail"], 1200), "    "), "faint", "italic"))
                 continue
             if state == "run":
                 if not history:
-                    self.activity = "正在运行 %s…" % name
+                    self.activity = "运行 %s" % name
                 if n not in seen and (r.get("t0") or history):
                     seen[n] = "started"
-                    self.out(c("  ● ", "accent") + c(name, "bold") + c(self._arg(r), "gray"))
+                    self._tool_head(i, n, r)
                 continue
             if seen.get(n) == "done":
                 continue
             if n not in seen:
-                self.out(c("  ● ", "accent") + c(name, "bold") + c(self._arg(r), "gray"))
+                self._tool_head(i, n, r)
             seen[n] = "done"
-            self._result(r)
-        shells = b.get("shells") or []
-        done_sh = st.shells.get(i, 0)
-        for s in shells[done_sh:]:
-            if self.verbose or not s.get("success", True):
-                code = str(s.get("code") or "")
-                self.out(c(indent(clip_lines(code, 12), "    │ "), "gray"))
-                out = str((s.get("error") or s.get("output")) or "").strip()
-                if out:
-                    self.out(c(indent(clip_lines(out, 8), "    ⎿ "), "red" if not s.get("success", True) else "gray"))
-        st.shells[i] = len(shells)
+            self._result(i, n, r, history)
+            if name in ("execute_python", "execute_shell"):
+                st.wait.setdefault(i, []).append(name)
+                self._drain_shells(st, i, b)
+        self._drain_shells(st, i, b)
         if not settled:
             return False
         return all(seen.get(n) == "done" or (r.get("state") == "think") for n, r in enumerate(rows))
 
-    @staticmethod
-    def _arg(r):
-        a = str(r.get("arg") or "").strip()
-        return "(" + clip(a, max(20, width() - len(str(r.get("name") or "")) - 12)) + ")" if a else ""
+    def _drain_shells(self, st, i, b):
+        """execute_python / execute_shell 的代码和输出（shells）接在它自己那行结果下面；
+        代码比结果晚一点到时，等它到了再补上。"""
+        shells = b.get("shells") or []
+        used = st.shells.setdefault(i, set())
+        waiting = st.wait.get(i) or []
+        while waiting:
+            k = next((k for k, s in enumerate(shells) if k not in used
+                      and (s.get("shellKind") or s.get("kind")) == waiting[0]), None)
+            if k is None:
+                return
+            used.add(k)
+            waiting.pop(0)
+            self._shell(shells[k])
 
-    def _result(self, r):
+    def _shell(self, s):
+        """失败的（或 /verbose 时所有的）Python / Shell：显示执行的代码，多行输出另外列出。"""
+        failed = not s.get("success", True)
+        if not (self.verbose or failed):
+            return
+        lang = "python" if (s.get("shellKind") or s.get("kind") or "execute_python") == "execute_python" else "shell"
+        for ln in mdterm.code_block(s.get("code"), lang, max_lines=None if self.verbose else 10, indent="      "):
+            self.w(ln)
+        out = str((s.get("error") or s.get("output")) or "").strip()
+        if out and (self.verbose or "\n" in out):
+            self.w(c(indent(clip_lines(mdterm.no_emoji(out), 8), "        "), "rose" if failed else "gray"))
+
+    def _tool_head(self, i, n, r):
+        name = str(r.get("name") or "")
+        arg = str(r.get("arg") or "").strip()
+        room = width() - dwidth(name) - 10
+        line = "  " + c("◇ ", "blue") + c(name, "bold", "blue")
+        if arg:
+            line += "  " + c(one_line(arg, room), "gray")
+        self.w(line, tag=(i, n))
+
+    def _result(self, i, n, r, history):
         state = r.get("state")
-        detail = str(r.get("detail") or "").strip()
-        icon, style = {"ok": ("✓", "green"), "warn": ("✗", "red"), "stopped": ("■", "yellow")}.get(state, ("·", "gray"))
-        first = detail.splitlines()[0] if detail else ""
-        line = c("    ⎿ ", "gray") + c(icon + " ", style) + c(clip(first, width() - 10), "gray" if state == "ok" else style)
-        self.out(line)
+        detail = mdterm.no_emoji(str(r.get("detail") or "").strip())
+        first = detail.splitlines()[0].lstrip("#").strip() if detail else ""
+        if "安全拦截" in first:
+            icon, style = "⊘", "amber"
+            first = "已拦截 · " + first.split("安全拦截", 1)[1].lstrip(":： ")
+        elif state == "ok":
+            icon, style = "✓", "teal"
+        elif state == "stopped":
+            icon, style = "■", "amber"
+        elif "正忙" in first or "busy" in first.lower():
+            icon, style = "◷", "amber"
+        else:
+            icon, style = "✕", "rose"
+        lead = "    " + c("╰ ", "faint")
+        if self._tag != (i, n):                # 中间插了别的输出：带上工具名，看得出是谁的结果
+            lead += c(str(r.get("name") or "") + " ", "blue")
+        secs = ""
+        if not history and r.get("t0"):
+            dt = time.time() - float(r["t0"])
+            if dt >= 1.0:
+                secs = c("  " + _fmt_secs(dt), "faint")
+        room = width() - 12 - dwidth(str(r.get("name") or "")) - 8
+        self.w(lead + c(icon + " ", style, "bold") + c(one_line(first, room), "gray" if state == "ok" else style) + secs)
         if self.verbose and detail and "\n" in detail:
-            self.out(c(indent(clip_lines("\n".join(detail.splitlines()[1:]), TOOL_DETAIL_LINES), "      "), "gray"))
+            self.w(c(indent(clip_lines("\n".join(detail.splitlines()[1:]), TOOL_DETAIL_LINES), "      "), "gray"))
+        d = r.get("diff")
+        if isinstance(d, dict) and d.get("text"):
+            self.diffs.append((str(d.get("path") or ""), str(d["text"])))
+            lines, _, _ = mdterm.diff_block(d.get("path") or "", d["text"],
+                                            max_lines=None if self.verbose else DIFF_LINES, indent="      ")
+            for ln in lines:
+                self.w(ln)
+
+    def show_diffs(self, n=1):
+        """/diff：完整显示最近 n 处改动。"""
+        if not self.diffs:
+            self.w(c("  这次运行里还没有改过文件或节点代码。", "gray"))
+            return
+        for path, text in self.diffs[-n:]:
+            lines, _, _ = mdterm.diff_block(path, text, max_lines=None, indent="  ")
+            for ln in lines:
+                self.w(ln)
 
     # ---------------- 会原地更新的卡片 ----------------
     def _todo(self, st, i, b):
@@ -297,53 +428,71 @@ class Renderer:
             return
         st.seen[i] = sig
         done = sum(1 for it in items if it.get("status") in ("done", "completed"))
-        self.out(c("  ☐ 待办 %d/%d" % (done, len(items)), "bold"))
+        self.w("  " + c("☰ 待办  ", "violet", "bold") + c("%d/%d  " % (done, len(items)), "gray")
+               + mdterm.bar(done / max(1, len(items)), n=min(12, max(4, len(items) * 2)), on="teal"))
         for it in items:
             s = it.get("status")
-            mark = {"done": c("✓", "green"), "completed": c("✓", "green"), "in_progress": c("▸", "accent"),
-                    "running": c("▸", "accent"), "error": c("✗", "red")}.get(s, c("○", "gray"))
             text = str(it.get("text") or "")
-            self.out("    %s %s" % (mark, c(text, "gray") if s in ("done", "completed") else text))
+            if s in ("done", "completed"):
+                self.w("     " + c("✓ ", "teal") + c(text, "faint", "strike"))
+            elif s in ("in_progress", "running"):
+                self.w("     " + c("▸ ", "blue", "bold") + c(text, "text", "bold"))
+            elif s == "error":
+                self.w("     " + c("✕ ", "rose") + c(text, "rose"))
+            else:
+                self.w("     " + c("○ ", "faint") + c(text, "gray"))
 
     def _live_update(self, st, i, b):
         k = b.get("kind")
         if k == "todo":
             self._todo(st, i, b)
         elif k == "meshy" and not b.get("done"):
-            sig = "%s|%d" % (b.get("stage"), int(float(b.get("progress") or 0)) // 25)
+            pct = int(float(b.get("progress") or 0))
+            sig = "%s|%d" % (b.get("stage"), pct // 20)
             if st.seen.get(i) != sig:
                 st.seen[i] = sig
-                self.out(c("  ◆ Meshy %s %s %d%%" % (b.get("tool") or "", b.get("stage") or b.get("status") or "",
-                                                     int(float(b.get("progress") or 0))), "gray"))
+                self.w("  " + c("◆ Meshy ", "violet", "bold") + c(str(b.get("tool") or "") + "  ", "blue")
+                       + c(str(b.get("stage") or b.get("status") or "") + "  ", "gray")
+                       + mdterm.bar(pct / 100.0, n=12) + c(" %d%%" % pct, "gray"))
         elif k == "meshy" and b.get("done") and st.seen.get(i) != "done":
             st.seen[i] = "done"
             self._meshy_done(b)
 
     def _meshy_done(self, b):
         ok = b.get("ok", True) and not b.get("stopped")
-        self.out(c("  ◆ Meshy %s " % (b.get("tool") or ""), "bold") +
-                 c(("✓ " if ok else "✗ ") + str(b.get("summary") or ""), "green" if ok else "red"))
+        self.w("  " + c("◆ Meshy ", "violet", "bold") + c(str(b.get("tool") or "") + "  ", "blue")
+               + c(("✓ " if ok else "✕ ") + str(b.get("summary") or ""), "teal" if ok else "rose"))
         for im in b.get("images") or []:
             src = im.get("src") or im.get("url") if isinstance(im, dict) else im
             if src:
-                self.out(c("    ▣ ", "gray") + file_path_of(src))
+                self.w("    " + c("▣ ", "violet") + c(file_path_of(src), "gray"))
         if b.get("thumb"):
-            self.out(c("    ▣ ", "gray") + file_path_of(b["thumb"]))
+            self.w("    " + c("▣ ", "violet") + c(file_path_of(b["thumb"]), "gray"))
 
-    def _nodeops(self, ops, history):
+    def _nodeops(self, st, ops, history):
         for op in ops:
             badge = str(op.get("badge") or "")
-            style = "green" if badge.startswith("+") else "red" if badge.startswith("-") else "yellow"
-            text = op.get("text") or ""
-            if badge == "~":
-                text = "%s: %s → %s" % (text, op.get("old", ""), op.get("new", ""))
-            elif text == "nodes created":
-                text = "创建了节点"
-            elif text == "nodes deleted":
-                text = "删除了节点"
+            text = str(op.get("text") or "")
+            paths = str(op.get("paths") or "")
+            if badge.startswith("+"):
+                sym, label, col = c("+", "teal", "bold"), "新建" if text in ("nodes created", "") else text, "teal"
+            elif badge.startswith("-"):
+                sym, label, col = c("−", "rose", "bold"), "删除" if text in ("nodes deleted", "") else text, "rose"
+            else:
+                sym, label, col = c("~", "amber", "bold"), text, "amber"
+            line = "  " + sym + " " + c(label, col)
+            if badge == "~" and ("old" in op or "new" in op):
+                line += "  " + c(one_line(op.get("old", ""), 30), "rose", "strike") + c(" → ", "faint") \
+                    + c(one_line(op.get("new", ""), 40), "teal")
+            if paths:
+                line += "  " + c(one_line(paths, max(20, width() - dwidth(line) - 16)), "gray")
             oid = op.get("opId")
-            tail = "" if history or not oid else c("  #%s" % oid, "gray")
-            self.out("  " + c(badge or "·", style, "bold") + " " + text + c("  " + clip(op.get("paths") or "", width() - 30), "gray") + tail)
+            if oid and not history:
+                line += c("  #%s" % oid, "faint")
+            self.w(line)
+        if not history and not st.undo_hint and any(op.get("opId") for op in ops):
+            st.undo_hint = True
+            self.w(c("    /undo 撤销这些改动 · /keep 保留", "faint"))
 
     # ---------------- 交互卡片 ----------------
     def _confirm(self, b, history):
@@ -351,7 +500,7 @@ class Renderer:
         cid = b.get("cid")
         if state != "pending" or history:
             if history:
-                self.out(c("  ? 确认 %s：%s" % (b.get("name"), state), "gray"))
+                self.w(c("  ? 确认 %s：%s" % (b.get("name"), state), "gray"))
             return True
         if cid in self.asked:
             return False
@@ -365,7 +514,7 @@ class Renderer:
         if state != "pending" or history:
             if history:
                 for q in b.get("questions") or []:
-                    self.out(c("  ? " + str(q.get("question") or q.get("prompt") or ""), "gray"))
+                    self.w(c("  ? " + str(q.get("question") or q.get("prompt") or ""), "gray"))
             return True
         if qid in self.asked:
             return False
@@ -387,15 +536,18 @@ class Renderer:
         self.plan_seen[idx] = sig
         steps = p.get("steps") or []
         if first:
-            self.out("")
-            self.out(c("  ▤ 计划：", "accent", "bold") + c(str(p.get("title") or ""), "bold") +
-                     c("  " + str(p.get("badge") or ""), "gray"))
+            self.w("")
+            self.w("  " + c("╭ ", "violet") + c("计划  ", "violet", "bold") + c(str(p.get("title") or ""), "text", "bold")
+                   + c("  " + str(p.get("badge") or ""), "gray"))
             if p.get("overview"):
-                self.out(indent(str(p["overview"]), "    "))
+                for ln in str(p["overview"]).splitlines():
+                    self.w("  " + c("│ ", "violet") + c(ln, "gray"))
             for n, s in enumerate(steps, 1):
-                self.out("    %s %s" % (c("%d." % n, "gray"), s.get("title") or s.get("label") or s.get("id")))
+                self.w("  " + c("│ ", "violet") + c("%2d " % n, "blue") + c(s.get("title") or s.get("label") or s.get("id"), "text"))
                 if s.get("description") and self.verbose:
-                    self.out(c(indent(s["description"], "       "), "gray"))
+                    for ln in str(s["description"]).splitlines():
+                        self.w("  " + c("│    ", "violet") + c(ln, "faint"))
+            self.w("  " + c("╰", "violet"))
             if not history and p.get("status") not in ("done",) and all(s.get("status") == "pending" for s in steps):
                 key = "plan:%s:%s" % (idx, p.get("revision"))
                 if key not in self.asked:
@@ -404,16 +556,19 @@ class Renderer:
             return
         if history:
             return
-        for s in steps:
+        total = len(steps)
+        for n, s in enumerate(steps, 1):
             st = s.get("status")
             if st in ("running", "done", "error"):
                 key = "%s:%s:%s" % (idx, s.get("id"), st)
                 if key in self.asked:
                     continue
                 self.asked.add(key)
-                icon = {"running": c("▸", "accent"), "done": c("✓", "green"), "error": c("✗", "red")}[st]
-                summary = (" — " + clip(s.get("result_summary"), 80)) if st != "running" and s.get("result_summary") else ""
-                self.out("  %s 计划步骤 %s%s" % (icon, s.get("title") or s.get("id"), c(summary, "gray")))
+                icon = {"running": c("▸", "blue", "bold"), "done": c("✓", "teal"), "error": c("✕", "rose")}[st]
+                summary = ("  " + one_line(s.get("result_summary"), 80)) if st != "running" and s.get("result_summary") else ""
+                self.w("  %s %s %s%s" % (icon, c("步骤 %d/%d" % (n, total), "gray"),
+                                         c(s.get("title") or s.get("id"), "text", "bold" if st == "running" else "text"),
+                                         c(summary, "faint")))
 
 
 def _fmt_k(n):
@@ -424,20 +579,19 @@ def _fmt_k(n):
     return "%.1fk" % (n / 1000.0) if n >= 1000 else str(n)
 
 
+def _fmt_secs(s):
+    try:
+        s = float(s)
+    except (TypeError, ValueError):
+        return str(s)
+    if s < 60:
+        return "%.1fs" % s
+    m, sec = divmod(int(round(s)), 60)
+    return "%d 分 %02d 秒" % (m, sec)
+
+
 def clip_lines(text, n):
     lines = str(text or "").splitlines()
     if len(lines) <= n:
         return "\n".join(lines)
     return "\n".join(lines[:n] + ["… 还有 %d 行" % (len(lines) - n)])
-
-
-def _prose_fmt(text, at_line_start):
-    """正文：标题加粗，其余原样（终端里保留 Markdown 本身就足够好读）。"""
-    out = []
-    for k, ln in enumerate(text.split("\n")):
-        start = at_line_start or k > 0
-        if start and ln.lstrip().startswith("#"):
-            out.append(c(ln.lstrip("# ").rstrip(), "bold"))
-        else:
-            out.append(ln)
-    return "\n".join(out)

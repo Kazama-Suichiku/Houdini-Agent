@@ -22,6 +22,10 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from houdini_agent.utils import textdiff
+
+CRLF, LF = chr(13) + chr(10), chr(10)
+
 # ---------------- 读状态（read-before-write 守卫） ----------------
 
 _READ_STATE: Dict[str, int] = {}
@@ -141,6 +145,7 @@ def write_file(kw: dict) -> dict:
     path = os.path.abspath(os.path.expanduser(os.path.expandvars(path)))
     existed = os.path.exists(path)
     encoding, bom, crlf = "utf-8", False, False
+    old = ""
     if existed:
         if os.path.isdir(path):
             return {"success": False, "error": "目标是目录: %s" % path}
@@ -162,7 +167,8 @@ def write_file(kw: dict) -> dict:
     _mark_written(path)
     nlines = text.count("\n") + (1 if text and not text.endswith("\n") else 0)
     return {"success": True, "result": "%s %s（%d 行，%d 字节）" % (
-        "已覆盖" if existed else "已创建", path, nlines, len(text.encode(encoding, errors="replace")))}
+        "已覆盖" if existed else "已创建", path, nlines, len(text.encode(encoding, errors="replace"))),
+            "_diff": {"path": path, "text": textdiff.unified(old.replace(CRLF, LF), text.replace(CRLF, LF))}}
 
 
 def edit_file(kw: dict) -> dict:
@@ -215,7 +221,8 @@ def edit_file(kw: dict) -> dict:
     _mark_written(path)
     line_no = body[:body.find(o)].count("\n") + 1
     return {"success": True, "result": "已修改 %s：替换 %d 处（首处在第 %d 行）" % (
-        path, cnt if replace_all else 1, line_no)}
+        path, cnt if replace_all else 1, line_no),
+            "_diff": {"path": path, "text": textdiff.unified(body, body2.replace(CRLF, LF))}}
 
 
 _SKIP_DIRS = {".git", "__pycache__", "node_modules", ".svn", ".hg", "backup", ".venv", "venv"}

@@ -76,7 +76,7 @@ _ALTERNATIVES = (
     (("移动/复制",), "复制/移动文件请用 execute_shell 的 copy / move 命令。"),
     (("删除", "rmtree", "del"), "删除文件不由 Agent 执行：继续其余工作，结束时告诉用户要删除哪些文件、为什么。"),
     (("os.system", "subprocess"), "运行外部命令请用 execute_shell 工具（长任务加 run_in_background=true）。"),
-    (("hipFile",), "保存场景用 save_hip；回到之前的场景状态用 list_checkpoints / restore_checkpoint。"),
+    (("hipFile",), "打开场景文件用 open_hip；保存场景用 save_hip；回到之前的场景状态用 list_checkpoints / restore_checkpoint。"),
     (("hou.exit",), "关闭 Houdini 用 close_houdini_instance。"),
     (("__import__",), "直接用普通 import 语句。"),
 )

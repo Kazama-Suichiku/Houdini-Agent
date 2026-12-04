@@ -10,6 +10,6 @@ pkgbase = hagent-bin
 	options = !strip
 	options = !debug
 	source = HoudiniAgent-CLI-3.0.2-linux-x64.tar.gz::https://houdini-agent.com/download/HoudiniAgent-CLI-3.0.2-linux-x64.tar.gz
-	sha256sums = f06870230f29682dccc4a6221a7e22dc2dabc60aab78930c1851a12c84474d48
+	sha256sums = 94f7e70a21854da84ab20e01c5c86664ed03596faf80327266ef0b69646cf0db
 
 pkgname = hagent-bin

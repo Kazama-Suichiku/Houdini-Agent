@@ -184,10 +184,10 @@ hagent --version</pre>
 <script src="/assets/site.js?v=ff13570926"></script>
 <script>
 const RELEASES = [
-  {ver:"3.0.2", date:"2026-12-05", size:"173.1 MB", latest:true, series:"3.0", milestone:false, badge:"CLI UPDATE",
-   sha:"b73f10eac9df67deee0c17a8fafc2d54a8547131615fab177d6b86118c5b03fe",
-   zh:"新增 hagent update（或 hagent --update）：命令行版按安装方式（npm、一行命令安装、Scoop、桌面版）升级到最新版；交互模式启动时有新版本会提示。",
-   en:"New hagent update (or hagent --update): the CLI upgrades itself the same way it was installed (npm, one-line install, Scoop or the desktop app); interactive mode tells you when a new version is out."},
+  {ver:"3.0.2", date:"2026-12-05", size:"173.2 MB", latest:true, series:"3.0", milestone:false, badge:"CLI REFRESH",
+   sha:"a5a6fbd66dc3aec0a167ef887cad76cf2133494de806342d00a23253aac89753",
+   zh:"命令行版换了新的配色和样式（标志、欢迎页、Markdown 排版和代码高亮、状态栏显示场景和上下文占用）；改文件和节点代码时显示 diff，桌面版工具行也能展开看；新增 hagent update 按安装方式自我升级；新工具 open_hip 让 Agent 打开场景文件，不再被安全规则拦下。",
+   en:"A new look for the CLI (logo, welcome screen, Markdown layout with syntax highlighting, a status bar with the scene and context usage); diffs for file and node-code edits, also expandable on desktop tool rows; new hagent update upgrades the CLI the way it was installed; new open_hip tool lets the agent open scene files instead of being blocked by the safety rules."},
   {ver:"3.0.1", date:"2026-12-04", size:"173.1 MB", latest:false, series:"3.0", milestone:false, badge:"FIXES",
    sha:"1075c4786f7fa9fe4d2477532183e394298aa0335503f3fd28f495f5e3f66ffd",
    zh:"修复 3.0.0 漏装插件目录（Unreal 插件不可用、命令行启动刷错误）；修复 Claude 订阅回复混入思考片段和乱码；修复内存保护在页面文件还能扩大时就让 Houdini / UE 崩溃，内存吃紧时先回收并提醒保存；修复 Agent 列出选项请你选择时没等回答就自己开工；命令行版 hagent 交互界面重做，-v 改为显示版本。",

@@ -4,7 +4,16 @@
     {
       "version": "3.0.2", "date": "2026-12-05",
       "added": [
-        {"zh": "hagent update（或 hagent --update）：按安装方式（npm、一行命令安装、Scoop、桌面版）升级到最新版；交互模式启动时有新版本会提示。", "en": "hagent update (or hagent --update) upgrades to the latest version the same way hagent was installed (npm, one-line install, Scoop or the desktop app). Interactive mode tells you when a new version is out."}
+        {"zh": "hagent update（或 hagent --update）：按安装方式（npm、一行命令安装、Scoop、桌面版）升级到最新版；交互模式启动时有新版本会提示。", "en": "hagent update (or hagent --update) upgrades to the latest version the same way hagent was installed (npm, one-line install, Scoop or the desktop app). Interactive mode tells you when a new version is out."},
+        {"zh": "改文件和改节点代码（edit_file / write_file / edit_node_code）时显示 diff：命令行里直接在工具结果下面列出带行号、增删底色的改动，/diff 看完整内容；桌面版工具行显示 +增 −删，展开可看。", "en": "File and node-code edits (edit_file / write_file / edit_node_code) now show a diff: the CLI prints the changed lines with line numbers and added/removed highlighting under the tool result (/diff shows the full diff), and the desktop app shows +added −removed on the tool row with the diff when you expand it."},
+        {"zh": "新工具 open_hip：让 Agent 打开指定的场景文件；当前场景有未保存的修改时先自动存一份检查点。", "en": "New open_hip tool lets the agent open a scene file you name; if the current scene has unsaved changes it saves a checkpoint first."}
+      ],
+      "improved": [
+        {"zh": "命令行版界面换了一套配色和样式：新的标志和欢迎页；回答里的标题、列表、表格、代码块按格式排版，代码带高亮；工具、思考、节点改动、待办、计划各有自己的样式；底部状态栏显示模式、Houdini 场景和上下文占用；/context 用色条显示上下文构成；需要确认的操作显示成卡片并高亮代码。", "en": "New look for the CLI: a new logo and welcome screen; headings, lists, tables and code blocks in replies are laid out properly, with syntax highlighting; tool calls, thinking, node changes, to-dos and plans each have their own style; the status bar shows the mode, the Houdini scene and context usage; /context shows what fills the context as a colored bar; approvals appear as a card with highlighted code."}
+      ],
+      "fixed": [
+        {"zh": "让 Agent 打开场景文件时会被安全规则拦下（它只能用被禁止的 hou.hipFile.load），现在改用 open_hip。", "en": "Asking the agent to open a scene file was blocked by the safety rules (its only way was the forbidden hou.hipFile.load); it now uses open_hip."},
+        {"zh": "命令行里的警告和拦截提示不再显示成彩色 emoji 图标。", "en": "Warnings and blocked-action messages in the CLI no longer show as color emoji."}
       ]
     },
     {

@@ -7,6 +7,7 @@ import shutil
 import sys
 import threading
 import time
+import unicodedata
 
 _COLOR = True
 
@@ -38,26 +39,89 @@ def setup_console(color=None):
 
 _ANSI = re.compile(chr(27) + r"\[[0-9;]*m")
 
-_CODES = {"dim": "2", "bold": "1", "italic": "3", "red": "31", "green": "32", "yellow": "33",
-          "blue": "34", "magenta": "35", "cyan": "36", "gray": "90", "accent": "38;5;209"}
+# 配色（真彩色）：冷色调——青、天蓝、蓝、紫，错误用玫瑰红、提醒用琥珀。
+# Windows Terminal / 新版 conhost / 常见 Linux 终端都支持 24 位颜色。
+PALETTE = {
+    "violet": "#BB9AF7",   # 品牌主色：提示符、模式、标题
+    "blue": "#7AA2F7",     # 工具名
+    "sky": "#7DCFFF",      # 代码、行内代码
+    "teal": "#73DACA",     # 成功、新增、节点路径
+    "rose": "#F7768E",     # 错误、删除
+    "amber": "#E0AF68",    # 提醒、提问、修改
+    "text": "#C0CAF5",     # 正文强调
+    "gray": "#8089B3",     # 次要信息
+    "faint": "#565F89",    # 很淡的框线、行号
+    "rule": "#3B4261",     # 分隔线
+    "bg.user": "#232637",  # 用户消息底色
+    "bg.code": "#1C1F2E",  # 代码块底色
+    "bg.add": "#1E3A36",   # diff 新增行底色
+    "bg.del": "#3F2130",   # diff 删除行底色
+}
+
+_CODES = {"dim": "2", "bold": "1", "italic": "3", "underline": "4", "strike": "9",
+          # 旧名字映射到新配色
+          "accent": "violet", "green": "teal", "red": "rose", "yellow": "amber", "cyan": "sky",
+          "magenta": "violet"}
+
+
+def _sgr(style):
+    if style.startswith("bg:"):
+        h = PALETTE.get(style[3:], style[3:])
+        return "48;2;%d;%d;%d" % _rgb(h)
+    code = _CODES.get(style, style)
+    if code in PALETTE:
+        code = PALETTE[code]
+    if code.startswith("#"):
+        return "38;2;%d;%d;%d" % _rgb(code)
+    return code
+
+
+def _rgb(h):
+    h = h.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
 def c(text, *styles):
-    if not _COLOR or not styles:
+    """上色：styles 可以是 bold / dim / italic / underline / strike、配色名、#RRGGBB、bg:配色名 或 bg:#RRGGBB。"""
+    if not _COLOR or not styles or text == "":
         return text
-    return "\x1b[%sm%s\x1b[0m" % (";".join(_CODES[s] for s in styles), text)
+    return "[%sm%s[0m" % (";".join(_sgr(s) for s in styles), text)
+
+
+def gradient(text, start, end, *styles):
+    """逐字渐变色（标题用）。"""
+    if not _COLOR:
+        return text
+    a, b = _rgb(PALETTE.get(start, start)), _rgb(PALETTE.get(end, end))
+    n = max(1, len(text) - 1)
+    out = []
+    for i, ch in enumerate(text):
+        col = "#%02X%02X%02X" % tuple(int(a[k] + (b[k] - a[k]) * i / n) for k in range(3))
+        out.append(c(ch, col, *styles))
+    return "".join(out)
+
+
+def strip_ansi(s):
+    return _ANSI.sub("", str(s))
 
 
 def width():
     return max(40, min(shutil.get_terminal_size((100, 30)).columns, 160))
 
 
+def cwidth(ch):
+    """一个字符在终端里占几格：东亚宽字符 / 全角 2 格，组合符号和零宽字符 0 格，其余 1 格。"""
+    o = ord(ch)
+    if o < 0x300:
+        return 1 if o >= 0x20 else 0
+    if unicodedata.combining(ch) or o in (0x200B, 0x200C, 0x200D, 0xFE0F, 0xFE0E):
+        return 0
+    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+
+
 def dwidth(s):
     """终端里占的格数（中文等全角字符算两格，颜色转义不算）。"""
-    from wcwidth import wcswidth, wcwidth
-    s = _ANSI.sub("", str(s))
-    w = wcswidth(s)
-    return w if w >= 0 else sum(max(wcwidth(ch), 0) for ch in s)
+    return sum(cwidth(ch) for ch in _ANSI.sub("", str(s)))
 
 
 def ljust(s, n):

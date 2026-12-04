@@ -22,6 +22,6 @@ AppsAndFeaturesEntries:
 Installers:
 - Architecture: x64
   InstallerUrl: https://houdini-agent.com/download/HoudiniAgent-Setup-3.0.2.exe
-  InstallerSha256: B73F10EAC9DF67DEEE0C17A8FAFC2D54A8547131615FAB177D6B86118C5B03FE
+  InstallerSha256: A5A6FBD66DC3AEC0A167EF887CAD76CF2133494DE806342D00A23253AAC89753
 ManifestType: installer
 ManifestVersion: 1.6.0
