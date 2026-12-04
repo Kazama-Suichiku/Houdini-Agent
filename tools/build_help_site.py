@@ -26,6 +26,7 @@ topics.json 的 redirects 里列出搬过家的旧地址，生成跳转页：软
 from __future__ import annotations
 
 import datetime
+import hashlib
 import html
 import json
 import re
@@ -537,9 +538,33 @@ def build(out_dir=OUT):
                 raise SystemExit("redirect would overwrite a real page: %s" % old)
             write(base(lang) + old, redirect_page(target, lang))
         (out_dir / ("search-%s.json" % lang)).write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    pages_html = list(out_dir.rglob("index.html"))
     if out_dir == OUT:
         write_sitemap(indexed)
+        pages_html += [REPO / "website" / "index.html", REPO / "website" / "downloads" / "index.html"]
+    stamp_assets(pages_html, out_dir)
     return pages
+
+
+_ASSET_REF = re.compile(r'"(/assets/[\w.-]+\.(?:css|js)|/help/help\.(?:css|js))(?:\?v=[0-9a-f]+)?"')
+
+
+def stamp_assets(pages, help_dir):
+    """给页面里 /assets/*.css|js 和 /help/help.css|js 的引用加上内容哈希（?v=…）。
+    nginx 给静态资源 30 天缓存：地址不变时，改过样式后浏览器还拿旧 CSS 配新页面，版面直接散掉。"""
+    ver = {}
+
+    def stamp(m):
+        ref = m.group(1)
+        if ref not in ver:
+            f = (help_dir / ref[len("/help/"):]) if ref.startswith("/help/") else (REPO / "website" / ref.lstrip("/"))
+            ver[ref] = hashlib.sha256(f.read_bytes()).hexdigest()[:10] if f.exists() else ""
+        return '"%s%s"' % (ref, "?v=" + ver[ref] if ver[ref] else "")
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        new = _ASSET_REF.sub(stamp, text)
+        if new != text:
+            page.write_text(new, encoding="utf-8", newline="")
 
 
 def write_sitemap(help_paths):

@@ -11,6 +11,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -91,6 +92,7 @@ def build_parser():
     sub.add_parser("instances", help="列出在线的 Houdini 实例（JSON）")
     sub.add_parser("context", help="当前场景上下文（JSON）")
     sub.add_parser("tools", help="列出 Houdini 侧工具")
+    sub.add_parser("update", help="更新到最新版本（按安装方式：npm、一行命令安装、Scoop、桌面版）")
     t = sub.add_parser("tool", help="直接调用一个 Houdini 侧工具，不经过 AI")
     t.add_argument("name")
     t.add_argument("args", nargs="?", default="", help="JSON 对象，或 @文件")
@@ -130,6 +132,9 @@ def self_test():
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv == ["--update"]:            # 习惯写法，等同 hagent update
+        argv = ["update"]
     a = build_parser().parse_args(argv)
     term.setup_console(color=False if a.no_color else None)
     if a.version:
@@ -137,6 +142,9 @@ def main(argv=None):
         return 0
     if a.self_test:
         return self_test()
+    if a.cmd == "update":
+        from . import update
+        return update.run()
     if a.cmd:
         from . import direct
         return direct.run(a)
@@ -494,6 +502,19 @@ class App:
             self.renderer.reset(self.bridge._all_rows(), replay=True)
         else:
             self.renderer.reset(self.bridge._all_rows(), replay=False)
+        if not self.scripted:
+            threading.Thread(target=self._check_update, name="hagent-update-check", daemon=True).start()
+
+    def _check_update(self):
+        """交互模式启动时在后台查一次新版本（与桌面版同源，带 ETag 缓存），有就提示 hagent update。"""
+        try:
+            from houdini_agent.utils import updater
+            r = updater.check_update(timeout=6.0)
+        except Exception:
+            return
+        if r.get("has_update") and not r.get("error"):
+            self._post(self.note, "有新版本 %s（当前 %s），运行 hagent update 更新" % (
+                r["remote_version"], r["local_version"]), "accent")
 
     def _on_backend_ready(self):
         self.ready = True

@@ -48,6 +48,7 @@ hagent <subcommand> [arguments]   Talk to Houdini directly, without the AI
 | `instances` | List online Houdini instances (JSON) |
 | `context` | Current scene context (JSON) |
 | `tools` | List Houdini-side tools |
+| `update` | Update to the latest version the same way hagent was installed (`--update` works too); see [Install the command line](help:cli-install) |
 | `tool <name> [JSON|@file]` | Call one Houdini-side tool directly, without the AI |
 | `py <code|@file>` | Run Python in Houdini |
 

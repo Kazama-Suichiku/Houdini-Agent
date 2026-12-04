@@ -25,6 +25,16 @@ irm https://houdini-agent.com/install.ps1 | iex
 
 想先看脚本内容，可以直接打开 [install.sh](https://houdini-agent.com/install.sh) 或 [install.ps1](https://houdini-agent.com/install.ps1)。
 
+## 更新
+
+```
+hagent update
+```
+
+hagent 会认出自己是怎么装的，用同一种方式升级到最新版：npm 装的运行 `npm install -g houdini-agent@新版本`；一行命令装的重新安装到原来的位置（Windows 上会开一个新窗口，等 hagent 退出后开始）；Scoop 装的运行 `scoop update hagent`；桌面版自带的 `hagent.exe` 和桌面版一起更新（桌面版开着时请在桌面版里更新）。也可以写成 `hagent --update`。
+
+交互模式启动时会在后台查一次新版本，有就在欢迎面板下面提示。
+
 ## 用包管理器安装
 
 已经在用 Node.js、Bun 或 Scoop 的话，也可以用它们安装和升级（Windows x64、Linux x64）：

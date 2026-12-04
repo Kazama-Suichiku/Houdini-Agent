@@ -48,6 +48,7 @@ hagent <子命令> [参数]            不经过 AI，直接和 Houdini 通信
 | `instances` | 列出在线的 Houdini 实例（JSON） |
 | `context` | 当前场景上下文（JSON） |
 | `tools` | 列出 Houdini 侧工具 |
+| `update` | 更新到最新版本，按安装方式选升级做法（也可以写 `--update`），见 [安装命令行版](help:cli-install) |
 | `tool <名字> [JSON|@文件]` | 直接调用一个 Houdini 侧工具，不经过 AI |
 | `py <代码|@文件>` | 在 Houdini 里执行 Python |
 
