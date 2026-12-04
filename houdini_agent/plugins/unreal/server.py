@@ -133,7 +133,8 @@ def _await_file(res, timeout):
     return {"success": False, "error": "截图没有在 %.0f 秒内写出（编辑器窗口最小化或在后台时可能不渲染）" % float(timeout or 20)}
 
 
-_HOT_MODULES = ("houdini_agent.plugins.unreal.api_index", "houdini_agent.plugins.unreal.ue_tools")
+_HOT_MODULES = ("houdini_agent.plugins.unreal.api_index", "houdini_agent.plugins.unreal.ue_material",
+                "houdini_agent.plugins.unreal.ue_tools")
 _HOT_MTIME = {}
 
 

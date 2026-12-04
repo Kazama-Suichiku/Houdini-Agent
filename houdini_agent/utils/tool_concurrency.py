@@ -32,6 +32,7 @@ CONCURRENCY_SAFE = frozenset({
     # UE 只读
     "ue_status", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_list_assets",
     "ue_get_asset", "ue_list_plugins", "ue_capture_viewport", "ue_probe_pixel",
+    "ue_material_graph", "ue_material_node_types",
     "ue_api_search", "ue_api_describe", "ue_api_categories",
 })
 

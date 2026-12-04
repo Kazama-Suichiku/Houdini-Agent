@@ -6,6 +6,6 @@ public class HoudiniAgentUE : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Landscape" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "Foliage", "RHI", "RenderCore", "BlueprintGraph", "Niagara", "NiagaraCore", "NiagaraEditor", "NiagaraShader", "AnimGraph", "AnimGraphRuntime", "KismetCompiler", "Sequencer" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "Foliage", "RHI", "RenderCore", "BlueprintGraph", "Niagara", "NiagaraCore", "NiagaraEditor", "NiagaraShader", "AnimGraph", "AnimGraphRuntime", "KismetCompiler", "Sequencer", "Json", "AssetRegistry" });
 	}
 }

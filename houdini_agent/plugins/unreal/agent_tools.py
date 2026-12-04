@@ -31,7 +31,12 @@ _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制�
                     "改节点属性、编译并拿到错误信息（ue-blueprint）；"
                     "unreal.HoudiniAgentAnimGraphLibrary 在动画蓝图里建状态机、状态、带条件的转换和动画节点（ue-animation）；"
                     "unreal.HoudiniAgentNiagaraLibrary 列出 / 增删 / 改 Niagara 系统的用户参数，给组件设枚举 / 对象类型的覆盖值，"
-                    "增删发射器和模块、设模块输入、改渲染器、编译（ue-niagara）。")
+                    "增删发射器和模块、设模块输入、改渲染器、编译（ue-niagara）；"
+                    "unreal.HoudiniAgentMaterialLibrary 读出材质 / 材质函数的完整节点图（全部节点、连线、属性）、"
+                    "改任意节点属性、把一组节点收成材质函数、整图快照与回滚、拿着色器编译错误（ue_material_* 工具用的就是它，ue-materials）。")
+
+_MAT_ASSET = {"type": "string", "description": "材质或材质函数的资产路径，如 /Game/M/M_Rock"}
+_MAT_PATH = {"type": "string", "description": "进入材质函数：函数调用节点名，多层用 / 分隔（相当于进入 subnet）"}
 
 _VIEWS = ("lit", "unlit", "basecolor", "normal", "roughness", "metallic", "specular", "ao", "depth", "shadingmodel")
 _CAM_PROPS = {
@@ -156,6 +161,40 @@ TOOLS = [
             "x": {"type": "number"}, "y": {"type": "number"},
             "u": {"type": "number", "description": "0~1，从左到右"}, "v": {"type": "number", "description": "0~1，从上到下"},
             "views": {"type": "array", "items": {"type": "string", "enum": list(_VIEWS)}, "description": "只读这些图层，默认全部"}})),
+    _fn("ue_material_graph", "看材质 / 材质函数的节点图（像 Houdini 里看节点网络）。默认概览：材质设置、材质输出接自哪个节点、"
+        "用到的材质函数（函数调用节点相当于 subnet）、参数名、注释框、没接到输出的孤立节点，以及节点列表"
+        "（类、标题、非默认属性、输入口 ← 来源节点.输出口、没连的输入口；大图分页）。"
+        "path='调用节点名/调用节点名' 逐层进入材质函数看里面；node=节点名 看单个节点全部属性（类型、当前值的 UE 文本写法、枚举可选值）；"
+        "search=关键词 按名字 / 类 / 标题 / 属性值找节点；selected=true 读用户在材质编辑器里选中的节点。"
+        "材质实例没有节点图（看父材质）。改材质前先 run_skill('ue-materials')。需要辅助插件 1.6。",
+        {"asset": _MAT_ASSET, "path": _MAT_PATH,
+         "node": {"type": "string", "description": "节点名，如 MaterialExpressionMultiply_3"},
+         "search": {"type": "string", "description": "空格分隔的关键词，须同时命中"},
+         "selected": {"type": "boolean"},
+         "offset": {"type": "integer"}, "limit": {"type": "integer", "description": "一页节点数，默认 80，最多 200"}}, ["asset"]),
+    _fn("ue_material_edit", "批量改材质 / 材质函数的节点图，一次提交：任何一步失败整体撤回，图不变。"
+        "每轮第一次改一个资产前自动留检查点（ue_material_restore 回滚）。改完自动重编，返回编译错误（带出错节点名）、"
+        "孤立节点、没用上的参数、指令数；改材质函数时还返回用到它的材质。save=true 且没有编译错误才保存。"
+        "层级用材质函数组织（相当于 Houdini 的 subnet）：collapse 把一组节点收成新的材质函数并在原处放调用节点，"
+        "call 调用现成的材质函数（先用 ue_material_node_types 找，引擎函数库优先复用）；注释框只做辅助分组。"
+        "ops 每项一个操作，节点用节点名或本次新建时给的 id 引用："
+        "add {class, id?, x, y, props?}；call {function, id?, x, y}；set {node, props}（值写 UE 文本，同 ue_material_graph node 详情）；"
+        "connect {from, from_output?, to, to_input} 或 {from, from_output?, to_property: BaseColor/Normal/Roughness/…}；"
+        "disconnect {node, input} 或 {property}；delete {node}；move {node, x, y}；copy {node, id?, x?, y?}；"
+        "comment {text, nodes:[…]} 或 {text, x, y, w, h}；edit_code {node, old, new, replace_all?}（改 Custom 节点 HLSL，原文逐字匹配）；"
+        "collapse {nodes:[…], function:'/Game/…/MF_X', id?}；layout {}（自动排版整图）。"
+        "引擎自带资产（/Engine）不能改。",
+        {"asset": _MAT_ASSET, "path": _MAT_PATH,
+         "ops": {"type": "array", "items": {"type": "object"}, "description": "操作列表，按顺序执行"},
+         "save": {"type": "boolean", "description": "没有编译错误时保存（含 collapse 新建的函数），默认 false"}}, ["asset", "ops"]),
+    _fn("ue_material_restore", "材质 / 材质函数的检查点：不给 checkpoint 列出全部（最新在前），给了就回滚到那里"
+        "（回滚前会把当前状态再存一个检查点，可以滚回来）。检查点存在 UE 内存里，UE 重启就没了；回滚后没有保存。",
+        {"asset": _MAT_ASSET, "checkpoint": {"type": "string"}}, ["asset"]),
+    _fn("ue_material_node_types", "按关键词找材质节点类型（类名、输入口、输出口、属性名）和现成的材质函数"
+        "（工程里的和引擎函数库 /Engine/Functions，附说明和输入输出）。加节点前用它确认类名和口名；"
+        "能用现成材质函数就别自己搭。",
+        {"query": {"type": "string", "description": "如 'lerp'、'blend normal'、'world aligned'、'fresnel'"},
+         "kind": {"type": "string", "enum": ["all", "node", "function"]}}, ["query"]),
     _fn("ue_api_categories", "当前 UE 编辑器的 Python API 分领域概览：每个领域（PCG、几何建模、地形水体、材质、Sequencer…）"
         "有多少类型、主要入口（子系统 / 函数库）。不知道从哪找时先看它。随工程启用的插件变化。"),
     _fn("ue_api_search", "在当前 UE 编辑器的 unreal Python 模块里搜类、结构体、枚举、函数（按名字、成员名、文档匹配）。"
@@ -185,7 +224,8 @@ TOOLS = [
 
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
-            "ue_list_assets", "ue_get_asset", "ue_capture_viewport", "ue_probe_pixel"}
+            "ue_list_assets", "ue_get_asset", "ue_capture_viewport", "ue_probe_pixel",
+            "ue_material_graph", "ue_material_node_types"}
 CONFIRM = _UE_NAMES - READONLY
 
 
@@ -505,6 +545,8 @@ def handle(ctx, name: str, kw: dict):
         if isinstance(info, dict) and int(info.get("bridge_rev") or 1) < 2:
             return {"success": False, "error": "这个 UE 编辑器启动时加载的是旧版 Bridge，不支持 camera / frame 参数，"
                                                "请用户重启 UE 后再用；不带这两个参数的当前视口截图仍可用。"}
+    if name == "ue_material_edit":
+        kw = dict(kw or {}, _turn=str(getattr(ctx, "_turn_id", "") or ""))   # 每轮第一次改才留检查点
     try:
         res = client.call(name[3:], kw or {})
         # 图层视图的后处理材质第一次用要编译着色器：编译在 UE 游戏线程空闲时推进，所以在这边等一下再调

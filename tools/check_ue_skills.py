@@ -182,20 +182,10 @@ def _client(port):
 
 
 def free_commit_gb() -> float:
-    """系统还能提交的内存（物理内存 + 页面文件余量），GB；非 Windows 返回很大的数。"""
-    if sys.platform != "win32":
-        return 1e9
-    import ctypes
-
-    class MemStatus(ctypes.Structure):
-        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
-                    ("ullAvailPhys", ctypes.c_ulonglong), ("ullTotalPageFile", ctypes.c_ulonglong),
-                    ("ullAvailPageFile", ctypes.c_ulonglong), ("ullTotalVirtual", ctypes.c_ulonglong),
-                    ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-    m = MemStatus()
-    m.dwLength = ctypes.sizeof(MemStatus)
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-    return m.ullAvailPageFile / 2 ** 30
+    """系统还能提交的内存（物理内存 + 页面文件余量），GB；拿不到（非 Windows）时返回很大的数。"""
+    from houdini_agent.utils import sysmem
+    free = sysmem.free_commit_gb()
+    return 1e9 if free is None else free
 
 
 MIN_FREE_COMMIT_GB = 24      # 测试编辑器 + 着色器编译约 10~20 GB；提交内存耗尽时用户正开着的 UE 会以「显存不足」崩溃
