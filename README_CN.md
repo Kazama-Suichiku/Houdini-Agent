@@ -512,7 +512,7 @@ Houdini-Agent/
 
 ### 用量埋点（匿名、可关闭）
 
-每次成功的 Meshy 生成会记录一条匿名事件（`meshy/telemetry.py`）：随机安装 ID、时间戳、程序版本、任务类型与 ID、AI 模型、模式、消耗的 credits 和提示词——不含账号或 API Key。事件先写入 `cache/meshy/` 下的本地队列，再在后台上传到 `https://houdini-agent.com/api/telemetry`。设置 `HAGENT_TELEMETRY_OFF=1` 或在 `houdini_ai.ini` 中设置 `telemetry_optout` 即可关闭。服务端代码在 `deploy/telemetry_server/`。
+每个 Meshy 任务结束时（成功、失败或取消）记录一条匿名事件（`meshy/telemetry.py`）：随机安装 ID、时间戳、程序版本、操作系统、任务类型与 ID、AI 模型、模式、结果、消耗的 credits、提示词长度（不含原文），以及由 Meshy API Key 单向哈希得到的账号去重标识（不含 Key 本身）。事件先写入缓存目录下的本地队列，再在后台上传到 `https://houdini-agent.com/api/telemetry`。在 **设置 › 常规 › 隐私** 关掉 **匿名用量统计** 即可关闭（写入 `houdini_ai.ini` 的 `telemetry_optout`），环境变量 `HAGENT_TELEMETRY_OFF=1` 也可关闭。**帮助 › 发送反馈…** 发出的报告（描述、诊断信息、最近日志、可选的当前对话）发往 `https://houdini-agent.com/api/feedback`。服务端代码在 `deploy/telemetry_server/`。
 
 ## 使用示例
 

@@ -364,14 +364,14 @@ function AccountRow({ lang }: { lang: Lang }) {
     { key: "dev", label: t(lang, "开发者", "Developer"), icon: <Code2 />, submenu: true, onSelect: () => { setPage("dev"); setOpen(true); } },
   ];
   const helpItems: MenuItem[] = [
-    { key: "docs", label: t(lang, "使用说明", "Help"), icon: <BookOpen />, shortcut: "F1", onSelect: () => openHelp(lang) },
+    { key: "docs", label: t(lang, "使用说明", "Help"), icon: <BookOpen />, shortcut: "F1", onSelect: () => openHelp() },
     { key: "keys", label: t(lang, "键盘快捷键", "Keyboard shortcuts"), icon: <Keyboard />, shortcut: "Ctrl+/", onSelect: () => openDialog("shortcuts") },
     { key: "log", label: t(lang, "更新日志", "Release notes"), icon: <ScrollText />,
       onSelect: () => { query<string>("releasesUrl").then((u) => u && act("openExternalUrl", u)).catch(() => {}); } },
     { key: "h1", label: "", separator: true },
-    { key: "trouble", label: t(lang, "故障排查", "Troubleshooting"), icon: <Wrench />, submenu: true, onSelect: () => { setPage("dev"); setOpen(true); } },
+    { key: "trouble", label: t(lang, "故障排查", "Troubleshooting"), icon: <Wrench />, onSelect: () => openHelp("topic:trouble") },
     { key: "feedback", label: t(lang, "发送反馈…", "Send feedback…"), icon: <MessageSquareWarning />,
-      hint: t(lang, "附诊断信息", "with diagnostics"), onSelect: sendFeedback },
+      onSelect: sendFeedback },
     { key: "site", label: t(lang, "官网", "Website"), icon: <Globe />, onSelect: () => act("openExternalUrl", HELP_URLS.site) },
     { key: "h2", label: "", separator: true },
     { key: "update", label: t(lang, "检查更新…", "Check for updates…"), icon: <RefreshCw />, onSelect: () => act("checkForUpdates") },

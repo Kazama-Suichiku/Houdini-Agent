@@ -100,7 +100,7 @@ export function CommandPalette() {
       }
       if (e.key === "F1") {
         e.preventDefault();
-        openHelp(langRef.current);
+        openHelp();
         return;
       }
       const mod = e.ctrlKey || e.metaKey;

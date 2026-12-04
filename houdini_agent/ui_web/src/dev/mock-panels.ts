@@ -2,12 +2,14 @@
 // 由 components/dialogs/rpc.ts 在 mockMode 时优先查询；没列出的方法回落到 fixture.mockCall。
 import { emitLocal } from "../bridge";
 import { useApp } from "../store";
+import { mockHelpData } from "./mock-help";
 
 const setProp = (values: Record<string, unknown>) =>
   useApp.getState().apply({ kind: "state", data: { target: "controller", values } });
 const signal = (name: string, ...args: unknown[]) => emitLocal("signal", { target: "controller", name, args });
 const toast = (s: string) => signal("toast", s);
 
+let mockTelemetry = true;
 let customs = [
   { id: "c1", name: "Kimi", base_url: "https://api.example-kimi.test/v1", api_key: "sk-demo", anthropic: false,
     models: [{ name: "kimi-k2", context: 128000, vision: false }, { name: "kimi-k2-vision", context: 128000, vision: true }], active: false, configured: true },
@@ -193,6 +195,10 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   writeMemoryFile: () => true,
   editInstructions: () => "C:/Users/demo/.houdini_agent/HOUDINI_AGENT.md",
   openMemoryFile: () => {},
+  helpData: () => mockHelpData(useApp.getState().ctl.lang === "en" ? "en" : "zh"),
+  sendFeedback: () => { setTimeout(() => { signal("feedbackResult", true, "反馈已发送，谢谢！"); toast("反馈已发送，谢谢！"); }, 600); },
+  telemetryState: () => ({ enabled: mockTelemetry, env_off: false }),
+  setTelemetryEnabled: (v) => { mockTelemetry = !!v; toast(v ? "已开启匿名用量统计" : "已关闭匿名用量统计"); signal("managementChanged"); },
   acceptDialogConfirm: () => {},
   skillItems: () => [
     { name: "terrain-heightfield", description: "HeightField 地形全流程：噪声、侵蚀、遮罩与散布。", resources: ["references/erode.md"] },

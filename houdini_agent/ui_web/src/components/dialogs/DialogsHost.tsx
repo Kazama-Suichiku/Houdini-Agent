@@ -11,19 +11,22 @@ import {
 import { SubscriptionDialog } from "./SubscriptionDialog";
 import { ProjectDialog } from "./ProjectDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { FeedbackDialog } from "./FeedbackDialog";
+import { HelpCenter } from "../help/HelpCenter";
 import { rpc } from "./rpc";
 import "./dialogs.css";
 
-type Simple = "subscription" | "token" | "font" | "project" | "houdini-picker" | "shortcuts";
+type Simple = "subscription" | "token" | "font" | "project" | "houdini-picker" | "shortcuts" | "feedback";
 
 export function DialogsHost() {
   const [settings, setSettings] = useState<{ open: boolean; page: SettingsPage }>({ open: false, page: "general" });
   const [simple, setSimple] = useState<Record<Simple, boolean>>({
-    subscription: false, token: false, font: false, project: false, "houdini-picker": false, shortcuts: false,
+    subscription: false, token: false, font: false, project: false, "houdini-picker": false, shortcuts: false, feedback: false,
   });
   const [confirms, setConfirms] = useState<ConfirmReq[]>([]);
   const [info, setInfo] = useState<{ title: string; body: string } | null>(null);
   const [apiKey, setApiKey] = useState<string | null>(null);
+  const [help, setHelp] = useState<{ open: boolean; article: string }>({ open: false, article: "" });
 
   const show = (k: Simple) => setSimple((s) => ({ ...s, [k]: true }));
   const hide = (k: Simple) => setSimple((s) => ({ ...s, [k]: false }));
@@ -63,6 +66,8 @@ export function DialogsHost() {
       case "token": case "tokens": case "context": show("token"); break;
       case "font": show("font"); break;
       case "shortcuts": show("shortcuts"); break;
+      case "feedback": show("feedback"); break;
+      case "help": setHelp({ open: true, article: String(d.article || "") }); break;
       case "project": case "projects": show("project"); break;
       case "houdini-picker": case "houdini": show("houdini-picker"); break;
       case "library": rpc("setLibraryOpen", true).catch(() => {}); break;
@@ -78,6 +83,8 @@ export function DialogsHost() {
       <TokenDialog open={simple.token} onClose={() => hide("token")} />
       <FontDialog open={simple.font} onClose={() => hide("font")} />
       <ShortcutsDialog open={simple.shortcuts} onClose={() => hide("shortcuts")} />
+      <FeedbackDialog open={simple.feedback} onClose={() => hide("feedback")} />
+      <HelpCenter open={help.open} article={help.article} onClose={() => setHelp((h) => ({ ...h, open: false }))} />
       <HoudiniPickerDialog open={simple["houdini-picker"]} onClose={() => hide("houdini-picker")} />
       <SubscriptionDialog open={simple.subscription} onClose={() => hide("subscription")} />
       <ApiKeyDialog provider={apiKey} onClose={() => setApiKey(null)} />

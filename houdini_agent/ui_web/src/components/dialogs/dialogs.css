@@ -98,3 +98,9 @@
 .dlg-keys-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border-subtle, var(--border)); }
 .dlg-keys-row:last-child { border-bottom: none; }
 .dlg-keys-k { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* 发送反馈 */
+.fb-text { width: 100%; min-height: 140px; box-sizing: border-box; }
+.fb-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--fs-sm); cursor: pointer; }
+.fb-note { margin: 8px 0 0; font-size: var(--fs-xs); line-height: 1.55; }
+.fb-error { margin-top: 10px; word-break: break-all; }

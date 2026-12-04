@@ -513,7 +513,7 @@ User message
 
 ### Usage Telemetry (anonymous, opt-out)
 
-Each successful Meshy generation records an anonymous event (`meshy/telemetry.py`): a random install id, timestamp, app version, task kind and id, AI model, mode, credits consumed and the prompt — no account or API key. Events are spooled to `cache/meshy/` and uploaded in the background to `https://houdini-agent.com/api/telemetry`. Turn it off with `HAGENT_TELEMETRY_OFF=1` or `telemetry_optout` in `houdini_ai.ini`. The backend is in `deploy/telemetry_server/`.
+When a Meshy task ends (succeeded, failed or cancelled) the app records an anonymous event (`meshy/telemetry.py`): a random install id, timestamp, app version, OS, task kind and id, AI model, mode, result, credits consumed, the prompt length (not the text) and a one-way hash of the Meshy API key used to tell accounts apart (never the key itself). Events are spooled to the cache folder and uploaded in the background to `https://houdini-agent.com/api/telemetry`. Turn it off in **Settings › General › Privacy › Anonymous usage statistics** (stored as `telemetry_optout` in `houdini_ai.ini`) or with `HAGENT_TELEMETRY_OFF=1`. Reports from **Help › Send feedback…** (description, diagnostics, recent logs and, optionally, the current conversation) go to `https://houdini-agent.com/api/feedback`. The backend is in `deploy/telemetry_server/`.
 
 ## Usage Examples
 

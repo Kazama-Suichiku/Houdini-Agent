@@ -6,7 +6,7 @@ import { useCtl } from "../../store";
 import { useSignal, t, useLang } from "../../hooks";
 import { Badge, Progress, Row, Section, Segmented } from "../dialogs/kit";
 import { FontScaleControl } from "../dialogs/SimpleDialogs";
-import { openDialog, openPanel, readPrefs, rpc, rpcSafe, writePrefs } from "../dialogs/rpc";
+import { openDialog, openPanel, readPrefs, rpc, rpcSafe, useRpc, writePrefs } from "../dialogs/rpc";
 import { startUpdate } from "../update/Update";
 
 const set = (slot: string, ...a: unknown[]) => rpc(slot, ...a).catch(() => {});
@@ -28,7 +28,7 @@ export function GeneralPage() {
       </Section>
       <Section title={t(lang, "行为", "Behavior")}>
         <Row label={t(lang, "每步操作需批准", "Ask before each action")}
-          desc={t(lang, "修改场景或花费额度前先确认。", "Confirm before changing the scene or spending credits.")}>
+          desc={t(lang, "修改场景、写文件、运行代码前先弹出确认卡片（Meshy 生成不在此列）。", "Show a confirmation card before changing the scene, writing files or running code (Meshy generation isn't included).")}>
           <Switch checked={!!confirm} onChange={(v) => set("setConfirmMode", v)} label="confirm" />
         </Row>
         <Row label={t(lang, "预测下一句", "Suggest what to type next")}
@@ -37,6 +37,7 @@ export function GeneralPage() {
           <Switch checked={!!suggestOn} onChange={(v) => set("setPromptSuggestionEnabled", v)} label="prompt suggestion" />
         </Row>
       </Section>
+      <TelemetrySection />
       <Section title={t(lang, "对话显示", "Conversation")}>
         <Row label={t(lang, "自动滚动到最新", "Auto-scroll to latest")}
           desc={t(lang, "向上滚动时暂停。", "Pauses when you scroll up.")}>
@@ -266,5 +267,25 @@ export function AboutPage() {
         {t(lang, "界面字体：Inter、Source Serif 4、JetBrains Mono（SIL Open Font License）。", "Interface fonts: Inter, Source Serif 4, JetBrains Mono (SIL Open Font License).")}
       </div>
     </>
+  );
+}
+
+/** 隐私：匿名用量统计（只统计 Meshy 任务的额度消耗，不含对话 / 场景 / 提示词原文） */
+function TelemetrySection() {
+  const lang = useLang();
+  const { data: st } = useRpc<{ enabled?: boolean; env_off?: boolean }>("telemetryState", [], {}, { signals: ["managementChanged"] });
+  return (
+    <Section title={t(lang, "隐私", "Privacy")}>
+      <Row label={t(lang, "匿名用量统计", "Anonymous usage statistics")}
+        desc={<>
+          {st.env_off
+            ? t(lang, "已被环境变量 HAGENT_TELEMETRY_OFF 关闭。", "Turned off by the HAGENT_TELEMETRY_OFF environment variable.")
+            : t(lang, "统计通过本程序发起的 Meshy 任务用了多少额度，不包含对话、场景、文件或提示词原文。",
+              "Counts how many credits Meshy tasks started from this app use. No conversations, scenes, files or prompt text.")}
+          {" "}<a href="#" onClick={(e) => { e.preventDefault(); openDialog("help", { article: "telemetry" }); }}>{t(lang, "了解详情", "Learn more")}</a>
+        </>}>
+        <Switch checked={!!st.enabled} disabled={!!st.env_off} onChange={(v) => set("setTelemetryEnabled", v)} label="telemetry" />
+      </Row>
+    </Section>
   );
 }

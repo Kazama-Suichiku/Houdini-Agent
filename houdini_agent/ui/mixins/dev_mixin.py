@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 import platform
 import sys
 import threading
@@ -62,9 +64,19 @@ class ControllerDevMixin:
         def _mcp():
             try:
                 from houdini_agent.core.app_tools import mcp_external
-                mcp_external.reconnect()
+                tools = mcp_external.reconnect()
+                servers = [s for s in mcp_external._servers.values() if not s.disabled]
+                if not servers:
+                    msg = self.tr("没有配置外部 MCP 服务器")
+                else:
+                    ok = sum(1 for s in servers if s.connected())
+                    msg = self.tr("MCP 已重连：%d/%d 个服务器在线，%d 个工具") % (ok, len(servers), len(tools))
+                    bad = [s.name for s in servers if not s.connected()]
+                    if bad:
+                        msg += self.tr("；连接失败：") + "、".join(bad)
             except Exception as e:
-                print("[dev] reload mcp failed:", e)
+                msg = self.tr("MCP 重连失败：") + str(e)
+            self.toast.emit(msg)
         threading.Thread(target=_mcp, name="dev-reload-mcp", daemon=True).start()
         self.toast.emit(self.tr("已重新加载 Skill，正在重连 MCP 并刷新模型列表"))
 
@@ -100,6 +112,71 @@ class ControllerDevMixin:
         if log:
             lines += ["", "launcher.log (tail):", log]
         return "\n".join(lines)
+
+    # ---- 设置 → 隐私：匿名用量统计开关（写 houdini_ai.ini 的 telemetry_optout，立即生效） ----
+    @Slot(result="QVariantMap")
+    def telemetryState(self):
+        from houdini_agent.meshy import telemetry
+        env_off = any((os.environ.get(v) or "").strip().lower() in ("1", "true", "yes", "on") for v in telemetry._ENV_OFF)
+        return {"enabled": bool(telemetry.is_enabled()), "env_off": env_off}
+
+    @Slot(bool)
+    def setTelemetryEnabled(self, on):
+        from houdini_agent.meshy import telemetry
+        if not telemetry.set_optout(not on):
+            self.toast.emit(self.tr("保存设置失败"))
+        else:
+            self.toast.emit(self.tr("已开启匿名用量统计") if on else self.tr("已关闭匿名用量统计"))
+        self.managementChanged.emit()
+
+    # ---- 帮助中心（帮助菜单 → 使用说明 / F1） ----
+    @Slot(result=str)
+    def helpData(self):
+        from houdini_agent.utils import help_docs
+        try:
+            return json.dumps(help_docs.load(getattr(self, "_lang", "zh")), ensure_ascii=False)
+        except Exception as e:
+            print("[help] load failed:", e)
+            return json.dumps({"topics": [], "error": str(e)}, ensure_ascii=False)
+
+    # ---- 发送反馈（帮助菜单 → 发送反馈…） ----
+    def _feedback_transcript(self):
+        hist = list(self._session.history) if (getattr(self, "_session", None) and getattr(self._session, "history", None)) else []
+        if not hist and getattr(self, "_sessions", None) and 0 <= getattr(self, "_active", -1) < len(self._sessions):
+            hist = self._sessions[self._active].get("history", []) or []
+        return hist
+
+    @Slot(str, bool)
+    def sendFeedback(self, text, include_chat):
+        """后台打包并发送；结果经 feedbackResult(ok, message) 和 toast 告诉界面。"""
+        from houdini_agent.utils import feedback
+        text = str(text or "").strip()
+        if not text:
+            return
+        try:
+            from houdini_agent.meshy.telemetry import app_version, install_id
+            ver, iid = app_version(), install_id()
+        except Exception:
+            ver, iid = "", ""
+        paths = self._dev_paths()
+        logs = {k: diagnostics.tail(paths[k], 300) for k in ("chat_log", "launcher_log", "bridge_log")}
+        logs.update(feedback.recent_dumps(diagnostics.diag_dir()))
+        report = feedback.build_report(text, self._diagnostics_text(), logs,
+                                       self._feedback_transcript() if include_chat else None, iid, ver)
+
+        def run():
+            ok, info = feedback.send(report)
+            if ok:
+                msg = self.tr("反馈已发送，谢谢！")
+            else:
+                try:
+                    p = feedback.save_local(report)
+                    msg = self.tr("发送失败（%s），报告已保存到：") % info + str(p)
+                except OSError as e:
+                    msg = self.tr("发送失败（%s）") % info + "：%s" % e
+            self.feedbackResult.emit(bool(ok), msg)
+            self.toast.emit(msg)
+        threading.Thread(target=run, name="send-feedback", daemon=True).start()
 
     @Slot()
     def copyDiagnostics(self):

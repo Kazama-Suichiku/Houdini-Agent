@@ -12,11 +12,14 @@ Houdini Agent — Meshy 用量埋点接收后端（纯标准库，无任何 pip 
                                  按 event_id 去重（INSERT OR IGNORE），返回 {"ok":true,"accepted":N}
   GET  /api/telemetry/stats      公开累计统计（总 credits / 事件数 / 安装数 / 按能力分组）
   GET  /api/health               健康检查
+  POST /api/feedback             接收应用里「发送反馈」的报告 {id, text, install_id, version, os,
+                                 diagnostics, logs, transcript}；每 IP 每小时限 FEEDBACK_PER_HOUR 条
 
   —— 以下需管理 token（HTTP 头 X-Admin-Token，或 ?token=），token 取环境变量
      HA_TELEMETRY_ADMIN_TOKEN，其次文件 <db 同目录>/admin_token；未配置则这些接口 403：
   GET  /api/telemetry/report     分析报表 JSON：概览 / 活跃用户(DAU/WAU/MAU) / 按天趋势 /
                                  按版本 / 按能力 / 按 env / Top 安装
+  GET  /api/feedback             反馈列表（最近 100 条，?id= 取单条完整报告）
   GET  /api/telemetry/dashboard  轻量看板页（HTML，前端用 token 拉 /report 渲染）
 
 数据库：SQLite，路径取环境变量 HA_TELEMETRY_DB，默认 /var/lib/ha-telemetry/telemetry.db。
@@ -78,8 +81,65 @@ def _init_db():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_events_install ON events(install_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_events_account ON events(account_hash)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS feedback (
+                id          TEXT PRIMARY KEY,
+                received_at INTEGER,
+                install_id  TEXT,
+                version     TEXT,
+                os          TEXT,
+                text        TEXT,
+                report      TEXT
+            )
+        """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)")
         conn.commit()
+
+
+
+# ------------------------------------------------------------------ 反馈
+
+FEEDBACK_PER_HOUR = 20          # 每个 IP 每小时最多收这么多条
+_fb_hits = {}
+_fb_lock = threading.Lock()
+
+
+def _feedback_allowed(ip, now=None):
+    now = now or time.time()
+    with _fb_lock:
+        hits = [t for t in _fb_hits.get(ip, []) if now - t < 3600]
+        if len(hits) >= FEEDBACK_PER_HOUR:
+            _fb_hits[ip] = hits
+            return False
+        hits.append(now)
+        _fb_hits[ip] = hits
+        return True
+
+
+def _store_feedback(report):
+    """report: {id, text, install_id, version, os, ...}（其余字段原样存进 report JSON）。返回 id。"""
+    text = str(report.get("text") or "").strip()
+    if not text:
+        raise ValueError("empty text")
+    fid = str(report.get("id") or "")[:64] or "%d-%s" % (int(time.time() * 1000), os.urandom(4).hex())
+    with _db_lock, _connect() as conn:
+        conn.execute("INSERT OR IGNORE INTO feedback (id, received_at, install_id, version, os, text, report) "
+                     "VALUES (?,?,?,?,?,?,?)",
+                     (fid, int(time.time()), str(report.get("install_id") or "")[:64],
+                      str(report.get("version") or "")[:32], str(report.get("os") or "")[:128],
+                      text[:20000], json.dumps(report, ensure_ascii=False)))
+    return fid
+
+
+def _list_feedback(limit=100, fid=""):
+    with _connect() as conn:
+        if fid:
+            row = conn.execute("SELECT report FROM feedback WHERE id=?", (fid,)).fetchone()
+            return json.loads(row[0]) if row else None
+        rows = conn.execute("SELECT id, received_at, install_id, version, os, text FROM feedback "
+                            "ORDER BY received_at DESC LIMIT ?", (int(limit),)).fetchall()
+    return [{"id": r[0], "received_at": r[1], "install_id": r[2], "version": r[3], "os": r[4], "text": r[5]}
+            for r in rows]
 
 
 def _ingest(events):
@@ -293,6 +353,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, {"ok": False, "error": str(e)})
         if path in ("/api/telemetry/dashboard", "/telemetry/dashboard"):
             return self._send_html(200, DASHBOARD_HTML)
+        if path in ("/api/feedback", "/feedback"):
+            if not _authorized(self):
+                return self._send(403, {"ok": False, "error": "forbidden"})
+            fid = ""
+            q = self.path.split("?", 1)
+            if len(q) == 2:
+                for kv in q[1].split("&"):
+                    if kv.startswith("id="):
+                        fid = kv[3:]
+            data = _list_feedback(fid=fid)
+            if fid and data is None:
+                return self._send(404, {"ok": False, "error": "not found"})
+            return self._send(200, {"ok": True, "feedback": data})
         if path in ("/api/telemetry/report", "/telemetry/report"):
             if not _authorized(self):
                 return self._send(403, {"ok": False, "error": "forbidden"})
@@ -304,7 +377,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0].rstrip("/")
-        if path not in ("/api/telemetry", "/telemetry"):
+        is_fb = path in ("/api/feedback", "/feedback")
+        if not is_fb and path not in ("/api/telemetry", "/telemetry"):
             return self._send(404, {"ok": False, "error": "not found"})
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -316,6 +390,18 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
         except Exception:
             return self._send(400, {"ok": False, "error": "invalid json"})
+        if is_fb:
+            if not isinstance(payload, dict):
+                return self._send(400, {"ok": False, "error": "bad report"})
+            ip = self.headers.get("X-Real-IP") or self.headers.get("X-Forwarded-For", "").split(",")[0].strip()                 or self.client_address[0]
+            if not _feedback_allowed(ip):
+                return self._send(429, {"ok": False, "error": "too many reports"})
+            try:
+                return self._send(200, {"ok": True, "id": _store_feedback(payload)})
+            except ValueError as e:
+                return self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._send(500, {"ok": False, "error": str(e)})
         events = payload.get("events") if isinstance(payload, dict) else None
         if not isinstance(events, list):
             return self._send(400, {"ok": False, "error": "missing events[]"})

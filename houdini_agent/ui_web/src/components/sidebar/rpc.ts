@@ -25,18 +25,17 @@ export function act<T = any>(method: string, ...args: unknown[]): Promise<T | un
   });
 }
 
-/* ---------- 帮助菜单的外链 ---------- */
-const REPO = "https://github.com/Kazama-Suichiku/Houdini-Agent";
-export const HELP_URLS = { site: "https://houdini-agent.com", issues: REPO + "/issues/new" };
+/* ---------- 帮助 ---------- */
+export const HELP_URLS = { site: "https://houdini-agent.com" };
 
-/** 使用说明（F1）：仓库 README，中文界面打开中文版 */
-export function openHelp(lang: string) {
-  act("openExternalUrl", lang === "en" ? REPO + "#readme" : REPO + "/blob/main/README_CN.md");
+/** 帮助中心（应用内，离线）；article 给出时直接打开那篇文章 */
+export function openHelp(article = "") {
+  openDialog("help", { article });
 }
 
-/** 发送反馈：先把诊断信息复制到剪贴板（后端 toast 提示），再打开新建 issue 页 */
+/** 发送反馈：应用内对话框，后端打包描述 + 诊断 + 日志 +（可选）对话记录发到 houdini-agent.com */
 export function sendFeedback() {
-  act("copyDiagnostics").then(() => act("openExternalUrl", HELP_URLS.issues));
+  openDialog("feedback");
 }
 
 export function hasSlot(name: string): boolean {

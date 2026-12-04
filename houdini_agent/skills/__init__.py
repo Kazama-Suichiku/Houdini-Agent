@@ -5,7 +5,7 @@ Skill 注册表 & 加载器（Agent Skills 开放标准：文件夹 + SKILL.md +
 来源（内置优先，同名的用户 skill 跳过）：
   - 内置：houdini_agent/skills/<name>/SKILL.md
   - 用户：<用户数据目录>/skills/<name>/SKILL.md（create_skill 写到这里）
-  - 配置：config/houdini_ai.ini → [skills] user_skill_dir
+  - 配置：config/houdini_ai.ini 的 user_skill_dir 行（设置 → Skills → 用户 Skill 目录）
 渐进披露：系统提示只放 name + description；run_skill 才读正文与 references。
 """
 
@@ -298,25 +298,42 @@ def _run_skillmd(name, rec, resource=""):
         return {"success": False, "error": "读取失败: %s" % e}
 
 
+_SKILL_DIR_KEY = "user_skill_dir"
+
+
+def user_skill_dir_setting() -> str:
+    """设置 → Skills 里填的额外 Skill 目录（config/houdini_ai.ini 的 user_skill_dir 行，与 API Key 等同一文件、同一 key:value 格式）。"""
+    from shared.common_utils import load_config
+    cfg, _ = load_config("ai", dcc_type="houdini")
+    return str((cfg or {}).get(_SKILL_DIR_KEY, "")).strip()
+
+
+def set_user_skill_dir_setting(path: str) -> None:
+    """写入（空串 = 清除）额外 Skill 目录；保留同一文件里的其它设置。"""
+    from shared.common_utils import load_config, save_config
+    cfg, _ = load_config("ai", dcc_type="houdini")
+    cfg = dict(cfg or {})
+    path = str(path or "").strip()
+    if path:
+        cfg[_SKILL_DIR_KEY] = path
+    else:
+        cfg.pop(_SKILL_DIR_KEY, None)
+    ok, _ = save_config("ai", cfg, dcc_type="houdini")
+    if not ok:
+        raise OSError("无法写入配置文件")
+
+
 def _get_user_skill_dir() -> Optional[Path]:
-    """从 config/houdini_ai.ini 读取用户自定义 Skill 目录"""
+    """额外 Skill 目录（存在才返回）。"""
     try:
-        import configparser
-        config_dir = Path(__file__).resolve().parent.parent.parent / "config"
-        ini_path = config_dir / "houdini_ai.ini"
-        if not ini_path.exists():
-            return None
-        cfg = configparser.ConfigParser()
-        cfg.read(str(ini_path), encoding='utf-8')
-        user_dir = cfg.get("skills", "user_skill_dir", fallback="").strip()
-        if user_dir:
-            p = Path(user_dir)
-            if p.is_dir():
-                return p
-            else:
-                print(f"[Skills] 用户 Skill 目录不存在: {user_dir}")
+        user_dir = user_skill_dir_setting()
     except Exception:
-        pass
+        return None
+    if user_dir:
+        p = Path(user_dir)
+        if p.is_dir():
+            return p
+        print(f"[Skills] 用户 Skill 目录不存在: {user_dir}")
     return None
 
 

@@ -94,6 +94,7 @@ class Controller(
     autoSilentUpdateChanged = Signal()
     toast = Signal(str)                   # transient message
     nodePathsChanged = Signal()           # @ 补全的场景节点列表刷新完（后台线程）
+    feedbackResult = Signal(bool, str)    # 发送反馈的结果（ok, 给用户看的说明）
     prefillComposer = Signal(str)         # text -> 预填输入框并聚焦（库里"+用 Meshy 生成"）
     requestOpenHoudini = Signal()         # 断开时请求外部协调器弹启动器/重连 Houdini
     requestLaunchAnotherHoudini = Signal()  # 多开：请求外部协调器再启动另一个 Houdini

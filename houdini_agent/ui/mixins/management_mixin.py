@@ -115,39 +115,35 @@ class ControllerManagementMixin:
     @Slot(result=str)
     def userSkillDir(self):
         try:
-            from houdini_agent.skills import _get_user_skill_dir
-            p = _get_user_skill_dir()
-            return str(p) if p else ""
+            from houdini_agent.skills import user_skill_dir_setting
+            return user_skill_dir_setting()
         except Exception:
             return ""
 
     @Slot(str)
     def setUserSkillDir(self, path):
+        """设置 → Skills → 用户 Skill 目录：保存后立即重载 Skill，并告诉用户加载到了几个。"""
+        path = str(path or "").strip()
+        if path.startswith("file:///"):
+            path = path[8:] if os.name == "nt" else path[7:]
+        elif path.startswith("file://"):
+            path = path[7:]
+        if path and not Path(path).is_dir():
+            self._info(self.tr("Skill 管理"), self.tr("目录不存在：") + path)
+            return
         try:
-            if path.startswith("file:///"):
-                path = path[8:] if os.name == "nt" else path[7:]
-            elif path.startswith("file://"):
-                path = path[7:]
-            import configparser
-            config_dir = Path(__file__).resolve().parents[2] / "config"
-            config_dir.mkdir(parents=True, exist_ok=True)
-            ini_path = config_dir / "houdini_ai.ini"
-            cfg = configparser.ConfigParser()
-            if ini_path.exists():
-                cfg.read(str(ini_path), encoding="utf-8")
-            if not cfg.has_section("skills"):
-                cfg.add_section("skills")
-            cfg.set("skills", "user_skill_dir", path)
-            with open(ini_path, "w", encoding="utf-8") as f:
-                cfg.write(f)
-            try:
-                from houdini_agent.skills import reload_skills
-                reload_skills()
-            except Exception:
-                pass
-            self.toast.emit("用户脚本目录已设置")
+            from houdini_agent.skills import list_skills, reload_skills, set_user_skill_dir_setting
+            set_user_skill_dir_setting(path)
+            reload_skills()
+            n = sum(1 for s in list_skills() if s.get("source") == "user_config") if path else 0
         except Exception as e:
-            self._info("插件管理", "设置脚本目录失败：%s" % e)
+            self._info(self.tr("Skill 管理"), self.tr("设置 Skill 目录失败：") + str(e))
+            return
+        if path:
+            self.toast.emit(self.tr("已设置用户 Skill 目录，载入 %d 个 Skill") % n)
+        else:
+            self.toast.emit(self.tr("已清除用户 Skill 目录"))
+        self.managementChanged.emit()
 
     @Slot(result="QVariantMap")
     def memoryStats(self):
@@ -166,7 +162,7 @@ class ControllerManagementMixin:
         hip = self.app_active_hip()
         if kind == "instructions":
             return [{"id": str(fp), "title": fp.name,
-                     "body": str(fp), "meta": "%s · %d 字符" % ("用户级" if sc == "user" else "项目级", n)}
+                     "body": str(fp), "meta": self.tr("%s · %d 字符") % (self.tr("用户级") if sc == "user" else self.tr("项目级"), n)}
                     for sc, fp, n in instructions.loaded_files(hip)]
         out = []
         for m in memory_files.list_memories(hip):
