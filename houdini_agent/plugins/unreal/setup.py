@@ -201,8 +201,8 @@ def helper_versions() -> List[str]:
     return sorted(p.name for p in d.iterdir() if (p / "HoudiniAgentUE" / "HoudiniAgentUE.uplugin").is_file()) if d.is_dir() else []
 
 
-def launch(project: str = "", engine: Optional[dict] = None):
-    """启动 UE 编辑器（可带工程），只给这个进程设 UE_PYTHONPATH。返回 (所用引擎, 进程)。"""
+def launch(project: str = "", engine: Optional[dict] = None, level: str = ""):
+    """启动 UE 编辑器（可带工程，level=/Game/... 时直接打开这个关卡），只给这个进程设 UE_PYTHONPATH。返回 (所用引擎, 进程)。"""
     if project and not Path(project).is_file():
         raise FileNotFoundError(project)
     engine = engine or (engine_for_project(project) if project else (find_engines() or [None])[0])
@@ -214,6 +214,8 @@ def launch(project: str = "", engine: Optional[dict] = None):
         env[ENV_VAR] = os.pathsep.join([p for p in (cur, str(boot_dir())) if p])
     env["HAGENT_REPO"] = str(_python_root())
     args = [engine["editor"]] + ([str(Path(project).resolve())] if project else [])
+    if project and level:
+        args.append(level)
     helper = helper_plugin(engine)
     if helper is not None:
         args.append("-PLUGIN=%s" % helper)      # 只对这次启动加载辅助插件，不改引擎和工程
@@ -325,3 +327,30 @@ def running_editors() -> List[int]:
         if len(cols) > 1 and cols[1].strip('"').isdigit():
             pids.append(int(cols[1].strip('"')))
     return pids
+
+
+def crash_report(project: str, since: float, wait: float = 20.0) -> Optional[dict]:
+    """工程 Saved/Crashes 里 since 之后的崩溃报告：{dir, error, callstack(前 12 帧)}；没有时 None。
+    崩溃报告是崩溃后几秒才写完的，最多等 wait 秒。"""
+    import re
+    import time
+    root = Path(project).parent / "Saved" / "Crashes"
+    deadline = time.time() + wait
+    while True:
+        try:
+            dirs = sorted((d for d in root.iterdir() if d.is_dir() and d.stat().st_mtime >= since - 2),
+                          key=lambda d: d.stat().st_mtime, reverse=True)
+        except OSError:
+            dirs = []
+        ctx_file = dirs[0] / "CrashContext.runtime-xml" if dirs else None
+        if ctx_file is not None and ctx_file.is_file():
+            text = ctx_file.read_text(encoding="utf-8", errors="replace")
+            err = re.search(r"<ErrorMessage>(.*?)</ErrorMessage>", text, re.S)
+            stack = re.search(r"<CallStack>(.*?)</CallStack>", text, re.S)
+            frames = [ln.strip() for ln in (stack.group(1) if stack else "").splitlines() if ln.strip()]
+            named = [f for f in frames if "!" in f] or frames          # 有符号的帧（模块!函数 [文件:行]）
+            return {"dir": str(dirs[0]), "error": (err.group(1).strip() if err else "")[:500], "callstack": named[:12]}
+        if time.time() > deadline:
+            return {"dir": str(dirs[0])} if dirs else None
+        time.sleep(1)
+

@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "1.6",
+	"VersionName": "1.7",
 	"FriendlyName": "Houdini Agent UE Helper",
 	"Description": "Editor helpers for Houdini Agent: things the UE Python API cannot do (landscapes, paint layers, height / weight import, landscape splines, level instances, frame stats, PCG graph parameters, Blueprint graph nodes, AnimGraph state machines, Niagara parameters / emitters / modules / renderers, material graphs and compile errors).",
 	"Category": "Editor",

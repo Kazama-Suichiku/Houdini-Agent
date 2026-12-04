@@ -133,18 +133,22 @@ def test_tool_registration_split():
     from houdini_agent.core import app_tools
     names = {t["function"]["name"] for t in app_tools.all_schemas(include_deferred=True)}
     ue = {n for n in names if n.startswith("ue_")}
-    assert len(ue) == 27 and ue <= app_tools.deferred_names()
+    assert len(ue) == 31 and ue <= app_tools.deferred_names()
     assert "ue_list_actors" in app_tools.readonly_names() and "ue_delete_actors" not in app_tools.readonly_names()
     assert {"ue_delete_actors", "ue_execute_python", "ue_setup"} <= app_tools.confirm_names()
     # UE 侧工具名与 App 侧 ue_* 一一对应
     import ast
     from pathlib import Path
     ue_side = set()
-    for mod in ("ue_tools.py", "ue_material.py"):
+    for mod in ("ue_tools.py", "ue_material.py", "ue_code.py"):
         src = (Path(__file__).resolve().parents[1] / "houdini_agent" / "plugins" / "unreal" / mod).read_text(encoding="utf-8")
         tools_dict = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOOLS")
         ue_side |= {k.value for k in tools_dict.value.keys if k is not None}
-    assert {"ue_" + n for n in ue_side} - {"ue_project_info"} == ue - {"ue_status", "ue_setup", "ue_list_plugins", "ue_set_plugins"}
+    # App 侧自己处理的：状态 / 启动 / 插件开关 / C++（UE 侧只给它们提供 project_info、code_* 这些内部调用）
+    app_only = {"ue_status", "ue_setup", "ue_list_plugins", "ue_set_plugins", "ue_cpp_info", "ue_cpp_new_class",
+                "ue_cpp_build", "ue_cpp_restore"}
+    internal = {"ue_project_info", "ue_code_class_info", "ue_code_live_status", "ue_code_live_compile"}
+    assert {"ue_" + n for n in ue_side} - internal == ue - app_only
 
 
 def test_launch_paths_let_ue_import_houdini_agent(tmp_path, monkeypatch):

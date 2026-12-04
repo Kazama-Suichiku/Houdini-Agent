@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 
 def _fn(name, desc, props=None, required=()):
@@ -33,7 +33,8 @@ _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制�
                     "unreal.HoudiniAgentNiagaraLibrary 列出 / 增删 / 改 Niagara 系统的用户参数，给组件设枚举 / 对象类型的覆盖值，"
                     "增删发射器和模块、设模块输入、改渲染器、编译（ue-niagara）；"
                     "unreal.HoudiniAgentMaterialLibrary 读出材质 / 材质函数的完整节点图（全部节点、连线、属性）、"
-                    "改任意节点属性、把一组节点收成材质函数、整图快照与回滚、拿着色器编译错误（ue_material_* 工具用的就是它，ue-materials）。")
+                    "改任意节点属性、把一组节点收成材质函数、整图快照与回滚、拿着色器编译错误（ue_material_* 工具用的就是它，ue-materials）；"
+                    "unreal.HoudiniAgentCodeLibrary 查原生类所在模块与 include 路径、Live Coding（ue_cpp_* 工具用的就是它，ue-cpp）。")
 
 _MAT_ASSET = {"type": "string", "description": "材质或材质函数的资产路径，如 /Game/M/M_Rock"}
 _MAT_PATH = {"type": "string", "description": "进入材质函数：函数调用节点名，多层用 / 分隔（相当于进入 subnet）"}
@@ -140,8 +141,9 @@ TOOLS = [
          "save": {"type": "boolean", "description": "导入后保存资产，默认 true"}}, ["files"]),
     _fn("ue_open_level", "打开关卡（如 /Game/Maps/Forest）。", {"level_path": {"type": "string"}}, ["level_path"]),
     _fn("ue_save", "保存：默认保存全部未保存的关卡与资产；current_level_only=true 只存当前关卡。"
+        "当前是未命名关卡（/Temp/Untitled_*）时给 level_path=/Game/Maps/名字 把它存成关卡（不给的话保存会弹另存为对话框，所以会被拒绝）。"
         "World Partition 关卡里地形有改动时，先用辅助插件加载地形全部分块、合并后一起保存（只存加载着的分块会让下次打开关卡时 UE 修补分块而崩溃）。",
-        {"current_level_only": {"type": "boolean"}}),
+        {"current_level_only": {"type": "boolean"}, "level_path": {"type": "string"}}),
     _fn("ue_run_console_command", "执行 UE 控制台命令（如 stat fps、r.ScreenPercentage 50）。会弄崩或卡死编辑器的调试命令"
         "（FreezeRendering、debug crash / assert / hang、gpucrash 等）和退出编辑器的命令会被拒绝。",
         {"command": {"type": "string"}}, ["command"]),
@@ -216,16 +218,19 @@ TOOLS = [
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
         "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
         "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片 / "
-        "ue-blueprint 蓝图 / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频 / ue-debug 出错时查日志与引擎源码 / ue-render-debug 画面效果不对时分图层排查），"
+        "ue-blueprint 蓝图 / ue-cpp C++（新建类、编译用 ue_cpp_* 工具） / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频 / ue-debug 出错时查日志与引擎源码 / ue-render-debug 画面效果不对时分图层排查），"
         "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。"
         "UE Python 本身做不到的操作用 Houdini Agent 辅助插件（ue_status 显示它是否已加载）：" + _HELPER_FEATURES,
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
 ]
 
+from houdini_agent.plugins.unreal import cpp_tools as _cpp_tools   # noqa: E402
+
+TOOLS += _cpp_tools.TOOLS
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
             "ue_list_assets", "ue_get_asset", "ue_capture_viewport", "ue_probe_pixel",
-            "ue_material_graph", "ue_material_node_types"}
+            "ue_material_graph", "ue_material_node_types"} | _cpp_tools.READONLY
 CONFIRM = _UE_NAMES - READONLY
 
 
@@ -421,13 +426,25 @@ def _wait_result(state, info, what):
 
 
 def _launch(ctx, tool, project, engine, wait) -> Dict[str, Any]:
-    from houdini_agent.plugins.unreal import client, setup
-    before = {b.get("pid") for b in client.discover()}
+    from houdini_agent.plugins.unreal import client, cpp_tools, setup
+    found = client.discover()
+    before = {b.get("pid") for b in found}
+    norm = lambda x: os.path.normcase(os.path.abspath(str(x or "")))
+    same = next((b for b in found if project and b.get("project") and norm(b["project"]) == norm(project)), None)
+    if same is not None:          # 同一工程开两份会互相锁资产、Live Coding 打架
+        client.select(same["port"])
+        return {"success": True, "result": "%s 已经在 UE（pid %s，端口 %s）里开着，已切到它，没有再开一份。"
+                                           % (project, same.get("pid"), same["port"])}
+    pre = ""
+    if project and Path(project).is_file():
+        eng = engine or setup.engine_for_project(project)
+        if eng:
+            pre = cpp_tools.build_pending_live(ctx, project, os.path.join(eng["path"], "Engine"))
     try:
         used, proc = setup.launch(project, engine)
     except Exception as e:
         return {"success": False, "error": "启动 UE 失败：%s" % e}
-    what = "已用 UE %s 打开%s" % (used["version"], (" " + project) if project else "")
+    what = pre + "已用 UE %s 打开%s" % (used["version"], (" " + project) if project else "")
     if not wait:
         return {"success": True, "result": what + "。编辑器在加载，完成后用 ue_status 确认。"}
     state, info = setup.wait_for_bridge(project, exclude_pids=before, proc=proc, **_wait_kwargs(ctx, tool))
@@ -474,8 +491,7 @@ def _list_plugins(kw):
 
 
 def _set_plugins(kw, ctx=None):
-    import time
-    from houdini_agent.plugins.unreal import client, setup, ue_plugins as plugins
+    from houdini_agent.plugins.unreal import ue_plugins as plugins
     enable = [str(x) for x in kw.get("enable") or []]
     disable = [str(x) for x in kw.get("disable") or []]
     if not enable and not disable:
@@ -494,15 +510,32 @@ def _set_plugins(kw, ctx=None):
     done = "已修改 %s：%s。" % (os.path.basename(project), "、".join(changes))
     if not live or not kw.get("restart", True):
         return {"success": True, "result": done + "重启 UE 编辑器后生效。" + "".join(notes)}
+    ok, msg, old, level = _close_editor(dirty)
+    if not ok:
+        return {"success": True, "result": done + msg + "，没有重启。请在 UE 里处理后手动重启。"}
+    res = _reopen_editor(ctx, "ue_set_plugins", project, engine_dir, old, done + "已保存并重启编辑器", level)
+    if res.get("success"):
+        res["result"] += "插件已生效。" + "".join(notes)
+    return res
+
+
+def _close_editor(dirty):
+    """保存并关掉当前连着的编辑器。返回 (是否已关, 没关时的原因, 关之前在线的编辑器 pid, 开着的关卡)。"""
+    import time
+    from houdini_agent.plugins.unreal import client, setup
     untitled = [p for p in dirty if p.startswith("/Temp/")]
     if untitled:
-        return {"success": True, "result": done + "当前有未保存的未命名关卡（%s），自动保存会弹出另存为对话框，所以没有重启。"
-                                                  "请先在 UE 里保存或放弃这个关卡，再重启编辑器。" % "、".join(untitled)}
+        return False, ("当前有未保存的未命名关卡（%s），自动保存会弹出另存为对话框。先 ue_save(level_path='/Game/Maps/名字') "
+                       "把它存成关卡（或问用户是否丢弃）" % "、".join(untitled)), set(), ""
     if dirty:
         saved = client.call("save", {})
         if not saved.get("success"):
-            return {"success": True, "result": done + "保存未保存的内容失败（%s），没有重启。请在 UE 里处理后手动重启。"
-                                                      % saved.get("error")}
+            return False, "保存未保存的内容失败（%s）" % saved.get("error"), set(), ""
+    try:
+        level = str((client.call("get_editor_state", {}).get("result") or {}).get("level") or "").split(".")[0]
+    except Exception:
+        level = ""
+    level = "" if level.startswith("/Temp/") else level
     old = {b.get("pid") for b in client.discover()}
     old_pid = next((b.get("pid") for b in client.discover() if b.get("active")), None)
     client.call("run_console_command", {"command": "QUIT_EDITOR"})
@@ -510,14 +543,22 @@ def _set_plugins(kw, ctx=None):
     while time.time() < deadline and old_pid in setup.running_editors():
         time.sleep(1)
     if old_pid in setup.running_editors():
-        return {"success": True, "result": done + "编辑器 90 秒内没有退出（可能弹了对话框），请在 UE 里处理后手动重启。"}
-    editor = os.path.join(engine_dir, "Binaries", "Win64", "UnrealEditor.exe")
-    _used, proc = setup.launch(project, {"editor": editor, "version": os.path.basename(os.path.dirname(os.path.normpath(engine_dir)))})
-    state, info = setup.wait_for_bridge(project, exclude_pids=old, proc=proc, **_wait_kwargs(ctx, "ue_set_plugins"))
-    res = _wait_result(state, info, done + "已保存并重启编辑器")
-    if res.get("success"):
-        res["result"] += ("插件已生效。" if state == "connected" else "") + "".join(notes)
-    return res
+        return False, "编辑器 90 秒内没有退出（可能弹了对话框）", old, level
+    time.sleep(2)              # 进程退出后 DLL / 端口释放
+    return True, "", old, level
+
+
+def _reopen_editor(ctx, tool, project, engine_dir, exclude, what, level=""):
+    """用同一个引擎重开工程（带辅助插件，打开关之前开着的关卡），等 Bridge 连上。"""
+    from houdini_agent.plugins.unreal import setup
+    root = os.path.normcase(os.path.dirname(os.path.normpath(engine_dir)))
+    engine = next((e for e in setup.find_engines() if os.path.normcase(os.path.normpath(e["path"])) == root), None)
+    if engine is None:            # 不在已知引擎里：版本只用于找辅助插件，按工程关联的引擎版本
+        engine = {"editor": os.path.join(engine_dir, "Binaries", "Win64", "UnrealEditor.exe"),
+                  "version": (setup.engine_for_project(project) or {}).get("version", "")}
+    _used, proc = setup.launch(project, engine, level)
+    state, info = setup.wait_for_bridge(project, exclude_pids=exclude, proc=proc, **_wait_kwargs(ctx, tool))
+    return _wait_result(state, info, what + "，已重开编辑器")
 
 
 def handle(ctx, name: str, kw: dict):
@@ -534,6 +575,8 @@ def handle(ctx, name: str, kw: dict):
             return {"success": False, "error": _NOT_CONNECTED + "（或者给 project=.uproject 路径）"}
         except Exception as e:
             return {"success": False, "error": "处理插件失败：%s" % e}
+    if name in _cpp_tools.NAMES:
+        return _cpp_tools.handle(ctx, name, kw)
     from houdini_agent.plugins.unreal import client
     if name == "ue_run_console_command":
         bad = blocked_console_command(str((kw or {}).get("command") or ""))
@@ -547,6 +590,8 @@ def handle(ctx, name: str, kw: dict):
                                                "请用户重启 UE 后再用；不带这两个参数的当前视口截图仍可用。"}
     if name == "ue_material_edit":
         kw = dict(kw or {}, _turn=str(getattr(ctx, "_turn_id", "") or ""))   # 每轮第一次改才留检查点
+    act = next((b for b in client.discover() if b.get("active")), None)
+    t_call = time.time()
     try:
         res = client.call(name[3:], kw or {})
         # 图层视图的后处理材质第一次用要编译着色器：编译在 UE 游戏线程空闲时推进，所以在这边等一下再调
@@ -563,5 +608,27 @@ def handle(ctx, name: str, kw: dict):
                 "error": "UE 编辑器暂时没有回应（游戏线程可能在编译着色器、导入资产或有弹窗）。调用可能仍在执行，"
                          "稍后先用 ue_get_editor_state 等只读工具确认，不要重复发起。"}
     except Exception as e:
-        return {"success": False, "error": "UE 连接出错：%s" % e}
+        crashed = _editor_crashed(act, t_call)
+        return crashed or {"success": False, "error": "UE 连接出错：%s" % e}
     return res
+
+
+def _editor_crashed(act, since) -> Optional[Dict[str, Any]]:
+    """调用中连接断了：编辑器进程没了就是崩溃，带上崩溃报告的错误和调用栈。"""
+    from houdini_agent.plugins.unreal import setup
+    if not act or not act.get("pid"):
+        return None
+    for _ in range(10):
+        if act["pid"] not in setup.running_editors():
+            break
+        time.sleep(1)
+    else:
+        return None
+    rep = setup.crash_report(str(act.get("project") or ""), since) if act.get("project") else None
+    out = {"success": False, "crashed": True,
+           "error": "UE 编辑器崩溃了（pid %s）。看 crash 里的错误和调用栈：调用栈顶上是工程模块（UnrealEditor_<模块>）的帧时是工程 C++ 的问题"
+                    "（多半空指针 / 野指针，按文件行号修，run_skill('ue-cpp')）；全是引擎帧时 run_skill('ue-debug')。"
+                    "修好后 ue_setup(action='launch') 重开（未保存的改动已丢失）。" % act["pid"]}
+    if rep:
+        out["crash"] = rep
+    return out

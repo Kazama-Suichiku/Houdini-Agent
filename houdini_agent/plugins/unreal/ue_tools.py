@@ -17,7 +17,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 import unreal
 
-from houdini_agent.plugins.unreal import ue_material
+from houdini_agent.plugins.unreal import ue_code, ue_material
 from houdini_agent.utils import sysmem
 
 MAX_LIST = 500
@@ -587,6 +587,16 @@ def _save_wp_landscapes():
 
 
 def save(args, stop):
+    level_path = str(args.get("level_path") or "").strip()
+    world = _world()
+    untitled = [n for n in (p.get_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages()) if n.startswith("/Temp/")]
+    if level_path:
+        if not level_path.startswith("/Game/"):
+            return _err("level_path 要在 /Game/ 下，如 /Game/Maps/MyLevel")
+        if not unreal.EditorLoadingAndSavingUtils.save_map(world, level_path.split(".")[0]):
+            return _err("把当前关卡存成 %s 失败" % level_path)
+    elif untitled:
+        return _err("当前是未命名关卡（%s），保存会弹另存为对话框：给 level_path=/Game/Maps/名字" % untitled[0])
     landscapes = _save_wp_landscapes()
     if args.get("current_level_only"):
         ok = _level_sub().save_current_level()
@@ -1160,6 +1170,7 @@ TOOLS = {
     "run_console_command": run_console_command, "capture_viewport": capture_viewport, "probe_pixel": probe_pixel,
     "execute_python": execute_python,
     **ue_material.TOOLS,
+    **ue_code.TOOLS,
 }
 
 

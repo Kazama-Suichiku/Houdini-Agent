@@ -60,9 +60,10 @@ def build(engine: dict, install: bool = True, bin_root: Path = BIN) -> bool:
                                                         "Plugins": [{"Name": "HoudiniAgentUE", "Enabled": True}]}),
                                             encoding="utf-8")
         log = Path(tmp) / "build.log"
-        with open(log, "wb") as f:
-            rc = subprocess.call([str(build_bat), "UnrealEditor", "Win64", "Development", "-Project=%s" % (host / "Host.uproject"),
-                                  "-WaitMutex", "-NoHotReload", "-NoHotReloadFromIDE", "-MaxParallelActions=4"], stdout=f, stderr=subprocess.STDOUT)
+        rc = _run_guarded([str(build_bat), "UnrealEditor", "Win64", "Development", "-Project=%s" % (host / "Host.uproject"),
+                           "-WaitMutex", "-NoHotReload", "-NoHotReloadFromIDE", "-Log=%s" % (Path(tmp) / "ubt.txt")], log)
+        if rc is None:
+            return False
         dlls = list((out / "Binaries" / "Win64").glob("*.dll")) if out.is_dir() else []
         if rc != 0 or not dlls:
             text = log.read_text(encoding="mbcs" if sys.platform == "win32" else "utf-8", errors="replace")
@@ -81,6 +82,34 @@ def build(engine: dict, install: bool = True, bin_root: Path = BIN) -> bool:
                 shutil.copy2(f, dest / "Binaries" / "Win64" / f.name)
         print("UE %s: 已编译 → %s" % (engine["version"], dest))
         return True
+
+
+def _run_guarded(cmd, log):
+    """带内存保护地跑 UBT：并行数按可提交内存定（每个编译进程按 2.5 GB 算、最多 4 个），整棵进程树放进作业对象，
+    系统可提交内存低于 5 GB 时终止。内存不够开始时返回 None。"""
+    import time
+    from houdini_agent.plugins.unreal import cpp
+    from houdini_agent.utils import sysmem
+    free = sysmem.free_commit_gb()
+    if free is not None and free < cpp.MIN_FREE_GB_TO_BUILD:
+        print("系统可提交内存只剩 %.1f GB（< %d GB），不编译" % (free, cpp.MIN_FREE_GB_TO_BUILD))
+        return None
+    n = min(4, cpp.parallel_actions())
+    job = sysmem.ProcessJob(limit_gb=max(4.0, (free or 16) - 4))
+    with open(log, "wb") as f:
+        proc = subprocess.Popen(cmd + ["-MaxParallelActions=%d" % n], stdout=f, stderr=subprocess.STDOUT)
+        job.assign(proc)
+        while proc.poll() is None:
+            time.sleep(0.5)
+            free = sysmem.free_commit_gb()
+            if free is not None and free < cpp.MIN_FREE_GB_WHILE_BUILDING:
+                job.terminate()
+                print("系统可提交内存降到 %.1f GB，已终止编译" % free)
+                proc.wait()
+                job.close()
+                return None
+    job.close()
+    return proc.returncode
 
 
 def main():
