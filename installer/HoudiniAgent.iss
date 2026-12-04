@@ -32,6 +32,8 @@ AppPublisherURL={#AppURL}
 PrivilegesRequired=lowest
 ; 勾选「加入 PATH」时通知系统环境变量已变，新开的终端立刻能用 hagent
 ChangesEnvironment=yes
+; 装完通知资源管理器刷新图标缓存：同一路径的 exe 换了图标（覆盖安装 / 应用内更新）时，任务栏和快捷方式才会显示新图标
+ChangesAssociations=yes
 PrivilegesRequiredOverridesAllowed=dialog
 UsePreviousAppDir=yes
 DefaultDirName={autopf}\{#AppName}

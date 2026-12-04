@@ -1382,6 +1382,17 @@ try {
     }
 }
 
+# A full swap replaces Houdini Agent.exe at the same path; Explorer keeps showing the cached icon
+# of the old exe on the taskbar and shortcuts until it is told to refresh.
+if ($swapped -and $Mode -ne "patch") {
+    try {
+        Start-Process -FilePath (Join-Path $env:SystemRoot "System32\ie4uinit.exe") -ArgumentList "-show" -WindowStyle Hidden -Wait
+        Log "icon cache refreshed"
+    } catch {
+        Log ("icon refresh error: " + $_.Exception.Message)
+    }
+}
+
 # A failed restore must not relaunch: the broken version would start, fail and restore again.
 if ($Relaunch -eq 1 -and ($Mode -ne "restore" -or $swapped)) {
     $exe = Join-Path $AppDir "Houdini Agent.exe"
