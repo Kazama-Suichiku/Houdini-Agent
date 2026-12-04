@@ -86,6 +86,26 @@ class ProcessJob:
         handle = getattr(proc, "_handle", None)
         return bool(self._h and handle and self._k.AssignProcessToJobObject(self._h, int(handle)))
 
+    def assign_pid(self, pid: int) -> bool:
+        """把一个已经在运行的进程（如用户开的 Houdini / UE）放进来；之后它启动的子进程也在里面。"""
+        if not self._h:
+            return False
+        from ctypes import wintypes
+        self._k.OpenProcess.restype = wintypes.HANDLE
+        self._k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        h = self._k.OpenProcess(0x0100 | 0x0001, False, int(pid))      # PROCESS_SET_QUOTA | PROCESS_TERMINATE
+        if not h:
+            return False
+        try:
+            return bool(self._k.AssignProcessToJobObject(self._h, h))
+        finally:
+            self._k.CloseHandle(h)
+
+    def set_limit_gb(self, gb: float) -> None:
+        """改整棵进程树的提交上限（超了的分配在那个进程里失败）。"""
+        if self._h:
+            self._set_limit(int(gb * GB))
+
     def memory(self):
         """整棵进程树当前已提交的内存，字节；拿不到时 None。"""
         if not self._h:

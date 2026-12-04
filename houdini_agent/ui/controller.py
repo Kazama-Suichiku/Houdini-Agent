@@ -206,6 +206,8 @@ class Controller(
         self._meshy_bg = {}             # op -> 任务进度 dict（供 meshy_task_status 查询）
         from ..core.app_tools import bg_jobs as _bg_jobs
         _bg_jobs.manager().subscribe(self.bgTasksChanged.emit)   # 后台命令开始 / 结束 → 任务页刷新
+        from ..utils import memguard as _memguard
+        _memguard.start(lambda text: self.app_enqueue_feedback(text, "内存保护"))   # 连着的 Houdini / UE 不许吃光系统内存
         self._meshy_ledger_loaded = False
         self._meshy_bg_requests = {}    # op -> threading.Event（请求转入后台）
         self._meshy_bg_feedback = []    # 已完成、待投递给 agent 的结果文本
