@@ -12,6 +12,7 @@ import pytest
 QtCore = pytest.importorskip("PySide6.QtCore")
 
 from houdini_agent.ui import controller as C  # noqa: E402
+from houdini_agent.ui.controller_shared import BlockModel  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -45,14 +46,14 @@ def _bare_controller(tmp_path):
 class TestBlockModelSync:
     def test_unchanged_rows_are_not_renotified(self):
         a, b, c = {"kind": "prose", "html": "a"}, {"kind": "prose", "html": "b"}, {"kind": "prose", "html": "c"}
-        bm = C.BlockModel([a, b, c])
+        bm = BlockModel([a, b, c])
         ev = _recorder(bm)
         bm.sync([a, b, c])
         assert ev == []
 
     def test_only_changed_row_is_notified(self):
         a, b, c = {"kind": "prose", "html": "a"}, {"kind": "thinking", "text": "x"}, {"kind": "prose", "html": "c"}
-        bm = C.BlockModel([a, b, c])
+        bm = BlockModel([a, b, c])
         ev = _recorder(bm)
         b["text"] = "xy"
         bm.sync([a, b, c])
@@ -60,7 +61,7 @@ class TestBlockModelSync:
 
     def test_nested_in_place_mutation_is_detected(self):
         ex = {"kind": "exec", "tools": [{"state": "run", "name": "t"}]}
-        bm = C.BlockModel([ex])
+        bm = BlockModel([ex])
         ev = _recorder(bm)
         ex["tools"][0]["state"] = "ok"
         bm.sync([ex])
@@ -71,7 +72,7 @@ class TestBlockModelSync:
 
     def test_append_inserts_without_renotifying_prefix(self):
         a = {"kind": "prose", "html": "a"}
-        bm = C.BlockModel([a])
+        bm = BlockModel([a])
         ev = _recorder(bm)
         d = {"kind": "image", "src": "file:///x.jpg"}
         bm.sync([a, d])
@@ -80,7 +81,7 @@ class TestBlockModelSync:
 
     def test_identity_break_replaces_tail(self):
         a, b = {"kind": "prose", "html": "a"}, {"kind": "prose", "html": "b"}
-        bm = C.BlockModel([a, b])
+        bm = BlockModel([a, b])
         ev = _recorder(bm)
         b2 = {"kind": "prose", "html": "b2"}
         bm.sync([a, b2])
@@ -89,7 +90,7 @@ class TestBlockModelSync:
 
     def test_separate_changed_ranges(self):
         rows = [{"kind": "prose", "html": str(i)} for i in range(5)]
-        bm = C.BlockModel(rows)
+        bm = BlockModel(rows)
         ev = _recorder(bm)
         rows[1]["html"] = "x"
         rows[3]["html"] = "y"
@@ -121,7 +122,7 @@ class TestAnswerSegmentsReuse:
         c = _bare_controller(tmp_path)
         c._blocks, c._answer_blocks, c._seg_anchor = [], [], None
         self._run(c, "甲\n\n```vex\nint a;\n```\n\n乙")
-        bm = C.BlockModel(list(c._blocks))
+        bm = BlockModel(list(c._blocks))
         ev = _recorder(bm)
         self._run(c, "甲\n\n```vex\nint a;\n```\n\n乙丙")
         bm.sync(c._blocks)

@@ -11,6 +11,9 @@ from ..controller_shared import CONTEXT_LIMITS, MODEL_MAP, PROVIDER_LABELS, VISI
 
 
 class ControllerSubscriptionMixin:
+    # ---- 订阅登录（本机 CPA：ChatGPT 走 Codex OAuth，Claude 走 Claude Code OAuth） ----
+    # 后台线程只发 (str, str) 信号回主线程（PySide6 跨线程 Signal(dict) 会崩，见 memory）。
+
     def _cached_models_updated_at(self):
         """从磁盘缓存推断目录更新时间：取各 provider 最近一次 fetched_at 格式化为 "HH:MM"。"""
         try:
