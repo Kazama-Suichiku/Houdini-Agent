@@ -3,7 +3,29 @@
 
 `hagent` 是 Houdini Agent 的命令行版。它和桌面版使用同一套模型与登录、同样的 Agent / Ask / Plan 模式、执行前确认、检查点与撤销、Skill、Meshy、Unreal 插件、长期记忆和会话记录，只是在终端里运行，不开窗口。
 
-## 获取 hagent
+## 一行命令安装（推荐）
+
+不装桌面版、只要命令行时，在终端里运行一行命令即可。脚本会下载最新的命令行包、核对 SHA-256、装到用户目录并加入 PATH，不需要管理员权限。以后再运行一次同样的命令就是升级。
+
+Linux（x86_64）：
+
+```bash
+curl -fsSL https://houdini-agent.com/install.sh | sh
+```
+
+装到 `~/.local/share/HoudiniAgent-CLI`，并把 `hagent` 链接到 `~/.local/bin`。`~/.local/bin` 不在 PATH 里时，脚本最后会提示要加的那一行。
+
+Windows（在 PowerShell 里运行）：
+
+```powershell
+irm https://houdini-agent.com/install.ps1 | iex
+```
+
+装到 `%LOCALAPPDATA%\Programs\hagent`，并加入用户 PATH；新开的终端里就能直接输入 `hagent`。
+
+想先看脚本内容，可以直接打开 [install.sh](https://houdini-agent.com/install.sh) 或 [install.ps1](https://houdini-agent.com/install.ps1)。
+
+## 其他获取方式
 
 | 平台 | 获取方式 |
 |------|----------|
@@ -45,7 +67,7 @@ hagent --version
 输出 `Houdini Agent CLI <版本号>` 就说明装好了。`hagent --help` 列出全部参数。
 
 > [!TIP]
-> Windows 上提示找不到 `hagent` 时，说明安装时没勾选加入 PATH 或终端是在安装前打开的。重新打开终端，或直接用 `hagent.exe` 的完整路径（默认在 `%LOCALAPPDATA%\Programs\Houdini Agent`）。
+> Windows 上提示找不到 `hagent` 时，说明安装时没勾选加入 PATH 或终端是在安装前打开的。重新打开终端，或直接用 `hagent.exe` 的完整路径（随桌面版安装时在 `%LOCALAPPDATA%\Programs\Houdini Agent`，用一行命令安装时在 `%LOCALAPPDATA%\Programs\hagent`）。
 
 ## 第一次使用
 

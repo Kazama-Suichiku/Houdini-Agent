@@ -45,6 +45,20 @@
 .cli{max-width:900px;margin:0 auto 88px}
 .cli h2{font-size:clamp(28px,3.4vw,38px);line-height:1.15;text-align:center}
 .cli>p{max-width:640px;margin:14px auto 30px;text-align:center;color:var(--ink-2);font-size:16.5px}
+.inst{border:1px solid var(--line-2);border-radius:16px;background:var(--card);padding:18px 18px 14px;margin-bottom:30px}
+.inst-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin:0 4px 12px}
+.inst-h b{font-size:17px}
+.inst-h small{color:var(--mute);font-size:13.5px}
+.inst-row{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;border-radius:10px;background:var(--bg-2);margin-bottom:8px}
+.inst-os{flex:0 0 68px;font-size:12.5px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.inst-row code{flex:1;min-width:0;font-family:var(--mono);font-size:13.5px;white-space:nowrap;overflow-x:auto}
+.inst-copy{flex:0 0 auto;padding:5px 12px;border:1px solid var(--line-2);border-radius:8px;background:var(--card);color:var(--ink);font-size:12.5px;cursor:pointer}
+.inst-copy:hover{border-color:var(--ink-2)}
+.inst-copy.is-done{color:var(--accent);border-color:var(--accent)}
+.inst-foot{margin:6px 4px 0;font-size:13px;color:var(--mute)}
+.inst-foot a{color:var(--accent)}
+.inst-foot a:hover{text-decoration:underline}
+.cli-sub{font-size:15px;font-weight:600;color:var(--ink-2);margin:0 0 12px 4px}
 .cli-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .cli-card{display:flex;flex-direction:column;gap:12px;padding:22px 22px 20px;border:1px solid var(--line-2);border-radius:16px;background:var(--card)}
 .cli-card b{font-size:17px}
@@ -111,6 +125,13 @@
   <section class="cli" id="cli">
     <h2 class="serif"><span lang="zh">命令行版 hagent</span><span lang="en">Command line: hagent</span></h2>
     <p><span lang="zh">在终端里和 Agent 对话、写脚本批量处理场景。会话、登录、模型和 Skill 都与桌面版共用。</span><span lang="en">Talk to the agent from a terminal or script batch jobs against your scene. Sessions, sign-in, models and Skills are shared with the desktop app.</span></p>
+    <div class="inst">
+      <div class="inst-h"><b><span lang="zh">一行命令安装</span><span lang="en">Install</span></b><small><span lang="zh">下载、校验 SHA-256、装到用户目录并加入 PATH，不需要管理员权限；重新运行即升级</span><span lang="en">Downloads, verifies SHA-256, installs per-user and adds to PATH; no admin needed. Run again to upgrade.</span></small></div>
+      <div class="inst-row"><span class="inst-os">Linux</span><code>curl -fsSL https://houdini-agent.com/install.sh | sh</code><button class="inst-copy" type="button" aria-label="Copy"><span lang="zh">复制</span><span lang="en">Copy</span></button></div>
+      <div class="inst-row"><span class="inst-os">Windows</span><code>irm https://houdini-agent.com/install.ps1 | iex</code><button class="inst-copy" type="button" aria-label="Copy"><span lang="zh">复制</span><span lang="en">Copy</span></button></div>
+      <div class="inst-foot"><span lang="zh">Windows 命令在 PowerShell 里运行。想先看脚本内容：</span><span lang="en">Run the Windows command in PowerShell. Read the scripts first:</span> <a href="/install.sh" target="_blank">install.sh</a> · <a href="/install.ps1" target="_blank">install.ps1</a></div>
+    </div>
+    <h3 class="cli-sub"><span lang="zh">或手动下载</span><span lang="en">Or download manually</span></h3>
     <div class="cli-grid">
       <div class="cli-card">
         <b>Windows</b>
@@ -280,6 +301,16 @@ const RELEASES = [
       b.textContent = d.dataset.lang === "en" ? "Copied" : "已复制";
       setTimeout(function () { b.innerHTML = old; }, 1500);
     }, function () {});
+  });
+  document.querySelectorAll(".inst-copy").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var old = b.innerHTML;
+      navigator.clipboard.writeText(b.previousElementSibling.textContent).then(function () {
+        b.textContent = d.dataset.lang === "en" ? "Copied" : "已复制";
+        b.classList.add("is-done");
+        setTimeout(function () { b.innerHTML = old; b.classList.remove("is-done"); }, 1500);
+      }, function () {});
+    });
   });
   render();
 })();

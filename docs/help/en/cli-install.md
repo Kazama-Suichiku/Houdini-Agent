@@ -3,7 +3,29 @@
 
 `hagent` is the command-line version of Houdini Agent. It shares models and sign-ins with the desktop app and has the same Agent / Ask / Plan modes, confirmation before actions, checkpoints and undo, skills, Meshy, the Unreal plugin, long-term memory and session history. It just runs in a terminal instead of a window.
 
-## Get hagent
+## Install with one command (recommended)
+
+If you only want the command line, without the desktop app, run one command in a terminal. The script downloads the latest CLI package, checks its SHA-256, installs it in your user folder and adds it to PATH. No admin rights are needed. Run the same command again later to upgrade.
+
+Linux (x86_64):
+
+```bash
+curl -fsSL https://houdini-agent.com/install.sh | sh
+```
+
+This installs to `~/.local/share/HoudiniAgent-CLI` and links `hagent` into `~/.local/bin`. If `~/.local/bin` is not on your PATH, the script ends by printing the line to add.
+
+Windows (run in PowerShell):
+
+```powershell
+irm https://houdini-agent.com/install.ps1 | iex
+```
+
+This installs to `%LOCALAPPDATA%\Programs\hagent` and adds it to your user PATH; type `hagent` in any new terminal.
+
+To read the scripts first, open [install.sh](https://houdini-agent.com/install.sh) or [install.ps1](https://houdini-agent.com/install.ps1).
+
+## Other ways to get it
 
 | Platform | How to get it |
 |----------|---------------|
@@ -45,7 +67,7 @@ hagent --version
 If it prints `Houdini Agent CLI <version>`, you're set. `hagent --help` lists every option.
 
 > [!TIP]
-> If Windows says it can't find `hagent`, either the PATH option wasn't checked during install or the terminal was opened before installing. Open a new terminal, or use the full path to `hagent.exe` (by default in `%LOCALAPPDATA%\Programs\Houdini Agent`).
+> If Windows says it can't find `hagent`, either the PATH option wasn't checked during install or the terminal was opened before installing. Open a new terminal, or use the full path to `hagent.exe` (`%LOCALAPPDATA%\Programs\Houdini Agent` when installed with the desktop app, `%LOCALAPPDATA%\Programs\hagent` when installed with the one-line command).
 
 ## First use
 

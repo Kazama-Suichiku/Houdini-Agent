@@ -53,6 +53,12 @@ try {
         if (Test-Path $f) {
             python $up $f ([IO.Path]::GetFileName($f)) $cli[1]
             if ($LASTEXITCODE -ne 0) { throw "上传命令行包失败：$f" }
+            # 一行安装脚本（install.sh / install.ps1）下载后用它校验
+            $sum = "$f.sha256"
+            $hash = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
+            [IO.File]::WriteAllText($sum, "$hash  $($cli[1])`n", [Text.Encoding]::ASCII)
+            python $up $sum ([IO.Path]::GetFileName($f) + ".sha256") ($cli[1] + ".sha256")
+            if ($LASTEXITCODE -ne 0) { throw "上传校验文件失败：$sum" }
         } else {
             Write-Host "    (没有 $([IO.Path]::GetFileName($f))，跳过)" -ForegroundColor DarkYellow
         }
