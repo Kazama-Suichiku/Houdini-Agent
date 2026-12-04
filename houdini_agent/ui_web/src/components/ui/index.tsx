@@ -188,14 +188,26 @@ export function Popover({ open, onClose, anchor, children, placement = "bottom-s
   const [xy, setXy] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
     if (!open || !anchor || !ref.current) return;
-    const a = anchor.getBoundingClientRect();
-    const m = ref.current.getBoundingClientRect();
-    let left = placement.endsWith("end") ? a.right - m.width : a.left;
-    let top = placement.startsWith("top") ? a.top - m.height - 6 : a.bottom + 6;
-    left = Math.max(8, Math.min(left, window.innerWidth - m.width - 8));
-    if (top + m.height > window.innerHeight - 8) top = a.top - m.height - 6;
-    if (top < 8) top = 8;
-    setXy({ left, top });
+    const el = ref.current;
+    const place = () => {
+      const a = anchor.getBoundingClientRect();
+      const m = el.getBoundingClientRect();
+      let left = placement.endsWith("end") ? a.right - m.width : a.left;
+      let top = placement.startsWith("top") ? a.top - m.height - 6 : a.bottom + 6;
+      left = Math.max(8, Math.min(left, window.innerWidth - m.width - 8));
+      if (top + m.height > window.innerHeight - 8) top = a.top - m.height - 6;
+      top = Math.max(8, Math.min(top, window.innerHeight - m.height - 8));   // 比窗口还高时由 max-height 截断并滚动
+      setXy((p) => (p && p.left === left && p.top === top ? p : { left, top }));
+    };
+    place();
+    // 内容换页 / 展开时尺寸会变（如账号菜单切到"开发者"页），跟着重新定位
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    window.addEventListener("resize", place);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", place);
+    };
   }, [open, anchor, placement]);
   useEffect(() => {
     if (!open) return;
