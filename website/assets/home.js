@@ -295,12 +295,12 @@
               { zh: "列出 6 个输出图层", en: "Listed 6 output layers" },
               { zh: "逐层切显示标记并截图", en: "Moved the display flag layer by layer and captured each" },
               { zh: "0 个错误，12 个警告；显示标记回到 PREVIEW_ALL", en: "0 errors, 12 warnings; display flag back on PREVIEW_ALL" }] },
-    { panel: "#c9dccf", dock: ["skill", "meshy"], img: "/assets/img/crate_3d.jpg", cap: "/obj/supply_crate",
-      prompt: { zh: "画 3 张科幻补给箱的概念图让我挑，再把选中的做成 3D 模型", en: "Draw 3 sci-fi supply crate concepts, then turn the one I pick into a 3D model" },
+    { panel: "#c9dccf", dock: ["skill", "meshy"], img: "/assets/img/chest_3d.jpg", cap: "/obj/treasure_chest",
+      prompt: { zh: "画 3 张奇幻宝箱的概念图让我挑，再把选中的做成 3D 模型", en: "Draw 3 fantasy treasure chest concepts, then turn the one I pick into a 3D model" },
       steps: [{ zh: "载入 Meshy Skill，画了 3 张概念图", en: "Loaded the Meshy skill, drew 3 concepts" },
-              { zh: "你选了第三张", en: "You picked the third one" },
+              { zh: "你选了第二张", en: "You picked the second one" },
               { zh: "生成带 PBR 贴图的模型", en: "Generated a model with PBR textures" },
-              { zh: "导入 /obj/supply_crate", en: "Imported to /obj/supply_crate" }] },
+              { zh: "导入 /obj/treasure_chest", en: "Imported to /obj/treasure_chest" }] },
   ];
   var day = document.querySelector("[data-day]");
   var dayItems = [].slice.call(day.querySelectorAll(".day-item"));

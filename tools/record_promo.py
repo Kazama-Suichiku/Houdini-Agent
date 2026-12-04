@@ -59,10 +59,10 @@ def demo_build(page):
 
 def demo_meshy(page):
     page.wait_for_timeout(1200)
-    say(page, "画 3 张科幻补给箱的概念图让我挑，再把选中的做成 3D 模型")
+    say(page, "画 3 张奇幻宝箱的概念图让我挑，再把选中的做成 3D 模型")
     wait_text(page, "你想用哪一张")
     page.wait_for_timeout(1500)
-    say(page, "第三张，白色那个", delay=70)
+    say(page, "第二张，就它了", delay=70)
     wait_done(page)
     page.wait_for_timeout(3500)
 

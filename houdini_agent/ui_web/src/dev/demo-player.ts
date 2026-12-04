@@ -6,10 +6,10 @@ import { emitLocal } from "../bridge";
 import { useApp } from "../store";
 import { demoReset } from "./mock-shell";
 import type { Row } from "../types";
-import crate1 from "./demo-assets/crate_1.jpg?url";
-import crate2 from "./demo-assets/crate_2.jpg?url";
-import crate3 from "./demo-assets/crate_3.jpg?url";
-import crate3d from "./demo-assets/crate_3d.jpg?url";
+import chest1 from "./demo-assets/chest_1.jpg?url";
+import chest2 from "./demo-assets/chest_2.jpg?url";
+import chest3 from "./demo-assets/chest_3.jpg?url";
+import chest3d from "./demo-assets/chest_3d.jpg?url";
 import vpAll from "./demo-assets/vp_all.jpg?url";
 import vpTerrain from "./demo-assets/vp_terrain.jpg?url";
 
@@ -167,9 +167,9 @@ async function meshy(text: string) {
   ex.label = "已运行 2 个工具";
   r.upd();
   const img = r.add({ kind: "meshy", op: "img1", tool: "meshy_text_to_image", stage: "生成图片", progress: 0, status: "IN_PROGRESS", done: false, ok: true, count: 3, images: [] as any[] });
-  for (const [i, src] of [crate1, crate2, crate3].entries()) {
+  for (const [i, src] of [chest1, chest2, chest3].entries()) {
     await sleep(1300);
-    img.images.push({ index: i, path: abs(src), prompt: "科幻补给箱 " + (i + 1) });
+    img.images.push({ index: i, path: abs(src), prompt: "奇幻宝箱 " + (i + 1) });
     r.upd();
   }
   Object.assign(img, { done: true, status: "SUCCEEDED", summary: "已生成 3 张概念图" });
@@ -188,10 +188,10 @@ async function meshy(text: string) {
     r2.upd();
   }
   await sleep(700);
-  Object.assign(m, { progress: 100, stage: "完成", status: "SUCCEEDED", done: true, thumb: abs(crate3d), summary: "已生成带 PBR 贴图的模型，导入到 /obj/supply_crate" });
+  Object.assign(m, { progress: 100, stage: "完成", status: "SUCCEEDED", done: true, thumb: abs(chest3d), summary: "已生成带 PBR 贴图的模型，导入到 /obj/treasure_chest" });
   r2.upd();
-  r2.add({ kind: "nodeop", opId: "m1", badge: "+3", text: "创建了 3 个节点", paths: "/obj/supply_crate · file1 · matnet" });
-  await stream(r2, "模型已经导入 `/obj/supply_crate`，贴图和材质都接好了。也可以在 **Meshy 资产库**里随时再导出 FBX / GLB。", 80);
+  r2.add({ kind: "nodeop", opId: "m1", badge: "+3", text: "创建了 3 个节点", paths: "/obj/treasure_chest · file1 · matnet" });
+  await stream(r2, "模型已经导入 `/obj/treasure_chest`，贴图和材质都接好了。也可以在 **Meshy 资产库**里随时再导出 FBX / GLB。", 80);
   r2.finish(3, 4100);
   end();
 }
@@ -242,7 +242,7 @@ async function plan(text: string) {
 
 const DEMOS: Record<string, (t: string) => Promise<void>> = { build, meshy, plan };
 
-const TITLES: Record<string, string> = { build: "河谷森林场景", meshy: "科幻补给箱资产", plan: "逐层检查输出图层" };
+const TITLES: Record<string, string> = { build: "河谷森林场景", meshy: "奇幻宝箱资产", plan: "逐层检查输出图层" };
 
 export function installDemo(name: string) {
   if ((window as any).__demoReady) return;   // StrictMode 下 effect 会跑两次
