@@ -10,7 +10,7 @@ metadata:
 
 # Lighting, cameras and screenshots
 
-Basics (actors, undo, units): `ue-editor-core`. Rendering sequences to image files with Movie Render Queue: `ue-sequencer`. For a quick look at the current viewport the `ue_capture_viewport` tool is simpler than any code here.
+Basics (actors, undo, units): `ue-editor-core`. Rendering sequences to image files with Movie Render Queue: `ue-sequencer`. For a quick look at the current viewport the `ue_capture_viewport` tool is simpler than any code here. When the look is wrong (colour, brightness, material response, missing objects) use `ue-render-debug` first.
 
 ## Rules
 - Light settings live on the light **component** (`actor.get_component_by_class(unreal.DirectionalLightComponent)` etc.); call `comp.modify()` first for undo, then `set_editor_property` or the setter (`set_intensity`, `set_light_color`, `set_temperature`).

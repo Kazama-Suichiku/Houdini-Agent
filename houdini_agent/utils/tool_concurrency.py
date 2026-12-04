@@ -31,7 +31,7 @@ CONCURRENCY_SAFE = frozenset({
     "search_local_doc", "get_houdini_node_doc", "capture_viewport", "capture_houdini_window",
     # UE 只读
     "ue_status", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_list_assets",
-    "ue_get_asset", "ue_list_plugins", "ue_capture_viewport",
+    "ue_get_asset", "ue_list_plugins", "ue_capture_viewport", "ue_probe_pixel",
     "ue_api_search", "ue_api_describe", "ue_api_categories",
 })
 

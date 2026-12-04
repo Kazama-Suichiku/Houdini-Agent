@@ -133,7 +133,7 @@ def test_tool_registration_split():
     from houdini_agent.core import app_tools
     names = {t["function"]["name"] for t in app_tools.all_schemas(include_deferred=True)}
     ue = {n for n in names if n.startswith("ue_")}
-    assert len(ue) == 22 and ue <= app_tools.deferred_names()
+    assert len(ue) == 23 and ue <= app_tools.deferred_names()
     assert "ue_list_actors" in app_tools.readonly_names() and "ue_delete_actors" not in app_tools.readonly_names()
     assert {"ue_delete_actors", "ue_execute_python", "ue_setup"} <= app_tools.confirm_names()
     # UE 侧工具名与 App 侧 ue_* 一一对应

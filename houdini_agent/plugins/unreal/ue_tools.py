@@ -504,6 +504,7 @@ def get_asset(args, stop):
         d["size"] = [asset.blueprint_get_size_x(), asset.blueprint_get_size_y()]
         d["srgb"] = asset.get_editor_property("srgb")
         d["compression"] = _js(asset.get_editor_property("compression_settings"))
+        d["flip_green_channel"] = asset.get_editor_property("flip_green_channel")
     elif isinstance(asset, unreal.MaterialInstance):
         d["parent"] = _js(asset.get_editor_property("parent"))
         try:
@@ -622,38 +623,372 @@ def _frame_view(actors, w, h, pitch=None, yaw=None, margin=1.3):
     return center - rot.get_forward_vector() * dist, rot
 
 
+def _resolve_view(args, w, h):
+    """截图 / 取像素用的相机：camera=相机 actor；frame=[actor…] 框住它们；都不给就是当前视口相机。
+    返回 (location, rotation, 水平视角, 说明) 或 错误文本。"""
+    cam_id, frame = str(args.get("camera") or "").strip(), list(args.get("frame") or [])
+    if cam_id and frame:
+        return "camera 和 frame 二选一"
+    if cam_id:
+        found, _missing = _find_actors([cam_id])
+        cam = next((a for a in found if isinstance(a, unreal.CameraActor)), None)
+        if cam is None:
+            return "没有叫 %s 的相机（CameraActor / CineCameraActor）" % cam_id
+        return cam.get_actor_location(), cam.get_actor_rotation(), _camera_hfov(cam), "相机 %s 的视角" % cam.get_actor_label()
+    if frame:
+        actors, missing = _find_actors(frame)
+        if not actors:
+            return "没有找到要框住的 actor：%s" % ", ".join(missing)
+        loc, rot = _frame_view(actors, w, h, args.get("pitch"), args.get("yaw"), args.get("margin"))
+        return loc, rot, _FRAME_FOV, "框住 %d 个 actor 的视角%s" % (
+            len(actors), ("（没找到：%s）" % ", ".join(missing)) if missing else "")
+    # 从视口相机的位置与朝向离屏渲染：UE 窗口在后台不刷新视口时也能截（视口自身的截图要等它渲染）
+    loc, rot = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_level_viewport_camera_info()
+    return loc, rot, _VIEWPORT_FOV, "当前关卡视口（视口相机位置）"
+
+
+# ── 渲染排查：按 GBuffer 图层看画面、关掉某类渲染功能做排除、只渲染指定 actor ──
+
+# 图层视图 → (场景纹理, 编码)。用后处理材质（替换色调映射）把 GBuffer 原值写出来，不受曝光、色调映射影响；
+# normal 编码成 n*0.5+0.5，depth 编码成 log2(厘米)/20（1 厘米到约 10 公里），取像素时解码回原值。
+_BUFFER_VIEWS = {
+    "basecolor": ("PPI_BASE_COLOR", "rgb"), "normal": ("PPI_WORLD_NORMAL", "normal"),
+    "roughness": ("PPI_ROUGHNESS", "r"), "metallic": ("PPI_METALLIC", "r"), "specular": ("PPI_SPECULAR", "r"),
+    "ao": ("PPI_MATERIAL_AO", "r"), "depth": ("PPI_SCENE_DEPTH", "depth"),
+    "shadingmodel": ("PPI_SHADING_MODEL_COLOR", "rgb"),
+}
+VIEWS = ("lit", "unlit") + tuple(_BUFFER_VIEWS)
+# hide 的别名 → 引擎显示标志（也可以直接写标志名，如 Bloom、Particles）
+_HIDE_ALIASES = {
+    "fog": ["Fog", "VolumetricFog"], "atmosphere": ["Atmosphere"], "clouds": ["Cloud"], "sky": ["Atmosphere", "Cloud"],
+    "post": ["PostProcessing"], "bloom": ["Bloom"], "exposure": ["EyeAdaptation"], "tonemap": ["ToneCurve"],
+    "translucency": ["Translucency"], "foliage": ["InstancedFoliage", "InstancedGrass", "InstancedStaticMeshes"],
+    "landscape": ["Landscape"], "shadows": ["DynamicShadows"], "particles": ["Particles"], "decals": ["Decals"],
+    "skylight": ["SkyLighting"], "gi": ["GlobalIllumination", "LumenGlobalIllumination"],
+    "reflections": ["LumenReflections", "ScreenSpaceReflections", "ReflectionEnvironment"],
+    "ao": ["AmbientOcclusion", "DistanceFieldAO"], "lights": ["DirectionalLights", "PointLights", "SpotLights", "RectLights"],
+    "directional": ["DirectionalLights"], "nanite": ["NaniteMeshes"], "skeletal": ["SkeletalMeshes"],
+    "staticmesh": ["StaticMeshes"],
+}
+_VIEW_MATS = {}         # view → 临时后处理材质（transient，不进工程）
+_VIEW_READY = set()     # 已确认着色器编译好、确实生效的视图
+_SENTINEL = (0.25, 0.5, 0.75)
+
+
+def _view_material(view):
+    m = _VIEW_MATS.get(view) or unreal.find_object(None, "/Engine/Transient.HAgentBufVis2_" + view)
+    if m is None:
+        sid, enc = _BUFFER_VIEWS[view]
+        MEL = unreal.MaterialEditingLibrary
+        m = unreal.new_object(unreal.Material, name="HAgentBufVis2_" + view)
+        m.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
+        m.set_editor_property("blendable_location", unreal.BlendableLocation.BL_REPLACING_TONEMAPPER)
+        pos = [-1200]
+
+        def node(cls, props=None, *inputs):
+            """新建表达式节点；inputs 依次接到它的输入（(节点, 输出名) 或 None 跳过）。"""
+            pos[0] += 150
+            n = MEL.create_material_expression(m, cls, pos[0], 0)
+            if props:
+                n.set_editor_properties(props)
+            names = MEL.get_material_expression_input_names(n)
+            for i, src in enumerate(inputs):
+                if src is not None:
+                    MEL.connect_material_expressions(src[0], src[1], n, names[i] if i < len(names) else "")
+            return (n, "")
+
+        tex = node(unreal.MaterialExpressionSceneTexture, {"scene_texture_id": getattr(unreal.SceneTextureId, sid)})
+        out = node(unreal.MaterialExpressionComponentMask, {"r": True, "g": enc not in ("r", "depth"),
+                                                            "b": enc not in ("r", "depth"), "a": False}, (tex[0], "Color"))
+        if enc == "normal":
+            out = node(unreal.MaterialExpressionAdd, {"const_b": 0.5},
+                       node(unreal.MaterialExpressionMultiply, {"const_b": 0.5}, out))
+        elif enc == "depth":
+            out = node(unreal.MaterialExpressionDivide, {"const_b": 20.0},
+                       node(unreal.MaterialExpressionLogarithm2, None, node(unreal.MaterialExpressionMax, {"const_b": 1.0}, out)))
+        # 左上角几个像素写哨兵色（捕获有缩放重采样，单个像素会被周围混淡）：读到它说明着色器已编译好、材质确实生效（编译完成前引擎用占位材质渲染）
+        px = (node(unreal.MaterialExpressionScreenPosition)[0], "PixelPosition")
+        corner = node(unreal.MaterialExpressionAdd, None,
+                      node(unreal.MaterialExpressionComponentMask, {"r": True, "g": False, "b": False, "a": False}, px),
+                      node(unreal.MaterialExpressionComponentMask, {"r": False, "g": True, "b": False, "a": False}, px))
+        two = node(unreal.MaterialExpressionConstant, {"r": 6.0})
+        mark = node(unreal.MaterialExpressionConstant3Vector, {"constant": unreal.LinearColor(*_SENTINEL, 1.0)})
+        out = node(unreal.MaterialExpressionIf, None, corner, two, out, out, mark)
+        MEL.connect_material_property(out[0], "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        MEL.recompile_material(m)
+    _VIEW_MATS[view] = m
+    return m
+
+
+def _decode(view, c):
+    """取像素：图层视图的编码值 → 原值。"""
+    enc = _BUFFER_VIEWS.get(view, (None, "rgb"))[1]
+    if enc == "normal":
+        return [round(c.r * 2 - 1, 3), round(c.g * 2 - 1, 3), round(c.b * 2 - 1, 3)]
+    if enc == "depth":
+        d = 2.0 ** (c.r * 20.0)
+        return "无穷远（天空）" if d > 500000.0 else round(d, 1)
+    if enc == "r":
+        return round(c.r, 3)
+    return [round(c.r, 3), round(c.g, 3), round(c.b, 3)]
+
+
+def _show_flags(view, hide):
+    """(引擎显示标志 → 开关, 不认识的名字)。只影响这次捕获，不动编辑器视口。"""
+    flags, unknown = {}, []
+    for h in hide or []:
+        key = str(h).strip()
+        names = _HIDE_ALIASES.get(key.lower())
+        if names is None:
+            if not key or not key[0].isalpha():
+                unknown.append(key)
+                continue
+            names = [key]
+        for n in names:
+            flags[n] = False
+    if view == "unlit":
+        flags["Lighting"] = False
+    return flags, unknown
+
+
+def _capture_rt(location, rotation, fov, w, h, fmt, view="lit", hide=None, only=None, hidden=None):
+    """用临时 SceneCapture2D 渲染到新建的渲染目标（同步）。不碰编辑器视口：
+    让视口驾驶相机截图（take_high_res_screenshot 的 camera 参数 / pilot）会把相机的 FOV 留在视口上，Python 改不回来。"""
+    world = _world()
+    rt = unreal.RenderingLibrary.create_render_target2d(world, w, h, fmt)
+    cap = _actor_sub().spawn_actor_from_class(unreal.SceneCapture2D, location, rotation)
+    try:
+        cc = cap.capture_component2d
+        # 和视口亮度一致的两个前提（实测：缺了画面只有视口约 1/4 亮，像夜景）：
+        # - lit 用 sRGB 渲染目标：FinalColorLDR 写进线性 RGBA8 会少一次伽马；
+        # - always_persist_rendering_state：没有持久视图状态时自动曝光不生效，用的是默认曝光。
+        cc.set_editor_properties({
+            "fov_angle": float(fov), "texture_target": rt, "capture_every_frame": False, "capture_on_movement": False,
+            "capture_source": unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR, "always_persist_rendering_state": True})
+        if view in _BUFFER_VIEWS:
+            pps = cc.get_editor_property("post_process_settings")
+            pps.set_editor_property("weighted_blendables", unreal.WeightedBlendables(
+                array=[unreal.WeightedBlendable(weight=1.0, object=_view_material(view))]))
+            cc.set_editor_property("post_process_settings", pps)
+            cc.set_editor_property("post_process_blend_weight", 1.0)
+        flags, _unknown = _show_flags(view, hide)
+        if flags:
+            cc.set_editor_property("show_flag_settings",
+                                   [unreal.EngineShowFlagsSetting(show_flag_name=k, enabled=v) for k, v in flags.items()])
+        if only:    # show_only_actors / hidden_actors 属性在这里不可写（“cannot be edited on templates”），用方法加
+            cc.set_editor_property("primitive_render_mode", unreal.SceneCapturePrimitiveRenderMode.PRM_USE_SHOW_ONLY_LIST)
+            for a in only:
+                cc.show_only_actor_components(a)
+        for a in hidden or []:
+            cc.hide_actor_components(a)
+        for _ in range(2):      # 第二次用上第一次的曝光 / Lumen 历史
+            cc.capture_scene()
+    finally:
+        _actor_sub().destroy_actor(cap)
+    return rt
+
+
+
+def _views_pending(views, location, rotation, fov, hide, only, hidden):
+    """图层视图的后处理材质第一次用时要异步编译着色器，编译完之前引擎用占位材质渲染。
+    小图读左上角像素看哨兵色确认；返回还没生效的视图。"""
+    world, fmt, pending = _world(), unreal.TextureRenderTargetFormat.RTF_RGBA16F, []
+    for view in views:
+        if view not in _BUFFER_VIEWS or view in _VIEW_READY:
+            continue
+        rt = _capture_rt(location, rotation, fov, 64, 36, fmt, view, hide, only, hidden)
+        c = unreal.RenderingLibrary.read_render_target_raw_uv(world, rt, 0.5 / 64, 0.5 / 36)
+        if abs(c.r - _SENTINEL[0]) + abs(c.g - _SENTINEL[1]) + abs(c.b - _SENTINEL[2]) < 0.02:
+            _VIEW_READY.add(view)
+        else:
+            pending.append(view)
+    return pending
+
+
+def _render_args(args):
+    """view / hide / only / hidden_actors 参数 → (view, hide, only, hidden, 错误, 备注)。"""
+    view = str(args.get("view") or "lit").strip().lower()
+    if view not in VIEWS:
+        return None, None, None, None, "view 只能是 %s" % " / ".join(VIEWS), ""
+    hide = [str(h) for h in (args.get("hide") or [])]
+    _flags, unknown = _show_flags(view, hide)
+    notes = []
+    if unknown:
+        notes.append("hide 里不认识：%s" % "、".join(unknown))
+    only = hidden = None
+    if args.get("only"):
+        only, missing = _find_actors(list(args.get("only")))
+        if not only:
+            return None, None, None, None, "only 里的 actor 一个都没找到：%s" % ", ".join(missing), ""
+        if missing:
+            notes.append("only 里没找到：%s" % ", ".join(missing))
+    if args.get("hidden_actors"):
+        hidden, missing = _find_actors(list(args.get("hidden_actors")))
+        if missing:
+            notes.append("hidden_actors 里没找到：%s" % ", ".join(missing))
+    return view, hide, only, hidden, "", "；".join(notes)
+
+
 def capture_viewport(args, stop):
     """截图：当前视口相机位置；camera=相机 actor 的视角；frame=[actor…] 从能框住它们的位置拍。
+    view 看单个 GBuffer 图层，hide 关掉某类渲染功能，only / hidden_actors 只渲染 / 不渲染指定 actor。
     都用临时 SceneCapture2D 离屏渲染：不改动编辑器视口，UE 窗口在后台也能截。"""
     w = int(args.get("width") or 1280)
     h = int(args.get("height") or 720)
     if "-nullrhi" in unreal.SystemLibrary.get_command_line().lower():
         return _err("这个 UE 是无渲染模式（-nullrhi）启动的，截不了图")
+    cam = _resolve_view(args, w, h)
+    if isinstance(cam, str):
+        return _err(cam)
+    loc, rot, fov, what = cam
+    view, hide, only, hidden, error, note = _render_args(args)
+    if error:
+        return _err(error)
+    if _views_pending([view], loc, rot, fov, hide, only, hidden):
+        return {"success": False, "compiling": True, "error": "图层视图 %s 的着色器还在编译，几秒后重试" % view}
     path = os.path.join(tempfile.gettempdir(), "hagent_ue_shot_%d.png" % int(time.time() * 1000))
-    cam_id, frame = str(args.get("camera") or "").strip(), list(args.get("frame") or [])
-    if cam_id and frame:
-        return _err("camera 和 frame 二选一")
-    if cam_id:
-        found, _missing = _find_actors([cam_id])
-        cam = next((a for a in found if isinstance(a, unreal.CameraActor)), None)
-        if cam is None:
-            return _err("没有叫 %s 的相机（CameraActor / CineCameraActor）" % cam_id)
-        _scene_capture(cam.get_actor_location(), cam.get_actor_rotation(), _camera_hfov(cam), w, h, path)
-        what = "相机 %s 的视角" % cam.get_actor_label()
-    elif frame:
-        actors, missing = _find_actors(frame)
-        if not actors:
-            return _err("没有找到要框住的 actor：%s" % ", ".join(missing))
-        loc, rot = _frame_view(actors, w, h, args.get("pitch"), args.get("yaw"), args.get("margin"))
-        _scene_capture(loc, rot, _FRAME_FOV, w, h, path)
-        what = "框住 %d 个 actor 的视角%s" % (len(actors), ("（没找到：%s）" % ", ".join(missing)) if missing else "")
-    else:
-        # 从视口相机的位置与朝向离屏渲染：UE 窗口在后台不刷新视口时也能截（视口自身的截图要等它渲染）
-        loc, rot = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_level_viewport_camera_info()
-        _scene_capture(loc, rot, _VIEWPORT_FOV, w, h, path)
-        what = "当前关卡视口（视口相机位置）"
-    return {"success": True, "result": "%s截图（%dx%d）" % (what, w, h), "_await_file": path,
+    F = unreal.TextureRenderTargetFormat
+    # 数据图层（粗糙度、法线、深度…）写进线性目标，PNG 里的数值就是原值；颜色（lit / unlit / basecolor）要 sRGB 才和视口观感一致
+    data = _BUFFER_VIEWS.get(view, (None, "rgb"))[1] != "rgb"
+    rt = _capture_rt(loc, rot, fov, w, h, F.RTF_RGBA8 if data else F.RTF_RGBA8_SRGB, view, hide, only, hidden)
+    unreal.RenderingLibrary.export_render_target(_world(), rt, os.path.dirname(path), os.path.basename(path))
+    extra = []
+    if view != "lit":
+        extra.append("图层 %s" % view)
+    if hide:
+        extra.append("关掉 %s" % "、".join(hide))
+    if only:
+        extra.append("只渲染 %d 个 actor" % len(only))
+    if hidden:
+        extra.append("不渲染 %d 个 actor" % len(hidden))
+    text = "%s截图（%dx%d%s）" % (what, w, h, ("，" + "，".join(extra)) if extra else "")
+    if view == "normal":
+        text += "。法线按 n*0.5+0.5 显示（世界空间，+Z 朝上偏蓝）"
+    elif view == "depth":
+        text += "。深度按 log2(厘米)/20 显示，越亮越远"
+    if note:
+        text += "。" + note
+    return {"success": True, "result": text, "_await_file": path,
             "_image_note": "[UE screenshot attached — check the level visually]"}
+
+
+def _material_info(mat):
+    """材质的排查信息：实例链、各级覆盖的参数值、用到的贴图、混合模式 / 着色模型 / 双面。"""
+    MEL = unreal.MaterialEditingLibrary
+    info, chain, cur = {"path": mat.get_path_name()}, [], mat
+    while isinstance(cur, unreal.MaterialInstance) and len(chain) < 8:
+        params = {}
+        for n in MEL.get_scalar_parameter_names(cur):
+            params[str(n)] = round(MEL.get_material_instance_scalar_parameter_value(cur, n), 4)
+        for n in MEL.get_vector_parameter_names(cur):
+            c = MEL.get_material_instance_vector_parameter_value(cur, n)
+            params[str(n)] = [round(c.r, 4), round(c.g, 4), round(c.b, 4), round(c.a, 4)]
+        for n in MEL.get_texture_parameter_names(cur):
+            t = MEL.get_material_instance_texture_parameter_value(cur, n)
+            params[str(n)] = t.get_path_name() if t else None
+        for n in MEL.get_static_switch_parameter_names(cur):
+            params[str(n)] = bool(MEL.get_material_instance_static_switch_parameter_value(cur, n))
+        chain.append({"instance": cur.get_path_name(), "params": dict(list(params.items())[:60])})
+        cur = cur.get_editor_property("parent")
+    if chain:
+        info["instance_chain"] = chain
+    base = cur if isinstance(cur, unreal.Material) else None
+    if base is not None:
+        info["base_material"] = base.get_path_name()
+        for prop in ("blend_mode", "shading_model", "two_sided", "material_domain"):
+            try:
+                info[prop] = _js(base.get_editor_property(prop))
+            except Exception:
+                pass
+        try:
+            info["textures"] = [t.get_path_name() for t in MEL.get_used_textures(base)][:30]
+        except Exception:
+            pass
+    return info
+
+
+def probe_pixel(args, stop):
+    """画面上一个像素：各图层的数值，以及从相机穿过这个像素打一条射线命中的 actor / 组件 / 材质（含实例参数、贴图）。
+    像素位置用 x / y（按 width × height 的截图算）或 u / v（0~1）给出。"""
+    w = int(args.get("width") or 1280)
+    h = int(args.get("height") or 720)
+    if args.get("u") is not None and args.get("v") is not None:
+        u, v = float(args["u"]), float(args["v"])
+    elif args.get("x") is not None and args.get("y") is not None:
+        u, v = (float(args["x"]) + 0.5) / w, (float(args["y"]) + 0.5) / h
+    else:
+        return _err("需要 x / y（像素）或 u / v（0~1）")
+    if not (0.0 <= u <= 1.0 and 0.0 <= v <= 1.0):
+        return _err("像素位置在画面外")
+    cam = _resolve_view(args, w, h)
+    if isinstance(cam, str):
+        return _err(cam)
+    loc, rot, fov, what = cam
+    view, hide, only, hidden, error, note = _render_args(dict(args, view="lit"))
+    if error:
+        return _err(error)
+    views = [str(x).lower() for x in (args.get("views") or VIEWS)]
+    bad = [x for x in views if x not in VIEWS]
+    if bad:
+        return _err("views 里不认识：%s（可选 %s）" % ("、".join(bad), " / ".join(VIEWS)))
+    out = {"camera": what, "uv": [round(u, 4), round(v, 4)]}
+    if "-nullrhi" not in unreal.SystemLibrary.get_command_line().lower():
+        pending = _views_pending(views, loc, rot, fov, hide, only, hidden)
+        if pending:
+            return {"success": False, "compiling": True, "error": "图层视图 %s 的着色器还在编译，几秒后重试" % "、".join(pending)}
+        # 低分辨率渲染（保持宽高比）读一个点，够看数值
+        sw = min(w, 480)
+        sh = max(1, int(round(h * sw / float(w))))
+        world, fmt, values = _world(), unreal.TextureRenderTargetFormat.RTF_RGBA16F, {}
+        for vw in views:
+            rt = _capture_rt(loc, rot, fov, sw, sh, fmt, vw, hide, only, hidden)
+            c = unreal.RenderingLibrary.read_render_target_raw_uv(world, rt, u, v)
+            values[vw] = _decode(vw, c) if vw in _BUFFER_VIEWS else [round(c.r, 3), round(c.g, 3), round(c.b, 3)]
+        out["values"] = values
+    out["hit"] = _trace_pixel(loc, rot, fov, w, h, u, v, hidden)
+    if note:
+        out["note"] = note
+    return _ok(out)
+
+
+def _trace_pixel(loc, rot, fov, w, h, u, v, hidden=None):
+    """从相机穿过像素打可见性射线（复杂碰撞），返回命中的对象与材质。没有碰撞的东西（常见：植被、粒子、半透明）打不到。"""
+    import math
+    tan_h = math.tan(math.radians(float(fov)) / 2.0)
+    tan_v = tan_h * float(h) / float(w)
+    d = rot.get_forward_vector() + rot.get_right_vector() * ((2.0 * u - 1.0) * tan_h) \
+        + rot.get_up_vector() * ((1.0 - 2.0 * v) * tan_v)
+    d = d.normal()
+    hit = unreal.SystemLibrary.line_trace_single(_world(), loc, loc + d * 2000000.0, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,
+                                                 True, list(hidden or []), unreal.DrawDebugTrace.NONE, True)
+    t = hit.to_tuple() if hit else None
+    if not t or not t[0]:
+        return {"hit": False, "note": "射线没打到有碰撞的物体（天空，或没有碰撞的植被 / 粒子 / 半透明）"}
+    actor, comp, item, face = t[9], t[10], t[13], t[15]
+    res = {"hit": True, "distance_cm": round(t[3], 1), "location": _js(t[5]), "normal": _js(t[7])}
+    if actor:
+        res["actor"] = {"label": actor.get_actor_label(), "name": actor.get_name(), "class": actor.get_class().get_name()}
+    if comp:
+        res["component"] = {"name": comp.get_name(), "class": comp.get_class().get_name()}
+        if item is not None and item >= 0 and isinstance(comp, unreal.InstancedStaticMeshComponent):
+            res["component"]["instance_index"] = item
+        if isinstance(comp, unreal.StaticMeshComponent):
+            sm = comp.get_editor_property("static_mesh")
+            res["component"]["static_mesh"] = sm.get_path_name() if sm else None
+        mat, section = None, -1
+        try:
+            mat, section = comp.get_material_from_collision_face_index(face)
+        except Exception:
+            pass
+        if mat is None and comp.get_num_materials() == 1:
+            mat, section = comp.get_material(0), 0
+        if mat is not None:
+            res["material_slot"] = section
+            res["material"] = _material_info(mat)
+        else:
+            res["materials"] = [m.get_path_name() for m in comp.get_materials() if m][:16]
+            res["note"] = "没能从碰撞面定位到具体材质槽，列出组件的全部材质"
+    return res
 
 
 def _camera_hfov(cam):
@@ -666,26 +1001,6 @@ def _camera_hfov(cam):
         if sensor > 0 and focal > 0:
             return math.degrees(2.0 * math.atan(sensor / (2.0 * focal)))
     return comp.get_editor_property("field_of_view")
-
-
-def _scene_capture(location, rotation, fov, w, h, path):
-    """用临时 SceneCapture2D 渲染一张图写到 path（同步）。不碰编辑器视口：
-    让视口驾驶相机截图（take_high_res_screenshot 的 camera 参数 / pilot）会把相机的 FOV 留在视口上，Python 改不回来。"""
-    world = _world()
-    # 和视口亮度一致的两个前提（实测：缺了画面只有视口约 1/4 亮，像夜景）：
-    # - sRGB 渲染目标：FinalColorLDR 写进线性 RGBA8 会少一次伽马；
-    # - always_persist_rendering_state：没有持久视图状态时自动曝光不生效，用的是默认曝光。
-    rt = unreal.RenderingLibrary.create_render_target2d(world, w, h, unreal.TextureRenderTargetFormat.RTF_RGBA8_SRGB)
-    cap = _actor_sub().spawn_actor_from_class(unreal.SceneCapture2D, location, rotation)
-    try:
-        cap.capture_component2d.set_editor_properties({
-            "fov_angle": float(fov), "texture_target": rt, "capture_every_frame": False, "capture_on_movement": False,
-            "capture_source": unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR, "always_persist_rendering_state": True})
-        for _ in range(2):      # 第二次用上第一次的曝光 / Lumen 历史
-            cap.capture_component2d.capture_scene()
-        unreal.RenderingLibrary.export_render_target(world, rt, os.path.dirname(path), os.path.basename(path))
-    finally:
-        _actor_sub().destroy_actor(cap)
 
 
 # ── 内存保护：一次 Python 调用里 UE 不回收内存（导入、改主材质、重编着色器的旧数据一直堆着），
@@ -854,7 +1169,7 @@ TOOLS = {
     "spawn_actor": spawn_actor, "modify_actors": modify_actors, "delete_actors": delete_actors,
     "select_actors": select_actors, "list_assets": list_assets, "get_asset": get_asset,
     "import_files": import_files, "open_level": open_level, "save": save,
-    "run_console_command": run_console_command, "capture_viewport": capture_viewport,
+    "run_console_command": run_console_command, "capture_viewport": capture_viewport, "probe_pixel": probe_pixel,
     "execute_python": execute_python,
 }
 

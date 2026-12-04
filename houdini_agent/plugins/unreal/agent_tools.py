@@ -33,6 +33,25 @@ _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制�
                     "unreal.HoudiniAgentNiagaraLibrary 列出 / 增删 / 改 Niagara 系统的用户参数，给组件设枚举 / 对象类型的覆盖值，"
                     "增删发射器和模块、设模块输入、改渲染器、编译（ue-niagara）。")
 
+_VIEWS = ("lit", "unlit", "basecolor", "normal", "roughness", "metallic", "specular", "ao", "depth", "shadingmodel")
+_CAM_PROPS = {
+    "width": {"type": "integer"}, "height": {"type": "integer"},
+    "camera": {"type": "string", "description": "相机 actor 的 label / 名字"},
+    "frame": {"type": "array", "items": {"type": "string"}, "description": "要框住的 actor（label / 名字 / 路径）"},
+    "pitch": {"type": "number", "description": "frame 时的俯仰角（度，负数为俯视）"},
+    "yaw": {"type": "number", "description": "frame 时的朝向（度）"},
+    "margin": {"type": "number", "description": "frame 时的留边倍数"}}
+_RENDER_PROPS = {
+    "hide": {"type": "array", "items": {"type": "string"},
+             "description": "这次捕获里关掉的渲染功能：fog、atmosphere、clouds、sky、post、bloom、exposure、tonemap、translucency、"
+                            "foliage、landscape、shadows、particles、decals、skylight、gi、reflections、ao、lights、directional、"
+                            "nanite、skeletal、staticmesh，或引擎显示标志名（如 Bloom、VolumetricFog）"},
+    "only": {"type": "array", "items": {"type": "string"}, "description": "只渲染这些 actor"},
+    "hidden_actors": {"type": "array", "items": {"type": "string"}, "description": "不渲染这些 actor"}}
+_VIEW_PROP = {"type": "string", "enum": list(_VIEWS),
+              "description": "lit 正常画面（默认）；unlit 去掉光照只看材质颜色；其余是 GBuffer 图层原值："
+                             "normal 按 n*0.5+0.5 显示，depth 按 log2(厘米)/20 显示，roughness / metallic / specular / ao 为灰度"}
+
 TOOLS = [
     _fn("ue_status", "UE 接入状态：本机装了哪些 UE、哪些编辑器正在运行、哪些已连上 Houdini Agent Bridge、"
         "UE_PYTHONPATH 是否已配置。连不上 UE 时先调它，按 advice 用 ue_setup。"
@@ -124,13 +143,19 @@ TOOLS = [
     _fn("ue_capture_viewport", "截取 UE 画面并作为图片返回，用来检查结果。默认截当前关卡视口；"
         "camera=相机 actor（CameraActor / CineCameraActor 的 label）时截它的视角；"
         "frame=[actor…] 时从能框住这些 actor 的位置拍（pitch / yaw 指定角度，默认沿用当前视口的方向；margin 留边，默认 1.3）。"
+        "排查渲染问题（颜色 / 亮度 / 质感不对、黑块、闪烁、看不见）：view 看单个 GBuffer 图层，hide 关掉某类渲染功能做排除，"
+        "only / hidden_actors 只渲染或不渲染指定 actor，配合 ue_probe_pixel 读数值、反查材质——先 run_skill('ue-render-debug')。"
         "都用临时的场景捕获离屏渲染：不改动用户的编辑器视口，UE 窗口在后台也能截。",
-        {"width": {"type": "integer"}, "height": {"type": "integer"},
-         "camera": {"type": "string", "description": "相机 actor 的 label / 名字"},
-         "frame": {"type": "array", "items": {"type": "string"}, "description": "要框住的 actor（label / 名字 / 路径）"},
-         "pitch": {"type": "number", "description": "frame 时的俯仰角（度，负数为俯视）"},
-         "yaw": {"type": "number", "description": "frame 时的朝向（度）"},
-         "margin": {"type": "number", "description": "frame 时的留边倍数"}}),
+        dict(_CAM_PROPS, **_RENDER_PROPS, **{"view": _VIEW_PROP})),
+    _fn("ue_probe_pixel", "读画面上一个像素：各 GBuffer 图层的数值（lit 显示色、unlit、basecolor、normal、roughness、metallic、"
+        "specular、ao、depth 厘米、shadingmodel），并从相机穿过这个像素打射线，返回命中的 actor、组件、静态网格、材质槽、"
+        "材质实例链与各级参数值、基础材质的混合模式 / 着色模型 / 用到的贴图。用来回答“这块为什么是这个颜色 / 这么亮 / 这么糙”。"
+        "相机参数与 ue_capture_viewport 相同；x / y 按 width × height（默认 1280×720）的截图像素给，或用 u / v（0~1）。"
+        "射线只打得到有碰撞的物体（植被、粒子、半透明常常没有碰撞）。",
+        dict(_CAM_PROPS, **_RENDER_PROPS, **{
+            "x": {"type": "number"}, "y": {"type": "number"},
+            "u": {"type": "number", "description": "0~1，从左到右"}, "v": {"type": "number", "description": "0~1，从上到下"},
+            "views": {"type": "array", "items": {"type": "string", "enum": list(_VIEWS)}, "description": "只读这些图层，默认全部"}})),
     _fn("ue_api_categories", "当前 UE 编辑器的 Python API 分领域概览：每个领域（PCG、几何建模、地形水体、材质、Sequencer…）"
         "有多少类型、主要入口（子系统 / 函数库）。不知道从哪找时先看它。随工程启用的插件变化。"),
     _fn("ue_api_search", "在当前 UE 编辑器的 unreal Python 模块里搜类、结构体、枚举、函数（按名字、成员名、文档匹配）。"
@@ -152,7 +177,7 @@ TOOLS = [
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
         "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
         "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片 / "
-        "ue-blueprint 蓝图 / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频 / ue-debug 出错时查日志与引擎源码），"
+        "ue-blueprint 蓝图 / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频 / ue-debug 出错时查日志与引擎源码 / ue-render-debug 画面效果不对时分图层排查），"
         "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。"
         "UE Python 本身做不到的操作用 Houdini Agent 辅助插件（ue_status 显示它是否已加载）：" + _HELPER_FEATURES,
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
@@ -160,7 +185,7 @@ TOOLS = [
 
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
-            "ue_list_assets", "ue_get_asset", "ue_capture_viewport"}
+            "ue_list_assets", "ue_get_asset", "ue_capture_viewport", "ue_probe_pixel"}
 CONFIRM = _UE_NAMES - READONLY
 
 
@@ -482,6 +507,11 @@ def handle(ctx, name: str, kw: dict):
                                                "请用户重启 UE 后再用；不带这两个参数的当前视口截图仍可用。"}
     try:
         res = client.call(name[3:], kw or {})
+        # 图层视图的后处理材质第一次用要编译着色器：编译在 UE 游戏线程空闲时推进，所以在这边等一下再调
+        deadline = time.time() + 60
+        while isinstance(res, dict) and res.get("compiling") and time.time() < deadline:
+            time.sleep(1.0)
+            res = client.call(name[3:], kw or {})
     except LookupError:
         return {"success": False, "error": _NOT_CONNECTED}
     except client.BridgeBusyError as e:
