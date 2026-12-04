@@ -8,7 +8,9 @@ on:
 
 jobs:
   pytest:
-    runs-on: ubuntu-latest
+    # 桌面端只发 Windows（PySide6 外壳 + QtWebEngine，更新替换脚本是 PowerShell），测试也在 Windows 上跑：
+    # 路径（%LOCALAPPDATA%、文档目录）和 PowerShell 用例都按真实平台验证，不会被跳过
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
@@ -24,9 +26,11 @@ jobs:
       - name: Install test deps
         run: |
           python -m pip install --upgrade pip
-          pip install pytest requests
+          pip install pytest requests markdown PySide6
 
       - name: Run offline test suite
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: pytest -ra -q
 
   web-ui:
