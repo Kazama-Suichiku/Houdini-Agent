@@ -99,6 +99,6 @@ if ($PublishNpm) {
 }
 
 Write-Host ""
-Write-Host "Scoop 清单随 git 推送生效；AUR / winget 的提交步骤见 packaging\README.md" -ForegroundColor Green
+Write-Host "下一步：部署官网（deploy\remote_deploy.py），下载页、install 脚本和 Scoop 清单才会更新到这个版本；AUR / winget 的提交步骤见 packaging\README.md" -ForegroundColor Green
 Write-Host "发版完成。下载链接：https://houdini-agent.com/download/HoudiniAgent-Setup.exe" -ForegroundColor Green
 Write-Host "命令行版：https://houdini-agent.com/download/HoudiniAgent-CLI-win64.zip · https://houdini-agent.com/download/HoudiniAgent-CLI-linux-x64.tar.gz" -ForegroundColor Green
