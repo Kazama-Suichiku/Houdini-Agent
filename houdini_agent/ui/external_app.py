@@ -602,6 +602,9 @@ def main():
             from houdini_agent.utils.updater import check_startup_health, wait_for_pending_update
             wait_for_pending_update(timeout=15.0)
             health = check_startup_health(max_failures=2)
+            if health.get("restarting"):
+                # 后台脚本等本进程退出后换回上一版本并重新拉起
+                return 0
             if health.get("rolled_back"):
                 # 已自动回滚到上一健康版本，重新拉起当前 exe 并退出本次损坏进程
                 import subprocess

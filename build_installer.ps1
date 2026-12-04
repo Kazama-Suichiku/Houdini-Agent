@@ -106,9 +106,9 @@ $PatchZip = Join-Path $DistInstaller ("HoudiniAgent-Patch-" + $Ver + ".zip")
 python -c "import os, sys, zipfile; from pathlib import Path; from houdini_agent.utils.updater import compute_runtime_hash, PATCH_LAYER_ITEMS; src, patch_dst = Path(sys.argv[1]), Path(sys.argv[2]); rh = compute_runtime_hash(src); (src / '_internal' / 'RUNTIME_HASH').write_text(rh + '\n', encoding='utf-8'); zf = zipfile.ZipFile(patch_dst, 'w', zipfile.ZIP_DEFLATED, compresslevel=6); [zf.write(p, p.relative_to(src).as_posix()) for item in PATCH_LAYER_ITEMS for p in ([src / item] if (src / item).is_file() else (list((src / item).rglob('*')) if (src / item).is_dir() else [])) if p.is_file()]; zf.close(); print('Runtime hash:', rh[:16] + '...', '| Patch zip:', patch_dst, os.path.getsize(patch_dst))" $DistApp $PatchZip
 if ($LASTEXITCODE -ne 0) { throw "生成运行时指纹或增量补丁包失败 (exit $LASTEXITCODE)" }
 
-Step "[3/5] 生成全量静默更新包 HoudiniAgent-App-<版本>.zip"
-$AppZip = Join-Path $DistInstaller ("HoudiniAgent-App-" + $Ver + ".zip")
-python -c "import os, sys, zipfile; src, dst = sys.argv[1], sys.argv[2]; zf = zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED, compresslevel=6); [zf.write(os.path.join(dp, f), os.path.relpath(os.path.join(dp, f), src)) for dp, _, fs in os.walk(src) for f in fs]; zf.close(); print('App zip:', dst, os.path.getsize(dst))" $DistApp $AppZip
+Step "[3/5] 生成全量静默更新包 HoudiniAgent-Full-<版本>.zip"
+$FullZip = Join-Path $DistInstaller ("HoudiniAgent-Full-" + $Ver + ".zip")
+python -c "import os, sys, zipfile; src, dst = sys.argv[1], sys.argv[2]; zf = zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED, compresslevel=6); [zf.write(os.path.join(dp, f), os.path.relpath(os.path.join(dp, f), src)) for dp, _, fs in os.walk(src) for f in fs]; zf.close(); print('App zip:', dst, os.path.getsize(dst))" $DistApp $FullZip
 if ($LASTEXITCODE -ne 0) { throw "生成静默更新包失败 (exit $LASTEXITCODE)" }
 
 Step "[4/5] Inno Setup 编译安装程序"

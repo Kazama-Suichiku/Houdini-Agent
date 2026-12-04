@@ -184,7 +184,11 @@ hagent --version</pre>
 <script src="/assets/site.js?v=ff13570926"></script>
 <script>
 const RELEASES = [
-  {ver:"3.0.2", date:"2026-12-05", size:"173.2 MB", latest:true, series:"3.0", milestone:false, badge:"CLI REFRESH",
+  {ver:"3.0.3", date:"2026-12-05", size:"171.9 MB", latest:true, series:"3.0", milestone:false, badge:"UPDATE FIX",
+   sha:"16e2621cd78fdb1005b249199f0dbbf6240196e980f000b960f66b88e008c017",
+   zh:"修复从旧版本自动更新时，安装目录里有文件被占用（比如开着另一个窗口）会把安装目录删坏、再打开提示 no Qt platform plugin could be initialized；现在更新前会等所有窗口关闭，失败时已安装的版本保持原样。2.x 到 3.0.2 改用安装包静默更新。已经遇到这个问题的，下载安装包重新安装到原位置即可。",
+   en:"Fixes automatic updates from older versions damaging the install when a file in the install folder was in use (for example a second window was open), after which the app failed with \"no Qt platform plugin could be initialized\". Updates now wait for every window to close, and a failed update leaves the installed version untouched. Versions 2.x to 3.0.2 now update with the installer. If you already hit this, reinstall with the installer into the same folder."},
+  {ver:"3.0.2", date:"2026-12-05", size:"173.2 MB", latest:false, series:"3.0", milestone:false, badge:"CLI REFRESH",
    sha:"a5a6fbd66dc3aec0a167ef887cad76cf2133494de806342d00a23253aac89753",
    zh:"命令行版换了新的配色和样式（标志、欢迎页、Markdown 排版和代码高亮、状态栏显示场景和上下文占用）；改文件和节点代码时显示 diff，桌面版工具行也能展开看；新增 hagent update 按安装方式自我升级；新工具 open_hip 让 Agent 打开场景文件，不再被安全规则拦下。",
    en:"A new look for the CLI (logo, welcome screen, Markdown layout with syntax highlighting, a status bar with the scene and context usage); diffs for file and node-code edits, also expandable on desktop tool rows; new hagent update upgrades the CLI the way it was installed; new open_hip tool lets the agent open scene files instead of being blocked by the safety rules."},

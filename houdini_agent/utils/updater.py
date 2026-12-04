@@ -696,8 +696,8 @@ def patch_zip_sources(cache=None) -> list:
     return out
 
 
-def app_zip_sources(cache=None) -> list:
-    """列出可用的应用静默更新包（HoudiniAgent-App-<ver>.zip）来源（官网 + GitHub 镜像兜底）。"""
+def full_zip_sources(cache=None) -> list:
+    """列出可用的应用静默更新包（HoudiniAgent-Full-<ver>.zip）来源（官网 + GitHub 镜像兜底）。"""
     cache = cache if cache is not None else _load_etag_cache()
     m = cache.get("manifest") if _valid_manifest(cache.get("manifest")) else None
     rel = cache.get("release_data") or {}
@@ -705,7 +705,7 @@ def app_zip_sources(cache=None) -> list:
     rv = _release_version(rel)
     target = mv if _parse_version(mv or "0") >= _parse_version(rv or "0") else rv
     out = []
-    az = (m or {}).get("app_zip") if (m and mv == target) else None
+    az = (m or {}).get("full_zip") if (m and mv == target) else None
     az_sha = str(az.get("sha256") or "").lower() if isinstance(az, dict) else ""
     if isinstance(az, dict) and az.get("url"):
         out.append({
@@ -716,7 +716,7 @@ def app_zip_sources(cache=None) -> list:
             "label": "官网更新包",
         })
     if rv and rv == target:
-        expected_name = f"HoudiniAgent-App-{target}.zip"
+        expected_name = f"HoudiniAgent-Full-{target}.zip"
         for a in (rel.get("assets") or []):
             if str(a.get("name") or "") == expected_name and a.get("browser_download_url"):
                 out.append({
@@ -851,7 +851,7 @@ def stage_update(progress_callback=None, cache=None) -> dict:
     优先级：
     1. mode='patch'：安装目录可写 + 本机 RUNTIME_HASH 与清单 patch_zip.runtime_hash 一致
        → 仅下载 ~1.5 MB 业务层增量补丁（秒下、抗 Houdini 文件锁、免 UAC）；
-    2. mode='swap'：安装目录可写 + 有 app_zip（官网或 GitHub 镜像）
+    2. mode='swap'：安装目录可写 + 有 full_zip（官网或 GitHub 镜像）
        → 下载全量应用包并预解压，支持跨盘先预拷贝再同盘原子替换；
     3. mode='installer'：只读目录或上述均不可用 → 预下载校验好的 .exe 安装包。
     以上全是 Windows 的发布物和替换流程；macOS / Linux 只做版本检查，提示去官网下载。"""
@@ -980,9 +980,9 @@ def _stage_update_impl(_p, cache=None) -> dict:
                     pass
 
     # 2) 全量静默原子替换（支持官网 + GitHub 镜像兜底，带 HTTP Range 断点续传）
-    zips = [z for z in app_zip_sources(cache) if z.get("version") == target_ver] if writable else []
+    zips = [z for z in full_zip_sources(cache) if z.get("version") == target_ver] if writable else []
     for src in zips:
-        zip_path = tmp_dir / ("HoudiniAgent-App-%s.zip.part" % target_ver)
+        zip_path = tmp_dir / ("HoudiniAgent-Full-%s.zip.part" % target_ver)
         try:
             err = _download_one(requests, src, str(zip_path), lambda pct: _p(int(pct * 0.85)))
             if not err:
@@ -1105,10 +1105,86 @@ function Log($m) {
 }
 
 function ShouldPreserve($name) {
-    $keep = @("config", "cache", "trainData", "_update_bak", "_update_new")
+    $keep = @("config", "cache", "trainData", "_update_bak", "_update_new", "_update_failed")
     if ($keep -contains $name) { return $true }
     if ($name -match '^unins\d+\.(exe|dat|msg)$') { return $true }
     return $false
+}
+
+# Processes started from the install folder (other app windows, a slow-exiting old app).
+function AppProcs {
+    $root = [System.IO.Path]::GetFullPath($AppDir).TrimEnd('\') + '\'
+    @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.ProcessId -ne $PID -and $_.ExecutablePath -and
+        $_.ExecutablePath.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+    })
+}
+
+# Plain rename on the same volume: it either happens completely or not at all
+# (Move-Item may fall back to copy + delete and leave half a folder behind).
+function MoveEntry($src, $dst) {
+    if (Test-Path -LiteralPath $src -PathType Container) {
+        [System.IO.Directory]::Move($src, $dst)
+    } else {
+        [System.IO.File]::Move($src, $dst)
+    }
+}
+
+# Put the entries of $fromDir in place of the app's own entries, which are moved to $asideDir.
+# On any failure, everything already moved is moved back and the error is rethrown;
+# nothing of the installed version is ever deleted before the new one is fully in place.
+function SwapIn($fromDir, $asideDir) {
+    if (Test-Path -LiteralPath $asideDir) {
+        Remove-Item -LiteralPath $asideDir -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $asideDir -Force | Out-Null
+    $out = New-Object System.Collections.Generic.List[string]
+    $in = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($item in @(Get-ChildItem -LiteralPath $AppDir -Force)) {
+            if (ShouldPreserve $item.Name) { continue }
+            $ok = $false
+            $lastErr = $null
+            for ($retry = 0; $retry -lt 20; $retry++) {
+                try {
+                    MoveEntry $item.FullName (Join-Path $asideDir $item.Name)
+                    $ok = $true
+                    break
+                } catch {
+                    $lastErr = $_
+                    Start-Sleep -Milliseconds 500
+                }
+            }
+            if (-not $ok) { throw ("cannot move " + $item.Name + " aside: " + $lastErr.Exception.Message) }
+            $out.Add($item.Name)
+        }
+        foreach ($item in @(Get-ChildItem -LiteralPath $fromDir -Force)) {
+            if (ShouldPreserve $item.Name) { continue }
+            MoveEntry $item.FullName (Join-Path $AppDir $item.Name)
+            $in.Add($item.Name)
+        }
+    } catch {
+        $err = $_
+        Log ("swap step failed, putting the installed version back: " + $err.Exception.Message)
+        $intact = $true
+        for ($i = $in.Count - 1; $i -ge 0; $i--) {
+            $n = $in[$i]
+            try { MoveEntry (Join-Path $AppDir $n) (Join-Path $fromDir $n) }
+            catch { $intact = $false; Log ("cannot move new " + $n + " back: " + $_.Exception.Message) }
+        }
+        for ($i = $out.Count - 1; $i -ge 0; $i--) {
+            $n = $out[$i]
+            try { MoveEntry (Join-Path $asideDir $n) (Join-Path $AppDir $n) }
+            catch { $intact = $false; Log ("cannot put " + $n + " back: " + $_.Exception.Message) }
+        }
+        if ($intact) {
+            Remove-Item -LiteralPath $asideDir -Recurse -Force -ErrorAction SilentlyContinue
+            Log "installed version left as it was"
+        } else {
+            Log ("installed files kept in " + $asideDir + "; not deleted")
+        }
+        throw $err
+    }
 }
 
 function UpdateRegistryVersion($ver) {
@@ -1162,18 +1238,24 @@ $newDir = Join-Path $AppDir "_update_new"
 $swapped = $false
 
 try {
-    # 1. Wait for old app process to exit (up to 30s)
-    if ($WaitPid -gt 0) {
-        for ($i = 0; $i -lt 120; $i++) {
-            $p = Get-Process -Id $WaitPid -ErrorAction SilentlyContinue
-            if (-not $p) { break }
-            Start-Sleep -Milliseconds 250
-        }
+    # 1. Wait for the old app and every other process started from the install folder (up to 2 min)
+    $deadline = (Get-Date).AddSeconds(120)
+    while ((Get-Date) -lt $deadline) {
+        $alive = ($WaitPid -gt 0) -and (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue)
+        if (-not $alive -and @(AppProcs).Count -eq 0) { break }
+        Start-Sleep -Milliseconds 500
     }
     Start-Sleep -Milliseconds 350
 
     if (-not (Test-Path -LiteralPath $StagedDir)) {
         throw ("StagedDir not found: " + $StagedDir)
+    }
+    if ($Mode -ne "patch") {
+        $busy = @(AppProcs)
+        if ($busy.Count -gt 0) {
+            # Nothing has been touched yet; the staged update stays and is tried again next time.
+            throw ("still running from the install folder: " + (($busy | ForEach-Object { $_.Name + " #" + $_.ProcessId }) -join ", "))
+        }
     }
 
     if ($Mode -eq "patch") {
@@ -1225,15 +1307,27 @@ try {
         UpdateRegistryVersion $ToVer
         $swapped = $true
         Log ("patch succeeded (" + $files.Count + " files)")
+    } elseif ($Mode -eq "restore") {
+        # The new version failed to start twice in a row: put the previous one (kept in $StagedDir) back.
+        $failedDir = Join-Path $AppDir "_update_failed"
+        SwapIn $StagedDir $failedDir
+        Remove-Item -LiteralPath $failedDir -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $StagedDir -Recurse -Force -ErrorAction SilentlyContinue
+        if ($VerifyFile -and (Test-Path -LiteralPath $VerifyFile)) {
+            Remove-Item -LiteralPath $VerifyFile -Force -ErrorAction SilentlyContinue
+        }
+        UpdateRegistryVersion $ToVer
+        $swapped = $true
+        Log ("restored " + $ToVer)
     } else {
-        # Full atomic swap mode: pre-copy to _update_new if cross-drive (C:\ -> D:\)
+        # Full swap: pre-copy to _update_new when the staged copy is on another drive (C:\ -> D:\)
         $srcRoot = [System.IO.Path]::GetPathRoot($StagedDir).ToUpperInvariant()
         $dstRoot = [System.IO.Path]::GetPathRoot($AppDir).ToUpperInvariant()
         $swapSrc = $StagedDir
         if ($srcRoot -ne $dstRoot) {
             Log ("cross-volume detected (" + $srcRoot + " -> " + $dstRoot + "), pre-copying to _update_new")
             if (Test-Path -LiteralPath $newDir) {
-                Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $newDir -Recurse -Force
             }
             New-Item -ItemType Directory -Path $newDir -Force | Out-Null
             foreach ($item in (Get-ChildItem -LiteralPath $StagedDir -Force)) {
@@ -1243,37 +1337,7 @@ try {
             $swapSrc = $newDir
         }
 
-        if (Test-Path -LiteralPath $bakDir) {
-            Remove-Item -LiteralPath $bakDir -Recurse -Force -ErrorAction SilentlyContinue
-        }
-        New-Item -ItemType Directory -Path $bakDir -Force | Out-Null
-
-        foreach ($item in (Get-ChildItem -LiteralPath $AppDir -Force)) {
-            if (ShouldPreserve $item.Name) { continue }
-            $dst = Join-Path $bakDir $item.Name
-            $ok = $false
-            $lastErr = $null
-            for ($retry = 0; $retry -lt 15; $retry++) {
-                try {
-                    Move-Item -LiteralPath $item.FullName -Destination $dst -Force
-                    $ok = $true
-                    break
-                } catch {
-                    $lastErr = $_
-                    Start-Sleep -Milliseconds 300
-                }
-            }
-            if (-not $ok) { throw $lastErr }
-        }
-
-        foreach ($item in (Get-ChildItem -LiteralPath $swapSrc -Force)) {
-            if (ShouldPreserve $item.Name) { continue }
-            $dst = Join-Path $AppDir $item.Name
-            if (Test-Path -LiteralPath $dst) {
-                Remove-Item -LiteralPath $dst -Recurse -Force
-            }
-            Move-Item -LiteralPath $item.FullName -Destination $dst -Force
-        }
+        SwapIn $swapSrc $bakDir
 
         Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $StagedDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -1291,7 +1355,7 @@ try {
         Log "swap succeeded"
     }
 } catch {
-    Log ("update failed, rolling back: " + $_.Exception.Message)
+    Log ("update failed: " + $_.Exception.Message)
     try {
         if ($Mode -eq "patch") {
             $rbPath = if ($RollbackDir) { $RollbackDir } else { $bakDir }
@@ -1304,22 +1368,11 @@ try {
                 }
                 Remove-Item -LiteralPath $rbPath -Recurse -Force -ErrorAction SilentlyContinue
             }
-        } else {
-            foreach ($item in (Get-ChildItem -LiteralPath $AppDir -Force)) {
-                if (ShouldPreserve $item.Name) { continue }
-                Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction SilentlyContinue
-            }
-            if (Test-Path -LiteralPath $bakDir) {
-                foreach ($item in (Get-ChildItem -LiteralPath $bakDir -Force)) {
-                    Move-Item -LiteralPath $item.FullName -Destination (Join-Path $AppDir $item.Name) -Force
-                }
-                Remove-Item -LiteralPath $bakDir -Recurse -Force -ErrorAction SilentlyContinue
-            }
-            if (Test-Path -LiteralPath $newDir) {
-                Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue
-            }
+            Log "patch rolled back"
+        } elseif ($Mode -eq "swap" -and (Test-Path -LiteralPath $newDir)) {
+            # Only the pre-copied new version; SwapIn already put the installed version back.
+            Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue
         }
-        Log "rollback complete"
     } catch {
         Log ("rollback error: " + $_.Exception.Message)
     }
@@ -1329,7 +1382,8 @@ try {
     }
 }
 
-if ($Relaunch -eq 1) {
+# A failed restore must not relaunch: the broken version would start, fail and restore again.
+if ($Relaunch -eq 1 -and ($Mode -ne "restore" -or $swapped)) {
     $exe = Join-Path $AppDir "Houdini Agent.exe"
     if (Test-Path -LiteralPath $exe) {
         Log ("relaunching " + $exe)
@@ -1464,39 +1518,24 @@ def check_startup_health(max_failures: int = 2) -> dict:
     mode = str(meta.get("mode") or "swap")
 
     if attempts > max_failures and rb_dir.is_dir():
-        # 新版连续多次未能健康启动 → 自动回滚！
+        # 新版连续多次未能健康启动 → 自动回滚
+        if mode != "patch":
+            # 全量替换的回滚要换掉正在运行的 exe 和 _internal，只能交给后台脚本在本进程退出后做；
+            # 脚本换回成功后重新拉起旧版，失败则原样保留（下次启动再试）。
+            _launch_swap_helper(rb_dir, relaunch=True, mode="restore", to_version=from_ver)
+            record_update_failed(to_ver, "新版本连续 %d 次没能正常启动，正在退回 %s" % (max_failures, from_ver))
+            return {"pending": False, "rolled_back": True, "restarting": True,
+                    "from_version": from_ver, "to_version": to_ver}
         ok = False
         try:
-            if mode == "patch":
-                for dp, _, fns in os.walk(rb_dir):
-                    for fn in fns:
-                        src = Path(dp) / fn
-                        rel = src.relative_to(rb_dir)
-                        dst = app_dir / rel
-                        dst.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(str(src), str(dst))
-                ok = True
-            else:
-                preserve = {"config", "cache", "trainData", "_update_bak", "_update_new"}
-                for item in app_dir.iterdir():
-                    if item.name in preserve or item.name.lower().startswith("unins"):
-                        continue
-                    try:
-                        if item.is_dir():
-                            shutil.rmtree(item, ignore_errors=True)
-                        else:
-                            item.unlink()
-                    except OSError:
-                        pass
-                for item in rb_dir.iterdir():
-                    dst = app_dir / item.name
-                    if dst.exists():
-                        if dst.is_dir():
-                            shutil.rmtree(dst, ignore_errors=True)
-                        else:
-                            dst.unlink()
-                    shutil.move(str(item), str(dst))
-                ok = True
+            for dp, _, fns in os.walk(rb_dir):
+                for fn in fns:
+                    src = Path(dp) / fn
+                    rel = src.relative_to(rb_dir)
+                    dst = app_dir / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(str(src), str(dst))
+            ok = True
         except Exception:
             ok = False
         try:

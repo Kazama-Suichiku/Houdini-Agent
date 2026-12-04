@@ -70,7 +70,7 @@ try {
         }
     }
     # 应用内更新：全量包 + 增量补丁，传完再写 /download/latest.json（清单会核对线上文件大小，所以必须最后写）
-    foreach ($z in @("HoudiniAgent-App-$ver.zip", "HoudiniAgent-Patch-$ver.zip")) {
+    foreach ($z in @("HoudiniAgent-Full-$ver.zip", "HoudiniAgent-Patch-$ver.zip")) {
         $f = Join-Path $Root "dist_installer\$z"
         if (-not (Test-Path $f)) { throw "dist_installer 下没有 $z，请先构建" }
         python $up $f $z

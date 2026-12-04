@@ -590,6 +590,7 @@ Agent: [tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asse
 
 ## Version History
 
+- **v3.0.3** *(2026-12-05)* — Fixes automatic updates from older versions breaking the install ("no Qt platform plugin could be initialized") when a file in the install folder was in use; failed updates now leave the installed version untouched.
 - **v3.0.2** *(2026-12-05)* — `hagent update` upgrades the CLI the same way it was installed (npm, one-line install, Scoop or the desktop app); interactive mode shows when a new version is out.
 - **v3.0.1** *(2026-12-04)* — Redesigned interactive CLI (welcome panel, docked input box, live status, command completion); `-v` shows the version; fixed the missing plugins folder in the 3.0.0 packages.
 - **v3.0.0** *(2026-12-04)* — **Unreal Engine plugin, new interface, Claude Code-aligned core**: see [What's New in 3.0](#whats-new-in-30).

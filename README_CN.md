@@ -589,6 +589,7 @@ Agent：[tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_ass
 
 ## 版本历史
 
+- **v3.0.3** *（2026-12-05）* — 修复从旧版本自动更新时，安装目录里有文件被占用会把安装目录删坏（提示 no Qt platform plugin could be initialized）；更新失败时已安装的版本保持原样。
 - **v3.0.2** *（2026-12-05）* — 新增 `hagent update`：按安装方式（npm、一行命令安装、Scoop、桌面版）升级命令行版；交互模式启动时提示新版本。
 - **v3.0.1** *（2026-12-04）* — 命令行交互界面重做（欢迎面板、常驻输入框、实时状态、命令补全）；`-v` 显示版本；修复 3.0.0 安装包漏装插件目录。
 - **v3.0.0** *（2026-12-04）* — **Unreal Engine 插件、新界面、对齐 Claude Code 的核心**：见 [3.0 新内容](#30-新内容)。

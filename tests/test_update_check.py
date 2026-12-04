@@ -214,7 +214,7 @@ def test_installer_window_detection_is_safe_without_installer():
 
 
 # ---------------------------------------------------------------- silent background staging & swap
-def _make_app_zip(ver="2.1.5", payload_pad=1100 * 1024):
+def _make_full_zip(ver="2.1.5", payload_pad=1100 * 1024):
     import io
     import zipfile
     buf = io.BytesIO()
@@ -234,11 +234,11 @@ class TestSilentBackgroundUpdate:
         monkeypatch.setattr(updater, "app_install_dir", lambda: app_dir)
         monkeypatch.setattr(updater.sys, "frozen", True, raising=False)
 
-        zbytes = _make_app_zip("2.1.5")
+        zbytes = _make_full_zip("2.1.5")
         zsha = hashlib.sha256(zbytes).hexdigest()
-        zurl = "https://houdini-agent.com/download/HoudiniAgent-App-2.1.5.zip"
+        zurl = "https://houdini-agent.com/download/HoudiniAgent-Full-2.1.5.zip"
         m = manifest("2.1.5")
-        m["app_zip"] = {"url": zurl, "size": len(zbytes), "sha256": zsha}
+        m["full_zip"] = {"url": zurl, "size": len(zbytes), "sha256": zsha}
         updater._save_etag_cache({"manifest": m})
         fake = env({zurl: Resp(200, content=zbytes)})
 
@@ -247,7 +247,7 @@ class TestSilentBackgroundUpdate:
         st = r1["staged"]
         assert st["mode"] == "swap" and st["version"] == "2.1.5"
         assert (tmp_path / "state" / "updates" / "staged" / "2.1.5" / "Houdini Agent.exe").is_file()
-        assert not (tmp_path / "state" / "updates" / "tmp" / "HoudiniAgent-App-2.1.5.zip").exists()
+        assert not (tmp_path / "state" / "updates" / "tmp" / "HoudiniAgent-Full-2.1.5.zip").exists()
         assert updater.can_apply_silently_on_exit(st) is True
 
         # 二次调用命中本地暂存，不再发网络请求
@@ -272,7 +272,7 @@ class TestSilentBackgroundUpdate:
         inst_bytes = b"MZ" + b"x" * (1200 * 1024)
         isha = hashlib.sha256(inst_bytes).hexdigest()
         m = manifest("2.1.5", sha=isha, size=len(inst_bytes))
-        m["app_zip"] = {"url": "https://houdini-agent.com/download/HoudiniAgent-App-2.1.5.zip",
+        m["full_zip"] = {"url": "https://houdini-agent.com/download/HoudiniAgent-Full-2.1.5.zip",
                         "size": 123, "sha256": "00" * 32}
         updater._save_etag_cache({"manifest": m})
         env({m["installer"]["url"]: Resp(200, content=inst_bytes)})
@@ -362,11 +362,11 @@ class TestSilentBackgroundUpdate:
         monkeypatch.setattr(updater, "app_install_dir", lambda: app_dir)
         monkeypatch.setattr(updater.sys, "frozen", True, raising=False)
 
-        zbytes = _make_app_zip("2.1.8")
+        zbytes = _make_full_zip("2.1.8")
         zsha = hashlib.sha256(zbytes).hexdigest()
-        zurl = "https://houdini-agent.com/download/HoudiniAgent-App-2.1.8.zip"
+        zurl = "https://houdini-agent.com/download/HoudiniAgent-Full-2.1.8.zip"
         m = manifest("2.1.8")
-        m["app_zip"] = {"url": zurl, "size": len(zbytes), "sha256": zsha}
+        m["full_zip"] = {"url": zurl, "size": len(zbytes), "sha256": zsha}
         updater._save_etag_cache({"manifest": m})
 
         started = threading.Event()
@@ -463,13 +463,13 @@ class TestSilentBackgroundUpdate:
         psha = hashlib.sha256(pbytes).hexdigest()
         purl = "https://houdini-agent.com/download/HoudiniAgent-Patch-2.1.8.zip"
 
-        zbytes = _make_app_zip("2.1.8")
+        zbytes = _make_full_zip("2.1.8")
         zsha = hashlib.sha256(zbytes).hexdigest()
-        zurl = "https://houdini-agent.com/download/HoudiniAgent-App-2.1.8.zip"
+        zurl = "https://houdini-agent.com/download/HoudiniAgent-Full-2.1.8.zip"
 
         m = manifest("2.1.8")
         m["patch_zip"] = {"url": purl, "size": len(pbytes), "sha256": psha, "runtime_hash": rt_hash}
-        m["app_zip"] = {"url": zurl, "size": len(zbytes), "sha256": zsha}
+        m["full_zip"] = {"url": zurl, "size": len(zbytes), "sha256": zsha}
         updater._save_etag_cache({"manifest": m})
         fake = env({purl: Resp(200, content=pbytes), zurl: Resp(200, content=zbytes)})
 
@@ -477,7 +477,7 @@ class TestSilentBackgroundUpdate:
         assert r["success"] and r["staged"]["mode"] == "patch"
         assert fake.calls == [purl]  # 只下了增量补丁，没下全量包！
 
-        # 若远端 runtime_hash 变化（例如升级了 PySide6），应自动回退全量 app_zip
+        # 若远端 runtime_hash 变化（例如升级了 PySide6），应自动回退全量 full_zip
         updater.clear_staged_update()
         m["patch_zip"]["runtime_hash"] = "0" * 64
         updater._save_etag_cache({"manifest": m})
@@ -561,23 +561,78 @@ class TestSilentBackgroundUpdate:
         unsigned = {k: v for k, v in m.items() if k != "signature"}
         assert updater.verify_manifest_signature(unsigned, pubkey_b64=pub_b64) is False
 
-    def test_app_zip_sources_includes_github_release_mirror(self):
+    def test_full_zip_sources_includes_github_release_mirror(self):
         m = manifest("2.1.9")
-        m["app_zip"] = {"url": "https://houdini-agent.com/download/HoudiniAgent-App-2.1.9.zip",
+        m["full_zip"] = {"url": "https://houdini-agent.com/download/HoudiniAgent-Full-2.1.9.zip",
                         "size": 100, "sha256": "ab" * 32}
         cache = {
             "manifest": m,
             "release_data": {
                 "tag_name": "v2.1.9",
                 "assets": [{
-                    "name": "HoudiniAgent-App-2.1.9.zip",
-                    "browser_download_url": "https://github.com/x/y/releases/download/v2.1.9/HoudiniAgent-App-2.1.9.zip",
+                    "name": "HoudiniAgent-Full-2.1.9.zip",
+                    "browser_download_url": "https://github.com/x/y/releases/download/v2.1.9/HoudiniAgent-Full-2.1.9.zip",
                     "size": 100,
                 }],
             },
         }
-        srcs = updater.app_zip_sources(cache)
+        srcs = updater.full_zip_sources(cache)
         assert len(srcs) == 2
         assert srcs[0]["label"] == "官网更新包"
         assert srcs[1]["label"] == "GitHub 更新包"
         assert srcs[1]["sha256"] == "ab" * 32
+
+
+def _fake_app(d, ver):
+    (d / "_internal" / "PySide6" / "plugins" / "platforms").mkdir(parents=True)
+    (d / "Houdini Agent.exe").write_text(ver)
+    (d / "_internal" / "VERSION").write_text(ver)
+    (d / "_internal" / "PySide6" / "plugins" / "platforms" / "qwindows.dll").write_text(ver)
+    for i in range(20):
+        (d / "_internal" / ("m%d.pyd" % i)).write_text(ver)
+
+
+def _run_swap_script(tmp_path, app, staged, mode="swap"):
+    import subprocess
+    script = tmp_path / "apply_update.ps1"
+    script.write_text(updater._SWAP_SCRIPT_TEMPLATE, encoding="utf-8-sig")
+    log = tmp_path / "apply.log"
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-File", str(script), "-WaitPid", "0", "-AppDir", str(app), "-StagedDir", str(staged),
+                    "-MetaFile", str(tmp_path / "staged.json"), "-Relaunch", "0", "-LogFile", str(log),
+                    "-Mode", mode, "-ToVer", "9.9.9",
+                    "-VerifyFile", str(tmp_path / "pending_verify.json")], check=True, timeout=300)
+    return log.read_text(encoding="utf-8-sig")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")
+def test_swap_failure_leaves_installed_version_intact(tmp_path):
+    """有程序占着 _internal 里的文件时替换会失败；失败后已安装的版本必须原封不动（2.1.8 会把它删掉）。"""
+    app, staged = tmp_path / "app", tmp_path / "staged"
+    _fake_app(app, "old")
+    _fake_app(staged, "new")
+    (app / "config").mkdir()
+    (app / "config" / "settings.json").write_text("user")
+    before = sorted(p.relative_to(app).as_posix() for p in app.rglob("*"))
+    with open(app / "_internal" / "m3.pyd", "rb"):        # 像 Houdini 那样打开着一个文件
+        log = _run_swap_script(tmp_path, app, staged)
+    assert "update failed" in log
+    assert sorted(p.relative_to(app).as_posix() for p in app.rglob("*")) == before
+    assert (app / "_internal" / "VERSION").read_text() == "old"
+    assert (staged / "_internal" / "VERSION").read_text() == "new"   # 下次退出再试
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")
+def test_swap_and_restore_round_trip(tmp_path):
+    app, staged = tmp_path / "app", tmp_path / "staged"
+    _fake_app(app, "old")
+    _fake_app(staged, "new")
+    (app / "config").mkdir()
+    (app / "config" / "settings.json").write_text("user")
+    assert "swap succeeded" in _run_swap_script(tmp_path, app, staged)
+    assert (app / "_internal" / "VERSION").read_text() == "new"
+    assert (app / "_update_bak" / "_internal" / "VERSION").read_text() == "old"
+    assert "restored" in _run_swap_script(tmp_path, app, app / "_update_bak", mode="restore")
+    assert (app / "_internal" / "VERSION").read_text() == "old"
+    assert not (app / "_update_bak").exists() and not (app / "_update_failed").exists()
+    assert (app / "config" / "settings.json").read_text() == "user"

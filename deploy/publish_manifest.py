@@ -36,7 +36,7 @@ def main():
     ap.add_argument("installer")
     ap.add_argument("--notes", required=True)
     ap.add_argument("--name", default="")
-    ap.add_argument("--app-zip", default="", help="可选：全量静默更新包 HoudiniAgent-App-<ver>.zip 路径")
+    ap.add_argument("--full-zip", default="", help="可选：全量静默更新包 HoudiniAgent-Full-<ver>.zip 路径")
     ap.add_argument("--patch-zip", default="", help="可选：轻量化增量补丁包 HoudiniAgent-Patch-<ver>.zip 路径")
     ap.add_argument("--check-interval-hours", type=float, default=0, help="可选：客户端检查更新间隔（小时，默认 4）")
     ap.add_argument("--no-auto-update", action="store_true", help="总开关：客户端只提示新版本，不自动下载 / 到期自动重启")
@@ -83,25 +83,27 @@ def main():
     if a.no_auto_update:
         manifest["auto_update"] = False
 
-    # 若同目录存在静默更新包 HoudiniAgent-App-<ver>.zip 且线上已上传同大小文件，则写入 app_zip 字段
-    app_zip_path = a.app_zip or os.path.join(os.path.dirname(os.path.abspath(path)),
-                                             "HoudiniAgent-App-%s.zip" % ver)
-    if app_zip_path and os.path.isfile(app_zip_path):
-        zsize = os.path.getsize(app_zip_path)
+    # 若同目录存在静默更新包 HoudiniAgent-Full-<ver>.zip 且线上已上传同大小文件，则写入 full_zip 字段。
+    # 3.0.2 及更早的版本只认 app_zip / HoudiniAgent-App-<ver>.zip，它们的替换脚本失败回滚时会删掉安装目录，
+    # 所以清单里不再出现那个字段和文件名：旧版本只会走增量补丁（运行时相同）或静默安装包。
+    full_zip_path = a.full_zip or os.path.join(os.path.dirname(os.path.abspath(path)),
+                                             "HoudiniAgent-Full-%s.zip" % ver)
+    if full_zip_path and os.path.isfile(full_zip_path):
+        zsize = os.path.getsize(full_zip_path)
         zh = hashlib.sha256()
-        with open(app_zip_path, "rb") as f:
+        with open(full_zip_path, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 zh.update(chunk)
-        zurl = SITE + "HoudiniAgent-App-%s.zip" % ver
+        zurl = SITE + "HoudiniAgent-Full-%s.zip" % ver
         try:
             zreq = urllib.request.Request(zurl, method="HEAD", headers={"User-Agent": "ha-publish"})
             with urllib.request.urlopen(zreq, timeout=30) as zr:
                 zremote_len = int(zr.headers.get("Content-Length") or 0)
             if zremote_len == zsize:
-                manifest["app_zip"] = {"url": zurl, "size": zsize, "sha256": zh.hexdigest()}
+                manifest["full_zip"] = {"url": zurl, "size": zsize, "sha256": zh.hexdigest()}
                 print("附带静默更新包 %s (%d bytes, sha256 %s…)" % (zurl, zsize, zh.hexdigest()[:12]))
             else:
-                print("警告：线上 %s 大小 %d 与本地 %d 不一致，跳过 app_zip" % (zurl, zremote_len, zsize))
+                print("警告：线上 %s 大小 %d 与本地 %d 不一致，跳过 full_zip" % (zurl, zremote_len, zsize))
         except Exception as ze:
             print("提示：线上未检测到 %s（%s），本次清单仅写 installer" % (zurl, ze))
 

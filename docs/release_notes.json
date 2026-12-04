@@ -2,6 +2,14 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复。",
   "releases": [
     {
+      "version": "3.0.3", "date": "2026-12-05",
+      "fixed": [
+        {"zh": "从旧版本自动更新时，如果安装目录里的文件正被占用（比如还开着另一个 Houdini Agent 窗口），更新失败后会把安装目录删坏，再打开提示 no Qt platform plugin could be initialized。现在替换前会等所有从安装目录启动的程序退出；替换中途失败时只把挪走的文件放回原处，已安装的版本保持原样，下次退出时再试。", "en": "When an automatic update failed because files in the install folder were in use (for example a second Houdini Agent window was open), the rollback damaged the install and the app then failed with \"no Qt platform plugin could be initialized\". The update now waits for every program started from the install folder to exit, and if replacing fails midway it only moves back what it moved, so the installed version stays as it was and the update is tried again next time."},
+        {"zh": "2.x 到 3.0.2 的版本不再使用全量静默更新（它们的旧更新脚本有上面的问题），改为下载安装包静默安装，或在运行时相同时用增量补丁。", "en": "Versions 2.x to 3.0.2 no longer use the full silent update (their update script has the problem above); they install with the installer instead, or with the small patch when the runtime is unchanged."},
+        {"zh": "新版本连续两次没能启动时的自动退回，改为在程序退出后由后台脚本换回上一版本，不会再因为文件正在使用而退回一半。", "en": "Automatic rollback after a new version fails to start twice now swaps the previous version back from a background script after the app exits, so it can no longer stop halfway because files are in use."}
+      ]
+    },
+    {
       "version": "3.0.2", "date": "2026-12-05",
       "added": [
         {"zh": "hagent update（或 hagent --update）：按安装方式（npm、一行命令安装、Scoop、桌面版）升级到最新版；交互模式启动时有新版本会提示。", "en": "hagent update (or hagent --update) upgrades to the latest version the same way hagent was installed (npm, one-line install, Scoop or the desktop app). Interactive mode tells you when a new version is out."},
