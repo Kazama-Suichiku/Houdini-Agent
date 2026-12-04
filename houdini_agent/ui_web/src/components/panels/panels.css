@@ -286,3 +286,14 @@ body.sp-resizing { cursor: col-resize; user-select: none; }
 .task-shell-head .task-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-cmd { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-shell .task-out { margin-top: 4px; }
+
+/* 写回方式（手动同步 / 自动更新）与未同步的改动 */
+.spn-sync { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.spn-sync .spn-seg { flex: 0 0 auto; }
+.spn-sync .spn-seg button { flex: 0 0 auto; padding: 5px 10px; }
+.spn-sync-bar { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: var(--fs-xs); color: var(--warning, var(--accent)); }
+.spn-sync-bar .spn-link { display: inline-flex; align-items: center; gap: 3px; }
+.spn-sync-btn { display: inline-flex; align-items: center; gap: 4px; border: none; border-radius: var(--r-md); padding: 4px 10px;
+  background: var(--accent); color: var(--accent-fg, #fff); font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.spn-sync-btn:hover { filter: brightness(1.08); }
+.spn-row.is-pending { box-shadow: inset 2px 0 0 var(--warning, var(--accent)); }

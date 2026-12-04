@@ -193,8 +193,57 @@ class ControllerManagementMixin:
         else:
             self._info("记忆管理", "删除失败：不是记忆文件或已不存在")
 
+    def _editable_memory_path(self, path):
+        """界面里能直接查看 / 编辑的文件：记忆目录里的 .md，或载入的 HOUDINI_AGENT.md 说明文件。"""
+        from pathlib import Path
+        from houdini_agent.core import memory_files, instructions
+        if not path:
+            return None
+        p = Path(path)
+        hip = self.app_active_hip()
+        if p.suffix.lower() == ".md" and memory_files.is_memory_path(str(p), hip):
+            return p
+        if p.name == instructions.NAME:
+            allowed = {str(fp) for _sc, fp, _n in instructions.loaded_files(hip)}
+            allowed.add(str(memory_files.base_dir() / instructions.NAME))
+            root = memory_files.project_root(hip)
+            if root is not None:
+                allowed.add(str(root / instructions.NAME))
+            if str(p) in allowed:
+                return p
+        return None
+
+    @Slot(str, result="QVariantMap")
+    def readMemoryFile(self, path):
+        """在设置里直接查看 / 编辑记忆和说明文件（不交给系统找外部程序打开 .md）。"""
+        p = self._editable_memory_path(path)
+        if p is None:
+            return {"ok": False, "error": "不是记忆或说明文件"}
+        try:
+            return {"ok": True, "path": str(p), "name": p.name, "text": p.read_text(encoding="utf-8")}
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
+
+    @Slot(str, str, result=bool)
+    def writeMemoryFile(self, path, text):
+        p = self._editable_memory_path(path)
+        if p is None:
+            self.toast.emit(self.tr("不是记忆或说明文件，没有保存"))
+            return False
+        try:
+            tmp = p.with_name(p.name + ".part")
+            tmp.write_text(str(text or ""), encoding="utf-8")
+            tmp.replace(p)
+        except OSError as e:
+            self._info(self.tr("记忆管理"), self.tr("保存失败：") + str(e))
+            return False
+        self.toast.emit(self.tr("已保存"))
+        self.managementChanged.emit()
+        return True
+
     @Slot(str)
     def openMemoryFile(self, path):
+        """用系统里的编辑器打开（编辑框里的"在外部编辑器打开"）。"""
         if path:
             self._open_path(path)
 
@@ -209,16 +258,16 @@ class ControllerManagementMixin:
         d.mkdir(parents=True, exist_ok=True)
         self._open_path(str(d))
 
-    @Slot(str)
+    @Slot(str, result=str)
     def editInstructions(self, scope):
-        """打开（必要时创建）说明文件：user → <base>/HOUDINI_AGENT.md；
+        """确保说明文件存在并返回路径（界面里的编辑框打开它）：user → <base>/HOUDINI_AGENT.md；
         project → .hip 所在项目根的 HOUDINI_AGENT.md。对应 Claude Code 的 /memory。"""
         from houdini_agent.core import memory_files, instructions
         if scope == "project":
             root = memory_files.project_root(self.app_active_hip())
             if root is None:
                 self.toast.emit("先保存 .hip，才能确定项目目录")
-                return
+                return ""
             f = root / instructions.NAME
         else:
             f = memory_files.base_dir() / instructions.NAME
@@ -226,6 +275,6 @@ class ControllerManagementMixin:
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text("# Houdini Agent 说明\n\n<!-- 这里写给 Agent 的长期指令，例如命名规范、单位制、渲染器、"
                          "项目目录约定。可用 @相对路径 导入其它 .md。 -->\n", encoding="utf-8")
-        self._open_path(str(f))
         self.managementChanged.emit()
+        return str(f)
 

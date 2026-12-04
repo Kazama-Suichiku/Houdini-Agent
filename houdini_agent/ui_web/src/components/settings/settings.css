@@ -173,3 +173,7 @@
   .st-top, .st-content { padding-left: 20px; padding-right: 20px; }
   .st-theme-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* 应用内记忆 / 说明文件编辑框 */
+.mem-ed-path { font-family: var(--font-mono); font-size: var(--fs-xs); word-break: break-all; }
+.mem-ed-text { width: 100%; min-height: 52vh; max-height: 64vh; box-sizing: border-box; }

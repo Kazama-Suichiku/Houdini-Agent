@@ -1,9 +1,12 @@
-// 场景面板：当前 .hip 里存的控制面板（用户操控场景的主要入口）。控件绑定节点参数；拖动 = 设参数（一步撤销），
-// Houdini 里的改动经轮询同步回来。数据：refreshScenePanels() → scenePanelsData(JSON)；写操作的 Slot 见 scene_panel_mixin。
+// 场景面板：当前 .hip 里存的控制面板（用户操控场景的主要入口）。控件绑定节点参数。
+// 两种写回方式：手动同步（默认：改动先暂存，点"同步"一次写回，一步撤销；改参数可能触发 Houdini 长时间 cook）
+// 与自动更新（改了就写，短时间内的多次改动合并成一次）。Houdini 里的改动经轮询同步回来；没连 Houdini 时不轮询。
+// 数据：refreshScenePanels() → scenePanelsData(JSON)；写操作的 Slot 见 scene_panel_mixin。
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, Crosshair, Lock, MoreHorizontal, Play, Plus, SlidersHorizontal, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Crosshair, Lock, MoreHorizontal, Play, Plus, SlidersHorizontal, Undo2, Upload, X } from "lucide-react";
 import { MenuButton, Popover, Switch, Tooltip, cx } from "../ui";
 import { t, useLang, useSignal } from "../../hooks";
+import { useCtl } from "../../store";
 import { Empty } from "../dialogs/kit";
 import { rpc } from "../dialogs/rpc";
 import { focusNode } from "../markdown/links";
@@ -22,32 +25,73 @@ interface Data { hip: string; panels: Panel[]; status: Record<string, Status> | 
 type Lang = ReturnType<typeof useLang>;
 
 const POLL_MS = 2000;
+const AUTO_DEBOUNCE_MS = 300;          // 自动更新：这段时间内的连续改动合并成一次写入
 const AXES = ["X", "Y", "Z", "W"];
+const MODE_KEY = "hagent.scenePanels.syncMode";
+type SyncMode = "manual" | "auto";
+type Pending = Record<string, Record<string, unknown>>;   // 面板 id → {控件 id: 值}
 
 export function ScenePanelsTab({ focus }: { focus?: { id: string; n: number } }) {
   const lang = useLang();
+  const connected = !!useCtl<boolean>("houdiniConnected");
   const [data, setData] = useState<Data | null>(null);
   const [sel, setSel] = useState("");
   const [presetName, setPresetName] = useState<string | null>(null);
+  const [mode, setModeState] = useState<SyncMode>(() => (localStorage.getItem(MODE_KEY) === "auto" ? "auto" : "manual"));
+  const [pending, setPending] = useState<Pending>({});
+  const pendingRef = useRef<Pending>({});
+  pendingRef.current = pending;
+  const autoQueue = useRef<{ panel: string; values: Record<string, unknown>; timer: number } | null>(null);
   const editing = useRef(0);          // 用户正在操作时不让轮询结果覆盖控件
 
   const refresh = () => rpc("refreshScenePanels").catch(() => {});
   useSignal("scenePanelsData", (json: string) => {
     try {
       const d = JSON.parse(json) as Data;
-      setData((prev) => (d.status === null && prev ? { ...d, status: prev.status } : d));
+      setData((prev) => {
+        const next = d.status === null && prev ? { ...d, status: prev.status } : d;
+        // 还没同步的改动继续显示用户改的值，不被 Houdini 读回的旧值盖掉
+        const local = Object.assign({}, ...Object.values(pendingRef.current)) as Record<string, unknown>;
+        if (!next.status || !Object.keys(local).length) return next;
+        const status = { ...next.status };
+        for (const [k, v] of Object.entries(local)) if (status[k]) status[k] = { ...status[k], value: v };
+        return { ...next, status };
+      });
     } catch {
       /* ignore */
     }
   });
   useSignal("houdiniInstancesChanged", refresh);
   useEffect(() => {
+    if (!connected) return;         // 没连 Houdini：直接显示未连接，不去问、不轮询
     refresh();
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible" && Date.now() - editing.current > 1500) refresh();
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, []);
+  }, [connected]);
+
+  const flushAuto = () => {
+    const q = autoQueue.current;
+    if (!q) return;
+    window.clearTimeout(q.timer);
+    autoQueue.current = null;
+    rpc("setScenePanelValues", q.panel, JSON.stringify(q.values)).catch(() => {});
+  };
+  useEffect(() => flushAuto, []);
+  const setMode = (m: SyncMode) => {
+    localStorage.setItem(MODE_KEY, m);
+    setModeState(m);
+  };
+  const sync = (panelId: string) => {
+    const values = pendingRef.current[panelId];
+    if (values && Object.keys(values).length) rpc("setScenePanelValues", panelId, JSON.stringify(values)).catch(() => {});
+    setPending((p) => { const n = { ...p }; delete n[panelId]; return n; });
+  };
+  const discard = (panelId: string) => {
+    setPending((p) => { const n = { ...p }; delete n[panelId]; return n; });
+    refresh();
+  };
 
   const panels = data?.panels || [];
   // 回复里的面板链接：按 id 或标题选中对应面板（面板数据晚到时也会再选一次）
@@ -61,11 +105,11 @@ export function ScenePanelsTab({ focus }: { focus?: { id: string; n: number } })
   const panel = panels.find((p) => p.id === sel) || panels[0];
   const status = data?.status || {};
 
-  if (!data) return <div className="spn"><Empty title={t(lang, "正在读取场景面板…", "Loading scene panels…")} /></div>;
-  if (!data.hip && data.error) {
+  if (!connected || (data && !data.hip && data.error)) {
     return <div className="spn"><Empty icon={<SlidersHorizontal />} title={t(lang, "未连接 Houdini", "Houdini not connected")}
       desc={t(lang, "连接 Houdini 并打开场景后，这里显示这个场景的控制面板。", "Connect Houdini and open a scene to see its panels.")} /></div>;
   }
+  if (!data) return <div className="spn"><Empty title={t(lang, "正在读取场景面板…", "Loading scene panels…")} /></div>;
   if (!panel) {
     return <div className="spn"><Empty icon={<SlidersHorizontal />} title={t(lang, "这个场景还没有控制面板", "No panels in this scene")}
       desc={t(lang, "跟 Agent 说「给这个场景做个控制面板」，它会把关键参数整理成滑块和开关，不用在节点里翻参数。",
@@ -75,8 +119,20 @@ export function ScenePanelsTab({ focus }: { focus?: { id: string; n: number } })
   const set = (c: Control, v: unknown) => {
     editing.current = Date.now();
     setData((d) => d && ({ ...d, status: { ...(d.status || {}), [c.id]: { ...(d.status?.[c.id] || { ok: true }), value: v } } }));
-    rpc("setScenePanelValue", panel.id, c.id, JSON.stringify(v)).catch(() => {});
+    if (mode === "manual") {
+      setPending((p) => ({ ...p, [panel.id]: { ...(p[panel.id] || {}), [c.id]: v } }));
+      return;
+    }
+    const q = autoQueue.current;
+    if (q && q.panel !== panel.id) flushAuto();
+    const cur = autoQueue.current || { panel: panel.id, values: {}, timer: 0 };
+    window.clearTimeout(cur.timer);
+    cur.values[c.id] = v;
+    cur.timer = window.setTimeout(flushAuto, AUTO_DEBOUNCE_MS);
+    autoQueue.current = cur;
   };
+  const mine = pending[panel.id] || {};
+  const nPending = Object.keys(mine).length;
   const savePreset = () => {
     if (presetName && presetName.trim()) rpc("saveScenePanelPreset", panel.id, presetName.trim()).catch(() => {});
     setPresetName(null);
@@ -99,6 +155,26 @@ export function ScenePanelsTab({ focus }: { focus?: { id: string; n: number } })
           onSelect: () => { rpc("deleteScenePanel", panel.id).catch(() => {}); } }]} />
       </header>
       {panel.description && <p className="spn-desc">{panel.description}</p>}
+      <div className="spn-sync">
+        <div className="spn-seg" role="radiogroup" aria-label={t(lang, "写回 Houdini 的方式", "How changes reach Houdini")}>
+          <Tooltip label={t(lang, "改动先暂存，点「同步」一次写回 Houdini（避免每拖一下都触发长时间 cook）",
+            "Changes wait until you press Sync (avoids a long cook on every drag)")}>
+            <button role="radio" aria-checked={mode === "manual"} className={cx(mode === "manual" && "is-on")}
+              onClick={() => setMode("manual")}>{t(lang, "手动同步", "Manual sync")}</button>
+          </Tooltip>
+          <Tooltip label={t(lang, "改了就写回 Houdini", "Write to Houdini as you change")}>
+            <button role="radio" aria-checked={mode === "auto"} className={cx(mode === "auto" && "is-on")}
+              onClick={() => { if (nPending) sync(panel.id); setMode("auto"); }}>{t(lang, "自动更新", "Auto update")}</button>
+          </Tooltip>
+        </div>
+        {nPending > 0 && (
+          <div className="spn-sync-bar">
+            <span>{t(lang, `${nPending} 项未同步`, `${nPending} unsynced`)}</span>
+            <button className="spn-link" onClick={() => discard(panel.id)}><Undo2 size={12} />{t(lang, "放弃", "Discard")}</button>
+            <button className="spn-sync-btn" onClick={() => sync(panel.id)}><Upload size={12} />{t(lang, "同步", "Sync")}</button>
+          </div>
+        )}
+      </div>
       {data.error && <div className="spn-alert"><AlertTriangle size={13} /><span>{data.error}</span></div>}
 
       <div className="spn-presets">
@@ -128,7 +204,7 @@ export function ScenePanelsTab({ focus }: { focus?: { id: string; n: number } })
           <h4 className="spn-group-title">{g.title}</h4>
           <div className="spn-card">
             {g.controls.map((c) => (
-              <ControlRow key={c.id} c={c} st={status[c.id]} lang={lang} onSet={(v) => set(c, v)}
+              <ControlRow key={c.id} c={c} st={status[c.id]} lang={lang} pending={c.id in mine} onSet={(v) => set(c, v)}
                 onPress={() => rpc("pressScenePanelButton", panel.id, c.id).catch(() => {})}
                 onRemove={() => rpc("removeScenePanelControl", panel.id, c.id).catch(() => {})} />
             ))}
@@ -142,8 +218,8 @@ export function ScenePanelsTab({ focus }: { focus?: { id: string; n: number } })
 
 /* ---------------- 一行控件 ---------------- */
 
-function ControlRow({ c, st, lang, onSet, onPress, onRemove }: {
-  c: Control; st?: Status; lang: Lang; onSet: (v: unknown) => void; onPress: () => void; onRemove: () => void;
+function ControlRow({ c, st, lang, pending, onSet, onPress, onRemove }: {
+  c: Control; st?: Status; lang: Lang; pending?: boolean; onSet: (v: unknown) => void; onPress: () => void; onRemove: () => void;
 }) {
   const kind = c.type !== "auto" ? c.type : st?.kind || "float";
   const where = `${c.node} · ${c.parm}`;
@@ -181,7 +257,7 @@ function ControlRow({ c, st, lang, onSet, onPress, onRemove }: {
   }
   const inline = kind === "toggle" || kind === "color";
   return (
-    <div className={cx("spn-row", st?.disabled && "is-disabled")}>
+    <div className={cx("spn-row", st?.disabled && "is-disabled", pending && "is-pending")}>
       <div className="spn-line">
         <Tooltip label={where}><span className="spn-label">{c.label}</span></Tooltip>
         {st && inline && <Widget kind={kind} c={c} st={st} lang={lang} onSet={onSet} />}

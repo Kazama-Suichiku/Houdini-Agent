@@ -51,6 +51,78 @@ _INIT_PROMPT = (
 _RECAP_PROMPT = "用一句话总结这个会话目前的进度和下一步，不要调用工具。"
 
 
+# 只给模型读的参考 / 运行时 skill，不当成用户命令列出来
+_HIDDEN_SKILLS = {"agent-runtime", "houdini-python-common", "labs-nodes", "memory-consolidate", "scene-panel"}
+
+# 菜单里显示的短标题（zh, en）；用户自己的 skill 取描述开头一句
+_SKILL_TITLES = {
+    "copernicus": ("Copernicus 图像 / 体积处理（COP）", "Copernicus image & volume (COP)"),
+    "crowds": ("群集动画", "Crowds"),
+    "curves-sweep": ("程序化曲线与扫掠建模", "Procedural curves & sweeps"),
+    "dop-simulation": ("模拟总览（DOP / 解算器 / 缓存）", "Simulation overview (DOPs, solvers, caching)"),
+    "expressions-channels": ("参数表达式、关键帧与通道", "Expressions, keyframes & channels"),
+    "flip-ocean": ("液体与海洋（FLIP）", "Liquids & oceans (FLIP)"),
+    "game-asset-pipeline": ("游戏资产整理（减面 / UV / 烘焙 / LOD）", "Game asset prep (reduce, UV, bake, LOD)"),
+    "game-engine-export": ("导出 FBX / glTF / USD / Alembic", "Export FBX / glTF / USD / Alembic"),
+    "groom": ("毛发与羽毛", "Hair, fur & feathers"),
+    "hda-authoring": ("制作 HDA 数字资产", "Author HDAs"),
+    "kinefx": ("角色绑定与动画（KineFX / APEX）", "Rigging & animation (KineFX / APEX)"),
+    "labs-geometry-fx": ("Labs 几何与特效工具", "Labs geometry & FX tools"),
+    "labs-photogrammetry": ("Labs 摄影测量", "Labs photogrammetry"),
+    "labs-render-materials": ("Labs 渲染与材质工具", "Labs render & material tools"),
+    "labs-terrain-biome": ("Labs 地形与生态散布", "Labs terrain & biomes"),
+    "labs-tops-pipeline": ("Labs TOPs 流水线工具", "Labs TOPs pipeline tools"),
+    "labs-uv-texturing": ("Labs UV 与贴图烘焙", "Labs UV & texture baking"),
+    "meshy-3d-workflow": ("Meshy AI 生成 3D 资产", "Generate 3D assets with Meshy AI"),
+    "ml-tools": ("机器学习节点", "Machine learning nodes"),
+    "muscles-tissue": ("肌肉与软组织", "Muscles & soft tissue"),
+    "pyro": ("烟火：烟、火、爆炸（Pyro）", "Smoke, fire & explosions (Pyro)"),
+    "rbd-destruction": ("刚体破碎（RBD）", "Rigid-body destruction (RBD)"),
+    "render-preview": ("快速出预览渲染", "Quick preview renders"),
+    "shading-materials": ("材质与着色", "Materials & shading"),
+    "solaris-usd": ("Solaris / USD / Karma", "Solaris / USD / Karma"),
+    "sop-attributes": ("属性处理", "Attribute work"),
+    "sop-deform-animation": ("变形与程序化动画", "Deformers & procedural animation"),
+    "sop-modeling": ("SOP 建模", "SOP modeling"),
+    "sop-particles": ("粒子（POP）", "Particles (POP)"),
+    "sop-scatter-copy": ("散布、复制与实例化", "Scatter, copy & instancing"),
+    "sop-volumes-vdb": ("体积与 VDB", "Volumes & VDB"),
+    "terrain-heightfield": ("HeightField 地形", "HeightField terrain"),
+    "tops-pdg": ("TOPs / PDG 批处理", "TOPs / PDG batch work"),
+    "uv-native": ("UV 展开", "UV unwrapping"),
+    "vellum": ("Vellum 布料 / 软体 / 毛发", "Vellum cloth, softbody & hair"),
+    "vex-language": ("VEX 与 Wrangle", "VEX & wrangles"),
+    "ue-animation": ("UE 角色与动画", "UE characters & animation"),
+    "ue-blueprint": ("UE 蓝图", "UE Blueprints"),
+    "ue-cpp": ("UE C++", "UE C++"),
+    "ue-debug": ("UE 排错（日志 / 崩溃 / 引擎源码）", "UE debugging (logs, crashes, engine source)"),
+    "ue-editor-core": ("UE 编辑器 Python 基础", "UE editor Python basics"),
+    "ue-geometry-script": ("UE Geometry Script 程序化几何", "UE Geometry Script"),
+    "ue-import": ("导入资产到 UE", "Import assets into UE"),
+    "ue-landscape": ("UE 地形", "UE Landscape"),
+    "ue-lighting-render": ("UE 灯光与画面", "UE lighting & look"),
+    "ue-materials": ("UE 材质", "UE materials"),
+    "ue-mesh": ("UE 静态网格与实例", "UE static meshes & instancing"),
+    "ue-niagara": ("UE Niagara 特效", "UE Niagara VFX"),
+    "ue-pcg": ("UE PCG 程序化生成", "UE PCG"),
+    "ue-render-debug": ("UE 画面问题排查", "UE rendering issues"),
+    "ue-sequencer": ("UE Sequencer 过场", "UE Sequencer"),
+    "ue-world": ("UE 大世界（World Partition）", "UE large worlds (World Partition)"),
+}
+
+
+def _skill_title(name, desc, en):
+    t = _SKILL_TITLES.get(name)
+    if t:
+        return t[1] if en else t[0]
+    head = str(desc or "").strip().splitlines()[0] if str(desc or "").strip() else ""
+    for sep in (" — ", " - ", "：", ":", "。", ". "):
+        if sep in head:
+            head = head.split(sep, 1)[0]
+            break
+    return head[:48]
+
+
 _ARGS_EN = {"<名字>": "<name>", "[模型名]": "[model]", "[强度]": "[effort]", "[要求]": "[request]"}
 
 
@@ -65,9 +137,9 @@ class ControllerSlashMixin:
             names = {c["cmd"][1:] for c in out}
             for s in list_skills() or []:
                 n = str(s.get("name") or "")
-                if n and n not in names and " " not in n:
-                    desc = str(s.get("description") or "").split("\n")[0]
-                    out.append({"cmd": "/" + n, "args": "[request]" if en else "[要求]", "desc": desc[:90], "aliases": [], "kind": "skill"})
+                if n and n not in names and " " not in n and n not in _HIDDEN_SKILLS:
+                    out.append({"cmd": "/" + n, "args": "[request]" if en else "[要求]",
+                                "desc": _skill_title(n, s.get("description"), en), "aliases": [], "kind": "skill"})
         except Exception as e:
             print("[slash] list skills failed:", e)
         return out

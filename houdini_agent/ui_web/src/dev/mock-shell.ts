@@ -261,7 +261,10 @@ const handlers: Record<string, (args: any[]) => any> = {
     { cmd: "/plan", args: "", desc: "切到计划模式：先出计划，确认后再动手", kind: "builtin", aliases: [] },
     { cmd: "/rename", args: "<名字>", desc: "重命名当前会话", kind: "builtin", aliases: [] },
     { cmd: "/tasks", args: "", desc: "打开任务面板（后台任务与历史）", kind: "builtin", aliases: [] },
-    { cmd: "/meshy-3d-workflow", args: "[要求]", desc: "AI 3D 资产：先复用资产库，再生成", kind: "skill", aliases: [] },
+    { cmd: "/meshy-3d-workflow", args: "[要求]", desc: "Meshy AI 生成 3D 资产", kind: "skill", aliases: [] },
+    { cmd: "/pyro", args: "[要求]", desc: "烟火：烟、火、爆炸（Pyro）", kind: "skill", aliases: [] },
+    { cmd: "/terrain-heightfield", args: "[要求]", desc: "HeightField 地形", kind: "skill", aliases: [] },
+    { cmd: "/vellum", args: "[要求]", desc: "Vellum 布料 / 软体 / 毛发", kind: "skill", aliases: [] },
   ],
   isSlashCommand: ([t]) => /^\/(clear|new|compact|model|plan|rename|tasks|meshy-3d-workflow)/.test(String(t)),
   runSlash: ([c]) => {

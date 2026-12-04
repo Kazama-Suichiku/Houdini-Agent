@@ -158,6 +158,8 @@ _MESHY_URLS = {
 
 # UI strings — Chinese -> English (used by Controller.tr when lang == 'en')
 UI_EN = {
+    "不是记忆或说明文件，没有保存": "Not a memory or instruction file — nothing saved",
+    "保存失败：": "Save failed: ",
     "描述你想在场景里做的事…  (Enter 发送)": "Describe what to build in the scene…  (Enter to send)",
     "问一个关于场景的问题…  (只读模式)": "Ask about the scene…  (read-only)",
     "描述目标，先生成可确认的执行计划…": "Describe the goal — a plan will be proposed for approval…",

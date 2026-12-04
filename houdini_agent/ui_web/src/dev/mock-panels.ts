@@ -189,6 +189,10 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
         { id: "g/render.md", title: "render_pref", body: "偏好 — 默认 Karma XPU，预览 64 spp。", meta: "feedback · 2026-11-20 14:03" },
         { id: "g/meshy.md", title: "meshy_style", body: "Meshy 生成默认写实 PBR、低于 30k 面。", meta: "user · 2026-11-12 21:40" },
       ],
+  readMemoryFile: (path) => ({ ok: true, path: String(path), name: String(path).split("/").pop(), text: ["---", "name: user_units", "type: user", "---", "", "用户习惯米制单位，节点名小写下划线。", ""].join("\n") }),
+  writeMemoryFile: () => true,
+  editInstructions: () => "C:/Users/demo/.houdini_agent/HOUDINI_AGENT.md",
+  openMemoryFile: () => {},
   acceptDialogConfirm: () => {},
   skillItems: () => [
     { name: "terrain-heightfield", description: "HeightField 地形全流程：噪声、侵蚀、遮罩与散布。", resources: ["references/erode.md"] },
@@ -229,8 +233,8 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   refreshScenePanels: () => {
     signal("scenePanelsData", JSON.stringify(scenePanelState()));
   },
-  setScenePanelValue: (_p: string, cid: string, v: string) => {
-    scenePanelValues[cid] = JSON.parse(v);
+  setScenePanelValues: (_p: string, json: string) => {
+    Object.assign(scenePanelValues, JSON.parse(json));
     signal("scenePanelsData", JSON.stringify(scenePanelState()));
   },
   applyScenePanelPreset: (_p: string, name: string) => {

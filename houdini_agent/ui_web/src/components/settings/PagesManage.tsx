@@ -1,10 +1,10 @@
 // 设置：记忆 / Skills / 插件
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Brain, FilePen, FolderOpen, Search, Trash2, ExternalLink } from "lucide-react";
 import { Button, IconButton, Switch } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
-import { Empty, Row, Tabs, TextInput } from "../dialogs/kit";
+import { Empty, Modal, Row, Tabs, TextInput } from "../dialogs/kit";
 import { rpc, useRpc } from "../dialogs/rpc";
 
 /* ---------------- 记忆 ---------------- */
@@ -18,8 +18,14 @@ export function MemoryPage() {
   const [tab, setTab] = useState<"global" | "project" | "instructions">("global");
   const { data: stats } = useRpc<MemStats>("memoryStats", [], {}, { signals: ["managementChanged"] });
   const { data: items } = useRpc<MemItem[]>("memoryItems", [tab], [], { signals: ["managementChanged"] });
+  const [editing, setEditing] = useState<string | null>(null);
+  const editInstr = async (scope: string) => {
+    const p = await rpc<string>("editInstructions", scope);
+    if (p) setEditing(p);
+  };
   return (
     <>
+      <MemoryEditor path={editing} onClose={() => setEditing(null)} />
       <Row label={t(lang, "长期记忆", "Long-term memory")}
         desc={t(lang, "跨会话记住偏好与项目信息，保存在本机。", "Remembers preferences and project facts across sessions, stored locally.")}>
         <Switch checked={!!enabled} onChange={(v) => rpc("setMemoryEnabled", v)} label="memory" />
@@ -35,8 +41,8 @@ export function MemoryPage() {
             <Button size="sm" variant="ghost" onClick={() => rpc("openMemoryFolder", tab)}><FolderOpen size={13} />{t(lang, "打开记忆目录", "Open folder")}</Button>
           ) : (
             <>
-              <Button size="sm" variant="ghost" onClick={() => rpc("editInstructions", "user")}><FilePen size={13} />{t(lang, "编辑用户说明", "Edit user file")}</Button>
-              <Button size="sm" variant="ghost" onClick={() => rpc("editInstructions", "project")}><FilePen size={13} />{t(lang, "编辑项目说明", "Edit project file")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => editInstr("user")}><FilePen size={13} />{t(lang, "编辑用户说明", "Edit user file")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => editInstr("project")}><FilePen size={13} />{t(lang, "编辑项目说明", "Edit project file")}</Button>
             </>
           )}
         </div>
@@ -63,7 +69,7 @@ export function MemoryPage() {
                 <div className="kit-item-meta">{m.meta}</div>
               </div>
               <div className="kit-item-actions">
-                <IconButton size="sm" icon={<ExternalLink />} label={t(lang, "打开", "Open")} onClick={() => rpc("openMemoryFile", m.id)} />
+                <IconButton size="sm" icon={<FilePen />} label={t(lang, "查看 / 编辑", "View / edit")} onClick={() => setEditing(m.id)} />
                 {tab !== "instructions" && (
                   <IconButton size="sm" icon={<Trash2 />} label={t(lang, "删除", "Delete")} onClick={() => rpc("deleteMemory", tab, m.id)} />
                 )}
@@ -73,6 +79,56 @@ export function MemoryPage() {
         </div>
       )}
     </>
+  );
+}
+
+interface MemFile { ok: boolean; path?: string; name?: string; text?: string; error?: string }
+
+/** 应用内查看 / 编辑记忆和说明文件（.md 不再交给系统去找外部程序）。 */
+function MemoryEditor({ path, onClose }: { path: string | null; onClose: () => void }) {
+  const lang = useLang();
+  const [file, setFile] = useState<MemFile | null>(null);
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!path) { setFile(null); return; }
+    let live = true;
+    rpc<MemFile>("readMemoryFile", path).then((f) => {
+      if (!live) return;
+      setFile(f || { ok: false, error: "?" });
+      setText(f?.text || "");
+    });
+    return () => { live = false; };
+  }, [path]);
+  const dirty = !!file?.ok && text !== (file.text || "");
+  const save = async () => {
+    if (!path) return;
+    setSaving(true);
+    const ok = await rpc<boolean>("writeMemoryFile", path, text);
+    setSaving(false);
+    if (ok) setFile((f) => (f ? { ...f, text } : f));
+  };
+  const close = () => {
+    if (dirty && !window.confirm(t(lang, "有未保存的修改，确定关闭？", "Discard unsaved changes?"))) return;
+    onClose();
+  };
+  return (
+    <Modal open={!!path} onClose={close} width={720} title={file?.name || t(lang, "记忆文件", "Memory file")}
+      subtitle={<span className="kit-muted mem-ed-path">{path}</span>}
+      footer={<>
+        <Button size="sm" variant="ghost" onClick={() => path && rpc("openMemoryFile", path)}><ExternalLink size={13} />{t(lang, "在外部编辑器打开", "Open in external editor")}</Button>
+        <span style={{ flex: 1 }} />
+        <Button size="sm" variant="secondary" onClick={close}>{t(lang, "取消", "Cancel")}</Button>
+        <Button size="sm" disabled={!dirty || saving} onClick={save}>{saving ? t(lang, "保存中…", "Saving…") : t(lang, "保存", "Save")}</Button>
+      </>}>
+      {file && !file.ok ? (
+        <div className="kit-note">{t(lang, "无法打开：", "Can't open: ")}{file.error}</div>
+      ) : (
+        <textarea className="kit-textarea is-mono mem-ed-text" value={text} spellCheck={false}
+          disabled={!file} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (dirty) save(); } }} />
+      )}
+    </Modal>
   );
 }
 

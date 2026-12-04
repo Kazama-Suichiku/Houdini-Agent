@@ -725,23 +725,74 @@ class ControllerMeshyMixin:
         self._library_open = on
         self.libraryOpenChanged.emit()
         if on:
-            # 每次打开都校验账号（拉余额）并增量同步资产（列表先用本地索引立即显示）
+            # 列表直接用缓存；账号余额每次打开都拉（很快）；资产元数据只在距上次同步超过 OPEN_SYNC_AGE 时才同步，
+            # 平时靠定时同步（SYNC_INTERVAL）
             self.syncMeshyAccount()
-            self._library_auto_sync()
+            if self._lib_cache is None:
+                self._library_rebuild()
+            synced = (_meshy.library.status().get("synced_at") or 0) if _meshy is not None else 0
+            if time.time() - synced > self.OPEN_SYNC_AGE:
+                self._library_auto_sync()
 
     # ---------------- 资产库（本地索引 meshy/library：定期同步图片，模型按需下载） ----------------
+
+    OPEN_SYNC_AGE = 300     # 打开资产库时，距上次同步超过这么多秒才再同步一次
 
     def _library_init(self):
         self._lib_jobs = {}             # id -> 正在进行的操作文字（下载中… / 导入中…）
         self._lib_syncing = False
+        # 界面用的资产列表缓存：算一次要查每个资产的本地文件（几百个资产约 1 秒），只在后台线程里算
+        self._lib_cache = None
+        self._lib_rebuilding = False
+        self._lib_rebuild_again = False
         self._lib_timer = QTimer(self)
         self._lib_timer.setInterval(int(_meshy.library.SYNC_INTERVAL * 1000) if _meshy else 1800000)
         self._lib_timer.timeout.connect(self._library_auto_sync)
         self._lib_timer.start()
         QTimer.singleShot(20000, self._library_auto_sync)     # 启动后先同步一次
+        QTimer.singleShot(3000, self._library_rebuild)        # 启动后预热列表缓存，第一次打开就不用等
 
     def app_library_changed(self):
-        self.libraryChanged.emit()
+        self._library_rebuild()
+
+    def _library_rebuild(self):
+        """后台重算资产列表缓存，完成后发 libraryChanged。正在算时再来的请求合并成算完后再算一次。"""
+        if _meshy is None:
+            return
+        if self._lib_rebuilding:
+            self._lib_rebuild_again = True
+            return
+        self._lib_rebuilding = True
+
+        def work():
+            while True:
+                self._lib_rebuild_again = False
+                try:
+                    self._lib_cache = self._library_build()
+                except Exception as e:
+                    print("[library] rebuild failed:", e)
+                if not self._lib_rebuild_again:
+                    break
+            self._lib_rebuilding = False
+            self.libraryChanged.emit()
+
+        threading.Thread(target=work, name="library-rebuild", daemon=True).start()
+
+    @staticmethod
+    def _library_build():
+        lib = _meshy.library
+        out = []
+        for r in lib.items():
+            out.append({
+                "id": r["id"], "kind": r["kind"], "prompt": r.get("prompt") or "",
+                "isImage": r["kind"] in lib.KINDS_IMAGE,
+                "thumbnail": r.get("thumb") if r.get("thumb") and os.path.isfile(r["thumb"]) else "",
+                "images": [x for x in r.get("images") or [] if os.path.isfile(x)],
+                "created": r.get("created_at") or 0, "expires": r.get("expires_at") or 0,
+                "credits": r.get("credits"), "formats": [f for f in r.get("formats") or [] if f != "mtl"],
+                "local": bool(r.get("local")), "expired": bool(r.get("expired")),
+            })
+        return out
 
     def _library_auto_sync(self):
         if _meshy is not None and _meshy.has_api_key():
@@ -769,7 +820,7 @@ class ControllerMeshyMixin:
             self._lib_syncing = False
             self._library_loading = False
             self.libraryLoadingChanged.emit()
-            self.libraryChanged.emit()
+            self._library_rebuild()
             if err and not quiet:
                 self.toast.emit(self.tr("资产库同步失败") + ": " + err[:120])
 
@@ -777,22 +828,15 @@ class ControllerMeshyMixin:
 
     @Slot(result="QVariantList")
     def libraryItems(self):
+        """资产列表：直接返回缓存（加上正在进行的操作文字）；还没有缓存时先回空列表，后台算好后发 libraryChanged。"""
         if _meshy is None:
             return []
-        lib = _meshy.library
-        out = []
-        for r in lib.items():
-            out.append({
-                "id": r["id"], "kind": r["kind"], "prompt": r.get("prompt") or "",
-                "isImage": r["kind"] in lib.KINDS_IMAGE,
-                "thumbnail": r.get("thumb") if r.get("thumb") and os.path.isfile(r["thumb"]) else "",
-                "images": [x for x in r.get("images") or [] if os.path.isfile(x)],
-                "created": r.get("created_at") or 0, "expires": r.get("expires_at") or 0,
-                "credits": r.get("credits"), "formats": [f for f in r.get("formats") or [] if f != "mtl"],
-                "local": bool(r.get("local")), "expired": bool(r.get("expired")),
-                "job": self._lib_jobs.get(r["id"], ""),
-            })
-        return out
+        cache = self._lib_cache
+        if cache is None:
+            self._library_rebuild()
+            return []
+        jobs = self._lib_jobs
+        return [dict(a, job=jobs.get(a["id"], "")) for a in cache]
 
     @Slot(result="QVariantMap")
     def libraryStatus(self):
@@ -820,7 +864,7 @@ class ControllerMeshyMixin:
             except Exception as e:
                 ok, msg = False, str(e)
             self._lib_jobs.pop(asset_id, None)
-            self.libraryChanged.emit()
+            self._library_rebuild()
             if msg:
                 if ok:
                     self.toast.emit(msg)
@@ -967,6 +1011,7 @@ class ControllerMeshyMixin:
         self._meshy_balance = -1
         if _meshy is not None:
             _meshy.library.reset()
+        self._lib_cache = []
         self.meshyAccountChanged.emit()
         self.libraryChanged.emit()
         self.toast.emit(self.tr("已退出 Meshy 账号"))

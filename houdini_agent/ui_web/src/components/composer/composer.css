@@ -163,7 +163,7 @@
 /* 补全 */
 .cp-comp { width: min(560px, calc(100vw - 32px)); padding: 4px; }
 .cp-comp-head { display: flex; justify-content: space-between; padding: 4px 8px 6px; font-size: var(--fs-xs); color: var(--text-faint); }
-.cp-comp-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; }
+.cp-comp-list { max-height: min(360px, 50vh); overflow-y: auto; display: flex; flex-direction: column; }
 .cp-comp-item {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: none; background: transparent;
   border-radius: var(--r-sm); cursor: pointer; text-align: left; font-size: var(--fs-sm);
@@ -240,3 +240,8 @@
 /* 预测下一句：占位符里的灰字 + 右上角操作提示 */
 .cp-input.has-suggestion::placeholder { color: var(--text-muted); }
 .cp-suggest-hint { position: absolute; right: 14px; top: 10px; font-size: 11px; color: var(--text-faint); pointer-events: none; }
+
+.cp-comp-group {
+  padding: 8px 10px 4px; margin-top: 4px; border-top: 1px solid var(--border);
+  font-size: var(--fs-xs); color: var(--text-faint); letter-spacing: .02em;
+}

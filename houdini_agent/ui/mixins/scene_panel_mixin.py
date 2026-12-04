@@ -168,28 +168,45 @@ class ControllerScenePanelMixin:
 
     @Slot()
     def refreshScenePanels(self):
-        """读当前场景的面板与控件当前值（结果经 scenePanelsData 送回）。"""
-        self._panels_async(self._panels_refresh_now)
+        """读当前场景的面板与控件当前值（结果经 scenePanelsData 送回）。
+        没有在线的 Houdini 时直接回"未连接"，不去问 Houdini；上一次读取还没回来时不再排队（界面每 2 秒轮询）。"""
+        if not getattr(self, "_houdini_instances", None):
+            self._emit_panels(sp.empty_spec(), {}, "未连接 Houdini", "")
+            return
+        if getattr(self, "_panels_refreshing", False):
+            return
+        self._panels_refreshing = True
+
+        def run():
+            try:
+                self._panels_refresh_now()
+            finally:
+                self._panels_refreshing = False
+        self._panels_async(run)
+
+    @Slot(str, str)
+    def setScenePanelValues(self, panel_id, values_json):
+        """一次写入多个控件的值 {control_id: value}，在 Houdini 里算一步撤销（手动同步 / 自动更新的合并写入）。"""
+        def run():
+            p = sp.find_panel(self._panels_spec, panel_id)
+            by_id = {c["id"]: c for c in sp.controls_of(p)} if p else {}
+            try:
+                values = json.loads(values_json or "{}")
+            except ValueError:
+                values = {}
+            ids = [k for k in values if k in by_id]
+            sets = [{"node": by_id[k]["node"], "parm": by_id[k]["parm"], "value": values[k]} for k in ids]
+            if not sets:
+                return self._panels_refresh_now("面板或控件已不存在")
+            label = by_id[ids[0]]["label"] if len(ids) == 1 else "%d 个参数" % len(ids)
+            _, errs = spt.set_values(self, sets, "scene panel: " + label)
+            self._panels_refresh_now("；".join(errs))
+        self._panels_async(run)
 
     def _panel_control(self, panel_id, control_id):
         p = sp.find_panel(self._panels_spec, panel_id)
         c = next((x for x in sp.controls_of(p) if x["id"] == control_id), None) if p else None
         return p, c
-
-    @Slot(str, str, str)
-    def setScenePanelValue(self, panel_id, control_id, value_json):
-        def run():
-            _, c = self._panel_control(panel_id, control_id)
-            if c is None:
-                return self._panels_refresh_now("面板或控件已不存在")
-            try:
-                value = json.loads(value_json)
-            except ValueError:
-                value = value_json
-            _, errs = spt.set_values(self, [{"node": c["node"], "parm": c["parm"], "value": value}],
-                                     "scene panel: " + c["label"])
-            self._panels_refresh_now("；".join(errs))
-        self._panels_async(run)
 
     @Slot(str, str)
     def pressScenePanelButton(self, panel_id, control_id):

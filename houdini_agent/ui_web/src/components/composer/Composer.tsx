@@ -1,7 +1,7 @@
 // 输入框（Claude 式圆角卡片）：图片缩略图、自增高文本框、底栏 [+][模式][Think][权限] …… [麦克风][模型][上下文][发送/停止]。
 // 运行中（对齐 Claude 桌面端）：Enter 发送，模型下一步读到；Ctrl+Enter 排到之后（输入框顶部的排队托盘）；Esc 停止。
 // `/` 斜杠命令与 `@` 节点路径补全；prefillComposer 信号填充输入框。
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
   Slash, Square, AtSign, X, Trash2,
@@ -19,7 +19,7 @@ import "./composer.css";
 import { phaseText } from "../panels/phase";
 
 type Lang = "zh" | "en";
-interface CItem { text: string; sub: string; args?: string; skill?: boolean; hint?: boolean }
+interface CItem { text: string; sub: string; args?: string; skill?: boolean; hint?: boolean; aliases?: string[] }
 
 const MODES: Mode[] = ["Agent", "Ask", "Plan"];
 
@@ -223,13 +223,14 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
     }
     if (!cache.current.slash) {
       const r = await query<{ cmd: string; desc: string; args: string; kind: string; aliases: string[] }[]>("slashCommands").catch(() => []);
-      cache.current.slash = (r || []).map((x) => ({ text: x.cmd, sub: x.desc, args: x.args, skill: x.kind === "skill" }));
+      cache.current.slash = (r || []).map((x) => ({ text: x.cmd, sub: x.desc, args: x.args, skill: x.kind === "skill", aliases: x.aliases || [] }));
     }
     const all = cache.current.slash;
-    // 前缀命中优先，其次是名字 / 说明里包含
-    const head = all.filter((c) => !p || c.text.slice(1).toLowerCase().startsWith(p));
-    const rest = p ? all.filter((c) => !head.includes(c) && (c.text.toLowerCase().includes(p) || c.sub.toLowerCase().includes(p))) : [];
-    return [...head, ...rest].slice(0, 40);
+    // 命令在前、Skill 在后；各组里先名字 / 别名前缀命中，再名字 / 说明包含
+    const pre = (c: CItem) => c.text.slice(1).toLowerCase().startsWith(p) || (c.aliases || []).some((a) => a.startsWith(p));
+    const has = (c: CItem) => c.text.toLowerCase().includes(p) || c.sub.toLowerCase().includes(p);
+    const pick = (grp: CItem[]) => (p ? [...grp.filter(pre), ...grp.filter((c) => !pre(c) && has(c))] : grp);
+    return [...pick(all.filter((c) => !c.skill)), ...pick(all.filter((c) => c.skill))];
   };
 
   const updateCompleter = async (value: string, pos: number) => {
@@ -575,13 +576,17 @@ function CompleterPopover({ anchor, comp, onPick, onHover }: {
       </div>
       <div ref={listRef} className="cp-comp-list">
         {comp.items.map((it, i) => (
-          <button key={it.text || i} className={cx("cp-comp-item", i === comp.sel && !it.hint && "is-sel", it.hint && "is-hint")}
+          <Fragment key={it.text || i}>
+          {comp.trig === "/" && it.skill && (i === 0 || !comp.items[i - 1].skill) && (
+            <div className="cp-comp-group">Skill</div>
+          )}
+          <button className={cx("cp-comp-item", i === comp.sel && !it.hint && "is-sel", it.hint && "is-hint")}
             onMouseDown={(e) => { e.preventDefault(); if (!it.hint) onPick(it.text); }}
             onMouseEnter={() => onHover(i)}>
             <span className="cp-comp-text">{it.text}{it.args && <i className="cp-comp-args"> {it.args}</i>}</span>
-            {it.skill && <span className="cp-comp-tag">Skill</span>}
             {it.sub && <span className="cp-comp-sub">{it.sub}</span>}
           </button>
+          </Fragment>
         ))}
       </div>
     </Popover>
