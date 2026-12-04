@@ -1,0 +1,16 @@
+{
+  "name": "houdini-agent",
+  "version": "2.1.8",
+  "description": "Houdini Agent command line (hagent): the AI agent for SideFX Houdini, in your terminal",
+  "keywords": ["houdini", "sidefx", "ai", "agent", "cli", "vfx", "procedural"],
+  "homepage": "https://houdini-agent.com",
+  "repository": {"type": "git", "url": "git+https://github.com/Kazama-Suichiku/Houdini-Agent.git"},
+  "bugs": "https://github.com/Kazama-Suichiku/Houdini-Agent/issues",
+  "license": "MIT",
+  "bin": {"hagent": "bin/hagent.js"},
+  "files": ["bin/"],
+  "scripts": {"postinstall": "node bin/hagent.js --npm-postinstall"},
+  "os": ["win32", "linux"],
+  "cpu": ["x64"],
+  "engines": {"node": ">=18"}
+}

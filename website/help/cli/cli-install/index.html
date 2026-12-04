@@ -50,6 +50,40 @@
 </code></pre>
 <p>装到 <code>%LOCALAPPDATA%\Programs\hagent</code>，并加入用户 PATH；新开的终端里就能直接输入 <code>hagent</code>。</p>
 <p>想先看脚本内容，可以直接打开 <a href="https://houdini-agent.com/install.sh" target="_blank" rel="noopener">install.sh</a> 或 <a href="https://houdini-agent.com/install.ps1" target="_blank" rel="noopener">install.ps1</a>。</p>
+<h2 id="用包管理器安装">用包管理器安装</h2>
+<p>已经在用 Node.js、Bun 或 Scoop 的话，也可以用它们安装和升级（Windows x64、Linux x64）：</p>
+<table>
+<thead>
+<tr>
+<th>包管理器</th>
+<th>安装</th>
+<th>升级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>npm</td>
+<td><code>npm install -g houdini-agent</code></td>
+<td><code>npm update -g houdini-agent</code></td>
+</tr>
+<tr>
+<td>Bun</td>
+<td><code>bun add -g houdini-agent</code></td>
+<td><code>bun add -g houdini-agent@latest</code></td>
+</tr>
+<tr>
+<td>pnpm</td>
+<td><code>pnpm add -g houdini-agent</code></td>
+<td><code>pnpm update -g houdini-agent</code></td>
+</tr>
+<tr>
+<td>Scoop（Windows）</td>
+<td><code>scoop install https://houdini-agent.com/scoop/hagent.json</code></td>
+<td><code>scoop update hagent</code></td>
+</tr>
+</tbody>
+</table>
+<p>npm 包本身只是一个很小的启动器：安装时（或安装脚本被禁用时，在第一次运行时）从官网下载对应版本的 hagent，核对 SHA-256 后缓存到 <code>%LOCALAPPDATA%\hagent\npm</code> 或 <code>~/.cache/hagent/npm</code>，之后直接启动，不再下载。Node.js 需要 18 或更高版本。</p>
 <h2 id="其他获取方式">其他获取方式</h2>
 <table>
 <thead>
@@ -135,7 +169,7 @@
 </tbody>
 </table>
 <p>终端不支持彩色输出，或要把输出写进日志时，加 <code>--no-color</code>。</p></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">这篇文章对你有帮助吗？</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>有帮助</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>没有帮助</button><p class="hc-helpful-a" data-yes="谢谢你的反馈。" data-no="抱歉没能帮上忙。在 Houdini Agent 里打开 帮助 › 发送反馈…，写下你遇到的情况，诊断信息会自动附上。" hidden></p></div><section class="hc-related"><h2>相关文章</h2><ul><li><a href="/help/cli/cli-interactive/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>在交互模式中使用 hagent</span></a></li><li><a href="/help/cli/cli-print/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>用 -p 非交互运行与输出 JSON</span></a></li><li><a href="/help/cli/cli-reference/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>hagent 命令行参数参考</span></a></li><li><a href="/help/start/install-launch/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>安装 Houdini Agent</span></a></li></ul></section><nav class="hc-pager"><span></span><a class="hc-pg is-next" href="/help/cli/cli-interactive/"><span>下一篇</span>在交互模式中使用 hagent</a></nav></article></main>
-  <aside class="hc-toc" aria-label="本页内容"><div class="hc-toc-t">本页内容</div><a href="#一行命令安装推荐">一行命令安装（推荐）</a><a href="#其他获取方式">其他获取方式</a><a href="#确认可以运行">确认可以运行</a><a href="#第一次使用">第一次使用</a><a href="#三种用法">三种用法</a></aside>
+  <aside class="hc-toc" aria-label="本页内容"><div class="hc-toc-t">本页内容</div><a href="#一行命令安装推荐">一行命令安装（推荐）</a><a href="#用包管理器安装">用包管理器安装</a><a href="#其他获取方式">其他获取方式</a><a href="#确认可以运行">确认可以运行</a><a href="#第一次使用">第一次使用</a><a href="#三种用法">三种用法</a></aside>
 </div>
 <footer class="hc-footer"><div class="hc-footer-in"><div class="hc-foot-brand"><a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a><p>在 SideFX Houdini 里工作的 AI 助手。</p></div><div><h4>产品</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">下载</a></li><li><a href="/downloads/">历史版本</a></li><li><a href="/help/release-notes/">更新日志</a></li></ul></div><div><h4>帮助</h4><ul><li><a href="/help/">帮助中心</a></li><li><a href="/help/start/install-launch/">安装 Houdini Agent</a></li><li><a href="/help/trouble/">故障排查</a></li><li><a href="/help/privacy/">隐私与数据</a></li></ul></div><div class="hc-foot-legal"><span>© 2026 Houdini Agent · MIT License</span><span>SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span></div></div></footer>
 <script src="/assets/site.js"></script>

@@ -25,6 +25,19 @@ irm https://houdini-agent.com/install.ps1 | iex
 
 想先看脚本内容，可以直接打开 [install.sh](https://houdini-agent.com/install.sh) 或 [install.ps1](https://houdini-agent.com/install.ps1)。
 
+## 用包管理器安装
+
+已经在用 Node.js、Bun 或 Scoop 的话，也可以用它们安装和升级（Windows x64、Linux x64）：
+
+| 包管理器 | 安装 | 升级 |
+|----------|------|------|
+| npm | `npm install -g houdini-agent` | `npm update -g houdini-agent` |
+| Bun | `bun add -g houdini-agent` | `bun add -g houdini-agent@latest` |
+| pnpm | `pnpm add -g houdini-agent` | `pnpm update -g houdini-agent` |
+| Scoop（Windows） | `scoop install https://houdini-agent.com/scoop/hagent.json` | `scoop update hagent` |
+
+npm 包本身只是一个很小的启动器：安装时（或安装脚本被禁用时，在第一次运行时）从官网下载对应版本的 hagent，核对 SHA-256 后缓存到 `%LOCALAPPDATA%\hagent\npm` 或 `~/.cache/hagent/npm`，之后直接启动，不再下载。Node.js 需要 18 或更高版本。
+
 ## 其他获取方式
 
 | 平台 | 获取方式 |

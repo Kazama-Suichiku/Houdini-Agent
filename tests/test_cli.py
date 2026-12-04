@@ -76,3 +76,16 @@ def test_stream_drops_stray_lead_before_tool_call():
     long_lead = "先看一下 /obj 下面有哪些节点，再决定怎么改"
     assert run([{"type": "content", "content": long_lead}, {"type": "tool_call", "tool_call": {}}]) \
         == [long_lead, "tool_call"]
+
+
+def test_release_channel_manifests_match_version():
+    """npm / Scoop / AUR / winget 清单的版本号必须等于 VERSION（release.ps1 会用 tools/update_channels.py 重写）。"""
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("update_channels", root / "tools" / "update_channels.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.check(mod.version()) == []
+    launcher = (root / "packaging" / "npm" / "bin" / "hagent.js").read_text(encoding="utf-8")
+    assert "HoudiniAgent-CLI-${VERSION}-win64.zip" in launcher and ".sha256" in launcher

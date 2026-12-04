@@ -25,6 +25,19 @@ This installs to `%LOCALAPPDATA%\Programs\hagent` and adds it to your user PATH;
 
 To read the scripts first, open [install.sh](https://houdini-agent.com/install.sh) or [install.ps1](https://houdini-agent.com/install.ps1).
 
+## Install with a package manager
+
+If you already use Node.js, Bun or Scoop, you can install and upgrade with them too (Windows x64, Linux x64):
+
+| Package manager | Install | Upgrade |
+|-----------------|---------|---------|
+| npm | `npm install -g houdini-agent` | `npm update -g houdini-agent` |
+| Bun | `bun add -g houdini-agent` | `bun add -g houdini-agent@latest` |
+| pnpm | `pnpm add -g houdini-agent` | `pnpm update -g houdini-agent` |
+| Scoop (Windows) | `scoop install https://houdini-agent.com/scoop/hagent.json` | `scoop update hagent` |
+
+The npm package is a small launcher. When it is installed (or on the first run, if install scripts are disabled) it downloads the matching hagent build from houdini-agent.com, checks its SHA-256 and caches it in `%LOCALAPPDATA%\hagent\npm` or `~/.cache/hagent/npm`; after that it starts hagent directly. Node.js 18 or later is required.
+
 ## Other ways to get it
 
 | Platform | How to get it |

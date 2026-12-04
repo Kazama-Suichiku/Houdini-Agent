@@ -3,12 +3,14 @@
 #   powershell -ExecutionPolicy Bypass -File release.ps1            # 构建并上传
 #   powershell -ExecutionPolicy Bypass -File release.ps1 -Clean     # 先清理再构建
 #   powershell -ExecutionPolicy Bypass -File release.ps1 -UploadOnly # 跳过构建，只传最新产物
+#   ... -PublishNpm   上传后再 npm publish（先 npm login；其他渠道见 packaging/README.md）
 # 密码运行时安全输入（不写文件、不进命令历史）。
 # 前置：Inno Setup 6 + pip install pyinstaller paramiko
 # ============================================================
 param(
     [switch]$Clean,
-    [switch]$UploadOnly
+    [switch]$UploadOnly,
+    [switch]$PublishNpm
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,6 +36,10 @@ $exe = Get-ChildItem (Join-Path $Root "dist_installer") -Filter "HoudiniAgent-Se
        Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $exe) { throw "dist_installer 下没有找到 HoudiniAgent-Setup-*.exe，请先构建" }
 Write-Host "==> 待上传：$($exe.Name)" -ForegroundColor Cyan
+
+# 2.5) 各发布渠道清单（npm / Scoop / AUR / winget）写入这次产物的版本号和 SHA-256，随发版提交
+python (Join-Path $Root "tools\update_channels.py")
+if ($LASTEXITCODE -ne 0) { throw "更新发布渠道清单失败" }
 
 # 3) 安全输入密码
 $secure = Read-Host "服务器 SSH 密码 (ubuntu@houdini-agent.com)" -AsSecureString
@@ -69,6 +75,19 @@ finally {
     $plain = $null
 }
 
+# 5) npm（只含启动器，二进制在首次运行时按版本从上面刚上传的地址下载）
+if ($PublishNpm) {
+    Write-Host "==> npm publish houdini-agent@$ver" -ForegroundColor Cyan
+    Push-Location (Join-Path $Root "packaging\npm")
+    try {
+        npm whoami *> $null
+        if ($LASTEXITCODE -ne 0) { throw "npm 未登录：先运行 npm login" }
+        npm publish --access public
+        if ($LASTEXITCODE -ne 0) { throw "npm publish 失败" }
+    } finally { Pop-Location }
+}
+
 Write-Host ""
+Write-Host "Scoop 清单随 git 推送生效；AUR / winget 的提交步骤见 packaging\README.md" -ForegroundColor Green
 Write-Host "发版完成。下载链接：https://houdini-agent.com/download/HoudiniAgent-Setup.exe" -ForegroundColor Green
 Write-Host "命令行版：https://houdini-agent.com/download/HoudiniAgent-CLI-win64.zip · https://houdini-agent.com/download/HoudiniAgent-CLI-linux-x64.tar.gz" -ForegroundColor Green
