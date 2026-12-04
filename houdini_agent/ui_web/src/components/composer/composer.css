@@ -169,6 +169,8 @@
   border-radius: var(--r-sm); cursor: pointer; text-align: left; font-size: var(--fs-sm);
 }
 .cp-comp-item.is-sel { background: var(--surface-hover); }
+.cp-comp-item.is-hint { cursor: default; }
+.cp-comp-item.is-hint .cp-comp-sub { white-space: normal; }
 .cp-comp-text { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text); }
 .cp-comp-sub { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--fs-xs); }
 

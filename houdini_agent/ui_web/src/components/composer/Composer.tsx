@@ -19,7 +19,7 @@ import "./composer.css";
 import { phaseText } from "../panels/phase";
 
 type Lang = "zh" | "en";
-interface CItem { text: string; sub: string; args?: string; skill?: boolean }
+interface CItem { text: string; sub: string; args?: string; skill?: boolean; hint?: boolean }
 
 const MODES: Mode[] = ["Agent", "Ask", "Plan"];
 
@@ -88,8 +88,15 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   const [dragOver, setDragOver] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [comp, setComp] = useState<{ trig: "@" | "/"; start: number; items: CItem[]; sel: number } | null>(null);
-  const cache = useRef<{ nodes?: { t: number; v: string[] }; slash?: CItem[] }>({});
+  const compRef = useRef(comp);
+  compRef.current = comp;
+  const cache = useRef<{ slash?: CItem[] }>({});
+  const houdiniOn = useCtl<boolean>("houdiniConnected");
   useEffect(() => { cache.current.slash = undefined; }, [lang]);   // 斜杠命令说明跟着界面语言
+  useSignal("nodePathsChanged", () => {
+    const ta = taRef.current;
+    if (ta && compRef.current?.trig === "@") updateCompleter(ta.value, ta.selectionStart);
+  });
 
   const setText = useCallback((s: string) => {
     setTextState(s);
@@ -203,13 +210,16 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   const loadItems = async (trig: "@" | "/", pref: string): Promise<CItem[]> => {
     const p = pref.toLowerCase();
     if (trig === "@") {
-      const c = cache.current.nodes;
-      let nodes = c && Date.now() - c.t < 5000 ? c.v : null;
-      if (!nodes) {
-        nodes = await query<string[]>("nodePaths").catch(() => []) || [];
-        cache.current.nodes = { t: Date.now(), v: nodes };
-      }
-      return nodes.filter((n) => n.toLowerCase().includes(p)).slice(0, 20).map((n) => ({ text: n, sub: "" }));
+      // 后端立即返回缓存（不等 Houdini），场景节点在后台刷新，刷新完由 nodePathsChanged 再触发一次
+      const nodes = (await query<string[]>("nodePaths").catch(() => [])) || [];
+      const name = (n: string) => n.slice(n.lastIndexOf("/") + 1).toLowerCase();
+      const head = nodes.filter((n) => name(n).startsWith(p));
+      const rest = p ? nodes.filter((n) => !name(n).startsWith(p) && n.toLowerCase().includes(p)) : [];
+      const hit = [...head, ...rest].slice(0, 30).map((n) => ({ text: n, sub: "" }));
+      if (hit.length) return hit;
+      const msg = !houdiniOn ? t(lang, "Houdini 未连接：连上后可在这里引用场景节点", "Houdini offline: connect it to reference scene nodes here")
+        : nodes.length ? t(lang, "没有匹配的节点", "No matching nodes") : t(lang, "正在读取场景节点…", "Reading scene nodes…");
+      return [{ text: "", sub: msg, hint: true }];
     }
     if (!cache.current.slash) {
       const r = await query<{ cmd: string; desc: string; args: string; kind: string; aliases: string[] }[]>("slashCommands").catch(() => []);
@@ -288,7 +298,7 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (comp && comp.items.length) {
+    if (comp && comp.items.length && !comp.items[0].hint) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         const d = e.key === "ArrowDown" ? 1 : -1;
@@ -565,8 +575,8 @@ function CompleterPopover({ anchor, comp, onPick, onHover }: {
       </div>
       <div ref={listRef} className="cp-comp-list">
         {comp.items.map((it, i) => (
-          <button key={it.text} className={cx("cp-comp-item", i === comp.sel && "is-sel")}
-            onMouseDown={(e) => { e.preventDefault(); onPick(it.text); }}
+          <button key={it.text || i} className={cx("cp-comp-item", i === comp.sel && !it.hint && "is-sel", it.hint && "is-hint")}
+            onMouseDown={(e) => { e.preventDefault(); if (!it.hint) onPick(it.text); }}
             onMouseEnter={() => onHover(i)}>
             <span className="cp-comp-text">{it.text}{it.args && <i className="cp-comp-args"> {it.args}</i>}</span>
             {it.skill && <span className="cp-comp-tag">Skill</span>}

@@ -91,6 +91,7 @@ class Controller(
     updateAvailableChanged = Signal()
     autoSilentUpdateChanged = Signal()
     toast = Signal(str)                   # transient message
+    nodePathsChanged = Signal()           # @ 补全的场景节点列表刷新完（后台线程）
     prefillComposer = Signal(str)         # text -> 预填输入框并聚焦（库里"+用 Meshy 生成"）
     requestOpenHoudini = Signal()         # 断开时请求外部协调器弹启动器/重连 Houdini
     requestLaunchAnotherHoudini = Signal()  # 多开：请求外部协调器再启动另一个 Houdini
@@ -1290,13 +1291,17 @@ class Controller(
         s = self._rt_session()
         if s is None:
             return
+        old_rows, old_hist = s.get("rows") or [], s.get("history") or []
         s["rows"] = self._serialize_rows()
         s["history"] = copy.deepcopy(self._session.history) if self._session else []
         if self._session:
             s["ctx_state"] = self._session.context_state()
         s["provider"] = self._provider
         s["model"] = self._model_name
-        s["updated"] = time.time()
+        # 只有对话内容变了才算"最后聊天"（切换 / 打开会话也会走这里，不能把它顶到最前）
+        if len(s["history"]) != len(old_hist) or len(s["rows"]) != len(old_rows) \
+                or (s["rows"] and old_rows and s["rows"][-1] != old_rows[-1]):
+            s["updated"] = time.time()
 
     @staticmethod
     def _sanitize_rows(rows):
@@ -1596,7 +1601,8 @@ class Controller(
         # 置顶优先，其余保持原序（新会话在后则按最近更新倒序或保持；这里保持置顶在前、非置顶逆序最近优先）
         pinned_roots = [i for i in roots if self._sessions[i].get("pinned")]
         normal_roots = [i for i in roots if not self._sessions[i].get("pinned")]
-        ordered_roots = pinned_roots + list(reversed(normal_roots))
+        normal_roots.sort(key=lambda i: self._sessions[i].get("updated") or 0, reverse=True)   # 最后聊天的在前
+        ordered_roots = pinned_roots + normal_roots
 
         out = []
         visited = set()
@@ -1727,7 +1733,6 @@ class Controller(
         if not t:
             return
         self._sessions[idx]["title"] = t
-        self._sessions[idx]["updated"] = time.time()
         self.sessionsChanged.emit()
         self._save_all()
 
@@ -2556,25 +2561,45 @@ class Controller(
             self.toast.emit("粘贴图片失败：%s" % e)
 
     # ---- input completers ----
+    # 场景节点路径：按层级逐层取，最多 2000 个（allSubChildren 在大场景里要先建完整列表）
+    _NODE_PATHS_CODE = """
+_result = []
+_todo = [hou.node(_r) for _r in ('/obj', '/out', '/mat', '/stage', '/ch')]
+_todo = [_n for _n in _todo if _n is not None]
+while _todo and len(_result) < 2000:
+    _n = _todo.pop(0)
+    for _c in _n.children():
+        _result.append(_c.path())
+        _todo.append(_c)
+"""
+
     @Slot(result="QVariantList")
     def nodePaths(self):
-        """@ 补全数据源：对话里出现过的节点路径；还没有时经 Bridge 取场景节点（5 秒缓存）。"""
-        if self._node_name_map:
-            return list(self._node_name_map.values())
-        now = time.monotonic()
-        if now - getattr(self, "_nodepaths_t", 0) < 5.0:
-            return getattr(self, "_nodepaths_cache", [])
-        self._nodepaths_t = now
-        res = self.app_houdini_python(
-            "_result = []\n"
-            "for _r in ('/obj', '/out', '/mat', '/stage', '/ch'):\n"
-            "    _n = hou.node(_r)\n"
-            "    if _n is not None:\n"
-            "        _result += [c.path() for c in _n.allSubChildren()][:500 - len(_result)]\n",
-            timeout=5)
-        out = res.get("value") if isinstance(res, dict) and res.get("success") else None
-        self._nodepaths_cache = list(out) if isinstance(out, list) else []
-        return self._nodepaths_cache
+        """@ 补全数据源：对话里出现过的节点在前，再是场景里的节点。立即返回缓存，不在界面线程上等 Houdini；
+        缓存超过 5 秒且 Houdini 在线时后台刷新，刷新完发 nodePathsChanged。"""
+        seen = list(dict.fromkeys(self._node_name_map.values()))
+        known = set(seen)
+        scene = [p for p in getattr(self, "_nodepaths_cache", []) if p not in known]
+        stale = time.monotonic() - getattr(self, "_nodepaths_t", 0) >= 5.0
+        if self._houdini_instances and stale and not getattr(self, "_nodepaths_busy", False):
+            self._nodepaths_busy = True
+            threading.Thread(target=self._refresh_node_paths, daemon=True).start()
+        return seen + scene
+
+    def _refresh_node_paths(self):
+        try:
+            res = self.app_houdini_python(
+                self._NODE_PATHS_CODE,
+                timeout=5)
+            out = res.get("value") if isinstance(res, dict) and res.get("success") else None
+            if isinstance(out, list):
+                self._nodepaths_cache = [str(p) for p in out]
+                self.nodePathsChanged.emit()
+        except Exception as e:
+            print("[controller] node paths failed:", e)
+        finally:
+            self._nodepaths_t = time.monotonic()
+            self._nodepaths_busy = False
 
     # ---- 多自定义供应商：数据模型 / 持久化 / 运行时应用 ----
     @staticmethod

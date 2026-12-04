@@ -401,3 +401,18 @@ def test_hip_conflict_note_once_per_turn(ctl, monkeypatch):
     assert c._note_hip_conflict("create_node", {"success": True, "result": "ok"})["result"] == "ok"
     a.gate.set()
     assert _pump(lambda: not c._any_running())
+
+
+def test_switching_does_not_reorder_and_list_is_by_last_chat(ctl):
+    """打开 / 切换会话不改"最后聊天时间"；侧栏按最后聊天时间倒序（不是创建 / 打开顺序）。"""
+    c = ctl
+    c._add_session()
+    c._add_session()
+    a, b, n = c._sessions[0], c._sessions[1], c._sessions[2]
+    a["updated"], b["updated"], n["updated"] = 300.0, 100.0, 200.0
+    order = [x["id"] for x in c.sessionItems()]
+    assert order == [a["id"], n["id"], b["id"]]
+    c.switchSession(1)
+    c.switchSession(0)
+    assert b["updated"] == 100.0 and n["updated"] == 200.0
+    assert [x["id"] for x in c.sessionItems()] == order
