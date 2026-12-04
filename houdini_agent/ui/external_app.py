@@ -464,7 +464,9 @@ def _app_icon():
     return QIcon()
 
 
-def show_tool():
+def show_tool(smoke_test=False):
+    """smoke_test：隐藏参数 --smoke-test（tools/e2e_update.ps1 用）——照常起完整窗口，
+    只是不启动 Houdini 协调器：不给本机 Houdini 写集成包、不弹 Houdini 选择框。"""
     app = QApplication.instance() or QApplication([])
     app.setWindowIcon(_app_icon())
     repo_root = Path(__file__).resolve().parents[2]
@@ -573,7 +575,8 @@ def show_tool():
     win.show()
     win.raise_()
     win.activateWindow()
-    QTimer.singleShot(100, coord.start)
+    if not smoke_test:
+        QTimer.singleShot(100, coord.start)
     QTimer.singleShot(4000, controller.silentUpdateCheck)
 
     def _mark_healthy():
@@ -623,7 +626,7 @@ def main():
         # QtWebEngine 要求在创建 QApplication 之前共享 OpenGL 上下文
         QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication.instance() or QApplication([])
-    show_tool()
+    show_tool(smoke_test="--smoke-test" in sys.argv[1:])
     return app.exec()
 
 
