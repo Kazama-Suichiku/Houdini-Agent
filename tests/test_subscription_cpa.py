@@ -572,3 +572,19 @@ def test_antigravity_provider_models_and_routing(mgr, monkeypatch):
     assert c._get_vendor_name("antigravity") == "Google 反重力"
     assert "SECRET" not in json.dumps(mgr.accounts("antigravity"))
     assert mgr.logout(kind="antigravity") == 1 and not mgr.logged_in("antigravity")
+
+
+def test_port_taken_by_outbound_socket_is_skipped(monkeypatch):
+    """别的程序把端口当出站连接的本地端口（绑在 0.0.0.0、没在监听）：连不上，但也监听不了，要换端口。"""
+    import socket
+    from houdini_agent.subscription import cpa
+    holder = socket.socket()
+    holder.bind(("0.0.0.0", 0))
+    taken = holder.getsockname()[1]
+    try:
+        assert not cpa._port_bindable(taken)
+        monkeypatch.setattr(cpa, "_DEFAULT_PORT", taken)
+        p = cpa._pick_port()
+        assert p != taken and taken < p < taken + 200 and cpa._port_bindable(p)
+    finally:
+        holder.close()

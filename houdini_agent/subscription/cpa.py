@@ -351,20 +351,28 @@ def _decode_jwt_claims(token):
         return {}
 
 
-def _port_open(port) -> bool:
-    try:
-        with socket.create_connection(("127.0.0.1", int(port)), timeout=0.5):
-            return True
-    except OSError:
-        return False
+def _port_bindable(port) -> bool:
+    """本机能不能在这个端口上监听。只试连接看不出来：别的程序拿它做出站连接的本地端口
+    （绑在 0.0.0.0 上，没人在听）、或它落在 Hyper-V / WinNAT 保留的端口段里时，连接失败但监听同样会失败。"""
+    # 两种都试：Windows 允许同一账户在别人占着 0.0.0.0 时再绑 127.0.0.1，换成别的账户（如系统服务）就被拒绝
+    for host in ("0.0.0.0", "127.0.0.1"):
+        s = socket.socket()
+        try:
+            s.bind((host, int(port)))
+        except OSError:
+            return False
+        finally:
+            s.close()
+    return True
 
 
-def _free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+def _pick_port() -> int:
+    """从 _DEFAULT_PORT 起找第一个能监听的端口。不用系统随机分配的端口：那在临时端口段（49152 起）里，
+    重启后常被别的程序拿去做出站连接，下次就启动不了（2026-12-04 被 ToDesk 占过）。"""
+    for p in range(_DEFAULT_PORT, _DEFAULT_PORT + 200):
+        if _port_bindable(p):
+            return p
+    raise CPAError("找不到可用端口（%d-%d 都被占用）" % (_DEFAULT_PORT, _DEFAULT_PORT + 199))
 
 
 class CPAManager:
@@ -602,9 +610,9 @@ class CPAManager:
             # 若旧版 CPA 还在运行：先停掉自己拉起的；若外部遗留旧实例占着端口，顺延换空闲端口启动新版
             if self._proc is not None and self._proc.poll() is None:
                 self.stop()
-            if _port_open(st["port"]):
-                # 端口被别的程序（或旧版本遗留 CPA）占着：换一个空闲端口
-                st["port"] = _free_port()
+            if not _port_bindable(st["port"]):
+                # 端口被别的程序（或旧版本遗留 CPA）占着：换一个能用的端口
+                st["port"] = _pick_port()
             st["cpa_version"] = using_ver
             self.write_config()
             log = open(self.base / "cpa.log", "ab")
