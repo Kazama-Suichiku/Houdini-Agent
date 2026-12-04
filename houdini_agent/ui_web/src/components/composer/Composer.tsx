@@ -6,7 +6,8 @@ import {
   ArrowUp, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
   Slash, Square, AtSign, X, Trash2,
 } from "lucide-react";
-import { useCtl } from "../../store";
+import { useApp, useCtl } from "../../store";
+import { fmtSecs } from "../transcript/util";
 import { t, useLang, useSignal } from "../../hooks";
 import { Button, Dialog, Menu, Popover, Spinner, Tooltip, cx, pushToast, type MenuItem } from "../ui";
 import { act, query, useLocalEvent, useQuery } from "../sidebar/rpc";
@@ -593,10 +594,33 @@ function CompleterPopover({ anchor, comp, onPick, onHover }: {
   );
 }
 
+/** 这一轮开始的时刻：最后一条助手消息的 ts（Controller 开跑时写入） */
+function useTurnStart(): number {
+  return useApp((s) => {
+    for (let i = s.rows.length - 1; i >= 0; i--) {
+      const r = s.rows[i];
+      if (r?.type === "ai") return Number(r.payload?.ts) || 0;
+    }
+    return 0;
+  });
+}
+
+/** 这一轮已经运行了多久，每秒刷新 */
+function Elapsed({ since, lang }: { since: number; lang: Lang }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return <span className="cp-status-time">{fmtSecs(Math.max(0, now - since), lang)}</span>;
+}
+
 function StatusLine({ lang }: { lang: Lang }) {
   const phase = useCtl<string>("statusPhase") || "";
   const stopping = !!useCtl<boolean>("stopping");
-  if (!phase && !stopping) return null;
+  const running = !!useCtl<boolean>("running");
+  const since = useTurnStart();
+  if (!phase && !stopping && !running) return null;
   let label: ReactNode = "";
   if (stopping) label = t(lang, "正在停止…", "Stopping…");
   else if (phase.startsWith("tool:")) label = <><span className="cp-status-tool">{phase.slice(5)}</span> …</>;
@@ -605,6 +629,7 @@ function StatusLine({ lang }: { lang: Lang }) {
     <div className="cp-status">
       <span className="cp-status-dot" />
       <span>{label}</span>
+      {running && since > 0 && <Elapsed since={since} lang={lang} />}
     </div>
   );
 }

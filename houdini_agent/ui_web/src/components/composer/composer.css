@@ -142,6 +142,7 @@
 .cp-status { display: flex; align-items: center; gap: 8px; padding: 0 6px; height: 20px; color: var(--text-muted); font-size: var(--fs-xs); }
 .cp-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: cp-pulse 1.2s ease-in-out infinite; }
 .cp-status-tool { font-family: var(--font-mono); color: var(--text-2); }
+.cp-status-time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-faint, var(--text-muted)); }
 @keyframes cp-pulse { 50% { opacity: 0.3; } }
 
 .cp-pending {
