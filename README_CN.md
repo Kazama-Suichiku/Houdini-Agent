@@ -447,7 +447,7 @@ Houdini-Agent/
 
 程序在启动时和之后每 4 小时检查更新（先读官网 `latest.json`，再回退 GitHub Releases）。开启「在后台下载更新」（设置 › 更新，默认开启）时，新版本在后台下载并校验大小和 sha256；侧栏底部的卡片（侧栏收起时是标题栏上的按钮）显示下载进度，完成后显示 **重启以更新**。如果此时 Agent 正在工作，会让你选择：取消、等它完成（完成后自动重启）或仍然更新。不重启的话，下次关闭应用时自动装好。新版本连续两次没能启动会自动回滚，并显示 **重启以重试更新**，不会再自动下载同一版本。更新后侧栏会提示一次这一版的更新说明。
 
-> **开发者** — 用 `python launcher.py` 从源码运行（Houdini 侧只需要启动 Bridge 的集成包）。Web 前端：在 `houdini_agent/ui_web` 里 `npm install` 后 `npm run dev`，在浏览器里用模拟数据打开界面（加 `?mock=transcript` 载入所有消息与卡片类型）；`npm run build` 生成程序加载的 `dist/index.html`。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
+> **开发者** — 用 `python launcher.py` 从源码运行（Houdini 侧只需要启动 Bridge 的集成包）。Web 前端：在 `houdini_agent/ui_web` 里 `npm install` 后 `npm run dev`，在浏览器里用模拟数据打开界面（加 `?mock=transcript` 载入所有消息与卡片类型）；`npm run build` 生成程序加载的 `dist/index.html`（不提交进仓库，从源码运行前先构建一次；发版时 `build_installer.ps1` 会自动构建）。用 `build_installer.ps1` 构建；用 `pytest` 运行测试。
 
 ### 用环境变量配置 API Key
 

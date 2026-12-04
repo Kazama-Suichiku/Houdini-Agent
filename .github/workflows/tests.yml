@@ -28,3 +28,19 @@ jobs:
 
       - name: Run offline test suite
         run: pytest -ra -q
+
+  web-ui:
+    # 网页界面不提交构建产物：这里做类型检查并构建一次，提交里有 TS 错误就会失败
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: houdini_agent/ui_web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: houdini_agent/ui_web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build

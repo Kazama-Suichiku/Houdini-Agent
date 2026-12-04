@@ -12,7 +12,7 @@ cd houdini_agent/ui_web
 npm install
 npm run dev        # browser at http://localhost:5173 with mock data (src/dev/fixture.ts)
 npm run typecheck
-npm run build      # writes dist/index.html (commit it: the app loads it directly)
+npm run build      # writes dist/index.html, which the app loads (not committed; build_installer.ps1 builds it)
 ```
 
 Live against the real app: start it with `HAGENT_WEB_DEV=http://localhost:5173`

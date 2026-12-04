@@ -1,4 +1,4 @@
-; ============================================================
+﻿; ============================================================
 ; Houdini Agent — Inno Setup installer script
 ; 用 build_installer.ps1 构建（先 PyInstaller，再 ISCC 编译本脚本）
 ; 需要 Inno Setup 6：https://jrsoftware.org/isdl.php
@@ -50,6 +50,7 @@ SolidCompression=yes
 LZMAUseSeparateProcess=yes
 LZMANumBlockThreads=8
 WizardStyle=modern
+ShowLanguageDialog=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; 应用内更新：若旧进程仍占用文件则请求关闭；装完按需重启
@@ -57,15 +58,22 @@ CloseApplications=yes
 RestartApplications=no
 
 [Languages]
+; 向导语言跟随 Windows 界面语言（中文系统显示中文），不弹选择框。
+; ChineseSimplified.isl 来自 Inno Setup 官方仓库（jrsoftware/issrc，is-6_5_4 的 Files/Languages/Unofficial），随仓库提交，构建机不用另装
 Name: "english"; MessagesFile: "compiler:Default.isl"
-; 如需中文向导：装好 ChineseSimplified.isl 到 Inno 的 Languages\ 后取消下一行注释
-; Name: "chinese"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinese"; MessagesFile: "Languages\ChineseSimplified.isl"
+
+[CustomMessages]
+english.AddToPath=Add the hagent command-line tool to PATH
+chinese.AddToPath=把命令行工具 hagent 加入 PATH
+english.CommandLine=Command line:
+chinese.CommandLine=命令行：
 
 [Tasks]
 ; 桌面快捷方式：向导里显示复选框，默认勾选；用户可取消
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 ; 命令行版 hagent.exe 与主程序同目录：加入当前用户的 PATH 后，任意终端里直接输入 hagent
-Name: "addtopath"; Description: "Add the hagent command-line tool to PATH"; GroupDescription: "Command line:"
+Name: "addtopath"; Description: "{cm:AddToPath}"; GroupDescription: "{cm:CommandLine}"
 
 [Registry]
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}";   Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}'))

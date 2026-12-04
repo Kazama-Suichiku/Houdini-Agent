@@ -90,6 +90,21 @@ if (Get-Command wsl.exe -ErrorAction SilentlyContinue) {
     Write-Host "    (没有 WSL，跳过 Linux 包：在 Linux 上运行 bash tools/build_cli_linux.sh dist_installer)" -ForegroundColor DarkYellow
 }
 
+Step "[0/5] 构建网页界面 houdini_agent/ui_web/dist/index.html"
+# 单文件网页界面只在构建时生成，不进 git；依赖按 package-lock.json 安装（已装好且没变就跳过）
+$WebDir = Join-Path $Root "houdini_agent\ui_web"
+Push-Location $WebDir
+try {
+    $lock = Join-Path $WebDir "package-lock.json"
+    $stamp = Join-Path $WebDir "node_modules\.package-lock.json"
+    if (-not (Test-Path $stamp) -or (Get-Item $lock).LastWriteTime -gt (Get-Item $stamp).LastWriteTime) {
+        npm ci --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw "npm ci 失败 (exit $LASTEXITCODE)" }
+    }
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "网页界面构建失败 (exit $LASTEXITCODE)" }
+} finally { Pop-Location }
+
 Step "[1/5] 桌面版 PyInstaller 打包"
 python -m PyInstaller --noconfirm (Join-Path $Root "HoudiniAgent.spec")
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller 失败 (exit $LASTEXITCODE)" }

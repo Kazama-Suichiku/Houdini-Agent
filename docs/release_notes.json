@@ -1,8 +1,10 @@
 {
-  "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复。",
+  "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页、README 版本历史、GitHub Release 开头都用它）。",
   "releases": [
     {
       "version": "3.0.3", "date": "2026-12-05",
+      "badge": "UPDATE FIX",
+      "summary": {"zh": "修复从旧版本自动更新时，安装目录里有文件被占用会把安装目录删坏（提示 no Qt platform plugin could be initialized）；更新失败时已安装的版本保持原样。", "en": "Fixes automatic updates from older versions breaking the install (\"no Qt platform plugin could be initialized\") when a file in the install folder was in use; failed updates now leave the installed version untouched."},
       "fixed": [
         {"zh": "从旧版本自动更新时，如果安装目录里的文件正被占用（比如还开着另一个 Houdini Agent 窗口），更新失败后会把安装目录删坏，再打开提示 no Qt platform plugin could be initialized。现在替换前会等所有从安装目录启动的程序退出；替换中途失败时只把挪走的文件放回原处，已安装的版本保持原样，下次退出时再试。", "en": "When an automatic update failed because files in the install folder were in use (for example a second Houdini Agent window was open), the rollback damaged the install and the app then failed with \"no Qt platform plugin could be initialized\". The update now waits for every program started from the install folder to exit, and if replacing fails midway it only moves back what it moved, so the installed version stays as it was and the update is tried again next time."},
         {"zh": "2.x 到 3.0.2 的版本不再使用全量静默更新（它们的旧更新脚本有上面的问题），改为下载安装包静默安装，或在运行时相同时用增量补丁。", "en": "Versions 2.x to 3.0.2 no longer use the full silent update (their update script has the problem above); they install with the installer instead, or with the small patch when the runtime is unchanged."},
