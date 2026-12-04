@@ -4,7 +4,7 @@
 
 做的事：
   1. 上传 server.py 到 /opt/ha-telemetry/
-  2. 安装 systemd 服务 ha-telemetry 并 enable --now（监听 127.0.0.1:8000）
+  2. 安装 systemd 服务 ha-telemetry 并 enable + restart（每次部署都换上新代码）（监听 127.0.0.1:8000）
   3. 上传更新后的 nginx-site.conf（已启用 /api/ 反代），nginx -t 后 reload
   4. 自检：本地 curl /api/health 与 /api/telemetry/stats
 
@@ -73,7 +73,8 @@ run("rm -rf /tmp/ha_tel && mkdir -p /tmp/ha_tel")
 put(LOCAL_UNIT, "/tmp/ha_tel/ha-telemetry.service")
 run("sudo cp /tmp/ha_tel/ha-telemetry.service /etc/systemd/system/ha-telemetry.service")
 run("sudo systemctl daemon-reload")
-run("sudo systemctl enable --now ha-telemetry")
+run("sudo systemctl enable ha-telemetry")
+run("sudo systemctl restart ha-telemetry")   # enable --now 不会重启已在运行的旧进程，新 server.py 不生效
 run("sleep 1 && systemctl is-active ha-telemetry", allow_fail=True)
 run("curl -s -o /dev/null -w 'backend /api/health -> %{http_code}\\n' "
     "http://127.0.0.1:8000/api/health", allow_fail=True)
