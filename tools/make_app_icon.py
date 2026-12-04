@@ -10,7 +10,8 @@ Houdini Agent 品牌图标：五片月牙叶片组成的涡旋（概念图由 Me
   assets/brand/loader.svg          动态加载动画（整体旋转 + 叶片依次呼吸，SMIL，浏览器直接播放）
   assets/houdini-agent.ico         Windows 应用图标（多尺寸）
   assets/houdini-agent-256.png / houdini-agent-512.png   Linux 桌面图标 / 预览
-  website/assets/favicon.svg       官网 favicon
+  website/assets/favicon.svg       官网 favicon（页面里带 ?v= 版本号绕过浏览器缓存：换图标时把 tools/build_help_site.py 的 FAVICON_V 和 website/index.html、downloads/index.html 里的 ?v= 一起加一）
+  website/favicon.ico / website/assets/apple-touch-icon.png   旧浏览器 / iOS 主屏幕
   houdini_agent/ui_web/src/components/ui/brandPaths.ts   界面里的 BrandMark 组件用的叶片路径
 用法：python tools/make_app_icon.py
 """
@@ -158,8 +159,11 @@ def main():
              sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (24, 24), (16, 16)])
     big.resize((512, 512), Image.LANCZOS).save(ROOT / "assets" / "houdini-agent-512.png")
     big.resize((256, 256), Image.LANCZOS).save(ROOT / "assets" / "houdini-agent-256.png")
+    # 官网：不认 SVG favicon 的浏览器会请求 /favicon.ico；iOS 主屏幕用 apple-touch-icon
+    _render(256, background=False).save(ROOT / "website" / "favicon.ico", sizes=[(48, 48), (32, 32), (16, 16)])
+    big.resize((180, 180), Image.LANCZOS).save(ROOT / "website" / "assets" / "apple-touch-icon.png")
     print("wrote assets/brand/{mark,mark-color,loader}.svg, assets/houdini-agent.ico/-256.png/-512.png, "
-          "website/assets/favicon.svg")
+          "website/assets/favicon.svg, website/favicon.ico, website/assets/apple-touch-icon.png")
 
 
 if __name__ == "__main__":

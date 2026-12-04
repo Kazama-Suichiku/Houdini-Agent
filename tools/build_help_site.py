@@ -40,6 +40,7 @@ from markdown.extensions.toc import slugify_unicode
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "docs" / "help"
 OUT = REPO / "website" / "help"
+FAVICON_V = "2"  # 换品牌图标时加一，让浏览器重新取 favicon（website/index.html、downloads/index.html 里的 ?v= 同步改）
 ASSETS = Path(__file__).resolve().parent / "help_site"
 SITE = "https://houdini-agent.com"
 LANGS = ("zh", "en")
@@ -274,7 +275,9 @@ def page(lang, title, body, nav, alt_path, cur_path, desc="", top_search=True, t
 <meta property="og:title" content="{esc(title)}" />
 <meta property="og:description" content="{esc(desc or u['desc'])}" />
 <meta name="theme-color" content="#faf9f5" />
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/assets/favicon.svg?v={FAVICON_V}" type="image/svg+xml" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 <script>try{{localStorage.setItem('ha_lang','{lang}')}}catch(e){{}}</script>
 <script src="/assets/boot.js"></script>
 <link rel="stylesheet" href="/assets/site.css" />
