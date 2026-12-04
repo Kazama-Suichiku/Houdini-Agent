@@ -1,299 +1,122 @@
-<!doctype html>
-<html lang="zh">
+<!DOCTYPE html>
+<html lang="zh-CN" data-title-en="All versions · Houdini Agent">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>历史版本下载 · Houdini Agent</title>
-<meta name="description" content="Houdini Agent 各版本独立安装程序下载与完整发行说明。" />
-<link rel="canonical" href="https://houdini-agent.com/downloads/" />
-<meta name="theme-color" content="#060608" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23efe8d8'/%3E%3Cpath%20d='M16%206L26%2016L16%2026L6%2016Z'%20fill='%23070709'/%3E%3C/svg%3E" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>历史版本 · Houdini Agent</title>
+<meta name="description" content="下载 Houdini Agent 的最新版或任意历史版本。每个安装包都自带运行环境，可以单独安装或回退。">
+<link rel="canonical" href="https://houdini-agent.com/downloads/">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/boot.js"></script>
 <style>
-@font-face{font-family:'Fraunces';src:url('../assets/fonts/Fraunces.ttf') format('truetype');font-weight:300 700;font-style:normal;font-display:swap}
-@font-face{font-family:'Fraunces';src:url('../assets/fonts/Fraunces.ttf') format('truetype');font-weight:300 700;font-style:italic;font-display:swap}
-@font-face{font-family:'Space Mono';src:url('../assets/fonts/SpaceMono-Regular.ttf') format('truetype');font-weight:400 700;font-style:normal;font-display:swap}
-
-/* Same 4-Theme Token System as Main Page (synced via localStorage) */
-:root, [data-theme="noir"]{
-  --bg:#060608; --bg2:#0b0c10; --surface:#101116; --surface2:#171920;
-  --glass:rgba(14,15,20,.72); --glass-hi:rgba(24,26,34,.86);
-  --text:#dbd8cf; --text-bright:#fbf9f3; --text-dim:#98948b; --text-mute:#615e57;
-  --accent:#efe7d6; --accent-ink:#070709; --accent-soft:rgba(239,231,214,.11); --accent-line:rgba(239,231,214,.34);
-  --border:rgba(255,255,255,.11); --border-soft:rgba(255,255,255,.06);
-  --halo-1:rgba(239,231,214,.11); --halo-2:rgba(116,204,244,.11); --halo-3:rgba(197,249,85,.08);
-  --ok:#a6d39c; --ok-soft:rgba(166,211,156,.14);
-  --codex:#74ccf4; --codex-soft:rgba(116,204,244,.14);
-  --meshy:#c5f955; --meshy-soft:rgba(197,249,85,.14);
-  --shadow:0 30px 90px -28px rgba(0,0,0,.9);
-}
-[data-theme="graphite"]{
-  --bg:#131417; --bg2:#191b1f; --surface:#202328; --surface2:#292c33;
-  --glass:rgba(26,28,33,.76); --glass-hi:rgba(38,41,48,.90);
-  --text:#e1dfd8; --text-bright:#fffdf7; --text-dim:#a39f97; --text-mute:#726f68;
-  --accent:#e5b889; --accent-ink:#141210; --accent-soft:rgba(229,184,137,.14); --accent-line:rgba(229,184,137,.40);
-  --halo-1:rgba(229,184,137,.14); --halo-2:rgba(116,204,244,.10); --halo-3:rgba(197,249,85,.08);
-  --border:rgba(255,255,255,.12); --border-soft:rgba(255,255,255,.07);
-}
-[data-theme="midnight"]{
-  --bg:#060913; --bg2:#0a1020; --surface:#0f172b; --surface2:#16223d;
-  --glass:rgba(11,18,36,.76); --glass-hi:rgba(20,31,58,.88);
-  --text:#d5e0f2; --text-bright:#f5f9ff; --text-dim:#8b9dba; --text-mute:#566785;
-  --accent:#9fd0f5; --accent-ink:#050914; --accent-soft:rgba(159,208,245,.14); --accent-line:rgba(159,208,245,.42);
-  --halo-1:rgba(116,204,244,.18); --halo-2:rgba(167,139,250,.12); --halo-3:rgba(197,249,85,.09);
-  --border:rgba(170,204,255,.14); --border-soft:rgba(170,204,255,.07);
-}
-[data-theme="day"]{
-  --bg:#f2efe8; --bg2:#e9e4da; --surface:#faf7f1; --surface2:#e1dbd0;
-  --glass:rgba(250,247,241,.80); --glass-hi:rgba(255,253,249,.94);
-  --text:#2b2925; --text-bright:#11100e; --text-dim:#5e5a52; --text-mute:#868075;
-  --accent:#1a1815; --accent-ink:#faf7f1; --accent-soft:rgba(26,24,21,.08); --accent-line:rgba(26,24,21,.30);
-  --border:rgba(20,18,15,.13); --border-soft:rgba(20,18,15,.07);
-  --halo-1:rgba(26,24,21,.05); --halo-2:rgba(24,119,165,.09); --halo-3:rgba(90,132,0,.07);
-  --ok:#2e6b29; --ok-soft:rgba(46,107,41,.11);
-  --codex:#156d96; --codex-soft:rgba(21,109,150,.11);
-  --meshy:#557d00; --meshy-soft:rgba(85,125,0,.11);
-  --shadow:0 24px 64px -26px rgba(20,18,15,.18);
-}
-
-:root{
-  --display:"Fraunces","Noto Serif SC","Songti SC",serif;
-  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
-  --mono:"Space Mono","Consolas","Noto Sans SC",monospace;
-  --maxw:1060px;
-}
-
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{
-  background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15.5px;line-height:1.68;
-  -webkit-font-smoothing:antialiased;overflow-x:hidden;transition:background .3s, color .3s;
-}
-body[data-lang="zh"] .en{display:none!important}
-body[data-lang="en"] .zh{display:none!important}
-a{color:inherit;text-decoration:none}
-button{font:inherit;color:inherit}
-::selection{background:var(--accent);color:var(--accent-ink)}
-*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
-::-webkit-scrollbar{width:6px;height:6px}
-::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
-
-.ambient{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.ambient i{position:absolute;border-radius:50%;filter:blur(110px);opacity:.85}
-.ambient .a1{width:540px;height:540px;top:-180px;left:10%;background:var(--halo-2)}
-.ambient .a2{width:460px;height:460px;top:12%;right:8%;background:var(--halo-1)}
-
-.wrap{max-width:var(--maxw);margin:0 auto;padding:0 28px;position:relative;z-index:2}
-
-/* Floating Glass Dock Nav */
-.nav-shell{position:fixed;top:16px;left:0;right:0;z-index:80;pointer-events:none;padding:0 20px}
-header.nav{
-  pointer-events:auto;max-width:1060px;margin:0 auto;
-  display:flex;align-items:center;gap:10px;padding:9px 14px 9px 16px;
-  border-radius:999px;border:1px solid var(--border);
-  background:var(--glass);backdrop-filter:blur(22px) saturate(140%);
-  box-shadow:0 16px 44px -18px rgba(0,0,0,.65);
-}
-.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
-.brand-mark{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:700}
-.brand-name{font-family:var(--display);font-weight:500;font-size:17px;color:var(--text-bright)}
-.theme-sw{display:inline-flex;align-items:center;gap:4px;padding:4px 6px;border-radius:99px;border:1px solid var(--border);background:var(--surface)}
-.tsw{width:13px;height:13px;border-radius:50%;border:1.5px solid transparent;cursor:pointer;transition:.18s}
-.tsw:hover{transform:scale(1.2)}
-.tsw.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--bg)}
-.tsw[data-t="noir"]{background:#0d0d10}.tsw[data-t="graphite"]{background:#34373e}.tsw[data-t="midnight"]{background:#19315e}.tsw[data-t="day"]{background:#eee8dc}
-.nav-btn{
-  font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;
-  padding:7px 14px;border-radius:99px;border:1px solid var(--border);
-  background:transparent;color:var(--text-dim);cursor:pointer;transition:.2s;white-space:nowrap;
-}
-.nav-btn:hover{border-color:var(--accent-line);color:var(--text-bright);background:var(--accent-soft)}
-.nav-btn.solid{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
-
-/* Page Hero */
-.hero{padding:126px 0 36px}
-.kicker{
-  display:inline-flex;align-items:center;gap:10px;
-  font-family:var(--mono);font-size:11px;letter-spacing:.15em;text-transform:uppercase;
-  color:var(--accent);margin-bottom:14px;
-}
-.kicker::before{content:"";width:26px;height:1px;background:var(--accent-line)}
-.hero h1{
-  font-family:var(--display);font-weight:300;font-size:clamp(36px, 5.2vw, 60px);
-  line-height:1.06;letter-spacing:-.025em;color:var(--text-bright);margin-bottom:14px;
-}
-.hero h1 em{
-  font-style:italic;font-weight:400;
-  background:linear-gradient(120deg, var(--accent) 10%, var(--codex) 60%, var(--meshy) 100%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-}
-.hero .lede{color:var(--text-dim);max-width:660px;font-size:16px}
-
-/* Permalink Copy Strip */
-.perm-bar{
-  margin-top:24px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
-  padding:13px 16px;border-radius:12px;border:1px solid var(--border);background:var(--surface);
-}
-.perm-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-family:var(--mono);font-size:12px}
-.perm-left .tag{padding:2px 8px;border-radius:99px;background:var(--ok-soft);color:var(--ok);font-size:10px}
-.perm-left code{color:var(--text-bright)}
-.copy-btn{
-  font-family:var(--mono);font-size:11px;padding:6px 13px;border-radius:99px;
-  border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent);cursor:pointer;transition:.18s;
-}
-.copy-btn:hover{background:var(--accent);color:var(--accent-ink)}
-
-/* Filter & Search Bar */
-.ctrl-bar{
-  margin:30px 0 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-}
-.filters{display:flex;gap:6px;flex-wrap:wrap}
-.fpill{
-  font-family:var(--mono);font-size:11px;padding:7px 14px;border-radius:99px;
-  border:1px solid var(--border);background:var(--surface);color:var(--text-dim);cursor:pointer;transition:.18s;
-}
-.fpill:hover{border-color:var(--accent-line);color:var(--text-bright)}
-.fpill.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
-.search-in{
-  background:var(--surface);border:1px solid var(--border);border-radius:99px;
-  padding:8px 16px;color:var(--text-bright);font-family:var(--mono);font-size:12px;min-width:250px;outline:none;
-}
-.search-in:focus{border-color:var(--accent-line)}
-
-/* Release Timeline Cards */
-.rel-list{
-  position:relative;padding-left:26px;display:flex;flex-direction:column;gap:16px;padding-bottom:72px;
-}
-.rel-list::before{
-  content:"";position:absolute;left:7px;top:14px;bottom:80px;width:1.5px;
-  background:linear-gradient(180deg, var(--accent), var(--border) 25%, var(--border-soft));
-}
-.rel{
-  position:relative;border:1px solid var(--border);border-radius:16px;
-  background:var(--surface);padding:24px 26px;overflow:hidden;
-  transition:border-color .22s, transform .22s;
-}
-.rel::before{
-  content:"";position:absolute;inset:0;opacity:0;transition:opacity .3s;pointer-events:none;
-  background:radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), var(--accent-soft), transparent 60%);
-}
-.rel:hover::before{opacity:1}
-.rel:hover{border-color:var(--accent-line);transform:translateY(-2px)}
-.rel-node{
-  position:absolute;left:-25px;top:29px;width:13px;height:13px;border-radius:50%;
-  background:var(--bg);border:2px solid var(--border);z-index:2;
-}
-.rel.latest{
-  border-color:var(--accent-line);
-  background:radial-gradient(85% 120% at 100% 0%, var(--halo-2), transparent 60%), var(--surface);
-  box-shadow:var(--shadow);
-}
-.rel.latest .rel-node{background:var(--meshy);border-color:var(--meshy);box-shadow:0 0 14px var(--meshy)}
-
-.rel-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
-.rel-ver{font-family:var(--display);font-weight:500;font-size:30px;line-height:1;color:var(--text-bright)}
-.rel-badge{
-  font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
-  padding:3px 9px;border-radius:99px;border:1px solid var(--border);color:var(--text-dim);
-}
-.rel-badge.latest{background:var(--meshy-soft);color:var(--meshy);border-color:color-mix(in srgb, var(--meshy) 45%, transparent);font-weight:700}
-.rel-badge.codex{background:var(--codex-soft);color:var(--codex);border-color:color-mix(in srgb, var(--codex) 45%, transparent)}
-.rel-meta{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--text-mute)}
-.rel-desc{font-size:14.5px;color:var(--text-dim);line-height:1.7;max-width:78ch}
-.rel-sha{
-  margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-mute);
-  display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:6px;
-  background:var(--bg2);border:1px solid var(--border-soft);
-}
-.rel-cta{margin-top:18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.dl-btn{
-  font-family:var(--mono);font-size:12px;letter-spacing:.05em;text-transform:uppercase;
-  padding:10px 18px;border-radius:999px;border:1px solid var(--border);
-  background:var(--surface2);color:var(--text-bright);transition:.2s;display:inline-flex;align-items:center;gap:7px;
-}
-.dl-btn:hover{border-color:var(--accent-line);background:var(--accent-soft)}
-.rel.latest .dl-btn.pri{
-  background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;
-}
-.rel.latest .dl-btn.pri:hover{filter:brightness(1.08)}
-.sub-btn{
-  font-family:var(--mono);font-size:11.5px;color:var(--text-dim);padding:9px 14px;border-radius:999px;
-  border:1px solid var(--border-soft);transition:.2s;
-}
-.sub-btn:hover{color:var(--text-bright);border-color:var(--accent-line)}
-
-footer{border-top:1px solid var(--border-soft);padding:34px 0 48px;font-family:var(--mono);font-size:11.5px;color:var(--text-mute)}
-.foot-row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
-.foot-row a:hover{color:var(--text-bright)}
-@media(max-width:640px){
-  .wrap{padding:0 18px}
-  .rel-list{padding-left:0}
-  .rel-list::before,.rel-node{display:none}
-  .rel-meta{margin-left:0;width:100%}
+.dl-hero{padding:96px 0 56px;text-align:center}
+.dl-hero h1{font-size:clamp(42px,6vw,72px);line-height:1.08}
+.dl-hero p{max-width:640px;margin:22px auto 0;font-size:18px;color:var(--ink-2)}
+.dl-hero .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:34px}
+.perm{display:flex;align-items:center;gap:12px;max-width:640px;margin:28px auto 0;padding:10px 10px 10px 18px;border:1px solid var(--line-2);border-radius:14px;background:var(--card);text-align:left}
+.perm small{display:block;font-size:12.5px;color:var(--mute)}
+.perm code{font-family:var(--mono);font-size:13.5px;word-break:break-all}
+.perm div{flex:1;min-width:0}
+.req{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:900px;margin:0 auto 72px}
+.req div{padding:18px 20px;border-radius:14px;background:var(--bg-2);font-size:14.5px;color:var(--ink-2)}
+.req b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+.ctrl{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pills button{padding:8px 16px;border-radius:999px;border:1px solid var(--line-2);font-size:14.5px;color:var(--ink-2)}
+.pills button:hover{border-color:var(--ink-2)}
+.pills button.is-on{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+.find{height:40px;width:280px;max-width:100%;padding:0 14px;border-radius:10px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font:inherit;font-size:14.5px;outline:0}
+.find:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.rels{display:flex;flex-direction:column;border-top:1px solid var(--line-2);margin-bottom:120px}
+.rel{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:28px;padding:26px 4px;border-bottom:1px solid var(--line-2);align-items:start}
+.rel-v{font-family:var(--serif);font-size:26px;line-height:1.1}
+.rel-d{font-size:13px;color:var(--mute);margin-top:6px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tag{font-family:var(--mono);font-size:11.5px;padding:2px 9px;border-radius:999px;border:1px solid var(--line-2);color:var(--mute)}
+.tag.is-latest{border-color:var(--accent);color:var(--accent)}
+.rel p{color:var(--ink-2);font-size:15px}
+.sha{margin-top:8px;font-family:var(--mono);font-size:12px;color:var(--faint);word-break:break-all}
+.rel-cta{display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:150px}
+.rel-cta .gh{font-size:13.5px;color:var(--mute);text-align:center}
+.rel-cta .gh:hover{color:var(--ink)}
+.none{padding:40px;text-align:center;color:var(--mute)}
+@media (max-width:900px){
+  .req{grid-template-columns:1fr}
+  .rel{grid-template-columns:1fr;gap:12px}
+  .rel-cta{flex-direction:row;align-items:center;min-width:0}
 }
 </style>
 </head>
-<body data-lang="zh" data-theme="noir">
-<div class="ambient" aria-hidden="true"><i class="a1"></i><i class="a2"></i></div>
+<body>
 
-<div class="nav-shell">
-  <header class="nav">
-    <a class="brand" href="/">
-      <span class="brand-mark">&#9671;</span>
-      <span class="brand-name">Houdini Agent</span>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Houdini Agent">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="11" y="3" width="10" height="7" rx="2.5" fill="currentColor"/><rect x="3.5" y="22" width="10" height="7" rx="2.5"/><rect x="18.5" y="22" width="10" height="7" rx="2.5" fill="currentColor"/><path d="M16 10v4M8.5 22v-3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/></svg>
+      Houdini Agent
     </a>
-    <a class="nav-btn" href="/">&larr; <span class="zh">返回首页</span><span class="en">Home</span></a>
-    <div class="theme-sw" title="实时切换 4 套客户端主题">
-      <button class="tsw active" data-t="noir" title="极夜 Noir"></button>
-      <button class="tsw" data-t="graphite" title="石墨 Graphite"></button>
-      <button class="tsw" data-t="midnight" title="午夜蓝 Midnight"></button>
-      <button class="tsw" data-t="day" title="日光 Daylight"></button>
+    <nav class="nav" id="nav">
+      <a href="/"><span lang="zh">首页</span><span lang="en">Home</span></a>
+      <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
+      <a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a>
+      <a class="is-on" href="/downloads/"><span lang="zh">历史版本</span><span lang="en">All versions</span></a>
+    </nav>
+    <div class="top-right">
+      <button class="lang-btn" data-toggle-lang><span lang="zh">English</span><span lang="en">中文</span></button>
+      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      </button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
-    <button class="nav-btn" id="langtog">EN</button>
-    <a class="nav-btn solid" href="/download/HoudiniAgent-Setup.exe" download>&#8595; v2.1.8</a>
-  </header>
-</div>
+  </div>
+</header>
 
 <main class="wrap">
-  <section class="hero">
-    <div class="kicker">Downloads &middot; Release Archive</div>
-    <h1><span class="zh">各版本<em>独立安装程序</em>。</span><span class="en">Every release, <em>standalone</em>.</span></h1>
-    <p class="lede">
-      <span class="zh">每个版本都自带完整独立运行环境（免安装 Python），可单独下载或随时回退。v2.0.17 及之后支持应用内 SHA-256 校验一键更新。</span>
-      <span class="en">Every installer bundles its own standalone runtime (zero Python setup) and can be installed independently. v2.0.17+ supports SHA-256 verified 1-click in-app updates.</span>
-    </p>
-
-    <div class="perm-bar">
-      <div class="perm-left">
-        <span class="tag"><span class="zh">最新稳定版固定链接</span><span class="en">LATEST PERMALINK</span></span>
-        <code>https://houdini-agent.com/download/HoudiniAgent-Setup.exe</code>
-      </div>
-      <button class="copy-btn" id="copyPerm"><span class="zh">复制链接</span><span class="en">Copy URL</span></button>
+  <section class="dl-hero">
+    <h1 class="serif"><span lang="zh">下载 Houdini Agent</span><span lang="en">Download Houdini Agent</span></h1>
+    <p><span lang="zh">每个安装包都自带运行环境，不需要另外装 Python。可以装最新版，也可以装回任何一个旧版本。</span><span lang="en">Every installer bundles its own runtime — no Python to install. Get the latest, or go back to any earlier version.</span></p>
+    <div class="row">
+      <a class="btn btn-dark" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载最新版</span><span lang="en">Download latest</span> <span class="mono" data-latest></span></a>
+      <a class="btn btn-line" href="/help/start/install-launch/" data-help="start/install-launch/"><span lang="zh">安装说明</span><span lang="en">Install guide</span></a>
+    </div>
+    <div class="perm">
+      <div><small><span lang="zh">最新版固定链接</span><span lang="en">Permanent link to the latest version</span></small><code>https://houdini-agent.com/download/HoudiniAgent-Setup.exe</code></div>
+      <button class="btn btn-line btn-sm" id="copy"><span lang="zh">复制</span><span lang="en">Copy</span></button>
     </div>
   </section>
 
-  <div class="ctrl-bar">
-    <div class="filters" id="relFilters">
-      <button class="fpill active" data-f="all"><span class="zh">全部版本 (25)</span><span class="en">All (25)</span></button>
-      <button class="fpill" data-f="2.1"><span class="zh">2.1 订阅与生图系列</span><span class="en">2.1 Subscription &amp; Image</span></button>
-      <button class="fpill" data-f="milestone"><span class="zh">重大里程碑</span><span class="en">Major Milestones</span></button>
-      <button class="fpill" data-f="2.0"><span class="zh">2.0 历史版本</span><span class="en">2.0 Archive</span></button>
-    </div>
-    <input class="search-in" id="relSearch" type="search" placeholder="搜索版本号或更新关键词…" />
+  <div class="req">
+    <div><b><span lang="zh">系统</span><span lang="en">System</span></b><span lang="zh">Windows 10 / 11，64 位</span><span lang="en">Windows 10 / 11, 64-bit</span></div>
+    <div><b>Houdini</b><span lang="zh">19.5 及以上；不开 Houdini 也能聊天和用 Meshy</span><span lang="en">19.5 or newer; chat and Meshy work without it</span></div>
+    <div><b><span lang="zh">安全提示</span><span lang="en">SmartScreen</span></b><span lang="zh">安装包未做代码签名，如被拦截请点“更多信息 → 仍要运行”，可用下方 SHA-256 核对文件</span><span lang="en">The installer isn't code-signed; if Windows blocks it, choose “More info → Run anyway” and check the SHA-256 below</span></div>
   </div>
 
-  <section class="rel-list" id="relList"></section>
+  <div class="ctrl">
+    <div class="pills" id="filters">
+      <button class="is-on" data-f="all"><span lang="zh">全部</span><span lang="en">All</span> <span data-count></span></button>
+      <button data-f="2.1">2.1</button>
+      <button data-f="2.0">2.0</button>
+      <button data-f="milestone"><span lang="zh">重要版本</span><span lang="en">Milestones</span></button>
+    </div>
+    <input class="find" id="find" type="search" placeholder="搜索版本号或关键词" data-ph-en="Search version or keyword">
+  </div>
+  <section class="rels" id="rels"></section>
 </main>
 
-<footer>
-  <div class="wrap foot-row">
-    <span>&copy; 2026 Houdini Agent &middot; MIT License</span>
-    <span style="display:flex;gap:18px">
-      <a href="/"><span class="zh">返回首页</span><span class="en">Back to Home</span></a>
-      <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases" target="_blank" rel="noopener">GitHub Releases</a>
-    </span>
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
+      <span>© 2026 Houdini Agent · MIT License</span>
+      <span><a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases" target="_blank" rel="noopener">GitHub Releases</a></span>
+    </div>
   </div>
 </footer>
 
+<script src="/assets/site.js"></script>
 <script>
 const RELEASES = [
   {ver:"2.1.8", date:"2026-11-26", size:"71.2 MB", latest:true, series:"2.1", milestone:true, badge:"DELTA UPDATER",
@@ -381,86 +204,48 @@ const RELEASES = [
    en:"Added Houdini 19.5+ Bridge support and QML Mono Editorial launcher UI."}
 ];
 
-const body = document.body;
-const langBtn = document.getElementById('langtog');
-let activeFilter = 'all';
-
-function curLang(){ return body.dataset.lang === 'en' ? 'en' : 'zh'; }
-function setTheme(t){
-  body.dataset.theme = t;
-  document.querySelectorAll('.tsw').forEach(b => b.classList.toggle('active', b.dataset.t === t));
-  try { localStorage.setItem('ha_theme', t); } catch(e){}
-}
-document.querySelectorAll('.tsw').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.t)));
-try {
-  const st = localStorage.getItem('ha_theme');
-  if (st && ['noir','graphite','midnight','day'].includes(st)) setTheme(st);
-} catch(e){}
-
-function setLang(l){
-  body.dataset.lang = l;
-  document.documentElement.lang = l;
-  langBtn.textContent = l === 'zh' ? 'EN' : '中文';
-  document.getElementById('relSearch').placeholder = l === 'zh' ? '搜索版本号或更新关键词…' : 'Search version or keywords...';
-  try { localStorage.setItem('ha_lang', l); } catch(e){}
-  renderReleases();
-}
-langBtn.addEventListener('click', () => setLang(curLang() === 'zh' ? 'en' : 'zh'));
-
-function renderReleases(){
-  const en = curLang() === 'en';
-  const q = (document.getElementById('relSearch').value || '').trim().toLowerCase();
-  const list = RELEASES.filter(r => {
-    if (activeFilter === '2.1' && r.series !== '2.1') return false;
-    if (activeFilter === '2.0' && r.series !== '2.0') return false;
-    if (activeFilter === 'milestone' && !r.milestone) return false;
-    if (!q) return true;
-    return r.ver.includes(q) || r.zh.toLowerCase().includes(q) || r.en.toLowerCase().includes(q) || (r.badge || '').toLowerCase().includes(q);
-  });
-  const host = document.getElementById('relList');
-  host.innerHTML = list.map(r => `
-    <article class="rel ${r.latest?'latest':''}">
-      <span class="rel-node"></span>
-      <div class="rel-top">
-        <span class="rel-ver">v${r.ver}</span>
-        ${r.latest ? '<span class="rel-badge latest">LATEST</span>' : ''}
-        ${r.badge ? `<span class="rel-badge ${r.series==='2.1'?'codex':''}">${r.badge}</span>` : ''}
-        <span class="rel-meta">${r.date} &middot; Windows x64 &middot; ${r.size}</span>
-      </div>
-      <p class="rel-desc">${en ? r.en : r.zh}</p>
-      ${r.sha ? `<div class="rel-sha">SHA-256 &middot; ${r.sha.slice(0, 24)}&hellip;</div>` : ''}
-      <div class="rel-cta">
-        <a class="dl-btn ${r.latest?'pri':''}" href="/download/HoudiniAgent-Setup-${r.ver}.exe" download>&#8595; ${en ? 'Download' : '下载'} v${r.ver}</a>
-        <a class="sub-btn" href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/tag/v${r.ver}" target="_blank" rel="noopener">${en ? 'Release notes ↗' : 'GitHub 发行说明 ↗'}</a>
-      </div>
-    </article>`).join('') || `<div style="color:var(--text-mute);padding:32px;text-align:center">${en?'No matching releases.':'没有匹配的版本记录。'}</div>`;
-
-  // Cursor spotlight tracking on each release card
-  host.querySelectorAll('.rel').forEach(el => {
-    el.addEventListener('mousemove', e => {
-      const r = el.getBoundingClientRect();
-      el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-      el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+(function () {
+  var d = document.documentElement, f = "all";
+  var find = document.getElementById("find"), host = document.getElementById("rels");
+  document.querySelector("[data-latest]").textContent = RELEASES[0].ver;
+  document.querySelector("[data-count]").textContent = "(" + RELEASES.length + ")";
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function render() {
+    var en = d.dataset.lang === "en";
+    find.placeholder = en ? find.dataset.phEn : "搜索版本号或关键词";
+    var q = find.value.trim().toLowerCase();
+    var list = RELEASES.filter(function (r) {
+      if ((f === "2.1" || f === "2.0") && r.series !== f) return false;
+      if (f === "milestone" && !r.milestone) return false;
+      return !q || (r.ver + " " + r.zh + " " + r.en + " " + (r.badge || "")).toLowerCase().indexOf(q) >= 0;
     });
+    host.innerHTML = list.map(function (r) {
+      return '<article class="rel"><div><div class="rel-v">' + r.ver + '</div><div class="rel-d">' + r.date + " · " + esc(r.size) + "</div></div>" +
+        "<div>" + (r.latest || r.badge ? '<div class="tags">' + (r.latest ? '<span class="tag is-latest">' + (en ? "LATEST" : "最新") + "</span>" : "") +
+        (r.badge ? '<span class="tag">' + esc(r.badge) + "</span>" : "") + "</div>" : "") +
+        "<p>" + esc(en ? r.en : r.zh) + "</p>" + (r.sha ? '<div class="sha">SHA-256 ' + r.sha + "</div>" : "") + "</div>" +
+        '<div class="rel-cta"><a class="btn btn-sm ' + (r.latest ? "btn-dark" : "btn-line") + '" href="/download/HoudiniAgent-Setup-' + r.ver + '.exe" download>' +
+        (en ? "Download" : "下载") + " " + r.ver + '</a><a class="gh" href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/tag/v' + r.ver +
+        '" target="_blank" rel="noopener">GitHub ↗</a></div></article>';
+    }).join("") || '<div class="none">' + (en ? "No matching versions." : "没有匹配的版本。") + "</div>";
+  }
+  document.getElementById("filters").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-f]"); if (!b) return;
+    f = b.dataset.f;
+    this.querySelectorAll("[data-f]").forEach(function (x) { x.classList.toggle("is-on", x === b); });
+    render();
   });
-}
-
-document.querySelectorAll('#relFilters .fpill').forEach(b => b.addEventListener('click', () => {
-  activeFilter = b.dataset.f;
-  document.querySelectorAll('#relFilters .fpill').forEach(x => x.classList.toggle('active', x === b));
-  renderReleases();
-}));
-document.getElementById('relSearch').addEventListener('input', renderReleases);
-
-document.getElementById('copyPerm').addEventListener('click', async function(){
-  const url = 'https://houdini-agent.com/download/HoudiniAgent-Setup.exe';
-  try { await navigator.clipboard.writeText(url); } catch(e){}
-  const old = this.innerHTML;
-  this.textContent = curLang() === 'en' ? '✓ Copied' : '✓ 已复制';
-  setTimeout(() => { this.innerHTML = old; }, 1600);
-});
-
-setLang((() => { try { return localStorage.getItem('ha_lang') || 'zh'; } catch(e){ return 'zh'; } })());
+  find.addEventListener("input", render);
+  new MutationObserver(render).observe(d, { attributes: true, attributeFilter: ["data-lang"] });
+  document.getElementById("copy").addEventListener("click", function () {
+    var b = this, old = b.innerHTML;
+    navigator.clipboard.writeText("https://houdini-agent.com/download/HoudiniAgent-Setup.exe").then(function () {
+      b.textContent = d.dataset.lang === "en" ? "Copied" : "已复制";
+      setTimeout(function () { b.innerHTML = old; }, 1500);
+    }, function () {});
+  });
+  render();
+})();
 </script>
 </body>
 </html>

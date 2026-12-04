@@ -57,6 +57,9 @@ export function Transcript() {
     if (import.meta.env.DEV && mockMode && /mock=transcript/.test(location.search)) {
       import("../../dev/mock-transcript").then((m) => useApp.setState({ rows: m.mockRows }));
     }
+    // 开发：?demo=<名字> 时载入官网宣传视频用的脚本化演示（tools/record_promo.py 录屏）
+    const demo = import.meta.env.DEV && mockMode ? new URLSearchParams(location.search).get("demo") : null;
+    if (demo) import("../../dev/demo-player").then((m) => m.installDemo(demo));
   }, []);
 
   // 内容尺寸变化（流式增长、图片加载、展开折叠）→ 贴底时跟随

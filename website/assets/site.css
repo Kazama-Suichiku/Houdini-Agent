@@ -1,0 +1,118 @@
+/* houdini-agent.com 全站共用：配色、字体、顶栏、按钮、页脚。主页 / 下载页 / 帮助中心都引用这一份。
+   主题：localStorage ha_theme = light | dark（默认跟随系统）；语言：ha_lang = zh | en。 */
+@font-face{font-family:"Fraunces";src:url("/assets/fonts/Fraunces.ttf") format("truetype");font-weight:300 700;font-display:swap}
+@font-face{font-family:"HA Serif SC";src:url("/assets/fonts/NotoSerifSC-sub.woff2") format("woff2");font-weight:400;font-display:swap}
+
+:root{
+  --bg:#faf9f5; --bg-2:#f2f0e8; --bg-3:#e9e6dc; --card:#ffffff;
+  --ink:#151513; --ink-2:#3c3b37; --mute:#6f6d66; --faint:#9a978e;
+  --line:#e6e3d8; --line-2:#d6d2c4;
+  --accent:#e0702e; --accent-ink:#ffffff; --accent-soft:rgba(224,112,46,.10);
+  --btn:#151513; --btn-ink:#faf9f5;
+  --shadow:0 1px 2px rgba(20,18,12,.05),0 10px 30px -12px rgba(20,18,12,.16);
+  --code:#efece3;
+  --serif:"Fraunces","HA Serif SC","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"SFMono-Regular",monospace;
+  --radius:18px; --wrap:1200px;
+  color-scheme:light;
+}
+html[data-theme="dark"]{
+  --bg:#191915; --bg-2:#20201b; --bg-3:#2a2a24; --card:#232320;
+  --ink:#f2f0e8; --ink-2:#d2cfc4; --mute:#a19e94; --faint:#77756c;
+  --line:#33322c; --line-2:#45443c;
+  --accent:#ee8a48; --accent-ink:#191915; --accent-soft:rgba(238,138,72,.14);
+  --btn:#f2f0e8; --btn-ink:#191915;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -14px rgba(0,0,0,.6);
+  --code:#2a2a24;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased}
+img,video{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+::selection{background:var(--accent);color:var(--accent-ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+/* 双语：<span lang="zh">…</span><span lang="en">…</span> 按 html[data-lang] 只显示一种 */
+html[data-lang="en"] [lang="zh"], html:not([data-lang="en"]) [lang="en"]{display:none !important}
+
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 32px}
+.serif{font-family:var(--serif);font-weight:400;letter-spacing:-.01em}
+.eyebrow{font-size:14px;color:var(--mute);letter-spacing:.02em}
+.mono{font-family:var(--mono)}
+
+/* ---------- 顶栏 ---------- */
+.top{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid transparent;transition:border-color .2s}
+.top.is-scrolled{border-bottom-color:var(--line)}
+.top-in{display:flex;align-items:center;gap:28px;height:68px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--serif);font-size:21px;font-weight:500;letter-spacing:-.01em;white-space:nowrap}
+.brand svg{width:26px;height:26px;color:var(--accent);flex-shrink:0}
+.nav{display:flex;gap:4px}
+.nav a{white-space:nowrap;padding:8px 12px;border-radius:999px;font-size:15px;color:var(--ink-2)}
+.nav a:hover,.nav a.is-on{background:var(--bg-2);color:var(--ink)}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.icon-btn{width:38px;height:38px;border-radius:999px;display:grid;place-items:center;color:var(--ink-2)}
+.icon-btn:hover{background:var(--bg-2);color:var(--ink)}
+.icon-btn svg{width:18px;height:18px}
+.lang-btn{display:grid;place-items:center;height:38px;padding:0 12px;border-radius:999px;font-size:14px;color:var(--ink-2)}
+.lang-btn:hover{background:var(--bg-2);color:var(--ink)}
+.menu-btn{display:none}
+
+/* ---------- 按钮 ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 20px;border-radius:12px;font-size:15.5px;font-weight:500;white-space:nowrap;transition:transform .15s,background .15s,border-color .15s}
+.btn svg{width:18px;height:18px}
+.btn-dark{background:var(--btn);color:var(--btn-ink)}
+.btn-dark:hover{transform:translateY(-1px)}
+.btn-line{border:1px solid var(--line-2);background:var(--card);color:var(--ink)}
+.btn-line:hover{border-color:var(--ink-2)}
+.btn-sm{height:38px;padding:0 15px;border-radius:10px;font-size:14.5px}
+.btn-note{font-size:13.5px;color:var(--mute)}
+
+/* ---------- 区块 ---------- */
+section{position:relative}
+.sec{padding:120px 0}
+.sec-alt{background:var(--bg-2)}
+.sec-head{max-width:760px;margin:0 auto 56px;text-align:center}
+.sec-head h2{font-size:clamp(34px,4.4vw,54px);line-height:1.12}
+.sec-head p{margin-top:18px;font-size:18px;color:var(--ink-2)}
+
+/* 视频 / 图片框 */
+.frame{position:relative;border-radius:var(--radius);overflow:hidden;background:var(--bg-3);box-shadow:var(--shadow);border:1px solid var(--line)}
+.frame video,.frame img{width:100%;height:auto}
+.frame-cap{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px;color:var(--mute)}
+.frame-cap::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.play-toggle{position:absolute;right:14px;bottom:14px;width:36px;height:36px;border-radius:999px;display:grid;place-items:center;background:rgba(20,20,18,.55);color:#fff;backdrop-filter:blur(6px);opacity:0;transition:opacity .2s}
+.frame:hover .play-toggle,.play-toggle:focus-visible{opacity:1}
+.play-toggle svg{width:15px;height:15px}
+
+/* ---------- 页脚 ---------- */
+.foot{border-top:1px solid var(--line);padding:64px 0 48px;font-size:14.5px;color:var(--mute)}
+.foot-grid{display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:40px}
+.foot h4{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:14px}
+.foot li{list-style:none;margin:8px 0}
+.foot a:hover{color:var(--ink)}
+.foot-brand p{margin-top:14px;max-width:300px}
+.foot-bottom{display:flex;justify-content:space-between;gap:16px;margin-top:56px;padding-top:24px;border-top:1px solid var(--line);font-size:13px}
+
+@media (max-width:1080px){
+  .nav{display:none;position:absolute;left:0;right:0;top:68px;flex-direction:column;padding:12px 20px 18px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .nav.is-open{display:flex}
+  .menu-btn{display:grid}
+}
+@media (max-width:900px){
+  .wrap{padding:0 20px}
+  .top-right .btn{display:none}
+  .sec{padding:80px 0}
+  .foot-grid{grid-template-columns:1fr 1fr}
+  .foot-bottom{flex-direction:column}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important;scroll-behavior:auto !important}}
+
+/* 主题按钮：浅色显示月亮，深色显示太阳 */
+.i-sun{display:none}
+html[data-theme="dark"] .i-sun{display:block}
+html[data-theme="dark"] .i-moon{display:none}

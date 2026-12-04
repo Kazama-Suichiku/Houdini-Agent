@@ -240,6 +240,8 @@ const handlers: Record<string, (args: any[]) => any> = {
     if (m) sig("prefillComposer", m.text);
   },
   send: ([t]) => {
+    const demo = import.meta.env.DEV ? (window as any).__demoSend : null;
+    if (demo) return demo(String(t));
     if (ctl().running) { steers.push({ id: mid(), text: String(t) }); sig("queueChanged"); return true; }
     const s = sessions[active];
     if (s.title === "新对话") s.title = String(t).slice(0, 14);
@@ -308,6 +310,20 @@ const handlers: Record<string, (args: any[]) => any> = {
   triggerVoiceDictation: () => toast("（mock）Win+H"),
   pasteImage: () => toast("剪贴板中没有图片"),
 };
+
+/** 宣传视频演示（dev/demo-player.ts）：清掉排队 / 引导消息，新开一个会话放在最前 */
+export function demoReset(title: string) {
+  queued = [];
+  steers = [];
+  runs.forEach((h) => clearTimeout(h));
+  runs.clear();
+  unread.clear();
+  sessions = sessions.filter((s) => s.id !== "f7" && s.id !== "g8");
+  sessions.unshift({ id: "demo", title, updated: now(), pinned: false, parent_id: "" });
+  active = 0;
+  sig("queueChanged");
+  sig("sessionsChanged");
+}
 
 export function hasShellMock(method: string) {
   return method in handlers;

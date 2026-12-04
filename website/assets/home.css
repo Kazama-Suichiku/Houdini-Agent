@@ -1,0 +1,147 @@
+/* 首页专用样式（依赖 site.css 的变量） */
+
+/* ---------- 首屏 ---------- */
+.hero{position:relative;overflow:hidden;min-height:min(780px,92vh);display:flex;align-items:center;padding:80px 0 90px}
+.hero-in{position:relative;z-index:2;text-align:center;max-width:1000px}
+.hero h1{font-size:clamp(46px,7.2vw,96px);line-height:1.02;letter-spacing:-.025em}
+html[data-lang="zh"] .hero h1{letter-spacing:-.01em;line-height:1.12}
+.hero-sub{margin:28px auto 0;max-width:640px;font-size:19px;line-height:1.7;color:var(--ink-2)}
+.hero-cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:36px}
+.hero-note{margin-top:18px}
+.hero-note b{font-weight:500;color:var(--ink-2)}
+
+.tiles{position:absolute;inset:0;z-index:1;pointer-events:none}
+.tile{position:absolute;left:var(--x);top:var(--y);width:calc(188px * var(--s,1));transform:translate(-50%,-50%);
+  background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 6px 8px;box-shadow:var(--shadow);
+  animation:drift 9s ease-in-out var(--d) infinite alternate}
+.tile img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:9px;background:var(--bg-3)}
+.tile figcaption{font-size:12px;color:var(--mute);padding:6px 4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono)}
+html[data-lang="zh"] .tile figcaption span[lang="zh"]{font-family:var(--sans)}
+@keyframes drift{from{transform:translate(-50%,-50%) translateY(-6px) rotate(-.6deg)}to{transform:translate(-50%,-50%) translateY(6px) rotate(.6deg)}}
+.hero::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(ellipse 46% 60% at 50% 50%,var(--bg) 52%,transparent 100%)}
+
+/* ---------- 主演示 ---------- */
+.demo-main{margin-top:-20px;max-width:1080px}
+.demo-main .frame{border-radius:22px}
+
+/* ---------- 用例页签 ---------- */
+.tab-list{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:40px}
+.tab-list button,.layer-list button,.feat-nav button{border-radius:999px;transition:background .15s,color .15s,border-color .15s}
+.tab-list button{padding:10px 20px;font-size:15.5px;color:var(--ink-2);border:1px solid var(--line-2)}
+.tab-list button:hover{border-color:var(--ink-2);color:var(--ink)}
+.tab-list button.is-on{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+.tab-panel{display:none;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:48px;align-items:center}
+.tab-panel.is-on{display:grid;animation:fade .35s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.tp-text h3{font-size:32px;line-height:1.2}
+.tp-text p{margin-top:16px;color:var(--ink-2);font-size:16.5px}
+.prompt{margin-top:22px;padding:14px 18px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:15px;color:var(--ink)}
+.chain{list-style:none;display:flex;flex-wrap:wrap;gap:6px 4px;margin-top:18px;font-family:var(--mono);font-size:12.5px;color:var(--mute)}
+.chain li{display:flex;align-items:center;gap:4px}
+.chain li:not(:last-child)::after{content:"→";color:var(--faint);margin-left:2px}
+.chain li{padding:0}
+.fine{margin-top:36px;text-align:center;font-size:13px;color:var(--faint)}
+
+/* ---------- 节点网络 ---------- */
+.pipeline{display:grid;grid-template-columns:1fr 28px 1fr 28px 1fr 28px 1fr;align-items:stretch;margin-bottom:22px}
+.pipeline i{align-self:center;height:2px;background:var(--line-2);position:relative}
+.pipeline i::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left-color:var(--line-2);border-right:0}
+.pipeline button{text-align:left;padding:14px 16px;border-radius:14px;border:1px solid var(--line-2);background:var(--card);display:flex;flex-direction:column;gap:2px;transition:border-color .15s,box-shadow .15s}
+.pipeline button b{font-family:var(--mono);font-size:13.5px;font-weight:600}
+.pipeline button span{font-size:13.5px;color:var(--mute)}
+.pipeline button:hover{border-color:var(--ink-2)}
+.pipeline button.is-on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.stage-view{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px;align-items:center}
+.frame-dark{background:#1d1e21;border-color:var(--line)}
+.stage-text h3{font-size:22px;font-weight:600}
+.chain-inline{margin-top:12px;font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--accent);word-break:break-word}
+.stage-text p:last-child{margin-top:14px;color:var(--ink-2)}
+.sub-title{font-size:30px;text-align:center;margin:96px 0 28px}
+.layers{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;align-items:start}
+.layer-list{display:flex;flex-direction:column;gap:6px}
+.layer-list button{text-align:left;padding:11px 16px;font-family:var(--mono);font-size:13.5px;color:var(--ink-2);border:1px solid transparent;display:flex;align-items:center;gap:10px}
+.layer-list button::before{content:"";width:9px;height:9px;border-radius:3px;border:1.5px solid var(--faint)}
+.layer-list button:hover{background:var(--bg-3)}
+.layer-list button.is-on{background:var(--card);border-color:var(--line-2);color:var(--ink)}
+.layer-list button.is-on::before{background:#4fa3ff;border-color:#4fa3ff}
+.layer-list .is-merge{margin-top:10px}
+.layer-view{position:relative}
+.layer-view img{transition:opacity .25s}
+.flag{position:absolute;left:14px;top:14px;padding:5px 10px;border-radius:8px;background:rgba(20,22,26,.72);color:#e8e8ea;font-family:var(--mono);font-size:12px;backdrop-filter:blur(6px)}
+.flag::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:#4fa3ff;margin-right:8px;vertical-align:0}
+.net-video{margin-top:96px}
+
+/* ---------- 工作规则 ---------- */
+.rules{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;counter-reset:r}
+.rules li{counter-increment:r;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:26px 24px 22px;display:flex;flex-direction:column}
+.rules li::before{content:counter(r,decimal-leading-zero);font-family:var(--mono);font-size:12.5px;color:var(--accent);margin-bottom:14px}
+.rules b{font-family:var(--serif);font-weight:500;font-size:21px}
+.rules p{margin:10px 0 18px;color:var(--ink-2);font-size:15px;flex:1}
+.rules code{font-family:var(--mono);font-size:12px;color:var(--mute);background:var(--code);padding:7px 10px;border-radius:8px;line-height:1.6}
+
+/* ---------- 全部功能 ---------- */
+.feat{display:grid;grid-template-columns:240px minmax(0,1fr);gap:48px}
+.feat-nav{display:flex;flex-direction:column;gap:4px}
+.feat-nav button{text-align:left;padding:12px 18px;font-size:17px;color:var(--mute)}
+.feat-nav button:hover{color:var(--ink)}
+.feat-nav button.is-on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.feat-grid{display:none;grid-template-columns:1fr 1fr;gap:14px}
+.feat-grid.is-on{display:grid;animation:fade .3s ease}
+.feat-grid a{display:flex;flex-direction:column;gap:6px;padding:22px 22px 20px;border-radius:16px;background:var(--card);border:1px solid var(--line);color:var(--ink-2);font-size:15px;transition:border-color .15s,transform .15s}
+.feat-grid a b{color:var(--ink);font-size:16.5px;font-weight:600}
+.feat-grid a b::after{content:" →";color:var(--faint);font-weight:400;transition:color .15s}
+.feat-grid a:hover{border-color:var(--line-2);transform:translateY(-1px)}
+.feat-grid a:hover b::after{color:var(--accent)}
+
+/* ---------- 最新版本 ---------- */
+.latest{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:56px;align-items:start}
+.latest h2{font-size:clamp(32px,3.6vw,44px);line-height:1.15;margin-top:8px}
+.badge{display:inline-block;margin-top:16px;padding:4px 12px;border-radius:999px;border:1px solid var(--line-2);font-size:13px;color:var(--ink-2)}
+.latest-body ul{list-style:none;display:flex;flex-direction:column;gap:14px}
+.latest-body li{display:grid;grid-template-columns:84px 1fr;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--line);color:var(--ink-2)}
+.latest-body li em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--mute);padding-top:3px}
+.latest-body li em.k-added{color:#2f9d62}
+.latest-body li em.k-improved{color:var(--accent)}
+.latest-body li em.k-fixed{color:#4f86d9}
+.link-arrow{display:inline-block;margin-top:22px;font-weight:500;border-bottom:1px solid var(--line-2);padding-bottom:2px}
+.link-arrow:hover{border-color:var(--ink)}
+
+/* ---------- 常见问题 ---------- */
+.faq-wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:56px}
+.faq-wrap h2{font-size:clamp(34px,4vw,50px);line-height:1.1}
+.faq details{border-bottom:1px solid var(--line-2)}
+.faq summary{list-style:none;cursor:pointer;padding:22px 40px 22px 0;font-size:18px;font-weight:500;position:relative}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"";position:absolute;right:6px;top:50%;width:10px;height:10px;border-right:1.6px solid var(--mute);border-bottom:1.6px solid var(--mute);transform:translateY(-70%) rotate(45deg);transition:transform .2s}
+.faq details[open] summary::after{transform:translateY(-30%) rotate(-135deg)}
+.faq details p{padding:0 40px 24px 0;color:var(--ink-2)}
+
+/* ---------- 结尾 ---------- */
+.cta{text-align:center}
+.cta h2{font-size:clamp(40px,5.6vw,72px);line-height:1.08}
+
+@media (max-width:1100px){
+  .tile:nth-child(n+7){display:none}
+  .tile{width:calc(150px * var(--s,1))}
+}
+@media (max-width:900px){
+  .hero{min-height:0;padding:56px 0 64px}
+  .tiles,.hero::after{display:none}
+  .hero-sub{font-size:17px}
+  .demo-main{margin-top:0}
+  .tab-panel{grid-template-columns:1fr;gap:28px}
+  .tab-panel .frame{order:-1}
+  .pipeline{grid-template-columns:1fr 1fr;gap:10px}
+  .pipeline i{display:none}
+  .stage-view,.layers,.feat,.latest,.faq-wrap{grid-template-columns:1fr;gap:24px}
+  .layer-list{flex-direction:row;flex-wrap:wrap}
+  .layer-list .is-merge{margin-top:0}
+  .rules{grid-template-columns:1fr}
+  .feat-nav{flex-direction:row;flex-wrap:wrap}
+  .feat-nav button{font-size:15px;padding:9px 14px}
+  .feat-grid{grid-template-columns:1fr}
+  .sub-title{margin-top:64px}
+  .net-video{margin-top:64px}
+}
+@media (min-width:901px) and (max-width:1100px){.rules{grid-template-columns:1fr 1fr}}

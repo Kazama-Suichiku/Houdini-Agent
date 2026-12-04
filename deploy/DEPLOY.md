@@ -1,7 +1,7 @@
 # Houdini Agent 主页 — 腾讯云轻量服务器部署指南
 
 环境：Tencent 轻量应用服务器 · Ubuntu 22.04/24.04 · 新加坡（免备案）
-站点：纯静态（`website/index.html` + `assets/`，约 184 KB），已预留 `/api` 反代给将来的后端。
+站点：纯静态（`website/`：首页 `index.html`、`downloads/`、帮助中心 `help/`、共用的 `assets/`），已预留 `/api` 反代给将来的后端。
 
 你已经有的：服务器、域名、SSL 证书、DNS 解析。下面把它们接起来。
 
@@ -100,7 +100,7 @@ sudo chown -R www-data:www-data /var/www/houdini-agent
 传完目录应是：
 ```
 /var/www/houdini-agent/index.html
-/var/www/houdini-agent/assets/ui-main.png
+/var/www/houdini-agent/assets/site.css
 ```
 
 ---
@@ -172,7 +172,7 @@ python deploy/upload_installer_cos.py "dist_installer/HoudiniAgent-Setup-2.0.0.e
 
 ### 把主页下载按钮切到 CDN
 
-把上一步打印的 URL 填进 `website/index.html` 顶部脚本里的这一行（**全站只改这一处**），再重新部署网页即可：
+把上一步打印的 URL 填进 `website/assets/site.js` 顶部的这一行（**全站只改这一处**），再重新部署网页即可：
 ```js
 window.HA_DOWNLOAD_URL = "https://dl.houdini-agent.com/download/HoudiniAgent-Setup.exe";
 ```

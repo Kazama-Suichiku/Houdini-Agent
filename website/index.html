@@ -1,2048 +1,316 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="zh-CN" data-title-en="Houdini Agent — an AI assistant that works inside SideFX Houdini">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Houdini Agent v2.1.8 — The Procedural AI Workstation for SideFX Houdini</title>
-<meta name="description" content="SideFX Houdini 原生 AI 智能体：50+ 节点/VEX/Python 工具、交互式节点管线、ChatGPT/Claude 订阅直连与 Codex 生图、Meshy 3D 生成与角色绑定动画。" />
-<link rel="canonical" href="https://houdini-agent.com/" />
-<meta name="theme-color" content="#060608" />
-<meta property="og:type" content="website" />
-<meta property="og:url" content="https://houdini-agent.com/" />
-<meta property="og:title" content="Houdini Agent — The Procedural AI Workstation for SideFX Houdini" />
-<meta property="og:description" content="SideFX Houdini 原生 AI 智能体：50+ 节点/VEX/Python 工具、交互式节点管线、ChatGPT/Claude 订阅直连与 Codex 生图、Meshy 3D 生成与角色绑定动画。" />
-<meta property="og:image" content="https://houdini-agent.com/assets/ui-main.png" />
-<meta property="og:locale" content="zh_CN" />
-<meta property="og:locale:alternate" content="en_US" />
-<meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Houdini Agent — The Procedural AI Workstation for SideFX Houdini" />
-<meta name="twitter:description" content="Autonomous procedural AI agent for SideFX Houdini — 50+ tools, VEX/Python, ChatGPT/Claude subscriptions, Codex image gen &amp; Meshy 3D." />
-<meta name="twitter:image" content="https://houdini-agent.com/assets/ui-main.png" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23efe8d8'/%3E%3Cpath%20d='M16%206L26%2016L16%2026L6%2016Z'%20fill='%23070709'/%3E%3C/svg%3E" />
-<style>
-/* ---- Self-hosted fonts (zero external CDN; instant in CN & offline) ---- */
-@font-face{font-family:'Fraunces';src:url('assets/fonts/Fraunces.ttf') format('truetype');font-weight:300 700;font-style:normal;font-display:swap}
-@font-face{font-family:'Fraunces';src:url('assets/fonts/Fraunces.ttf') format('truetype');font-weight:300 700;font-style:italic;font-display:swap}
-@font-face{font-family:'Newsreader';src:url('assets/fonts/Newsreader.ttf') format('truetype');font-weight:300 600;font-style:normal;font-display:swap}
-@font-face{font-family:'Space Mono';src:url('assets/fonts/SpaceMono-Regular.ttf') format('truetype');font-weight:400 700;font-style:normal;font-display:swap}
-
-/* ============================================================
-   4-THEME PROCEDURAL WORKSTATION PALETTE (mirrors QML Theme)
-   ============================================================ */
-:root, [data-theme="noir"]{
-  --bg:#060608; --bg2:#0b0c10; --surface:#101116; --surface2:#171920; --code-bg:#050608;
-  --glass:rgba(14,15,20,.68); --glass-hi:rgba(24,26,34,.82);
-  --text:#dbd8cf; --text-bright:#fbf9f3; --text-dim:#98948b; --text-mute:#615e57;
-  --accent:#efe7d6; --accent-ink:#070709; --accent-soft:rgba(239,231,214,.11); --accent-line:rgba(239,231,214,.34);
-  --border:rgba(255,255,255,.11); --border-soft:rgba(255,255,255,.06);
-  --halo-1:rgba(239,231,214,.12); --halo-2:rgba(116,204,244,.11); --halo-3:rgba(197,249,85,.09);
-  --ok:#a6d39c; --ok-soft:rgba(166,211,156,.14);
-  --warn:#f0b86e; --warn-soft:rgba(240,184,110,.16);
-  --codex:#74ccf4; --codex-soft:rgba(116,204,244,.14);
-  --meshy:#c5f955; --meshy-ink:#0a0c06; --meshy-soft:rgba(197,249,85,.14);
-  --houdini-blue:#4da6ff; --houdini-yellow:#f2c94c;
-  --grid-dot:rgba(255,255,255,.06);
-  --shadow:0 36px 110px -30px rgba(0,0,0,.92);
-}
-[data-theme="graphite"]{
-  --bg:#131417; --bg2:#191b1f; --surface:#202328; --surface2:#292c33; --code-bg:#0e1013;
-  --glass:rgba(26,28,33,.74); --glass-hi:rgba(38,41,48,.88);
-  --text:#e1dfd8; --text-bright:#fffdf7; --text-dim:#a39f97; --text-mute:#726f68;
-  --accent:#e5b889; --accent-ink:#141210; --accent-soft:rgba(229,184,137,.14); --accent-line:rgba(229,184,137,.40);
-  --halo-1:rgba(229,184,137,.14); --halo-2:rgba(116,204,244,.10); --halo-3:rgba(197,249,85,.08);
-  --border:rgba(255,255,255,.12); --border-soft:rgba(255,255,255,.07);
-}
-[data-theme="midnight"]{
-  --bg:#060913; --bg2:#0a1020; --surface:#0f172b; --surface2:#16223d; --code-bg:#050811;
-  --glass:rgba(11,18,36,.74); --glass-hi:rgba(20,31,58,.86);
-  --text:#d5e0f2; --text-bright:#f5f9ff; --text-dim:#8b9dba; --text-mute:#566785;
-  --accent:#9fd0f5; --accent-ink:#050914; --accent-soft:rgba(159,208,245,.14); --accent-line:rgba(159,208,245,.42);
-  --halo-1:rgba(116,204,244,.18); --halo-2:rgba(167,139,250,.13); --halo-3:rgba(197,249,85,.09);
-  --border:rgba(170,204,255,.14); --border-soft:rgba(170,204,255,.07);
-}
-[data-theme="day"]{
-  --bg:#f2efe8; --bg2:#e9e4da; --surface:#faf7f1; --surface2:#e1dbd0; --code-bg:#141519;
-  --glass:rgba(250,247,241,.78); --glass-hi:rgba(255,253,249,.92);
-  --text:#2b2925; --text-bright:#11100e; --text-dim:#5e5a52; --text-mute:#868075;
-  --accent:#1a1815; --accent-ink:#faf7f1; --accent-soft:rgba(26,24,21,.08); --accent-line:rgba(26,24,21,.30);
-  --border:rgba(20,18,15,.13); --border-soft:rgba(20,18,15,.07);
-  --halo-1:rgba(26,24,21,.06); --halo-2:rgba(24,119,165,.09); --halo-3:rgba(90,132,0,.08);
-  --ok:#2e6b29; --ok-soft:rgba(46,107,41,.11);
-  --warn:#9d5c0d; --warn-soft:rgba(157,92,13,.12);
-  --codex:#156d96; --codex-soft:rgba(21,109,150,.11);
-  --meshy:#557d00; --meshy-ink:#ffffff; --meshy-soft:rgba(85,125,0,.11);
-  --houdini-blue:#1769cc; --houdini-yellow:#b88200;
-  --grid-dot:rgba(20,18,15,.07);
-  --shadow:0 28px 80px -28px rgba(20,18,15,.18);
-}
-
-:root{
-  --display:"Fraunces","Noto Serif SC","Songti SC",serif;
-  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
-  --mono:"Space Mono","Consolas","Noto Sans SC",monospace;
-  --maxw:1280px;
-}
-
-*{margin:0;padding:0;box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:96px}
-body{
-  background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15.5px;line-height:1.68;
-  -webkit-font-smoothing:antialiased;overflow-x:hidden;
-  transition:background .35s ease, color .35s ease;
-}
-body[data-lang="zh"] .en{display:none!important}
-body[data-lang="en"] .zh{display:none!important}
-a{color:inherit;text-decoration:none}
-button{font:inherit;color:inherit}
-::selection{background:var(--accent);color:var(--accent-ink)}
-*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
-::-webkit-scrollbar{width:6px;height:6px}
-::-webkit-scrollbar-track{background:transparent}
-::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
-::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.28)}
-[data-theme="day"] *{scrollbar-color:rgba(20,18,15,.22) transparent}
-[data-theme="day"] ::-webkit-scrollbar-thumb{background:rgba(20,18,15,.22)}
-
-/* Subtle film grain + ambient studio glows */
-body::before{
-  content:"";position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.03;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-.ambient{
-  position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;
-}
-.ambient i{
-  position:absolute;border-radius:50%;filter:blur(110px);opacity:.9;
-  transition:transform .8s cubic-bezier(.2,.8,.2,1);
-}
-.ambient .a1{width:580px;height:580px;top:-180px;left:12%;background:var(--halo-2)}
-.ambient .a2{width:520px;height:520px;top:15%;right:6%;background:var(--halo-1)}
-.ambient .a3{width:460px;height:460px;bottom:-160px;left:42%;background:var(--halo-3)}
-
-#progress{
-  position:fixed;top:0;left:0;height:2px;width:0;z-index:120;
-  background:linear-gradient(90deg, var(--codex), var(--accent), var(--meshy));
-}
-
-.wrap{max-width:var(--maxw);margin:0 auto;padding:0 28px;position:relative;z-index:2}
-
-/* ============================================================ FLOATING GLASS DOCK NAVBAR */
-.nav-shell{
-  position:fixed;top:16px;left:0;right:0;z-index:80;pointer-events:none;padding:0 20px;
-}
-header.nav{
-  pointer-events:auto;max-width:1160px;margin:0 auto;
-  display:flex;align-items:center;gap:12px;padding:9px 14px 9px 16px;
-  border-radius:999px;border:1px solid var(--border);
-  background:var(--glass);backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);
-  box-shadow:0 16px 44px -18px rgba(0,0,0,.65);
-  transition:border-color .25s, background .25s, transform .25s;
-}
-header.nav:hover{border-color:var(--accent-line)}
-.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
-.brand-mark{
-  width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
-  background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:700;
-  box-shadow:0 0 20px var(--halo-1);
-}
-.brand-name{font-family:var(--display);font-weight:500;font-size:17px;color:var(--text-bright);letter-spacing:-.015em}
-.live-tag{
-  font-family:var(--mono);font-size:10px;padding:2px 8px;border-radius:99px;
-  background:var(--ok-soft);color:var(--ok);border:1px solid color-mix(in srgb, var(--ok) 35%, transparent);
-  display:inline-flex;align-items:center;gap:5px;
-}
-.live-tag::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--ok)}
-
-.nav-links{display:flex;gap:4px;align-items:center}
-.nav-links a{
-  font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;
-  color:var(--text-dim);padding:6px 11px;border-radius:99px;transition:.2s;
-}
-.nav-links a:hover,.nav-links a.active{color:var(--text-bright);background:var(--accent-soft)}
-
-.cmd-btn{
-  display:inline-flex;align-items:center;gap:8px;padding:6px 11px;border-radius:99px;
-  border:1px solid var(--border);background:var(--surface);color:var(--text-dim);cursor:pointer;
-  font-family:var(--mono);font-size:11px;transition:.2s;
-}
-.cmd-btn:hover{border-color:var(--accent-line);color:var(--text-bright);background:var(--surface2)}
-.cmd-btn kbd{
-  font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:4px;
-  background:var(--bg2);border:1px solid var(--border);color:var(--accent);
-}
-
-.theme-sw{
-  display:inline-flex;align-items:center;gap:4px;padding:4px 6px;border-radius:99px;
-  border:1px solid var(--border);background:var(--surface);
-}
-.tsw{width:13px;height:13px;border-radius:50%;border:1.5px solid transparent;cursor:pointer;transition:.18s}
-.tsw:hover{transform:scale(1.2)}
-.tsw.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--bg)}
-.tsw[data-t="noir"]{background:#0d0d10}
-.tsw[data-t="graphite"]{background:#34373e}
-.tsw[data-t="midnight"]{background:#19315e}
-.tsw[data-t="day"]{background:#eee8dc}
-
-.nav-btn{
-  font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;
-  padding:7px 14px;border-radius:99px;border:1px solid var(--border);
-  background:transparent;color:var(--text-dim);cursor:pointer;transition:.2s;white-space:nowrap;
-}
-.nav-btn:hover{border-color:var(--accent-line);color:var(--text-bright)}
-.nav-btn.solid{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
-.nav-btn.solid:hover{filter:brightness(1.08);transform:translateY(-1px)}
-
-@media(max-width:980px){
-  .nav-links,.live-tag{display:none}
-}
-@media(max-width:560px){
-  .cmd-btn span.txt{display:none}
-  .wrap{padding:0 18px}
-}
-
-/* ============================================================ ACT I: 100VH 3D CINEMA HERO */
-.hero{
-  position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;
-  padding:116px 0 42px;overflow:hidden;
-  border-bottom:1px solid var(--border-soft);
-}
-#universeCanvas{
-  position:absolute;inset:0;width:100%;height:100%;z-index:1;cursor:grab;
-}
-#universeCanvas:active{cursor:grabbing}
-
-/* Viewport corner telemetry HUD (Houdini camera feel) */
-.hud-corner{
-  position:absolute;z-index:3;pointer-events:none;
-  font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;
-  color:var(--text-mute);display:flex;flex-direction:column;gap:4px;
-}
-.hud-tl{top:94px;left:28px}
-.hud-tr{top:94px;right:28px;text-align:right}
-.hud-corner b{color:var(--accent);font-weight:400}
-@media(max-width:760px){.hud-corner{display:none}}
-
-.hero-content{
-  position:relative;z-index:4;pointer-events:none;
-  max-width:920px;margin:0 auto;text-align:center;padding:0 20px;
-}
-.hero-content a,.hero-content button{pointer-events:auto}
-
-.hero-eyebrow{
-  display:inline-flex;align-items:center;gap:10px;padding:6px 15px;border-radius:99px;
-  border:1px solid var(--border);background:var(--glass);backdrop-filter:blur(14px);
-  font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--text-dim);margin-bottom:26px;
-}
-.hero-eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--codex);box-shadow:0 0 12px var(--codex)}
-.hero-eyebrow b{color:var(--text-bright)}
-
-.hero h1{
-  font-family:var(--display);font-weight:300;
-  font-size:clamp(44px, 7vw, 92px);line-height:1.01;letter-spacing:-.03em;
-  color:var(--text-bright);margin-bottom:24px;
-  text-shadow:0 16px 60px rgba(0,0,0,.45);
-}
-.hero h1 em{
-  font-style:italic;font-weight:400;
-  background:linear-gradient(120deg, var(--accent) 10%, var(--codex) 55%, var(--meshy) 100%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-}
-.hero .lede{
-  font-size:clamp(16px, 1.85vw, 20px);line-height:1.68;color:var(--text-dim);
-  max-width:690px;margin:0 auto 34px;
-  text-shadow:0 2px 24px var(--bg);
-}
-.hero .lede strong{color:var(--text-bright);font-weight:600}
-
-.hero-cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:36px}
-.btn{
-  font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;
-  padding:13px 24px;border-radius:999px;border:1px solid var(--border);
-  background:var(--glass);backdrop-filter:blur(14px);color:var(--text-bright);
-  cursor:pointer;transition:.22s cubic-bezier(.2,.8,.2,1);
-  display:inline-flex;align-items:center;gap:9px;white-space:nowrap;
-}
-.btn:hover{border-color:var(--accent-line);transform:translateY(-2px);background:var(--glass-hi)}
-.btn.solid{
-  background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;
-  box-shadow:0 14px 40px -12px var(--halo-1);
-}
-.btn.solid:hover{filter:brightness(1.07)}
-.btn.meshy{border-color:color-mix(in srgb, var(--meshy) 55%, transparent);color:var(--meshy);background:var(--meshy-soft)}
-
-/* Bottom 3D Morph Control Dock inside Hero */
-.morph-dock{
-  position:relative;z-index:4;margin:28px auto 0;
-  display:inline-flex;align-items:center;gap:6px;padding:6px;border-radius:999px;
-  border:1px solid var(--border);background:var(--glass);backdrop-filter:blur(20px);
-  flex-wrap:wrap;justify-content:center;
-}
-.morph-btn{
-  font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;
-  padding:8px 15px;border-radius:999px;border:1px solid transparent;
-  background:transparent;color:var(--text-dim);cursor:pointer;transition:.22s;
-  display:inline-flex;align-items:center;gap:7px;
-}
-.morph-btn:hover{color:var(--text-bright);background:var(--accent-soft)}
-.morph-btn.active{
-  background:var(--accent);color:var(--accent-ink);font-weight:700;
-}
-.morph-hint{
-  margin-top:14px;font-family:var(--mono);font-size:11px;color:var(--text-mute);letter-spacing:.06em;
-  position:relative;z-index:4;text-align:center;
-}
-
-/* ============================================================ SECTION SYSTEM */
-section.band{padding:108px 0;position:relative;z-index:2}
-section.band.alt{background:color-mix(in srgb, var(--bg2) 82%, transparent);border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft)}
-.sec-head{margin-bottom:44px;max-width:740px}
-.kicker{
-  display:inline-flex;align-items:center;gap:10px;
-  font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;
-  color:var(--accent);margin-bottom:14px;
-}
-.kicker::before{content:"";width:28px;height:1px;background:var(--accent-line)}
-.sec-head h2{
-  font-family:var(--display);font-weight:300;font-size:clamp(32px, 4.4vw, 54px);
-  line-height:1.06;letter-spacing:-.025em;color:var(--text-bright);
-}
-.sec-head h2 em{font-style:italic;color:var(--accent);font-weight:400}
-.sec-head p{margin-top:14px;font-size:16.5px;color:var(--text-dim);line-height:1.68}
-
-/* ============================================================ ACT II: DRAGGABLE HOUDINI NODE-PATCHBAY */
-.patchbay{
-  display:grid;grid-template-columns:1.22fr .78fr;gap:0;
-  border:1px solid var(--border);border-radius:20px;overflow:hidden;
-  background:var(--bg2);box-shadow:var(--shadow);min-height:620px;
-}
-@media(max-width:1020px){.patchbay{grid-template-columns:1fr}}
-
-.pb-left{display:flex;flex-direction:column;border-right:1px solid var(--border)}
-@media(max-width:1020px){.pb-left{border-right:none;border-bottom:1px solid var(--border)}}
-
-.pb-topbar{
-  display:flex;align-items:center;gap:10px;padding:12px 16px;
-  background:var(--surface);border-bottom:1px solid var(--border-soft);
-  font-family:var(--mono);font-size:11px;color:var(--text-dim);flex-wrap:wrap;
-}
-.pb-lights{display:flex;gap:5px}
-.pb-lights span{width:9px;height:9px;border-radius:50%;background:var(--border)}
-.pb-pill{
-  padding:3px 9px;border-radius:99px;font-size:10px;
-  border:1px solid var(--border);background:var(--bg2);color:var(--text-dim);
-}
-.pb-pill.ok{color:var(--ok);border-color:color-mix(in srgb, var(--ok) 40%, transparent);background:var(--ok-soft)}
-.pb-pill.action{cursor:pointer;color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
-.pb-pill.action:hover{filter:brightness(1.12)}
-
-/* Interactive 3D Sub-Viewport */
-.pb-viewport{
-  position:relative;height:260px;background:radial-gradient(circle at 50% 45%, var(--halo-2), transparent 68%), var(--bg);
-  border-bottom:1px solid var(--border-soft);overflow:hidden;
-}
-#pbCanvas{width:100%;height:100%;display:block}
-.pb-vp-overlay{
-  position:absolute;top:12px;left:14px;right:14px;display:flex;justify-content:space-between;
-  pointer-events:none;font-family:var(--mono);font-size:10.5px;color:var(--text-dim);
-}
-.pb-vp-badge{
-  padding:3px 9px;border-radius:4px;background:var(--glass);backdrop-filter:blur(8px);
-  border:1px solid var(--border);
-}
-.pb-vp-sliders{
-  position:absolute;bottom:10px;left:14px;right:14px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;
-  padding:7px 12px;border-radius:8px;background:var(--glass);backdrop-filter:blur(12px);
-  border:1px solid var(--border-soft);font-family:var(--mono);font-size:11px;
-}
-.pb-vp-sliders label{display:inline-flex;align-items:center;gap:7px;color:var(--text-dim)}
-.pb-vp-sliders input[type=range]{width:86px;accent-color:var(--accent);cursor:pointer}
-.pb-vp-sliders b{color:var(--text-bright);min-width:26px}
-
-/* REAL DRAGGABLE HOUDINI NETWORK GRAPH (Authentic Top-Down Flow + Port Sockets) */
-.pb-net-wrap{
-  position:relative;flex:1;min-height:336px;overflow:hidden;user-select:none;
-  background-color:var(--bg2);
-  background-image:
-    radial-gradient(var(--grid-dot) 1.1px, transparent 1.1px),
-    linear-gradient(var(--border-soft) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border-soft) 1px, transparent 1px);
-  background-size:20px 20px, 100px 100px, 100px 100px;
-}
-.pb-net-hd{
-  position:absolute;top:11px;left:16px;right:16px;z-index:5;display:flex;justify-content:space-between;align-items:center;
-  pointer-events:none;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-mute);
-}
-.pb-net-hd .legend{display:flex;gap:12px;align-items:center}
-.pb-net-hd i{display:inline-block;width:7px;height:7px;border-radius:50%;vertical-align:middle;margin-right:4px}
-#wireSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-
-/* Authentic Houdini Sleek Node Tile (Top Input Ports · Bottom Output Port · Glowing Flag Wings) */
-.hnode{
-  position:absolute;z-index:3;width:176px;height:44px;border-radius:10px;
-  border:1px solid color-mix(in srgb, var(--border) 130%, transparent);
-  background:linear-gradient(180deg, color-mix(in srgb, var(--surface2) 86%, transparent), color-mix(in srgb, var(--surface) 94%, transparent));
-  backdrop-filter:blur(10px);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 12px 26px -14px rgba(0,0,0,.85);
-  cursor:grab;transition:border-color .18s, box-shadow .18s, opacity .2s;
-  display:flex;align-items:stretch;
-}
-.hnode:hover{border-color:var(--accent-line)}
-.hnode:active{cursor:grabbing;z-index:12}
-.hnode.display-on{
-  border-color:color-mix(in srgb, var(--houdini-blue) 80%, transparent);
-  box-shadow:inset 0 1px 0 rgba(120,190,255,.22), 0 0 0 1px color-mix(in srgb, var(--houdini-blue) 45%, transparent), 0 14px 32px -12px rgba(77,166,255,.45);
-}
-.hnode.bypassed{opacity:.44;border-style:dashed}
-
-/* Top/Bottom Houdini Port Sockets */
-.hport{
-  position:absolute;width:8px;height:8px;border-radius:50%;
-  background:var(--bg2);border:1.5px solid var(--text-mute);
-  left:50%;transform:translateX(-50%);pointer-events:none;transition:.18s;
-}
-.hport.in{top:-5px}
-.hport.in-l{top:-5px;left:34%}
-.hport.in-r{top:-5px;left:66%}
-.hport.out{bottom:-5px}
-.hnode.display-on .hport{border-color:var(--houdini-blue);background:var(--houdini-blue);box-shadow:0 0 8px var(--houdini-blue)}
-.hnode.kind-codex .hport{border-color:var(--codex)}
-.hnode.kind-meshy .hport{border-color:var(--meshy)}
-
-/* Sleek Flag Wings (Bypass Amber left · Display Blue right) */
-.hflag{
-  width:20px;border:none;cursor:pointer;display:grid;place-items:center;
-  background:transparent;position:relative;transition:.16s;flex-shrink:0;
-}
-.hflag::after{
-  content:"";width:4px;height:18px;border-radius:99px;background:rgba(255,255,255,.10);transition:.18s;
-}
-.hflag:hover::after{background:rgba(255,255,255,.32);height:22px}
-.hflag.bypass{border-right:1px solid var(--border-soft);border-radius:9px 0 0 9px}
-.hflag.bypass.on{background:rgba(242,201,76,.14)}
-.hflag.bypass.on::after{background:var(--houdini-yellow);box-shadow:0 0 10px var(--houdini-yellow);height:22px}
-.hflag.display{border-left:1px solid var(--border-soft);border-radius:0 9px 9px 0}
-.hflag.display.on{background:rgba(77,166,255,.16)}
-.hflag.display.on::after{background:var(--houdini-blue);box-shadow:0 0 12px var(--houdini-blue);height:24px}
-
-.hnode-body{
-  flex:1;display:flex;align-items:center;gap:8px;padding:0 8px;min-width:0;
-}
-.hnode-ico{
-  width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex-shrink:0;
-  font-family:var(--mono);font-size:10.5px;border:1px solid var(--border-soft);
-  background:var(--bg2);color:var(--accent);
-}
-.hnode.kind-codex .hnode-ico{color:var(--codex);border-color:color-mix(in srgb, var(--codex) 38%, transparent);background:var(--codex-soft)}
-.hnode.kind-meshy .hnode-ico{color:var(--meshy);border-color:color-mix(in srgb, var(--meshy) 38%, transparent);background:var(--meshy-soft)}
-.hnode.kind-vex .hnode-ico{color:var(--warn);border-color:color-mix(in srgb, var(--warn) 38%, transparent);background:var(--warn-soft)}
-.hnode-txt{min-width:0;flex:1}
-.hnode-name{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--text-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
-.hnode-type{font-family:var(--mono);font-size:9px;color:var(--text-mute);margin-top:2px;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-@keyframes wireFlow{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
-.wire-flow{stroke-dasharray:4 8;animation:wireFlow 1.4s linear infinite}
-
-/* Right side: Live Agent Console */
-.pb-right{display:flex;flex-direction:column;background:var(--bg2)}
-.pb-agent-hd{
-  display:flex;align-items:center;gap:7px;padding:11px 14px;
-  background:var(--surface);border-bottom:1px solid var(--border-soft);flex-wrap:wrap;
-}
-.achip{
-  font-family:var(--mono);font-size:10.5px;padding:4px 9px;border-radius:99px;
-  border:1px solid var(--border);background:var(--bg2);color:var(--text);
-}
-.achip.codex{color:var(--codex);border-color:color-mix(in srgb, var(--codex) 45%, transparent);background:var(--codex-soft)}
-.achip.meshy{color:var(--meshy);border-color:color-mix(in srgb, var(--meshy) 45%, transparent);background:var(--meshy-soft)}
-
-.pb-log{
-  flex:1;padding:15px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;max-height:460px;min-height:360px;
-}
-.pb-log > *{flex-shrink:0}
-.log-bubble{
-  align-self:flex-end;max-width:90%;padding:9px 13px;border-radius:10px 10px 3px 10px;
-  background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--text-bright);font-size:13.5px;
-}
-.log-step{
-  display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;
-  border:1px solid var(--border-soft);background:var(--surface);font-family:var(--mono);font-size:11px;
-}
-.log-step .ok{color:var(--ok)}
-.log-step .fn{color:var(--accent)}
-.log-step .arg{color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.log-note{font-size:13px;color:var(--text-dim);line-height:1.6}
-.log-code{
-  border:1px solid var(--border);border-radius:8px;background:var(--code-bg);
-  padding:11px 13px;font-family:var(--mono);font-size:11.5px;line-height:1.65;color:#dad7cf;
-  overflow-x:auto;overflow-y:hidden;white-space:pre;
-}
-
-.quick-prompts{
-  display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 10px;
-}
-.qprompt{
-  font-family:var(--mono);font-size:10.5px;padding:5px 10px;border-radius:6px;
-  border:1px solid var(--border);background:var(--surface);color:var(--text-dim);cursor:pointer;transition:.18s;
-}
-.qprompt:hover{border-color:var(--accent-line);color:var(--text-bright);background:var(--accent-soft)}
-
-.pb-composer{
-  padding:10px 14px 12px;border-top:1px solid var(--border-soft);background:var(--surface);
-}
-.pb-composer-box{
-  display:flex;align-items:center;gap:8px;padding:4px 4px 4px 13px;
-  background:var(--bg2);border:1px solid var(--border);border-radius:10px;
-  transition:border-color .2s, box-shadow .2s;
-}
-.pb-composer-box:focus-within{
-  border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);
-}
-.pb-composer input{
-  flex:1;background:transparent;border:none;padding:7px 0;color:var(--text-bright);font-size:13px;outline:none;min-width:0;
-}
-.pb-composer button{
-  height:30px;padding:0 11px;border-radius:7px;border:1px solid var(--accent-line);
-  background:var(--accent-soft);color:var(--accent);font-family:var(--mono);font-size:11px;
-  display:inline-flex;align-items:center;gap:5px;cursor:pointer;flex-shrink:0;transition:.18s;
-}
-.pb-composer button:hover{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-
-/* ============================================================ ACT III: INTERACTIVE 2D CODEX <-> 3D MESHY CURTAIN */
-.forge-grid{
-  display:grid;grid-template-columns:1.1fr .9fr;gap:28px;align-items:center;
-}
-@media(max-width:960px){.forge-grid{grid-template-columns:1fr}}
-
-.curtain-shell{
-  position:relative;border:1px solid var(--border);border-radius:18px;overflow:hidden;
-  aspect-ratio:16/10.5;background:#06070a;box-shadow:var(--shadow);user-select:none;cursor:ew-resize;
-}
-.curtain-layer{position:absolute;inset:0}
-#curtain2dCanvas,#curtain3dCanvas{width:100%;height:100%;display:block}
-.curtain-top{clip-path:inset(0 50% 0 0)}
-.curtain-handle{
-  position:absolute;top:0;bottom:0;left:50%;width:1.5px;z-index:6;pointer-events:none;
-  background:linear-gradient(180deg, transparent, var(--accent) 18%, var(--accent) 82%, transparent);
-  box-shadow:0 0 22px var(--accent);
-}
-.curtain-knob{
-  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
-  width:38px;height:38px;border-radius:50%;background:var(--glass-hi);color:var(--text-bright);
-  border:1.5px solid var(--accent);backdrop-filter:blur(12px);
-  display:grid;place-items:center;font-family:var(--mono);font-size:12px;font-weight:700;
-  box-shadow:0 10px 30px rgba(0,0,0,.7);
-}
-.curtain-lbl{
-  position:absolute;top:14px;z-index:5;font-family:var(--mono);font-size:10px;letter-spacing:.1em;
-  padding:5px 11px;border-radius:99px;backdrop-filter:blur(14px);border:1px solid var(--border);pointer-events:none;
-}
-.curtain-lbl.left{left:14px;background:rgba(12,24,36,.72);color:var(--codex);border-color:color-mix(in srgb, var(--codex) 45%, transparent)}
-.curtain-lbl.right{right:14px;background:rgba(16,24,10,.76);color:var(--meshy);border-color:color-mix(in srgb, var(--meshy) 45%, transparent)}
-.curtain-foot{
-  position:absolute;bottom:12px;left:14px;right:14px;z-index:5;
-  display:flex;justify-content:space-between;align-items:center;pointer-events:none;
-  font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:rgba(235,232,224,.68);
-}
-.curtain-foot span{
-  padding:3px 9px;border-radius:4px;background:rgba(6,7,10,.66);backdrop-filter:blur(8px);
-  border:1px solid rgba(255,255,255,.08);
-}
-.inspect-bar{
-  display:flex;gap:6px;flex-wrap:wrap;align-items:center;
-}
-.ipill{
-  font-family:var(--mono);font-size:10.5px;padding:6px 12px;border-radius:99px;
-  border:1px solid var(--border);background:var(--surface);color:var(--text-dim);cursor:pointer;transition:.18s;
-}
-.ipill:hover{border-color:var(--accent-line);color:var(--text-bright)}
-.ipill.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
-
-.forge-info{display:flex;flex-direction:column;gap:18px}
-.model-picker{display:flex;flex-wrap:wrap;gap:8px}
-.mpill{
-  font-family:var(--mono);font-size:11.5px;padding:7px 13px;border-radius:99px;
-  border:1px solid var(--border);background:var(--surface);color:var(--text-dim);cursor:pointer;transition:.18s;
-}
-.mpill:hover{border-color:var(--accent-line);color:var(--text-bright)}
-.mpill.active.codex{background:var(--codex-soft);border-color:var(--codex);color:var(--codex)}
-.mpill.active.meshy{background:var(--meshy-soft);border-color:var(--meshy);color:var(--meshy)}
-
-.forge-spec{
-  display:grid;grid-template-columns:repeat(2,1fr);gap:10px;
-}
-.fspec{
-  padding:14px;border-radius:10px;border:1px solid var(--border-soft);background:var(--surface);
-}
-.fspec b{display:block;font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:4px;text-transform:uppercase}
-.fspec span{font-size:13.5px;color:var(--text-dim)}
-
-/* ============================================================ ACT IV: SPOTLIGHT 3D-TILT BENTO */
-.bento{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
-.bcard{
-  grid-column:span 4;position:relative;border-radius:16px;padding:28px 26px;
-  border:1px solid var(--border);background:var(--surface);
-  display:flex;flex-direction:column;gap:12px;overflow:hidden;
-  transform-style:preserve-3d;transition:transform .22s ease, border-color .25s ease;
-}
-.bcard::before{
-  content:"";position:absolute;inset:0;opacity:0;transition:opacity .3s;pointer-events:none;
-  background:radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), var(--accent-soft), transparent 60%);
-}
-.bcard:hover::before{opacity:1}
-.bcard:hover{border-color:var(--accent-line)}
-.bcard.s6{grid-column:span 6}
-.bcard.s7{grid-column:span 7}
-.bcard.s5{grid-column:span 5}
-@media(max-width:960px){.bcard,.bcard.s6,.bcard.s7,.bcard.s5{grid-column:span 12}}
-
-.bcard .ey{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-mute);display:flex;justify-content:space-between;align-items:center}
-.bcard h3{font-family:var(--display);font-weight:400;font-size:24px;line-height:1.18;color:var(--text-bright)}
-.bcard h3 em{font-style:italic;color:var(--accent)}
-.bcard p{font-size:14.5px;color:var(--text-dim);line-height:1.65}
-.bcard .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:8px}
-.bcard .tag{font-family:var(--mono);font-size:10.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--border);background:var(--bg2);color:var(--text-dim)}
-.shot-box{
-  margin-top:8px;border-radius:10px;border:1px solid var(--border);overflow:hidden;max-height:240px;background:var(--bg);
-}
-.shot-box img{display:block;width:100%;height:auto;object-fit:cover;object-position:top}
-
-/* ============================================================ ACT V: TOOL PALETTE & MODELS */
-.tool-bar{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:18px}
-.cat-pills{display:flex;gap:6px;flex-wrap:wrap}
-.cat-pill{
-  font-family:var(--mono);font-size:11px;padding:7px 13px;border-radius:99px;
-  border:1px solid var(--border);background:var(--surface);color:var(--text-dim);cursor:pointer;transition:.18s;
-}
-.cat-pill.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
-.tool-search{
-  background:var(--surface);border:1px solid var(--border);border-radius:99px;
-  padding:8px 16px;color:var(--text-bright);font-family:var(--mono);font-size:12px;min-width:250px;outline:none;
-}
-.tool-search:focus{border-color:var(--accent-line)}
-.tool-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-@media(max-width:920px){.tool-grid{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:580px){.tool-grid{grid-template-columns:1fr}}
-.titem{
-  padding:14px 15px;border-radius:10px;border:1px solid var(--border-soft);background:var(--surface);
-  transition:border-color .2s, transform .2s;
-}
-.titem:hover{border-color:var(--accent-line);transform:translateY(-2px)}
-.titem-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
-.titem code{font-family:var(--mono);font-size:12px;color:var(--accent)}
-.titem .tc{font-family:var(--mono);font-size:9.5px;text-transform:uppercase;color:var(--text-mute)}
-.titem p{font-size:13px;color:var(--text-dim);line-height:1.5}
-
-/* ============================================================ ACT VI: INSTALL + CHANGELOG + FAQ + CTA */
-.split-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:28px;align-items:start}
-@media(max-width:920px){.split-grid{grid-template-columns:1fr}}
-.cl-card{
-  border:1px solid var(--border-soft);border-radius:12px;background:var(--surface);padding:16px 18px;margin-bottom:10px;
-}
-.cl-card.now{border-color:var(--accent-line);background:color-mix(in srgb, var(--surface) 92%, var(--accent))}
-.cl-top{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap}
-.cl-ver{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--accent)}
-.cl-date{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--text-mute)}
-.cl-card p{font-size:13.5px;color:var(--text-dim);line-height:1.62}
-
-details.qa{
-  border:1px solid var(--border-soft);border-radius:12px;background:var(--surface);padding:14px 16px;margin-bottom:9px;
-}
-details.qa[open]{border-color:var(--accent-line)}
-details.qa summary{
-  list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;
-  font-size:14.5px;font-weight:500;color:var(--text-bright);
-}
-details.qa summary::-webkit-details-marker{display:none}
-details.qa summary .pl{font-family:var(--mono);color:var(--accent);transition:transform .2s}
-details.qa[open] summary .pl{transform:rotate(45deg)}
-details.qa .ans{margin-top:10px;padding-top:10px;border-top:1px solid var(--border-soft);font-size:13.5px;color:var(--text-dim);line-height:1.65}
-details.qa code{font-family:var(--mono);font-size:12px;color:var(--accent)}
-
-.final-cta{
-  border:1px solid var(--accent-line);border-radius:24px;padding:68px 32px;text-align:center;
-  background:radial-gradient(80% 100% at 50% 0%, var(--halo-2), transparent 68%), var(--surface);
-  box-shadow:var(--shadow);position:relative;overflow:hidden;
-}
-.final-cta h2{font-family:var(--display);font-weight:300;font-size:clamp(34px, 5vw, 60px);line-height:1.05;color:var(--text-bright);margin-bottom:16px}
-.final-cta h2 em{font-style:italic;color:var(--accent)}
-.final-cta p{max-width:580px;margin:0 auto 22px;color:var(--text-dim);font-size:16.5px}
-.final-cta .meta{font-family:var(--mono);font-size:11.5px;color:var(--text-mute);margin-bottom:28px}
-.final-cta .acts{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-
-footer{padding:40px 0 34px;border-top:1px solid var(--border-soft);font-family:var(--mono);font-size:11px;color:var(--text-mute)}
-.foot-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px}
-.foot-row a:hover{color:var(--text-bright)}
-
-/* ============================================================ GLOBAL COMMAND PALETTE (⌘K / Tab) */
-.cmd-backdrop{
-  position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.62);backdrop-filter:blur(10px);
-  display:none;place-items:start center;padding-top:12vh;
-}
-.cmd-backdrop.open{display:grid}
-.cmd-modal{
-  width:min(600px, calc(100vw - 28px));border-radius:16px;border:1px solid var(--accent-line);
-  background:var(--surface);box-shadow:0 40px 120px rgba(0,0,0,.85);overflow:hidden;
-}
-.cmd-input-row{
-  display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border-soft);
-}
-.cmd-input-row span{font-family:var(--mono);color:var(--accent);font-size:13px}
-.cmd-input-row input{
-  flex:1;background:transparent;border:none;outline:none;color:var(--text-bright);font-size:15px;
-}
-.cmd-list{max-height:360px;overflow-y:auto;padding:8px}
-.cmd-item{
-  width:100%;text-align:left;border:none;background:transparent;padding:10px 12px;border-radius:8px;
-  display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;transition:.12s;
-}
-.cmd-item:hover,.cmd-item.sel{background:var(--accent-soft)}
-.cmd-item b{font-size:13.5px;color:var(--text-bright);font-weight:500}
-.cmd-item small{font-family:var(--mono);font-size:10.5px;color:var(--text-mute)}
-.cmd-foot{
-  padding:8px 14px;border-top:1px solid var(--border-soft);background:var(--bg2);
-  display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--text-mute);
-}
-
-/* Reveal */
-.reveal{opacity:0;transform:translateY(22px);transition:opacity .65s cubic-bezier(.2,.8,.2,1), transform .65s cubic-bezier(.2,.8,.2,1)}
-.reveal.in{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){.reveal{opacity:1!important;transform:none!important;transition:none!important}}
-</style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Houdini Agent — 在 SideFX Houdini 里工作的 AI 助手</title>
+<meta name="description" content="Houdini Agent 是给 SideFX Houdini 用的 AI 助手：读懂节点网络、建节点、写 VEX 和 Python、检查报错、截图核对，每一步改动都能撤销。支持 Windows 与 Houdini 19.5 及以上。">
+<link rel="canonical" href="https://houdini-agent.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://houdini-agent.com/">
+<meta property="og:title" content="Houdini Agent — 在 SideFX Houdini 里工作的 AI 助手">
+<meta property="og:description" content="读懂节点网络、建节点、写 VEX 和 Python、检查报错、截图核对，每一步改动都能撤销。">
+<meta property="og:image" content="https://houdini-agent.com/assets/img/layer_all.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/home.css">
+<script src="/assets/boot.js"></script>
 </head>
-<body data-lang="zh" data-theme="noir">
-<div id="progress"></div>
-<div class="ambient" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+<body>
 
-<!-- ============================================================ FLOATING GLASS DOCK NAV -->
-<div class="nav-shell">
-  <header class="nav" id="nav">
-    <a class="brand" href="#top">
-      <span class="brand-mark">&#9671;</span>
-      <span class="brand-name">Houdini Agent</span>
-      <span class="live-tag">v2.1.8</span>
+<header class="top" id="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Houdini Agent">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="11" y="3" width="10" height="7" rx="2.5" fill="currentColor"/><rect x="3.5" y="22" width="10" height="7" rx="2.5"/><rect x="18.5" y="22" width="10" height="7" rx="2.5" fill="currentColor"/><path d="M16 10v4M8.5 22v-3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/></svg>
+      Houdini Agent
     </a>
-    <nav class="nav-links">
-      <a href="#patchbay"><span class="zh">节点工坊</span><span class="en">Node Lab</span></a>
-      <a href="#forge"><span class="zh">2D→3D 熔炉</span><span class="en">2D→3D Forge</span></a>
-      <a href="#capabilities"><span class="zh">能力</span><span class="en">Capabilities</span></a>
-      <a href="#tools"><span class="zh">工具库</span><span class="en">Tools</span></a>
-      <a href="#changelog"><span class="zh">日志</span><span class="en">Updates</span></a>
+    <nav class="nav" id="nav">
+      <a href="#work"><span lang="zh">能做什么</span><span lang="en">What it does</span></a>
+      <a href="#network"><span lang="zh">节点网络</span><span lang="en">Node networks</span></a>
+      <a href="#features"><span lang="zh">全部功能</span><span lang="en">Features</span></a>
+      <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
+      <a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a>
     </nav>
-    <button class="cmd-btn" id="openCmd" title="Open Houdini Tab / Command Palette">
-      <span class="txt"><span class="zh">命令</span><span class="en">Menu</span></span>
-      <kbd>Tab</kbd>
-    </button>
-    <div class="theme-sw" title="实时切换 4 套客户端主题">
-      <button class="tsw active" data-t="noir" title="极夜 Noir" aria-label="Noir"></button>
-      <button class="tsw" data-t="graphite" title="石墨 Graphite" aria-label="Graphite"></button>
-      <button class="tsw" data-t="midnight" title="午夜蓝 Midnight" aria-label="Midnight"></button>
-      <button class="tsw" data-t="day" title="日光 Daylight" aria-label="Daylight"></button>
+    <div class="top-right">
+      <button class="lang-btn" data-toggle-lang><span lang="zh">English</span><span lang="en">中文</span></button>
+      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      </button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
-    <button class="nav-btn" id="langtog">EN</button>
-    <a class="nav-btn solid" href="#download"><span class="zh">下载</span><span class="en">Get v2.1.8</span></a>
-  </header>
-</div>
-
-<!-- ============================================================ ACT I: 100VH 3D MORPHING UNIVERSE HERO -->
-<section class="hero" id="top">
-  <canvas id="universeCanvas"></canvas>
-
-  <div class="hud-corner hud-tl">
-    <span>CAM &middot; <b>PERSP 50mm · Y-UP</b></span>
-    <span id="hudGeo">SOP &middot; <b>HEIGHTFIELD_NOISE (1,440 PTS)</b></span>
-    <span><span class="zh">提示：拖动背景可 3D 旋转视角</span><span class="en">HINT: DRAG BACKDROP TO ORBIT 3D</span></span>
   </div>
-  <div class="hud-corner hud-tr">
-    <span>BRIDGE &middot; <b>AUTO-SYNC</b></span>
-    <span>ENGINE &middot; <b>CODEX + MESHY + VEX</b></span>
-    <span>KEY &middot; <b>PRESS [TAB] FOR COMMANDS</b></span>
-  </div>
+</header>
 
-  <div class="hero-content">
-    <div class="hero-eyebrow">
-      <span class="dot"></span>
-      <span><b>v2.1.8</b> &middot; <span class="zh">4.6 MB 增量补丁静默更新 · 断点续传与闪退自动回滚 · Claude Agent SDK 上下文压缩</span><span class="en">4.6 MB Delta Silent Updates · Range Resume &amp; Crash Auto-Rollback · Claude Agent SDK Compaction</span></span>
-    </div>
-    <h1>
-      <span class="zh">一句话，让节点<em>自己生长</em>。</span>
-      <span class="en">Speak once. Watch the <em>graph grow</em>.</span>
-    </h1>
-    <p class="lede">
-      <span class="zh">把 <strong>自主 AI 智能体</strong> 直接注入 SideFX Houdini。读图、建网、写 VEX、跑 Python、性能剖析，并打通 <strong>Codex 生图 &rarr; Meshy 3D &rarr; 角色自动绑骨动画</strong> 的端到端创作管线。</span>
-      <span class="en">An <strong>autonomous procedural agent</strong> engineered for SideFX Houdini. Wires SOPs, writes VEX, runs Python, profiles cooks, and bridges <strong>Codex 2D &rarr; Meshy 3D &rarr; auto-rigged animation</strong>.</span>
+<main>
+<!-- ============ 首屏 ============ -->
+<section class="hero">
+  <div class="tiles" aria-hidden="true">
+    <figure class="tile" style="--x:8%;--y:24%;--d:0s"><img src="/assets/img/layer_terrain.jpg" alt=""><figcaption><span lang="zh">侵蚀地形</span><span lang="en">Eroded terrain</span></figcaption></figure>
+    <figure class="tile" style="--x:21%;--y:13%;--d:.6s"><img src="/assets/img/net_s1.jpg" alt=""><figcaption>S1_TERRAIN</figcaption></figure>
+    <figure class="tile" style="--x:7%;--y:50%;--d:1.2s"><img src="/assets/img/cam_falls.jpg" alt=""><figcaption><span lang="zh">瀑布</span><span lang="en">Waterfalls</span></figcaption></figure>
+    <figure class="tile" style="--x:19%;--y:80%;--d:.3s"><img src="/assets/img/layer_water.jpg" alt=""><figcaption><span lang="zh">河网与湖面</span><span lang="en">Rivers &amp; lake</span></figcaption></figure>
+    <figure class="tile" style="--x:6%;--y:88%;--d:1.6s;--s:.8"><img src="/assets/img/net_s3.jpg" alt=""><figcaption>S3_ECOLOGY</figcaption></figure>
+    <figure class="tile" style="--x:80%;--y:12%;--d:.9s"><img src="/assets/img/cam_village.jpg" alt=""><figcaption><span lang="zh">村落布局</span><span lang="en">Village layout</span></figcaption></figure>
+    <figure class="tile" style="--x:93%;--y:30%;--d:.2s"><img src="/assets/img/layer_wires.jpg" alt=""><figcaption><span lang="zh">电线走线</span><span lang="en">Power lines</span></figcaption></figure>
+    <figure class="tile" style="--x:84%;--y:54%;--d:1.4s"><img src="/assets/img/net_s4.jpg" alt=""><figcaption>S4_PLACEMENT</figcaption></figure>
+    <figure class="tile" style="--x:94%;--y:74%;--d:.5s"><img src="/assets/img/layer_instances.jpg" alt=""><figcaption><span lang="zh">植被实例</span><span lang="en">Vegetation instances</span></figcaption></figure>
+    <figure class="tile" style="--x:81%;--y:90%;--d:1.1s;--s:.8"><img src="/assets/img/layer_bridges.jpg" alt=""><figcaption>OUT_BRIDGES</figcaption></figure>
+  </div>
+  <div class="wrap hero-in">
+    <h1 class="serif"><span lang="zh">把 Houdini 交给 Agent</span><span lang="en">Hand Houdini to an agent</span></h1>
+    <p class="hero-sub">
+      <span lang="zh">说出你要的结果。它先读懂节点网络，再建节点、写 VEX、跑 Python、检查报错、截图核对，每一步改动都摆在你面前，随时可以撤销。</span>
+      <span lang="en">Say what you want. It reads the node network first, then builds nodes, writes VEX, runs Python, checks for errors and looks at the viewport — every change in front of you, every change undoable.</span>
     </p>
     <div class="hero-cta">
-      <a class="btn solid" id="heroDlBtn" href="/download/HoudiniAgent-Setup.exe" download>&#8595; <span class="zh">下载 Windows 安装包 (v2.1.8)</span><span class="en">Download Installer (v2.1.8)</span></a>
-      <a class="btn" href="#patchbay">&#9672; <span class="zh">试玩真实节点工坊</span><span class="en">Play Interactive Node Lab</span></a>
-      <button class="btn" id="heroCmdBtn">&#8984;K / Tab <span class="zh">呼出命令面板</span><span class="en">Command Palette</span></button>
+      <a class="btn btn-dark" data-download href="/download/HoudiniAgent-Setup.exe">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.1 10.4 4v7.2H3V5.1Zm0 13.8 7.4 1.1v-7.1H3v6Zm8.3 1.2L21 21.5v-8.6h-9.7v7.2ZM11.3 3.9V11.2H21V2.5l-9.7 1.4Z"/></svg>
+        <span lang="zh">下载 Windows 版</span><span lang="en">Download for Windows</span>
+      </a>
+      <a class="btn btn-line" href="/help/" data-help><span lang="zh">看看怎么用</span><span lang="en">How it works</span></a>
     </div>
-
-    <div class="morph-dock" id="morphDock">
-      <button class="morph-btn active" data-shape="terrain">01 &middot; <span class="zh">地形噪波</span><span class="en">Terrain SOP</span></button>
-      <button class="morph-btn" data-shape="torus">02 &middot; <span class="zh">VEX 参数扭环</span><span class="en">VEX Torus</span></button>
-      <button class="morph-btn" data-shape="rig">03 &middot; <span class="zh">全息绑骨角色</span><span class="en">Auto-Rig</span></button>
-      <button class="morph-btn" data-shape="graph">04 &middot; <span class="zh">节点星图</span><span class="en">Agent Graph</span></button>
-    </div>
-    <div class="morph-hint">
-      <span class="zh">点击上方按钮让 1,440 个 3D 粒子在空间实时变形重组 · 鼠标拖动可自由旋转视角</span>
-      <span class="en">Click above to morph 1,440 live 3D particles in space · Drag anywhere to orbit camera</span>
-    </div>
+    <p class="btn-note hero-note"><span lang="zh">版本 <b data-version>2.1.8</b> · Windows 10 / 11 · Houdini 19.5 及以上 · MIT 开源</span><span lang="en">Version <b data-version>2.1.8</b> · Windows 10 / 11 · Houdini 19.5+ · MIT licensed</span></p>
   </div>
 </section>
 
-<!-- ============================================================ ACT II: DRAGGABLE HOUDINI NODE-PATCHBAY -->
-<section class="band" id="patchbay">
+<!-- ============ 主演示 ============ -->
+<section class="wrap demo-main">
+  <div class="frame">
+    <video src="/assets/video/scene.mp4" poster="/assets/video/scene.jpg" muted loop playsinline preload="metadata" data-autoplay></video>
+    <button class="play-toggle" data-play aria-label="暂停 / 播放"></button>
+  </div>
+  <p class="frame-cap"><span lang="zh">读懂一个现成的 Houdini 场景：先读网络，再把显示标记切到电线层。对话为演示，节点网络、工具结果和视口画面来自真实工程 forest_scene_v2.hip。</span><span lang="en">Reading an existing Houdini scene: it reads the network first, then moves the display flag to the power-line layer. The chat is staged; the node network, tool results and viewport come from a real project, forest_scene_v2.hip.</span></p>
+</section>
+
+<!-- ============ 让它干活 ============ -->
+<section class="sec" id="work">
   <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="kicker">01 — Interactive Houdini Patchbay</div>
-      <h2><span class="zh">不是截图，是可以<em>直接拖拽与拨旗</em>的节点网络。</span><span class="en">Not a mockup — a <em>draggable, flag-clickable</em> node graph.</span></h2>
-      <p><span class="zh">像在真正的 SideFX Houdini 里一样操作：<strong>拖动任意节点</strong>看贝塞尔连线实时弹性跟随；点节点左侧<span style="color:var(--houdini-yellow)">黄旗（Bypass）</span>跳过该节点效果；点右侧<span style="color:var(--houdini-blue)">蓝旗（Display）</span>切换当前视口输出；或向右侧 Agent 发指令看光脉冲沿节点管线依次执行。</span><span class="en">Interact just like real SideFX Houdini: <strong>drag any node</strong> to flex live Bezier cables, toggle the left <span style="color:var(--houdini-yellow)">yellow Bypass flag</span>, click the right <span style="color:var(--houdini-blue)">blue Display flag</span> to switch viewport output, or trigger Agent commands on the right.</span></p>
+    <div class="sec-head">
+      <h2 class="serif"><span lang="zh">交给它一件事，不只是一个问题</span><span lang="en">Give it a task, not just a question</span></h2>
+      <p><span lang="zh">它按固定的工作顺序动手：先看清现状，再改，最后自己检查。</span><span lang="en">It works in a fixed order: look first, then change, then check its own work.</span></p>
     </div>
-
-    <div class="patchbay reveal">
-      <!-- LEFT: Live 3D Output + Real Draggable Houdini Network Editor -->
-      <div class="pb-left">
-        <div class="pb-topbar">
-          <div class="pb-lights"><span></span><span></span><span></span></div>
-          <span id="pbNodePath">/obj/geo1/scatter1</span>
-          <span class="pb-pill ok" id="pbCookStat">Cook 11ms · Main Thread</span>
-          <button class="pb-pill action" id="pbPulseBtn" style="margin-left:auto">&#9889; <span class="zh">重放 Agent 执行脉冲</span><span class="en">Replay Agent Pulse</span></button>
-        </div>
-
-        <div class="pb-viewport">
-          <canvas id="pbCanvas" width="720" height="260"></canvas>
-          <div class="pb-vp-overlay">
-            <span class="pb-vp-badge" id="pbStageLabel">DISPLAY FLAG &rarr; scatter1</span>
-            <span class="pb-vp-badge" id="pbBypassState">mountain_vex: ACTIVE</span>
-          </div>
-          <div class="pb-vp-sliders">
-            <label><span>amp</span><input type="range" id="pbAmp" min="0.2" max="3.8" step="0.1" value="2.3"><b id="pbAmpV">2.3</b></label>
-            <label><span>freq</span><input type="range" id="pbFreq" min="0.25" max="1.8" step="0.05" value="0.75"><b id="pbFreqV">0.75</b></label>
-            <label><span>twist</span><input type="range" id="pbTwist" min="0" max="3.0" step="0.1" value="0.6"><b id="pbTwistV">0.6</b></label>
-          </div>
-        </div>
-
-        <div class="pb-net-wrap" id="netCanvas">
-          <div class="pb-net-hd">
-            <span>NETWORK EDITOR &middot; /obj/geo1</span>
-            <span class="legend">
-              <span><i style="background:var(--houdini-yellow)"></i>Bypass</span>
-              <span><i style="background:var(--houdini-blue)"></i>Display</span>
-              <span><span class="zh">可拖动节点</span><span class="en">Drag nodes</span></span>
-            </span>
-          </div>
-          <svg id="wireSvg"></svg>
-          <!-- Nodes injected dynamically so drag & flag state stay synced -->
-        </div>
+    <div class="tabs" data-tabs>
+      <div class="tab-list" role="tablist">
+        <button role="tab" class="is-on" data-tab="read"><span lang="zh">读懂场景</span><span lang="en">Understand a scene</span></button>
+        <button role="tab" data-tab="plan"><span lang="zh">先计划，再动手</span><span lang="en">Plan, then act</span></button>
+        <button role="tab" data-tab="asset"><span lang="zh">生成 3D 资产</span><span lang="en">Generate 3D assets</span></button>
       </div>
 
-      <!-- RIGHT: Live Houdini Agent Stream -->
-      <div class="pb-right">
-        <div class="pb-agent-hd">
-          <span class="achip codex">ChatGPT Plan · gpt-6.1-sol</span>
-          <span class="achip">Effort: high</span>
-          <span class="achip" style="margin-left:auto">Agent</span>
+      <div class="tab-panel is-on" data-panel="read">
+        <div class="tp-text">
+          <h3 class="serif"><span lang="zh">接手别人的工程也不慌</span><span lang="en">Pick up someone else's project</span></h3>
+          <p><span lang="zh">它逐层读网络结构，说清每个阶段做什么、数据从哪来到哪去；想单独看某一层，就把显示标记切过去再截图给你看。</span><span lang="en">It reads the network level by level, explains what each stage does and where the data flows, and moves the display flag to the layer you want to see before capturing the viewport.</span></p>
+          <div class="prompt"><span lang="zh">“帮我理一下这个场景是怎么搭的，再把电线单独显示出来看看”</span><span lang="en">“Walk me through how this scene is built, then show me just the power lines”</span></div>
+          <ol class="chain"><li>get_network_structure</li><li>get_network_structure</li><li>set_display_flag</li><li>capture_viewport</li></ol>
         </div>
-        <div class="pb-log" id="pbLog"></div>
-        <div class="quick-prompts">
-          <button class="qprompt" data-cmd="raise"><span class="zh">把山峰拉高 + 加强扭曲</span><span class="en">Boost height + twist</span></button>
-          <button class="qprompt" data-cmd="bypass"><span class="zh">跳过 VEX 噪波对比</span><span class="en">Bypass VEX noise</span></button>
-          <button class="qprompt" data-cmd="codex"><span class="zh">切到 Codex 概念图节点</span><span class="en">Switch to Codex Image</span></button>
-          <button class="qprompt" data-cmd="3d"><span class="zh">一键升级 Meshy 3D</span><span class="en">Promote to Meshy 3D</span></button>
+        <div class="frame"><video src="/assets/video/scene.mp4" poster="/assets/video/scene.jpg" muted loop playsinline preload="none" data-autoplay></video><button class="play-toggle" data-play aria-label="暂停 / 播放"></button></div>
+      </div>
+
+      <div class="tab-panel" data-panel="plan">
+        <div class="tp-text">
+          <h3 class="serif"><span lang="zh">先给你看计划</span><span lang="en">See the plan before it runs</span></h3>
+          <p><span lang="zh">切到 Plan 模式，它先列出步骤、每步用哪些工具、哪些步骤有风险；你可以改、可以驳回，确认后才执行。</span><span lang="en">In Plan mode it lists the steps, the tools each one uses and which ones carry risk. Edit it or reject it — nothing runs until you approve.</span></p>
+          <div class="prompt"><span lang="zh">“把每个输出图层都单独显示检查一遍，再查查有没有报错”</span><span lang="en">“Show each output layer on its own, then check for errors”</span></div>
+          <ol class="chain"><li>get_network_structure</li><li>set_display_flag × 6</li><li>capture_viewport</li><li>check_errors</li><li>set_display_flag</li></ol>
         </div>
-        <form class="pb-composer" id="pbForm">
-          <div class="pb-composer-box">
-            <input id="pbInput" type="text" placeholder="输入自然语言指令，驱动左侧节点网络…" autocomplete="off" />
-            <button type="submit" aria-label="send"><span class="zh">发送</span><span class="en">Run</span> <span>&#8629;</span></button>
-          </div>
-        </form>
+        <div class="frame"><video src="/assets/video/plan.mp4" poster="/assets/video/plan.jpg" muted loop playsinline preload="none" data-autoplay></video><button class="play-toggle" data-play aria-label="暂停 / 播放"></button></div>
+      </div>
+
+      <div class="tab-panel" data-panel="asset">
+        <div class="tp-text">
+          <h3 class="serif"><span lang="zh">从概念图到带贴图的模型</span><span lang="en">From concept art to a textured model</span></h3>
+          <p><span lang="zh">用 Meshy 先出几张概念图让你挑，选定后生成带 PBR 贴图的模型并导入 Houdini；耗时长的任务可以转到后台。</span><span lang="en">With Meshy it drafts concept images for you to pick from, then builds a model with PBR textures and imports it into Houdini. Long jobs can move to the background.</span></p>
+          <div class="prompt"><span lang="zh">“画 3 张科幻补给箱的概念图让我挑，再把选中的做成 3D 模型”</span><span lang="en">“Draw 3 sci-fi supply crate concepts, then turn the one I pick into a 3D model”</span></div>
+          <ol class="chain"><li>run_skill</li><li>tool_search</li><li>meshy_text_to_image</li><li>meshy_image_to_3d</li></ol>
+        </div>
+        <div class="frame"><video src="/assets/video/meshy.mp4" poster="/assets/video/meshy.jpg" muted loop playsinline preload="none" data-autoplay></video><button class="play-toggle" data-play aria-label="暂停 / 播放"></button></div>
       </div>
     </div>
+    <p class="fine"><span lang="zh">演示视频由真实的界面组件录制，对话内容为示意；补给箱概念图是示意图片。</span><span lang="en">Demo videos are recorded from the real interface components with staged conversations; the crate concept images are illustrations.</span></p>
   </div>
 </section>
 
-<!-- ============================================================ ACT III: CODEX 2D <-> MESHY 3D CURTAIN FORGE -->
-<section class="band alt" id="forge">
+<!-- ============ 节点网络 ============ -->
+<section class="sec sec-alt" id="network">
   <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="kicker">02 — 2D to 3D Hologram Forge</div>
-      <h2><span class="zh">拖开帘幕：<em>Codex 生图</em>直通 <em>Meshy 3D</em>。</span><span class="en">Drag the curtain: <em>Codex 2D</em> straight into <em>Meshy 3D</em>.</span></h2>
-      <p><span class="zh">左右拖动下方对比滑杆，直观感受工作流闭环：用已登录的 ChatGPT 订阅（Codex）零成本探索概念图与二次编辑，挑中满意方案后一键转为带 PBR 贴图的 3D 拓扑模型落入 <code>/obj</code>。</span><span class="en">Drag horizontally to inspect the loop: iterate 2D concepts &amp; multi-ref edits on your ChatGPT plan (Codex) with zero Meshy key, then promote winners straight into textured PBR 3D topology in <code>/obj</code>.</span></p>
+    <div class="sec-head">
+      <h2 class="serif"><span lang="zh">节点网络，一层一层看清楚</span><span lang="en">Node networks, one layer at a time</span></h2>
+      <p><span lang="zh">一个真实的森林工程：四个阶段串成流水线，WORLD 之后按图层拆开，再由 PREVIEW_ALL 合并。显示标记放在哪个节点上，视口里就只看到那一层。</span><span lang="en">A real forest project: four stages in one pipeline, split into layers after WORLD and merged again by PREVIEW_ALL. Wherever the display flag sits, that is what the viewport shows.</span></p>
     </div>
 
-    <div class="forge-grid reveal">
-      <div class="curtain-shell" id="curtainBox">
-        <div class="curtain-layer">
-          <canvas id="curtain3dCanvas" width="840" height="550"></canvas>
-        </div>
-        <div class="curtain-layer curtain-top" id="curtainTop">
-          <canvas id="curtain2dCanvas" width="840" height="550"></canvas>
-        </div>
-        <span class="curtain-lbl left" id="curtainLeftLbl">CODEX &middot; gpt-image-2.5</span>
-        <span class="curtain-lbl right" id="curtainRightLbl">MESHY 3D &middot; QUAD WIREFRAME</span>
-        <div class="curtain-foot">
-          <span id="curtainFootL">2D STUDIO CONCEPT &middot; 0 MESHY KEY</span>
-          <span id="curtainFootR">1,152 QUADS &middot; PBR + RIG READY</span>
-        </div>
-        <div class="curtain-handle" id="curtainHandle">
-          <div class="curtain-knob">&#8596;</div>
-        </div>
+    <div class="pipeline" data-stages>
+      <button data-stage="s1" class="is-on"><b>S1_TERRAIN</b><span lang="zh">地形与河网</span><span lang="en">Terrain &amp; rivers</span></button>
+      <i></i>
+      <button data-stage="s2"><b>S2_PLAN</b><span lang="zh">选址、道路、土地利用</span><span lang="en">Sites, roads, land use</span></button>
+      <i></i>
+      <button data-stage="s3"><b>S3_ECOLOGY</b><span lang="zh">群落、水系、着色</span><span lang="en">Biomes, water, shading</span></button>
+      <i></i>
+      <button data-stage="s4"><b>S4_PLACEMENT</b><span lang="zh">建筑、桥、电线、植被</span><span lang="en">Buildings, bridges, wires, plants</span></button>
+    </div>
+    <div class="stage-view">
+      <div class="frame frame-dark"><img data-stage-img src="/assets/img/net_s1.jpg" alt="S1_TERRAIN 节点网络" loading="lazy"></div>
+      <div class="stage-text">
+        <div data-stage-text="s1"><h3 class="mono">S1_TERRAIN</h3><p class="chain-inline">river_network → terrain_hf → water_carve → WORLD_OUT</p><p><span lang="zh">先定河网，再生成高度场并沿河道下切，输出 19 个 HF 图层和河网，结果缓存到 TERRAIN_CACHE。</span><span lang="en">Rivers first, then the heightfield carved along them: 19 heightfield layers plus the river network, cached in TERRAIN_CACHE.</span></p></div>
+        <div data-stage-text="s2" hidden><h3 class="mono">S2_PLAN</h3><p class="chain-inline">settlement_sites → road_network → settlement_layout → human_imprint → land_use</p><p><span lang="zh">在地形上选村址、修路、排布村落，再把人为痕迹和土地利用写回高度场。</span><span lang="en">Picks village sites, lays roads and plots, then writes human imprint and land use back into the heightfield.</span></p></div>
+        <div data-stage-text="s3" hidden><h3 class="mono">S3_ECOLOGY</h3><p class="chain-inline">biomes → water_system → terrain_shade</p><p><span lang="zh">按海拔和坡度分生物群落，生成湖面和瀑布，最后给地表着色。</span><span lang="en">Biomes by altitude and slope, then lakes and waterfalls, then terrain shading.</span></p></div>
+        <div data-stage-text="s4" hidden><h3 class="mono">S4_PLACEMENT</h3><p class="chain-inline">power_lines → streetlights → settlement_build → buildings → bridges → ecosystem → COLLIDE_*</p><p><span lang="zh">依次摆放电线、路灯、村落、建筑、桥和植被，最后统一做一次碰撞避让再写回 WORLD。</span><span lang="en">Places power lines, streetlights, the village, buildings, bridges and vegetation, then runs one collision pass before writing back to WORLD.</span></p></div>
       </div>
+    </div>
 
-      <div class="forge-info">
-        <div>
-          <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:var(--text-mute);margin-bottom:10px;text-transform:uppercase">
-            <span class="zh">01 · 切换默认生图模型（实时改变左侧渲染风格）</span>
-            <span class="en">01 · Switch default image model (live studio look)</span>
-          </div>
-          <div class="model-picker" id="forgePicker">
-            <button class="mpill active codex" data-m="codex:gpt-image-2.5">Codex · gpt-image-2.5</button>
-            <button class="mpill codex" data-m="codex:gpt-image-2.5-sunburst">Codex · sunburst</button>
-            <button class="mpill codex" data-m="codex:gpt-image-2.5-flare">Codex · flare</button>
-            <button class="mpill meshy" data-m="meshy:nano-banana-pro">Meshy · Nano Banana Pro</button>
-          </div>
-        </div>
-
-        <div>
-          <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:var(--text-mute);margin-bottom:10px;text-transform:uppercase">
-            <span class="zh">02 · 切换右侧 3D 视口通道（拖开帘幕实时透视）</span>
-            <span class="en">02 · Switch right 3D inspection channel</span>
-          </div>
-          <div class="inspect-bar" id="inspectBar">
-            <button class="ipill active" data-ch="wire"><span class="zh">四边面拓扑 Quad Wire</span><span class="en">Quad Wireframe</span></button>
-            <button class="ipill" data-ch="normal"><span class="zh">法线贴图 Normal Map</span><span class="en">Normal Map</span></button>
-            <button class="ipill" data-ch="clay"><span class="zh">白模与 AO Clay</span><span class="en">Clay + AO</span></button>
-          </div>
-        </div>
-
-        <div class="forge-spec">
-          <div class="fspec">
-            <b><span class="zh">免 Meshy Key 出图</span><span class="en">Zero Meshy Key 2D</span></b>
-            <span><span class="zh">登录 ChatGPT 订阅即可用 Codex 做文生图与多参考图二次编辑。</span><span class="en">Sign in to ChatGPT plan for Codex text-to-image &amp; multi-ref editing.</span></span>
-          </div>
-          <div class="fspec">
-            <b><span class="zh">生图模型自动同步</span><span class="en">Auto-Synced Catalog</span></b>
-            <span><span class="zh">自动从本机 CPA <code>/v1/models</code> 同步全部 <code>gpt-image-*</code> 新版本。</span><span class="en">Automatically tracks all new <code>gpt-image-*</code> releases from CPA.</span></span>
-          </div>
-          <div class="fspec">
-            <b><span class="zh">一键升级 3D + 绑定</span><span class="en">1-Click 3D + Auto-Rig</span></b>
-            <span><span class="zh">画廊勾选概念图升级 PBR 3D，人形角色一键绑骨并套用 600+ 动作。</span><span class="en">Promote picks to PBR 3D, auto-rig humanoids, apply 600+ motions.</span></span>
-          </div>
-          <div class="fspec">
-            <b><span class="zh">后台无阻塞运行</span><span class="en">Background Execution</span></b>
-            <span><span class="zh">长耗时任务可一键转后台，继续建网聊天，完成后自动弹回画廊。</span><span class="en">Move long runs to background, keep building, auto-pop when done.</span></span>
-          </div>
-        </div>
+    <h3 class="sub-title serif"><span lang="zh">把显示标记切到不同的输出节点</span><span lang="en">Move the display flag between output nodes</span></h3>
+    <div class="layers" data-layers>
+      <div class="layer-list" role="tablist">
+        <button data-layer="terrain" class="is-on">OUT_TERRAIN</button>
+        <button data-layer="water">OUT_WATER</button>
+        <button data-layer="waterfalls">OUT_WATERFALLS</button>
+        <button data-layer="bridges">OUT_BRIDGES</button>
+        <button data-layer="wires">OUT_POWER_WIRES</button>
+        <button data-layer="instances">OUT_INSTANCES</button>
+        <button data-layer="all" class="is-merge">PREVIEW_ALL</button>
       </div>
+      <div class="frame frame-dark layer-view"><img data-layer-img src="/assets/img/layer_terrain.jpg" alt="OUT_TERRAIN 视口截图" loading="lazy"><span class="flag" data-layer-flag>Display · OUT_TERRAIN</span></div>
+    </div>
+
+    <div class="net-video">
+      <div class="frame frame-dark"><video src="/assets/video/network.mp4" poster="/assets/video/network.jpg" muted loop playsinline preload="none" data-autoplay></video><button class="play-toggle" data-play aria-label="暂停 / 播放"></button></div>
+      <p class="frame-cap"><span lang="zh">在 Houdini 21 里录下的真实画面：从 /obj 进入 forest_scene，逐个看四个阶段，再把显示标记依次切到每个输出图层。</span><span lang="en">Captured in Houdini 21: from /obj into forest_scene, through the four stages, then the display flag moved across every output layer.</span></p>
     </div>
   </div>
 </section>
 
-<!-- ============================================================ ACT IV: 3D-TILT SPOTLIGHT BENTO -->
-<section class="band" id="capabilities">
+<!-- ============ 工作规则 ============ -->
+<section class="sec" id="rules">
   <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="kicker">03 — Engineered For Real Production</div>
-      <h2><span class="zh">每一处细节，都为<em>真实 Houdini 生产</em>而造。</span><span class="en">Every detail, crafted for <em>real Houdini production</em>.</span></h2>
+    <div class="sec-head">
+      <h2 class="serif"><span lang="zh">每一步都有章法</span><span lang="en">Every step follows the rules</span></h2>
+      <p><span lang="zh">这些是写进 Agent 工作规则里的要求，不是宣传语。</span><span lang="en">These are written into the agent's working rules, not marketing copy.</span></p>
     </div>
-
-    <div class="bento">
-      <article class="bcard s7 reveal" data-tilt>
-        <div class="ey"><span>SUBSCRIPTIONS &amp; AUTO-REFRESH CATALOGS</span><span style="color:var(--codex)">ZERO KEY READY</span></div>
-        <h3><span class="zh">ChatGPT / Claude 订阅直连，与<em>自动拉新模型目录</em>。</span><span class="en">ChatGPT &amp; Claude plan sign-in + <em>self-refreshing catalogs</em>.</span></h3>
-        <p><span class="zh">支持本机 OAuth 登录 ChatGPT（Codex）与 Claude 订阅、顶栏直选 <code>low → ultra</code> 推理强度；同时对接 OpenAI、DeepSeek、智谱 GLM、OpenRouter、拼好饭中转与多自定义本地端点（LM Studio / vLLM），运行时自动从 <code>/v1/models</code> 同步最新模型。</span><span class="en">OAuth sign-in for ChatGPT (Codex) &amp; Claude plans with header reasoning effort (<code>low–ultra</code>); plus OpenAI, DeepSeek, GLM, OpenRouter, relays &amp; local endpoints (LM Studio / vLLM) with automatic <code>/v1/models</code> catalog syncing.</span></p>
-        <div class="tags">
-          <span class="tag">gpt-6.1-sol</span><span class="tag">claude-opus-5-5</span><span class="tag">gpt-image-2.5*</span><span class="tag">DeepSeek V4</span><span class="tag">LM Studio / vLLM</span>
-        </div>
-      </article>
-
-      <article class="bcard s5 reveal" data-tilt>
-        <div class="ey"><span>NATIVE QML WORKSPACE</span><span>4 LIVE THEMES</span></div>
-        <h3><span class="zh">原生 Qt Quick 界面，<em>长对话 10× 顺滑</em>。</span><span class="en">Native QML UI — <em>10× smoother</em> long chats.</span></h3>
-        <p><span class="zh">极夜 / 石墨 / 午夜蓝 / 日光 4 套皮肤、可点击节点跳转、LaTeX 公式渲染、按真实 API usage 计费分析。</span><span class="en">4 craft themes, clickable node paths, LaTeX math rendering, and real API usage cost tracking.</span></p>
-        <div class="shot-box"><img src="assets/ui-main.png" alt="Houdini Agent Native QML UI" /></div>
-      </article>
-
-      <article class="bcard reveal" data-tilt>
-        <div class="ey"><span>SAFETY ARCHITECTURE</span><span>3 MODES</span></div>
-        <h3><span class="zh">主线程安全与<em>一键 Keep / Undo</em>。</span><span class="en">Main-thread safe &amp; <em>1-click Undo</em>.</span></h3>
-        <p><span class="zh">所有 <code>hou.*</code> 调用严格编组回 Qt 主线程；Ask / Plan 模式硬拦截写入；每批节点修改支持一键撤销。</span><span class="en">Every <code>hou.*</code> call marshals to Qt main thread; Ask/Plan block writes; 1-click Keep/Undo per batch.</span></p>
-        <div class="tags"><span class="tag">Agent</span><span class="tag">Ask</span><span class="tag">Plan DAG</span></div>
-      </article>
-
-      <article class="bcard reveal" data-tilt>
-        <div class="ey"><span>SELF-HEALING BRIDGE</span><span>ZERO PYTHON</span></div>
-        <h3><span class="zh">独立运行环境与<em>断连自愈</em>。</span><span class="en">Standalone runtime &amp; <em>auto-heal bridge</em>.</span></h3>
-        <p><span class="zh">自带完整 Python / Qt 环境，自动安装桥接包、发现端口冲突并自愈重连，离线也能继续聊天与生图。</span><span class="en">Bundled runtime auto-installs the bridge package, heals port shifts, and works offline without Houdini.</span></p>
-        <div class="tags"><span class="tag">Houdini 19.5–21+</span><span class="tag">Bridge Doctor</span></div>
-      </article>
-
-      <article class="bcard reveal" data-tilt>
-        <div class="ey"><span>MEMORY · RULES · PLUGINS</span><span>EXTENSIBLE</span></div>
-        <h3><span class="zh">三层长期记忆与<em>插件生态</em>。</span><span class="en">3-tier memory &amp; <em>plugin hooks</em>.</span></h3>
-        <p><span class="zh">事件 / 语义 / 策略三层记忆可全局开关，Cursor 式持久规则自动注入，支持自定义工具与 Hook 扩展。</span><span class="en">Toggleable 3-tier memory, Cursor-style persistent rules, local Houdini doc RAG, and custom plugin hooks.</span></p>
-        <div class="tags"><span class="tag">Local RAG</span><span class="tag">Rules</span><span class="tag">Plugins</span></div>
-      </article>
-    </div>
+    <ol class="rules">
+      <li><b><span lang="zh">先读，再改</span><span lang="en">Read before editing</span></b><p><span lang="zh">动手前先看网络和参数，不猜节点类型和参数名；建错类型就查节点类型和文档。</span><span lang="en">Inspects networks and parameters before changing them; never guesses node types or parameter names, and looks them up after a wrong guess.</span></p><code>get_network_structure · get_node_parameters · search_node_types</code></li>
+      <li><b><span lang="zh">按 Skill 做</span><span lang="en">Follow the skill</span></b><p><span lang="zh">地形、烟火、Vellum、RBD、USD 等领域各有一份 Skill，动手前先载入，里面的节点名和参数都对照 Houdini 21 校验过。</span><span lang="en">Terrain, Pyro, Vellum, RBD, USD and more each have a skill, loaded before work starts; node and parameter names in them are checked against Houdini 21.</span></p><code>run_skill</code></li>
+      <li><b><span lang="zh">成批建节点，用返回的路径</span><span lang="en">Build in batches, use returned paths</span></b><p><span lang="zh">优先用 Wrangle 写 VEX，再成批建节点；之后一律用工具返回的真实路径，不假设节点名。</span><span lang="en">Prefers a Wrangle for VEX, then batch creation, and always uses the paths the tool returns instead of assuming names.</span></p><code>create_wrangle_node · create_nodes_batch · connect_nodes</code></li>
+      <li><b><span lang="zh">显示标记放对地方</span><span lang="en">Display flag in the right place</span></b><p><span lang="zh">要给你看的结果，显示标记就放在那个节点上。</span><span lang="en">The display flag goes on the node you are meant to see.</span></p><code>set_display_flag</code></li>
+      <li><b><span lang="zh">自己检查，再整理</span><span lang="en">Check, then tidy up</span></b><p><span lang="zh">改完先查 cook 错误、逐项核对并修好，再整理节点布局；能看图的模型还会截图确认。</span><span lang="en">After editing it checks cook errors, verifies and fixes what it finds, then lays out the network; vision models also capture the viewport.</span></p><code>check_errors · verify_and_summarize · layout_nodes · capture_viewport</code></li>
+      <li><b><span lang="zh">随时能回去</span><span lang="en">Always reversible</span></b><p><span lang="zh">每轮第一次修改前自动给场景做检查点，不动你的 .hip；每批改动都能逐项或一次撤销。</span><span lang="en">Snapshots the scene before its first edit each turn without touching your .hip; every batch of changes can be undone item by item or all at once.</span></p><code>list_checkpoints · restore_checkpoint</code></li>
+    </ol>
   </div>
 </section>
 
-<!-- ============================================================ ACT V: SEARCHABLE TOOL PALETTE -->
-<section class="band alt" id="tools">
+<!-- ============ 全部功能 ============ -->
+<section class="sec sec-alt" id="features">
   <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="kicker">04 — Live Tool Registry</div>
-      <h2><span class="zh"><em>50+ 原生工具</em>，按需秒查。</span><span class="en"><em>50+ native tools</em>, instantly searchable.</span></h2>
+    <div class="sec-head">
+      <h2 class="serif"><span lang="zh">看看它能做什么</span><span lang="en">See what it can do</span></h2>
     </div>
-    <div class="tool-bar reveal">
-      <div class="cat-pills" id="toolCats">
-        <button class="cat-pill active" data-cat="all"><span class="zh">全部</span><span class="en">All</span></button>
-        <button class="cat-pill" data-cat="nodes"><span class="zh">节点与几何</span><span class="en">Nodes</span></button>
-        <button class="cat-pill" data-cat="code"><span class="zh">VEX 与脚本</span><span class="en">VEX / Py</span></button>
-        <button class="cat-pill" data-cat="gen"><span class="zh">Codex / Meshy 2D-3D</span><span class="en">2D &amp; 3D</span></button>
-        <button class="cat-pill" data-cat="rig"><span class="zh">绑骨与动画</span><span class="en">Rig / Anim</span></button>
-        <button class="cat-pill" data-cat="scene"><span class="zh">视口与自检</span><span class="en">Scene / Doctor</span></button>
+    <div class="feat" data-feat>
+      <div class="feat-nav" role="tablist">
+        <button class="is-on" data-feat-tab="do"><span lang="zh">把事做完</span><span lang="en">Get it done</span></button>
+        <button data-feat-tab="connect"><span lang="zh">接入工具</span><span lang="en">Connect tools</span></button>
+        <button data-feat-tab="yours"><span lang="zh">按你的方式</span><span lang="en">Make it yours</span></button>
+        <button data-feat-tab="control"><span lang="zh">始终可控</span><span lang="en">Stay in control</span></button>
+        <button data-feat-tab="keep"><span lang="zh">不用从头来</span><span lang="en">Don't start over</span></button>
       </div>
-      <input class="tool-search" id="toolSearch" type="search" placeholder="搜索工具名或功能…" />
+      <div class="feat-body">
+        <div class="feat-grid is-on" data-feat-panel="do">
+          <a href="/help/chat/modes/" data-help="chat/modes/"><b><span lang="zh">Agent、Ask、Plan 三种模式</span><span lang="en">Agent, Ask and Plan modes</span></b><span lang="zh">直接动手、只读回答，或先出计划等你确认。</span><span lang="en">Act directly, answer read-only, or plan first and wait for approval.</span></a>
+          <a href="/help/chat/composer/" data-help="chat/composer/"><b><span lang="zh">边做边说</span><span lang="en">Talk while it works</span></b><span lang="zh">Agent 工作时也能继续发消息、排队或插话。</span><span lang="en">Keep sending messages while it works — queue them or steer the current run.</span></a>
+          <a href="/help/tasks/tasks-panel/" data-help="tasks/tasks-panel/"><b><span lang="zh">任务面板</span><span lang="en">Tasks panel</span></b><span lang="zh">正在运行的对话、后台命令和 Meshy 生成集中在一处，随时查看或停止。</span><span lang="en">Running chats, background commands and Meshy jobs in one place, ready to inspect or stop.</span></a>
+          <a href="/help/tasks/scheduled/" data-help="tasks/scheduled/"><b><span lang="zh">值班与定时任务</span><span lang="en">Watch and scheduled tasks</span></b><span lang="zh">按间隔巡检场景、监听 Meshy 任务，或在某个时间点执行一件事。</span><span lang="en">Check the scene on an interval, watch Meshy jobs, or run something at a set time.</span></a>
+        </div>
+        <div class="feat-grid" data-feat-panel="connect">
+          <a href="/help/models/providers/" data-help="models/providers/"><b><span lang="zh">多家模型供应商</span><span lang="en">Many model providers</span></b><span lang="zh">也能接入任何 OpenAI 或 Anthropic 兼容的接口，在输入框里随时切换模型。</span><span lang="en">Plus any OpenAI- or Anthropic-compatible endpoint; switch models right from the composer.</span></a>
+          <a href="/help/models/subscription/" data-help="models/subscription/"><b><span lang="zh">订阅账号登录</span><span lang="en">Sign in with a subscription</span></b><span lang="zh">用 ChatGPT、Claude 或 Google 账号登录，直接用订阅额度，不需要 API Key。</span><span lang="en">Use a ChatGPT, Claude or Google account and its plan — no API key needed.</span></a>
+          <a href="/help/meshy/meshy-generate/" data-help="meshy/meshy-generate/"><b><span lang="zh">Meshy 3D 生成</span><span lang="en">Meshy 3D generation</span></b><span lang="zh">出概念图、生成带贴图的模型并导入 Houdini。</span><span lang="en">Concept images, textured models, imported straight into Houdini.</span></a>
+          <a href="/help/meshy/asset-library/" data-help="meshy/asset-library/"><b><span lang="zh">Meshy 资产库</span><span lang="en">Meshy asset library</span></b><span lang="zh">账号下生成过的模型和图片，一键导入、导出或交给 Agent 接着做。</span><span lang="en">Everything your account has generated — import, export, or hand it back to the agent.</span></a>
+          <a href="/help/extend/unreal/" data-help="extend/unreal/"><b>Unreal Engine</b><span lang="zh">开启插件后，像操作 Houdini 一样操作正在运行的 Unreal 编辑器。</span><span lang="en">With the plugin on, it drives a running Unreal Editor the same way it drives Houdini.</span></a>
+          <a href="/help/extend/mcp-hooks/" data-help="extend/mcp-hooks/"><b><span lang="zh">外部 MCP 与 hooks</span><span lang="en">External MCP and hooks</span></b><span lang="zh">接入外部 MCP 服务器的工具，或在关键时刻运行你自己的命令。</span><span lang="en">Add tools from external MCP servers, or run your own commands at key moments.</span></a>
+        </div>
+        <div class="feat-grid" data-feat-panel="yours">
+          <a href="/help/extend/skills/" data-help="extend/skills/"><b>Skill</b><span lang="zh">写好的工作流说明，做相关任务时先读再按步骤动手；也能放你自己团队的 Skill。</span><span lang="en">Written workflows it reads before related work; add your team's own skills too.</span></a>
+          <a href="/help/memory/instructions/" data-help="memory/instructions/"><b>HOUDINI_AGENT.md</b><span lang="zh">写下命名规范、单位、渲染器等长期规则，每次对话自动带上。</span><span lang="en">Naming, units, renderer and other standing rules, included in every chat.</span></a>
+          <a href="/help/panels/scene-panels/" data-help="panels/scene-panels/"><b><span lang="zh">场景面板</span><span lang="en">Scene panels</span></b><span lang="zh">把关键参数整理成滑块、开关和下拉菜单，不进节点也能调场景。</span><span lang="en">Key parameters as sliders, toggles and menus — adjust the scene without opening nodes.</span></a>
+          <a href="/help/extend/plugins/" data-help="extend/plugins/"><b><span lang="zh">插件</span><span lang="en">Plugins</span></b><span lang="zh">接入 Houdini 之外的软件，每个插件都能单独开关。</span><span lang="en">Reach software beyond Houdini; each plugin switches on and off on its own.</span></a>
+          <a href="/help/app/settings/" data-help="app/settings/"><b><span lang="zh">界面设置</span><span lang="en">Interface settings</span></b><span lang="zh">语言、外观主题、字体和确认方式，大部分改动立即生效。</span><span lang="en">Language, themes, fonts and confirmation — most changes apply at once.</span></a>
+        </div>
+        <div class="feat-grid" data-feat-panel="control">
+          <a href="/help/chat/confirm-undo/" data-help="chat/confirm-undo/"><b><span lang="zh">执行前确认与撤销</span><span lang="en">Confirm and undo</span></b><span lang="zh">修改场景前先征得同意；已做的改动可以逐项或全部撤销。</span><span lang="en">Ask before editing the scene; undo changes one by one or all at once.</span></a>
+          <a href="/help/chat/checkpoints/" data-help="chat/checkpoints/"><b><span lang="zh">回退与检查点</span><span lang="en">Rewind and checkpoints</span></b><span lang="zh">把对话退回到某条消息之前并撤销之后的改动，或回滚到自动检查点。</span><span lang="en">Rewind the chat and undo later changes, or roll the scene back to a checkpoint.</span></a>
+          <a href="/help/privacy/data-storage/" data-help="privacy/data-storage/"><b><span lang="zh">数据留在本机</span><span lang="en">Your data stays local</span></b><span lang="zh">对话、记忆和设置保存在你的电脑上，只把完成任务所需的内容发给你选的服务。</span><span lang="en">Chats, memory and settings live on your computer; only what a task needs goes to the service you chose.</span></a>
+          <a href="/help/privacy/telemetry/" data-help="privacy/telemetry/"><b><span lang="zh">匿名统计可关闭</span><span lang="en">Telemetry you can turn off</span></b><span lang="zh">只统计通过本软件发起的 Meshy 任务用量，不收集对话、场景或文件。</span><span lang="en">Only counts Meshy usage started from the app — never chats, scenes or files.</span></a>
+        </div>
+        <div class="feat-grid" data-feat-panel="keep">
+          <a href="/help/memory/memory/" data-help="memory/memory/"><b><span lang="zh">长期记忆</span><span lang="en">Long-term memory</span></b><span lang="zh">跨会话记住你的偏好和项目信息，可以查看、编辑和删除。</span><span lang="en">Remembers preferences and project facts across chats — view, edit or delete them.</span></a>
+          <a href="/help/chat/sessions/" data-help="chat/sessions/"><b><span lang="zh">会话管理</span><span lang="en">Sessions</span></b><span lang="zh">新建、查找、置顶、重命名、分叉、导出会话，重启后都还在。</span><span lang="en">Create, find, pin, rename, fork and export chats; they survive restarts.</span></a>
+          <a href="/help/start/connect-houdini/" data-help="start/connect-houdini/"><b><span lang="zh">多个 Houdini 实例</span><span lang="en">Several Houdini sessions</span></b><span lang="zh">同时连接多个 Houdini，在它们之间切换。</span><span lang="en">Connect several Houdini sessions at once and switch between them.</span></a>
+          <a href="/help/app/updates/" data-help="app/updates/"><b><span lang="zh">后台更新</span><span lang="en">Background updates</span></b><span lang="zh">新版本在后台下载，方便的时候重启一次就好。</span><span lang="en">New versions download in the background; restart once when convenient.</span></a>
+        </div>
+      </div>
     </div>
-    <div class="tool-grid reveal" id="toolGrid"></div>
   </div>
 </section>
 
-<!-- ============================================================ ACT VI: CHANGELOG + FAQ + DOWNLOAD -->
-<section class="band" id="changelog">
+<!-- ============ 最新版本 ============ -->
+<section class="sec" id="latest">
+  <div class="wrap latest">
+    <div>
+      <p class="eyebrow"><span lang="zh">最新版本</span><span lang="en">Latest release</span></p>
+      <h2 class="serif" data-release-date><span lang="zh">2026年11月26日</span><span lang="en">November 26, 2026</span></h2>
+      <span class="badge mono" data-version-badge>2.1.8</span>
+    </div>
+    <div class="latest-body">
+      <ul data-release-items></ul>
+      <a class="link-arrow" href="/help/release-notes/" data-help="release-notes/"><span lang="zh">查看全部更新日志</span><span lang="en">All release notes</span> →</a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 常见问题 ============ -->
+<section class="sec sec-alt" id="faq">
+  <div class="wrap faq-wrap">
+    <h2 class="serif"><span lang="zh">常见问题</span><span lang="en">FAQ</span></h2>
+    <div class="faq">
+      <details open><summary><span lang="zh">需要什么环境？</span><span lang="en">What do I need?</span></summary><p><span lang="zh">Windows 10 或 11（64 位），Houdini 19.5 或更高版本。程序自带运行所需的 Python 和界面组件，Houdini 里只加载一个很小的连接插件，不会改动你的场景或 Houdini 安装目录。</span><span lang="en">Windows 10 or 11 (64-bit) and Houdini 19.5 or newer. The app bundles its own Python and UI; Houdini only loads a small bridge plugin and nothing in your scene or Houdini install is changed.</span></p></details>
+      <details><summary><span lang="zh">要付费吗？需要 API Key 吗？</span><span lang="en">Does it cost anything? Do I need an API key?</span></summary><p><span lang="zh">Houdini Agent 本身免费，以 MIT 许可开源。模型调用用你自己的 API Key，或者直接登录 ChatGPT、Claude、Google 订阅账号；费用由对应服务收取。Meshy 生成使用你 Meshy 账号的额度。</span><span lang="en">Houdini Agent is free and MIT licensed. Models run on your own API key, or sign in with a ChatGPT, Claude or Google subscription; those services bill you directly. Meshy generation uses your Meshy credits.</span></p></details>
+      <details><summary><span lang="zh">会不会把我的场景改坏？</span><span lang="en">Can it break my scene?</span></summary><p><span lang="zh">你可以要求它改场景前先确认；每批改动都能逐项或一次性撤销；每轮第一次修改前程序会自动做检查点，不动你的 .hip 文件。Ask 模式只读，Plan 模式先出计划等你确认。</span><span lang="en">You can require confirmation before scene edits, undo each batch item by item or all at once, and the app checkpoints the scene before the first edit of every turn without touching your .hip. Ask mode is read-only; Plan mode waits for your approval.</span></p></details>
+      <details><summary><span lang="zh">我的数据会发到哪里？</span><span lang="en">Where does my data go?</span></summary><p><span lang="zh">对话、记忆和设置都保存在你的电脑上，只有完成任务所需的内容会发给你选择的模型服务。匿名用量统计只记录通过本软件发起的 Meshy 任务用了多少额度，可以随时在设置里关闭。</span><span lang="en">Chats, memory and settings stay on your computer; only what a task needs is sent to the model service you chose. Anonymous telemetry only counts Meshy credits used through the app and can be turned off in Settings.</span></p></details>
+      <details><summary><span lang="zh">没打开 Houdini 能用吗？</span><span lang="en">Does it work without Houdini open?</span></summary><p><span lang="zh">可以。聊天、配置模型和 Meshy 生成都不依赖 Houdini；之后打开 Houdini，程序会自动连上。</span><span lang="en">Yes. Chat, model settings and Meshy generation don't need Houdini; open Houdini later and the app connects on its own.</span></p></details>
+      <details><summary><span lang="zh">怎么更新？</span><span lang="en">How do updates work?</span></summary><p><span lang="zh">程序在后台检查并下载新版本，你在方便的时候重启一次即可。每个版本的改动见更新日志。</span><span lang="en">The app checks for and downloads new versions in the background; restart once when it suits you. See the release notes for what changed.</span></p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 下载 ============ -->
+<section class="sec cta">
   <div class="wrap">
-    <div class="split-grid reveal">
-      <div>
-        <div class="kicker">05 — Recent Releases</div>
-        <h2 style="font-family:var(--display);font-weight:300;font-size:36px;color:var(--text-bright);margin-bottom:18px"><span class="zh">持续<em>高速演进</em>。</span><span class="en">Shipping, <em>fast</em>.</span></h2>
-        <div class="cl-card now">
-          <div class="cl-top"><span class="cl-ver">v2.1.8</span><b><span class="zh">4.6 MB 增量补丁更新 · 断点续传与闪退自动回滚</span><span class="en">4.6 MB delta updates · Range resume &amp; crash auto-rollback</span></b><span class="cl-date">2026-11-26</span></div>
-          <p><span class="zh">全面升级自动更新器至现代桌面标准：新增运行时指纹校验与仅 <strong>4.6 MB</strong> 的业务层增量补丁包（较 110 MB 全量包省 96% 流量，逐文件覆盖且 Houdini 开着也不冲突）；支持 HTTP <code>Range</code> 断点续传、GitHub 镜像兜底与单飞并发下载锁；新增退出/重启互斥锁、注册表版本号同步、新版启动健康检查与连续闪退自动回滚，并内置 Ed25519 清单验签能力。</span><span class="en">Upgraded the auto-updater to modern desktop standards: runtime-hash delta patch packages (~<strong>4.6 MB</strong> vs 110 MB full bundle, 96% smaller and Houdini-lock resilient), HTTP <code>Range</code> resumable downloads, GitHub mirror fallback, single-flight download locking, startup mutex &amp; automatic crash-loop rollback, HKCU version sync, and Ed25519 manifest signature verification.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.1.7</span><b><span class="zh">修复后台静默更新自动替换与重启（支持跨盘安装）</span><span class="en">Fixed silent auto-update swap &amp; relaunch (cross-drive ready)</span></b><span class="cl-date">2026-11-26</span></div>
-          <p><span class="zh">修复 Windows 上 <code>CREATE_NO_WINDOW | DETACHED_PROCESS</code> 互斥标志导致后台替换脚本直接跳过、更新后不自动重启的问题；新增跨盘符（如 <code>C:\</code> 暂存 → <code>D:\</code> 安装目录）先预拷贝再同盘原子替换与文件锁重试机制，并保护 <code>unins000.exe/dat</code> 卸载程序不被误删。</span><span class="en">Fixed mutually exclusive Windows process flags (<code>CREATE_NO_WINDOW | DETACHED_PROCESS</code>) that caused the silent update helper to exit without swapping or relaunching; added cross-drive staging (e.g. <code>C:\</code> to <code>D:\</code>) with atomic same-volume swap, file-lock retries, and uninstaller preservation.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.1.6</span><b><span class="zh">Claude Agent SDK 上下文压缩 · 核心重构与多实例写锁</span><span class="en">Claude Agent SDK compaction · core overhaul &amp; write-target lock</span></b><span class="cl-date">2026-11-26</span></div>
-          <p><span class="zh">全面重构上下文压缩与 Token 统计：对齐 Claude Agent SDK 风格（平时零改动保 Prompt Cache、逼近上限时一次性结构化交接摘要并回写历史、保活 Plan/Todo 并在对话流展示压缩条），为 Anthropic 挂载 4 处 <code>cache_control</code> 断点，动态 RAG 改为尾部追加不再打穿缓存；系统提示词瘦身 85%；修复 Anthropic thinking/temperature 冲突、同轮去重脏读、DeepSeek V4 Pro 视觉误标，并新增多实例场景写锁防止关窗重连误改另一份 <code>.hip</code>。</span><span class="en">Full context compaction &amp; token accounting overhaul aligned with Claude Agent SDK (append-only cache-safe turns, structured LLM handoff compaction with history write-back, Plan/Todo preservation &amp; inline compaction dividers), 4 Anthropic <code>cache_control</code> breakpoints, tail-appended RAG, 85% slimmer system prompt, fixed Anthropic thinking/temperature conflict, stale dedup reads, DeepSeek V4 Pro text-only gating, and multi-instance write-target locking to protect open <code>.hip</code> files.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.1.5</span><b><span class="zh">后台静默自动更新 · 重启即生效</span><span class="en">Silent background updates · restart to apply</span></b><span class="cl-date">2026-11-26</span></div>
-          <p><span class="zh">对标 Claude 桌面版的无感更新体验：启动后及每 4 小时自动在后台静默下载、校验并预解压新版更新包，无需等待下载或安装向导——点击「立即重启」或正常关闭再打开应用即可 1 秒内原子切换为新版（失败自动回滚）。新安装默认用户目录免 UAC，并在「设置 → 关于」提供后台静默更新开关。</span><span class="en">Claude-Desktop-style zero-wait silent updates: automatically downloads, SHA-256 verifies, and pre-extracts updates quietly in the background. Click 'Restart now' or simply close and reopen the app to atomically swap to the new version in under a second with automatic rollback. Fresh installs default to per-user (no UAC), with a toggle in Settings › About.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.1.4</span><b><span class="zh">Google 反重力登录 · 订阅模型自动拉新</span><span class="en">Google Antigravity sign-in · live subscription catalogs</span></b><span class="cl-date">2026-11-26</span></div>
-          <p><span class="zh">新增内置「Google 反重力（Antigravity）」OAuth 登录，免 API Key 直接使用 <code>gemini-4-neon-xhigh</code> / <code>gemini-4-argon-high</code> / <code>claude-opus-5-5-high</code> 等模型；升级本机 CPA 至 <code>8.1.4</code> 并开启远程模型目录自动同步，Claude 与 Codex 订阅自动拉取最新 <code>claude-fable-5-2</code>、<code>gpt-6.2-sol</code> 与 <code>gpt-image-2.6*</code>，并自动过滤已退役旧版 Claude 快照。</span><span class="en">Added built-in Google Antigravity OAuth sign-in for Gemini 4 &amp; Claude models with zero API key; upgraded local CPA to <code>8.1.4</code> with live remote catalog syncing so Claude &amp; Codex subscriptions automatically pick up <code>claude-fable-5-2</code>, <code>gpt-6.2-sol</code> &amp; <code>gpt-image-2.6*</code> while filtering retired legacy snapshots.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.1.3</span><b><span class="zh">多 Houdini 实例同时接入 · 跨文件节点传输</span><span class="en">Multi-instance Houdini &amp; cross-file node transfer</span></b><span class="cl-date">2026-11-25</span></div>
-          <p><span class="zh">修复 Windows 多开 Houdini 端口冲突问题，支持同版本多开与跨版本（如 20.5 + 21.0）同时接入并按 <code>.hip</code> 文件名/版本/端口准确区分；状态栏新增一键切换实例与再启动入口；Agent 新增 <code>list_houdini_instances</code>、<code>switch_houdini_instance</code>、<code>run_in_houdini_instance</code> 与 <code>transfer_nodes_between_instances</code>，可跨打开的工程文件直接查看、修改与无损复制节点网络。</span><span class="en">Fixed Windows multi-instance port collision so multiple same-version or cross-version Houdini windows (e.g. 20.5 + 21.0) connect simultaneously and are cleanly distinguished by <code>.hip</code> filename, version &amp; port. Added a 1-click instance switcher in the context bar and 4 new cross-instance Agent tools including lossless cross-file node transfer.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.1.2</span><b><span class="zh">DeepSeek Flash 支持图片与视口截图</span><span class="en">DeepSeek Flash vision &amp; viewport capture</span></b><span class="cl-date">2026-11-24</span></div>
-          <p><span class="zh">DeepSeek Flash / Vision 路线（含直连 <code>deepseek-flash</code> / <code>deepseek-v4-flash</code> 与 OpenRouter <code>deepseek/deepseek-v4.1-flash</code>）默认开启多模态图片输入与视口截图能力；<code>deepseek-v4-pro</code> 等 Pro 路线按上游能力保持仅文本。</span><span class="en">DeepSeek Flash / Vision routes (direct <code>deepseek-flash</code> / <code>deepseek-v4-flash</code> and OpenRouter <code>deepseek/deepseek-v4.1-flash</code>) now support multimodal image input and viewport capture by default; text-only Pro routes such as <code>deepseek-v4-pro</code> remain text-only.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.1.1</span><b><span class="zh">ChatGPT 订阅生图 · 默认生图模型设置</span><span class="en">Codex native image gen · default picker</span></b><span class="cl-date">2026-11-23</span></div>
-          <p><span class="zh">已登录 ChatGPT 订阅可直接通过 Codex 生图与多参考图编辑（免 Meshy Key）；设置→常规新增默认生图模型配置，自动同步全系 Codex 生图模型，画廊动态区分 CODEX / MESHY。</span><span class="en">Generate &amp; edit 2D art via ChatGPT plan (Codex) with zero Meshy key; added Default Image Model in Settings with live CPA syncing and CODEX / MESHY gallery badges.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.1.0</span><b><span class="zh">ChatGPT &amp; Claude 订阅登录 · 模型目录自动拉新</span><span class="en">Subscription sign-in · live model catalogs</span></b><span class="cl-date">2026-11-06</span></div>
-          <p><span class="zh">新增 ChatGPT / Claude OAuth 订阅登录与推理强度档位；五大渠道运行时自动拉取 <code>/v1/models</code>；新增数学公式渲染与按真实 API usage 统计费用。</span><span class="en">OAuth subscription sign-in with reasoning effort levels, automatic live <code>/v1/models</code> syncing, math rendering, and real usage cost accounting.</span></p>
-        </div>
-        <div class="cl-card">
-          <div class="cl-top"><span class="cl-ver">v2.0.14–19</span><b><span class="zh">应用内一键更新 · 长对话 10× 提速</span><span class="en">1-click in-app updates · 10× faster chats</span></b><span class="cl-date">2026-10</span></div>
-          <p><span class="zh">应用内基于 SHA-256 清单检测并一键升级；长对话流式渲染开销降为约 1/10，附图改为本地文件存储。</span><span class="en">SHA-256 verified in-app updates and 10× lower streaming UI overhead in long sessions.</span></p>
-        </div>
-        <a class="nav-btn" href="/downloads/" style="display:inline-block;margin-top:8px"><span class="zh">全部历史版本与独立安装包 &rarr;</span><span class="en">Browse all versions &rarr;</span></a>
-      </div>
-
-      <div id="faq">
-        <div class="kicker">06 — FAQ</div>
-        <h2 style="font-family:var(--display);font-weight:300;font-size:36px;color:var(--text-bright);margin-bottom:18px"><span class="zh">常见<em>疑问</em>。</span><span class="en">Common <em>questions</em>.</span></h2>
-        <details class="qa" open>
-          <summary><span><span class="zh">没有 API Key 或 Meshy Key 也能上手吗？</span><span class="en">Can I start without API keys or a Meshy key?</span></span><span class="pl">+</span></summary>
-          <div class="ans"><span class="zh">可以。登录 ChatGPT 订阅（Codex）即可直接驱动对话、操作 Houdini 节点并用 <code>gpt-image-2.5*</code> 生图改图，全程零 API Key；需要 3D 生成或角色绑骨时再配 Meshy Key。</span><span class="en">Yes — sign in with your ChatGPT plan (Codex) for chat, Houdini node building, and <code>gpt-image-2.5*</code> image generation with zero API keys. Add a Meshy key only for 3D meshes &amp; rigging.</span></div>
-        </details>
-        <details class="qa">
-          <summary><span><span class="zh">需要给 Houdini 装 Python 依赖吗？</span><span class="en">Do I need to install Python packages in Houdini?</span></span><span class="pl">+</span></summary>
-          <div class="ans"><span class="zh">完全不需要。Windows 安装包自带独立运行环境，自动探测 Houdini（19.5 / 20.5 / 21+）并安装轻量桥接 package，不改系统 Python。</span><span class="en">Never. The standalone installer bundles its own runtime and installs a tiny auto-bridge package for Houdini 19.5–21+.</span></div>
-        </details>
-        <details class="qa">
-          <summary><span><span class="zh">怎么防止 AI 改坏复杂工程？</span><span class="en">How is my Houdini scene protected?</span></span><span class="pl">+</span></summary>
-          <div class="ans"><span class="zh">Ask / Plan 模式在工具层硬拦截所有写操作；可开启「确认模式」逐条审批；Agent 每批节点改动都带 <code>Keep / Undo</code> 一键回滚。</span><span class="en">Ask &amp; Plan hard-block mutations, Confirm Mode approves each step, and every batch edit includes 1-click <code>Keep / Undo</code>.</span></div>
-        </details>
-        <details class="qa">
-          <summary><span><span class="zh">可以接本地大模型、完全离线吗？</span><span class="en">Can I use local LLMs for full privacy?</span></span><span class="pl">+</span></summary>
-          <div class="ans"><span class="zh">支持。在「设置 → 模型与 Provider」添加 LM Studio / vLLM / 内网兼容端点即可全程本机推理，数据不出内网。</span><span class="en">Yes — add LM Studio, vLLM, or any private OpenAI/Anthropic-compatible endpoint in Settings for 100% local inference.</span></div>
-        </details>
-      </div>
+    <h2 class="serif"><span lang="zh">在 Houdini 里试试看</span><span lang="en">Try it in Houdini</span></h2>
+    <div class="hero-cta">
+      <a class="btn btn-dark" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载 Windows 版</span><span lang="en">Download for Windows</span></a>
+      <a class="btn btn-line" href="/downloads/"><span lang="zh">历史版本</span><span lang="en">Older versions</span></a>
     </div>
   </div>
 </section>
+</main>
 
-<section class="band" id="download" style="padding-top:20px">
+<footer class="foot">
   <div class="wrap">
-    <div class="final-cta reveal">
-      <h2><span class="zh">把 AI 装进<em>你的节点网络</em>。</span><span class="en">Put AI <em>in your node graph</em>.</span></h2>
-      <p><span class="zh">免费、开源。一个独立安装包自动桥接 Houdini —— 建网、写 VEX、Codex 生图、Meshy 3D 与角色绑定，全在一句话之间。</span><span class="en">Free &amp; open source. One installer auto-bridged to Houdini — SOPs, VEX, Codex images, Meshy 3D and auto-rigging, all in one sentence.</span></p>
-      <div class="meta">v2.1.8 &middot; 71.2 MB &middot; SHA-256 Verified &middot; Houdini 19.5+ / 20.5+ / 21+ &middot; MIT License</div>
-      <div class="acts">
-        <a class="btn solid" id="dlBtn" href="/download/HoudiniAgent-Setup.exe" download>&#8595; <span class="zh">立即下载 v2.1.8</span><span class="en">Download v2.1.8</span></a>
-        <a class="btn" href="/downloads/"><span class="zh">所有历史版本</span><span class="en">All versions</span></a>
-        <a class="btn" href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a>
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="/"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="11" y="3" width="10" height="7" rx="2.5" fill="currentColor"/><rect x="3.5" y="22" width="10" height="7" rx="2.5"/><rect x="18.5" y="22" width="10" height="7" rx="2.5" fill="currentColor"/><path d="M16 10v4M8.5 22v-3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/></svg>Houdini Agent</a>
+        <p><span lang="zh">在 SideFX Houdini 里工作的 AI 助手。</span><span lang="en">An AI assistant that works inside SideFX Houdini.</span></p>
       </div>
+      <div><h4><span lang="zh">产品</span><span lang="en">Product</span></h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a></li><li><a href="/downloads/"><span lang="zh">历史版本</span><span lang="en">All versions</span></a></li><li><a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a></li></ul></div>
+      <div><h4><span lang="zh">帮助</span><span lang="en">Help</span></h4><ul><li><a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help center</span></a></li><li><a href="/help/start/install-launch/" data-help="start/install-launch/"><span lang="zh">安装与启动</span><span lang="en">Install &amp; launch</span></a></li><li><a href="/help/trouble/" data-help="trouble/"><span lang="zh">故障排查</span><span lang="en">Troubleshooting</span></a></li></ul></div>
+      <div><h4><span lang="zh">关于</span><span lang="en">About</span></h4><ul><li><a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></li><li><a href="/help/privacy/data-storage/" data-help="privacy/data-storage/"><span lang="zh">隐私与数据</span><span lang="en">Privacy &amp; data</span></a></li></ul></div>
     </div>
-  </div>
-</section>
-
-<footer>
-  <div class="wrap foot-row">
-    <span>&copy; 2026 Houdini Agent &middot; MIT License</span>
-    <span style="display:flex;gap:18px">
-      <a href="#top">Top</a>
-      <a href="/downloads/"><span class="zh">历史版本</span><span class="en">Downloads</span></a>
-      <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a>
-    </span>
+    <div class="foot-bottom"><span>© 2026 Houdini Agent · MIT License</span><span><span lang="zh">SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span><span lang="en">SideFX and Houdini are trademarks of Side Effects Software Inc.; this project is not affiliated with them.</span></span></div>
   </div>
 </footer>
 
-<!-- ============================================================ GLOBAL COMMAND PALETTE (Tab / ⌘K) -->
-<div class="cmd-backdrop" id="cmdBackdrop" role="dialog" aria-modal="true">
-  <div class="cmd-modal">
-    <div class="cmd-input-row">
-      <span>&#9671; TAB &gt;</span>
-      <input id="cmdInput" type="text" placeholder="搜索命令、切换 3D 形态、换肤或跳转工具…" autocomplete="off" />
-      <kbd style="font-family:var(--mono);font-size:10px;padding:2px 6px;border:1px solid var(--border);border-radius:4px;color:var(--text-mute)">ESC</kbd>
-    </div>
-    <div class="cmd-list" id="cmdList"></div>
-    <div class="cmd-foot">
-      <span>&#8593;&#8595; Navigate &middot; Enter Run</span>
-      <span>Houdini Agent Command Palette</span>
-    </div>
-  </div>
-</div>
-
-<script>
-/* ============================================================
-   1. GLOBAL STATE, THEME, LANGUAGE, SCROLL SPY & TILT CARDS
-   ============================================================ */
-window.HA_DOWNLOAD_URL = "/download/HoudiniAgent-Setup.exe";
-document.querySelectorAll('#dlBtn,#heroDlBtn').forEach(a => a.href = window.HA_DOWNLOAD_URL);
-const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const body = document.body;
-
-function curLang(){ return body.dataset.lang === 'en' ? 'en' : 'zh'; }
-
-const progress = document.getElementById('progress');
-const navLinks = [...document.querySelectorAll('.nav-links a')];
-const spyList = navLinks.map(a => ({a, el: document.querySelector(a.getAttribute('href'))})).filter(x => x.el);
-function onScroll(){
-  const h = document.documentElement;
-  const max = h.scrollHeight - h.clientHeight;
-  progress.style.width = (max > 0 ? (h.scrollTop / max * 100) : 0) + '%';
-  const y = window.scrollY + 150;
-  let active = null;
-  for (const s of spyList) if (s.el.offsetTop <= y) active = s;
-  navLinks.forEach(a => a.classList.remove('active'));
-  if (active) active.a.classList.add('active');
-}
-onScroll();
-window.addEventListener('scroll', onScroll, {passive:true});
-
-function setTheme(t){
-  body.dataset.theme = t;
-  document.querySelectorAll('.tsw').forEach(b => b.classList.toggle('active', b.dataset.t === t));
-  try { localStorage.setItem('ha_theme', t); } catch(e){}
-  drawCurtains();
-}
-document.querySelectorAll('.tsw').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.t)));
-try {
-  const st = localStorage.getItem('ha_theme');
-  if (st && ['noir','graphite','midnight','day'].includes(st)) setTheme(st);
-} catch(e){}
-
-const langBtn = document.getElementById('langtog');
-function setLang(l){
-  body.dataset.lang = l;
-  document.documentElement.lang = l;
-  langBtn.textContent = l === 'zh' ? 'EN' : '中文';
-  document.getElementById('toolSearch').placeholder = l === 'zh' ? '搜索工具名或功能…' : 'Search tool name or keyword...';
-  document.getElementById('pbInput').placeholder = l === 'zh' ? '输入自然语言指令，驱动左侧节点网络…' : 'Type a natural language prompt to drive the nodes...';
-  document.getElementById('cmdInput').placeholder = l === 'zh' ? '搜索命令、切换 3D 形态、换肤或跳转工具…' : 'Search commands, 3D morphs, themes or tools...';
-  try { localStorage.setItem('ha_lang', l); } catch(e){}
-  renderTools();
-  renderPatchbayLog();
-}
-langBtn.addEventListener('click', () => setLang(curLang() === 'zh' ? 'en' : 'zh'));
-
-const revIo = new IntersectionObserver(es => es.forEach(e => {
-  if (e.isIntersecting){ e.target.classList.add('in'); revIo.unobserve(e.target); }
-}), {threshold:.08});
-document.querySelectorAll('.reveal').forEach(el => revIo.observe(el));
-
-/* 3D Tilt + Cursor Spotlight on Bento cards */
-if (!REDUCED){
-  document.querySelectorAll('[data-tilt]').forEach(card => {
-    card.addEventListener('mousemove', e => {
-      const r = card.getBoundingClientRect();
-      const x = e.clientX - r.left, y = e.clientY - r.top;
-      card.style.setProperty('--mx', x + 'px');
-      card.style.setProperty('--my', y + 'px');
-      const rx = ((y / r.height) - 0.5) * -5;
-      const ry = ((x / r.width) - 0.5) * 6;
-      card.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-2px)`;
-    });
-    card.addEventListener('mouseleave', () => { card.style.transform = ''; });
-  });
-}
-
-/* ============================================================
-   2. ACT I — 1,440-PARTICLE 3D MORPHING PROCEDURAL UNIVERSE
-   ============================================================ */
-let heroShape = 'terrain';
-const N_PTS = 1440;
-const pts = Array.from({length: N_PTS}, () => ({x:0,y:0,z:0, tx:0,ty:0,tz:0, c:0}));
-
-function buildShapeTargets(shape){
-  heroShape = shape;
-  document.querySelectorAll('.morph-btn').forEach(b => b.classList.toggle('active', b.dataset.shape === shape));
-  const labels = {
-    terrain: 'SOP · HEIGHTFIELD_NOISE (1,440 PTS)',
-    torus:   'VEX · PARAMETRIC_TORUS_KNOT (1,440 PTS)',
-    rig:     'FBX · HUMANOID_RIG_VOLUME (1,440 PTS)',
-    graph:   'DAG · AGENT_NODE_CONSTELLATION (1,440 PTS)'
-  };
-  document.getElementById('hudGeo').innerHTML = `SOP &middot; <b>${labels[shape].split(' · ')[1]}</b>`;
-
-  for (let i = 0; i < N_PTS; i++){
-    let x=0, y=0, z=0, c=0;
-    if (shape === 'terrain'){
-      const cols = 48, rows = 30;
-      const ix = i % cols, iz = Math.floor(i / cols);
-      const u = (ix / (cols - 1)) * 2 - 1;
-      const v = (iz / (rows - 1)) * 2 - 1;
-      const r = Math.hypot(u, v);
-      const h = (Math.sin(u * 4.2) * Math.cos(v * 3.8) + Math.cos(r * 5.2) * 0.65) * 0.48;
-      x = u * 2.55;
-      z = v * 1.95;
-      y = h - 0.12;
-      c = h > 0.16 ? 2 : (h > -0.05 ? 1 : 0);
-    } else if (shape === 'torus'){
-      const t = (i / N_PTS) * Math.PI * 2 * 3;
-      const phi = (i % 24) / 24 * Math.PI * 2;
-      const p = 2, q = 3;
-      const rr = 1.25 + 0.45 * Math.cos(q * t / p);
-      const cx = rr * Math.cos(t), cy = rr * Math.sin(t), cz = 0.52 * Math.sin(q * t / p);
-      const tube = 0.24;
-      x = cx + Math.cos(phi) * tube * Math.cos(t);
-      y = cz + Math.sin(phi) * tube;
-      z = cy + Math.cos(phi) * tube * Math.sin(t);
-      c = (i % 7 === 0) ? 2 : 1;
-    } else if (shape === 'rig'){
-      // Stylized volumetric humanoid silhouette + glowing core spine
-      const part = i / N_PTS;
-      const a = (i * 2.39996);
-      if (part < 0.14){ // head
-        const ph = Math.acos(1 - 2 * (part / 0.14));
-        x = Math.sin(ph)*Math.cos(a)*0.24; y = 1.05 + Math.cos(ph)*0.28; z = Math.sin(ph)*Math.sin(a)*0.24; c = 2;
-      } else if (part < 0.44){ // torso
-        const t = (part - 0.14) / 0.30;
-        const rad = 0.36 - Math.abs(t - 0.35) * 0.16;
-        x = Math.cos(a) * rad; y = 0.72 - t * 0.88; z = Math.sin(a) * rad * 0.65; c = (t < 0.3 ? 2 : 1);
-      } else if (part < 0.66){ // arms
-        const side = (i % 2 === 0) ? 1 : -1;
-        const t = (part - 0.44) / 0.22;
-        x = side * (0.36 + t * 0.85); y = 0.60 - t * 0.32 + Math.sin(t*3)*0.08; z = Math.sin(a)*0.09; c = 1;
-      } else { // legs
-        const side = (i % 2 === 0) ? 1 : -1;
-        const t = (part - 0.66) / 0.34;
-        x = side * (0.16 + t * 0.10) + Math.cos(a)*0.11; y = -0.18 - t * 1.15; z = Math.sin(a)*0.11; c = 0;
-      }
-    } else {
-      // 3D Node Constellation (8 glowing clusters + connecting cable particles)
-      const hubs = [
-        [-1.8, 0.5, -0.4], [-0.9, -0.5, 0.7], [-0.2, 0.75, -0.3], [0.5, -0.15, 0.6],
-        [1.1, 0.65, -0.5], [1.85, -0.35, 0.2], [0.0, -0.85, -0.6], [-1.3, 0.2, 0.9]
-      ];
-      if (i < 960){
-        const h = hubs[i % hubs.length];
-        const r = ((i * 19.7) % 100) / 100 * 0.28;
-        const th = i * 2.39996, ph = (i % 31) / 31 * Math.PI;
-        x = h[0] + Math.sin(ph)*Math.cos(th)*r;
-        y = h[1] + Math.cos(ph)*r;
-        z = h[2] + Math.sin(ph)*Math.sin(th)*r;
-        c = (i % hubs.length) % 3;
-      } else {
-        const seg = i % 7;
-        const t = ((i - 960) / 480 * 7) % 1;
-        const a = hubs[seg], b = hubs[(seg + 1) % hubs.length];
-        x = a[0] + (b[0] - a[0]) * t;
-        y = a[1] + (b[1] - a[1]) * t + Math.sin(t * Math.PI) * 0.22;
-        z = a[2] + (b[2] - a[2]) * t;
-        c = 2;
-      }
-    }
-    pts[i].tx = x; pts[i].ty = y; pts[i].tz = z; pts[i].c = c;
-  }
-}
-buildShapeTargets('terrain');
-pts.forEach(p => { p.x = p.tx; p.y = p.ty; p.z = p.tz; });
-
-document.querySelectorAll('.morph-btn').forEach(b => b.addEventListener('click', () => buildShapeTargets(b.dataset.shape)));
-
-(function initUniverse(){
-  const cv = document.getElementById('universeCanvas');
-  const ctx = cv.getContext('2d');
-  let W=0, H=0, rotY = 0.45, rotX = 0.42, drag = false, lx=0, ly=0, mx=0, my=0, tick=0;
-
-  function resize(){
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = cv.clientWidth; H = cv.clientHeight;
-    cv.width = W * dpr; cv.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  resize();
-  window.addEventListener('resize', resize);
-
-  cv.addEventListener('pointerdown', e => { drag = true; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
-  cv.addEventListener('pointermove', e => {
-    const r = cv.getBoundingClientRect();
-    mx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
-    my = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
-    if (drag){
-      rotY += (e.clientX - lx) * 0.007;
-      rotX = Math.max(-1.1, Math.min(1.1, rotX + (e.clientY - ly) * 0.006));
-      lx = e.clientX; ly = e.clientY;
-    }
-  });
-  window.addEventListener('pointerup', () => drag = false);
-
-  function frame(){
-    tick += 0.008;
-    if (!drag && !REDUCED) rotY += 0.0024;
-    ctx.clearRect(0, 0, W, H);
-    const cs = getComputedStyle(body);
-    const col0 = cs.getPropertyValue('--text-mute').trim();
-    const col1 = cs.getPropertyValue('--codex').trim();
-    const col2 = cs.getPropertyValue('--accent').trim();
-    const colMeshy = cs.getPropertyValue('--meshy').trim();
-
-    const ry = rotY + mx * 0.16;
-    const rx = rotX + my * 0.12;
-    const cy = Math.cos(ry), sy = Math.sin(ry);
-    const cx = Math.cos(rx), sx = Math.sin(rx);
-    const fov = Math.min(W, H) * 0.72;
-    const camZ = 4.6;
-
-    for (let i = 0; i < N_PTS; i++){
-      const p = pts[i];
-      p.x += (p.tx - p.x) * 0.075;
-      p.y += (p.ty - p.y) * 0.075;
-      p.z += (p.tz - p.z) * 0.075;
-
-      // Live breathing wave
-      const wave = heroShape === 'terrain' ? Math.sin(p.x * 2 + tick * 2) * 0.05 : 0;
-      const py0 = p.y + wave;
-
-      // Rotate Y then X
-      const x1 = p.x * cy - p.z * sy;
-      const z1 = p.x * sy + p.z * cy;
-      const y2 = py0 * cx - z1 * sx;
-      const z2 = py0 * sx + z1 * cx;
-      const depth = camZ - z2;
-      if (depth < 0.6) continue;
-      const scale = fov / depth;
-      const sx2 = W * 0.5 + x1 * scale;
-      const sy2 = H * 0.50 - y2 * scale;
-      const alpha = Math.max(0.08, Math.min(0.92, (z2 + 2.2) / 3.8));
-      const sz = Math.max(1.0, (scale / 170) * (p.c === 2 ? 2.1 : 1.45));
-
-      ctx.fillStyle = p.c === 2 ? (heroShape === 'rig' ? colMeshy : col2) : (p.c === 1 ? col1 : col0);
-      ctx.globalAlpha = alpha;
-      ctx.fillRect(sx2 - sz * 0.5, sy2 - sz * 0.5, sz, sz);
-    }
-    ctx.globalAlpha = 1;
-    if (!REDUCED) requestAnimationFrame(frame);
-  }
-  frame();
-})();
-
-/* ============================================================
-   3. ACT II — DRAGGABLE HOUDINI NODE-PATCHBAY (TOP-DOWN SOP FLOW)
-   ============================================================ */
-const NODE_W = 176, NODE_H = 44;
-// Clean 2-branch top-down Houdini layout (normalized fx 0..1 computed on first layout so it centers cleanly at any width)
-const netNodes = [
-  {id:'grid',    name:'grid1',        type:'SOP · Grid',      kind:'sop',   ico:'⊞', fx:0.25, y:44,  bypass:false, inPorts:0, outPort:true},
-  {id:'vex',     name:'mountain_vex', type:'VEX · Wrangle',   kind:'vex',   ico:'ƒx', fx:0.25, y:122, bypass:false, inPorts:1, outPort:true},
-  {id:'scatter', name:'scatter1',     type:'SOP · Scatter',   kind:'sop',   ico:'∷', fx:0.25, y:200, bypass:false, inPorts:1, outPort:true},
-  {id:'codex',   name:'codex_image',  type:'CODEX · 2D Gen',  kind:'codex', ico:'✦', fx:0.75, y:76,  bypass:false, inPorts:0, outPort:true},
-  {id:'meshy',   name:'meshy_to_3d',  type:'MESHY · PBR 3D',  kind:'meshy', ico:'◈', fx:0.75, y:168, bypass:false, inPorts:1, outPort:true},
-  {id:'out',     name:'OUT_SCENE',    type:'OBJ · Merge',     kind:'sop',   ico:'◎', fx:0.50, y:272, bypass:false, inPorts:2, outPort:false},
-];
-// [fromId, toId, toPort ('c' | 'l' | 'r')]
-const netEdges = [
-  ['grid','vex','c'], ['vex','scatter','c'], ['scatter','out','l'],
-  ['codex','meshy','c'], ['meshy','out','r']
-];
-let netLayoutInit = false;
-let displayNodeId = 'scatter';
-let pulseProgress = -1;
-let pbTick = 0;
-let pbLogItems = [];
-
-const pbAmp = document.getElementById('pbAmp');
-const pbFreq = document.getElementById('pbFreq');
-const pbTwist = document.getElementById('pbTwist');
-[pbAmp, pbFreq, pbTwist].forEach(el => el.addEventListener('input', () => {
-  document.getElementById('pbAmpV').textContent = (+pbAmp.value).toFixed(1);
-  document.getElementById('pbFreqV').textContent = (+pbFreq.value).toFixed(2);
-  document.getElementById('pbTwistV').textContent = (+pbTwist.value).toFixed(1);
-}));
-
-function initNetCoords(){
-  const host = document.getElementById('netCanvas');
-  const w = Math.max(460, host.clientWidth || 680);
-  netNodes.forEach(n => {
-    if (!netLayoutInit || n.x === undefined){
-      n.x = Math.round(w * n.fx - NODE_W / 2);
-    }
-  });
-  netLayoutInit = true;
-}
-
-function renderNetNodes(){
-  initNetCoords();
-  const host = document.getElementById('netCanvas');
-  host.querySelectorAll('.hnode').forEach(el => el.remove());
-  netNodes.forEach(n => {
-    const el = document.createElement('div');
-    el.className = `hnode kind-${n.kind}` + (displayNodeId === n.id ? ' display-on' : '') + (n.bypass ? ' bypassed' : '');
-    el.dataset.id = n.id;
-    el.style.left = n.x + 'px';
-    el.style.top = n.y + 'px';
-    const portsHtml =
-      (n.inPorts === 1 ? '<span class="hport in"></span>' : '') +
-      (n.inPorts === 2 ? '<span class="hport in-l"></span><span class="hport in-r"></span>' : '') +
-      (n.outPort ? '<span class="hport out"></span>' : '');
-    el.innerHTML = `
-      ${portsHtml}
-      <button class="hflag bypass ${n.bypass?'on':''}" title="Bypass Flag (Yellow)"></button>
-      <div class="hnode-body">
-        <span class="hnode-ico">${n.ico}</span>
-        <div class="hnode-txt">
-          <div class="hnode-name">${n.name}</div>
-          <div class="hnode-type">${n.type}</div>
-        </div>
-      </div>
-      <button class="hflag display ${displayNodeId===n.id?'on':''}" title="Display Flag (Blue)"></button>`;
-
-    el.querySelector('.bypass').addEventListener('click', e => {
-      e.stopPropagation();
-      n.bypass = !n.bypass;
-      renderNetNodes();
-      updatePbHud();
-    });
-    el.querySelector('.display').addEventListener('click', e => {
-      e.stopPropagation();
-      displayNodeId = n.id;
-      renderNetNodes();
-      updatePbHud();
-    });
-
-    // Dragging logic
-    let dragging = false, sx=0, sy=0, ox=0, oy=0;
-    el.addEventListener('pointerdown', e => {
-      if (e.target.closest('button')) return;
-      dragging = true; sx = e.clientX; sy = e.clientY; ox = n.x; oy = n.y;
-      el.setPointerCapture(e.pointerId);
-    });
-    el.addEventListener('pointermove', e => {
-      if (!dragging) return;
-      const r = host.getBoundingClientRect();
-      n.x = Math.max(10, Math.min(r.width - NODE_W - 10, ox + (e.clientX - sx)));
-      n.y = Math.max(36, Math.min(r.height - NODE_H - 10, oy + (e.clientY - sy)));
-      el.style.left = n.x + 'px';
-      el.style.top = n.y + 'px';
-      drawWires();
-    });
-    el.addEventListener('pointerup', () => dragging = false);
-    host.appendChild(el);
-  });
-  drawWires();
-  updatePbHud();
-}
-
-function drawWires(){
-  const svg = document.getElementById('wireSvg');
-  const host = document.getElementById('netCanvas');
-  svg.setAttribute('viewBox', `0 0 ${host.clientWidth || 680} ${host.clientHeight || 336}`);
-  const byId = Object.fromEntries(netNodes.map(n => [n.id, n]));
-  let html = '';
-  netEdges.forEach(([aId, bId, port], idx) => {
-    const a = byId[aId], b = byId[bId];
-    // Top-down Houdini wire: Bottom center of A -> Top port (center / left / right) of B
-    const x1 = a.x + NODE_W * 0.5;
-    const y1 = a.y + NODE_H + 1;
-    const x2 = b.x + NODE_W * (port === 'l' ? 0.34 : port === 'r' ? 0.66 : 0.5);
-    const y2 = b.y - 1;
-    const dy = Math.max(28, Math.abs(y2 - y1) * 0.58);
-    const d = `M${x1},${y1} C${x1},${y1+dy} ${x2},${y2-dy} ${x2},${y2}`;
-    const dim = a.bypass || b.bypass;
-    const isGen = (aId === 'codex' || aId === 'meshy');
-    const col = isGen ? 'var(--codex)' : 'var(--accent-line)';
-    // Base wire
-    html += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${dim?1:1.6}" stroke-dasharray="${dim?'4 4':'none'}" opacity="${dim?0.28:0.72}"/>`;
-    // Subtle animated energy stream on active wires
-    if (!dim && !REDUCED){
-      html += `<path class="wire-flow" d="${d}" fill="none" stroke="${isGen ? 'var(--meshy)' : 'var(--houdini-blue)'}" stroke-width="1.4" opacity="0.45"/>`;
-    }
-    if (pulseProgress >= 0){
-      const t = (pulseProgress * 1.4 - idx * 0.14);
-      if (t >= 0 && t <= 1){
-        const u = 1 - t;
-        const px = u*u*u*x1 + 3*u*u*t*x1 + 3*u*t*t*x2 + t*t*t*x2;
-        const py = u*u*u*y1 + 3*u*u*t*(y1+dy) + 3*u*t*t*(y2-dy) + t*t*t*y2;
-        html += `<circle cx="${px}" cy="${py}" r="4.5" fill="var(--meshy)"/>`;
-      }
-    }
-  });
-  svg.innerHTML = html;
-}
-
-function updatePbHud(){
-  const byId = Object.fromEntries(netNodes.map(n => [n.id, n]));
-  const dn = byId[displayNodeId];
-  document.getElementById('pbNodePath').textContent = '/obj/geo1/' + dn.name;
-  document.getElementById('pbStageLabel').textContent = 'DISPLAY FLAG → ' + dn.name;
-  document.getElementById('pbBypassState').textContent = byId.vex.bypass ? 'mountain_vex: BYPASSED' : 'mountain_vex: ACTIVE';
-}
-
-function triggerPulse(){
-  pulseProgress = 0;
-  const step = () => {
-    pulseProgress += 0.026;
-    drawWires();
-    if (pulseProgress < 1.35) requestAnimationFrame(step);
-    else { pulseProgress = -1; drawWires(); }
-  };
-  requestAnimationFrame(step);
-}
-document.getElementById('pbPulseBtn').addEventListener('click', triggerPulse);
-
-/* Live 3D viewport inside Patchbay reacting to Display Flag + Bypass Flag + Sliders */
-(function initPbCanvas(){
-  const cv = document.getElementById('pbCanvas');
-  const ctx = cv.getContext('2d');
-  function draw(){
-    pbTick += 0.022;
-    const W = cv.width, H = cv.height;
-    ctx.clearRect(0, 0, W, H);
-    const cs = getComputedStyle(body);
-    const acc = cs.getPropertyValue('--accent').trim();
-    const codex = cs.getPropertyValue('--codex').trim();
-    const meshy = cs.getPropertyValue('--meshy').trim();
-    const border = cs.getPropertyValue('--border').trim();
-    const byId = Object.fromEntries(netNodes.map(n => [n.id, n]));
-
-    if (displayNodeId === 'codex'){
-      // 2D Codex concept card preview inside viewport
-      const cx = W/2, cy = H/2 - 6;
-      const g = ctx.createLinearGradient(cx-130, cy-80, cx+130, cy+80);
-      g.addColorStop(0, '#17364d'); g.addColorStop(0.5, '#2b4f68'); g.addColorStop(1, '#121824');
-      ctx.fillStyle = g;
-      ctx.fillRect(cx - 140, cy - 76, 280, 152);
-      ctx.strokeStyle = codex; ctx.lineWidth = 1.5;
-      ctx.strokeRect(cx - 140, cy - 76, 280, 152);
-      // Stylized geometric silhouette
-      ctx.beginPath(); ctx.arc(cx, cy - 8, 44, 0, Math.PI * 2); ctx.strokeStyle = acc; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx - 48, cy + 42); ctx.lineTo(cx, cy - 42); ctx.lineTo(cx + 48, cy + 42); ctx.closePath(); ctx.stroke();
-      ctx.fillStyle = codex; ctx.font = "11px 'Space Mono',monospace"; ctx.textAlign = "center";
-      ctx.fillText("CODEX · gpt-image-2.5 · 1536x1024 (0 Meshy Key)", cx, cy + 64);
-    } else if (displayNodeId === 'meshy' || displayNodeId === 'out'){
-      // When OUT_SCENE is displayed, draw the terrain floor underneath the 3D asset (true merged Houdini scene!)
-      if (displayNodeId === 'out'){
-        const amp = byId.vex.bypass ? 0 : (+pbAmp.value * 14);
-        const freq = +pbFreq.value;
-        const nx = 16, nz = 10, tcx = W/2, tcy = H*0.68;
-        const tproj = (ix, iz) => {
-          const u = (ix/(nx-1))*2 - 1, v = (iz/(nz-1))*2 - 1;
-          const h = Math.sin(u*3*freq + pbTick*0.4)*Math.cos(v*3*freq) * amp;
-          return [tcx + (u - v)*165, tcy + (u + v)*38 - h];
-        };
-        ctx.strokeStyle = border; ctx.lineWidth = 0.9; ctx.globalAlpha = 0.55;
-        for (let z=0; z<nz; z++){ ctx.beginPath(); for (let x=0; x<nx; x++){ const [px,py]=tproj(x,z); x?ctx.lineTo(px,py):ctx.moveTo(px,py); } ctx.stroke(); }
-        for (let x=0; x<nx; x++){ ctx.beginPath(); for (let z=0; z<nz; z++){ const [px,py]=tproj(x,z); z?ctx.lineTo(px,py):ctx.moveTo(px,py); } ctx.stroke(); }
-        ctx.globalAlpha = 1;
-      }
-      // 3D Wireframe Asset floating cleanly above
-      const cx = W/2, cy = displayNodeId === 'out' ? (H/2 - 22) : (H/2 - 6);
-      const ang = pbTick * 0.7;
-      const rings = [{y:-48,r:22},{y:-24,r:52},{y:4,r:60},{y:32,r:44},{y:50,r:24}];
-      const segs = 12;
-      const p3 = rings.map(rg => Array.from({length:segs}, (_,s) => {
-        const a = s/segs*Math.PI*2 + ang;
-        return [cx + Math.cos(a)*rg.r, cy + rg.y + Math.sin(a)*rg.r*0.28];
-      }));
-      ctx.strokeStyle = displayNodeId === 'out' ? acc : meshy;
-      ctx.lineWidth = 1.3;
-      p3.forEach((ring, r) => {
-        ctx.beginPath(); ring.forEach(([x,y],i)=> i?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.closePath(); ctx.stroke();
-        if (r < p3.length - 1) for (let s=0; s<segs; s++){
-          ctx.beginPath(); ctx.moveTo(ring[s][0],ring[s][1]); ctx.lineTo(p3[r+1][s][0],p3[r+1][s][1]); ctx.stroke();
-        }
-      });
-    } else {
-      // SOP Grid / Mountain VEX / Scatter
-      const useVex = (displayNodeId === 'vex' || displayNodeId === 'scatter') && !byId.vex.bypass;
-      const showPts = displayNodeId === 'scatter' && !byId.scatter.bypass;
-      const amp = useVex ? (+pbAmp.value * 20) : 0;
-      const freq = +pbFreq.value;
-      const twist = useVex ? +pbTwist.value : 0;
-      const nx = 18, nz = 12, cx = W/2, cy = H*0.56;
-      const proj = (ix, iz) => {
-        let u = (ix/(nx-1))*2 - 1, v = (iz/(nz-1))*2 - 1;
-        const ang = Math.hypot(u,v) * twist * 0.45;
-        const ru = u*Math.cos(ang) - v*Math.sin(ang);
-        const rv = u*Math.sin(ang) + v*Math.cos(ang);
-        const h = (Math.sin(ru*3.2*freq + pbTick*0.4)*Math.cos(rv*3*freq)) * amp;
-        return [cx + (ru - rv)*175, cy + (ru + rv)*48 - h, h];
-      };
-      ctx.strokeStyle = border; ctx.lineWidth = 1;
-      for (let z=0; z<nz; z++){ ctx.beginPath(); for (let x=0; x<nx; x++){ const [px,py]=proj(x,z); x?ctx.lineTo(px,py):ctx.moveTo(px,py); } ctx.stroke(); }
-      for (let x=0; x<nx; x++){ ctx.beginPath(); for (let z=0; z<nz; z++){ const [px,py]=proj(x,z); z?ctx.lineTo(px,py):ctx.moveTo(px,py); } ctx.stroke(); }
-      if (showPts){
-        for (let i=0; i<280; i++){
-          const rx = ((i*73.1)%100)/100*(nx-1), rz = ((i*37.7)%100)/100*(nz-1);
-          const [px,py,h] = proj(rx,rz);
-          ctx.fillStyle = h > 6 ? meshy : acc;
-          ctx.fillRect(px-1.4, py-1.4, 2.8, 2.8);
-        }
-      }
-    }
-    if (!REDUCED) requestAnimationFrame(draw);
-  }
-  draw();
-})();
-
-function renderPatchbayLog(){
-  const en = curLang() === 'en';
-  const el = document.getElementById('pbLog');
-  const base = [
-    `<div class="log-bubble">${en ? 'Build a VEX terrain scatter graph, and wire a Codex → Meshy 3D asset branch.' : '搭一条 VEX 地形散布链路，再并联一条 Codex 生图 → Meshy 3D 的资产分支。'}</div>`,
-    `<div class="log-step"><span class="ok">&#10003;</span><span class="fn">create_nodes_batch</span><span class="arg">grid1 → mountain_vex → scatter1</span></div>`,
-    `<div class="log-step"><span class="ok">&#10003;</span><span class="fn">meshy_text_to_image</span><span class="arg">model=codex:gpt-image-2.5</span></div>`,
-    `<div class="log-code">// mountain_vex (Attribute Wrangle)\nfloat h = noise(@P * freq) * amp;\n@P.y += h;</div>`,
-    `<div class="log-note">${en ? 'Tip: Drag nodes on the left, toggle Yellow Bypass (B) or Blue Display (D) flags, or click a quick command below.' : '提示：直接在左侧拖动节点、点黄旗 B（Bypass）或蓝旗 D（Display）实时观察 3D 视口变化，或点下方快捷指令。'}</div>`
-  ];
-  el.innerHTML = base.concat(pbLogItems).join('');
-  el.scrollTop = el.scrollHeight;
-}
-
-function runPatchbayCmd(cmd, label){
-  const byId = Object.fromEntries(netNodes.map(n => [n.id, n]));
-  const en = curLang() === 'en';
-  if (cmd === 'raise'){
-    byId.vex.bypass = false; displayNodeId = 'scatter';
-    pbAmp.value = '3.5'; pbTwist.value = '1.8'; pbAmp.dispatchEvent(new Event('input'));
-    pbLogItems.push(`<div class="log-bubble">${label}</div><div class="log-step"><span class="ok">&#10003;</span><span class="fn">set_parameter</span><span class="arg">amp=3.5 · twist=1.8</span></div>`);
-  } else if (cmd === 'bypass'){
-    byId.vex.bypass = !byId.vex.bypass; displayNodeId = 'scatter';
-    pbLogItems.push(`<div class="log-bubble">${label}</div><div class="log-step"><span class="ok">&#10003;</span><span class="fn">set_bypass_flag</span><span class="arg">mountain_vex = ${byId.vex.bypass}</span></div>`);
-  } else if (cmd === 'codex'){
-    displayNodeId = 'codex';
-    pbLogItems.push(`<div class="log-bubble">${label}</div><div class="log-step"><span class="ok">&#10003;</span><span class="fn">codex_generate_image</span><span class="arg">gpt-image-2.5 · 0 Meshy key</span></div>`);
-  } else if (cmd === '3d'){
-    displayNodeId = 'meshy';
-    pbLogItems.push(`<div class="log-bubble">${label}</div><div class="log-step"><span class="ok">&#10003;</span><span class="fn">concepts_to_3d</span><span class="arg">PBR GLB → /obj/asset_01</span></div>`);
-  } else {
-    pbLogItems.push(`<div class="log-bubble">${label}</div><div class="log-step"><span class="ok">&#10003;</span><span class="fn">agent_loop</span><span class="arg">${en?'Simulated run — install app to execute live in Houdini!':'演示执行完成 — 安装桌面端即可真实驱动 Houdini！'}</span></div>`);
-  }
-  renderNetNodes();
-  renderPatchbayLog();
-  triggerPulse();
-}
-
-document.querySelectorAll('.qprompt').forEach(b => b.addEventListener('click', () => {
-  const sp = b.querySelector('.' + curLang());
-  runPatchbayCmd(b.dataset.cmd, sp ? sp.textContent : b.textContent);
-}));
-document.getElementById('pbForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const inp = document.getElementById('pbInput');
-  const v = inp.value.trim(); if (!v) return; inp.value = '';
-  const low = v.toLowerCase();
-  if (low.includes('codex') || low.includes('图')) runPatchbayCmd('codex', v);
-  else if (low.includes('3d') || low.includes('meshy')) runPatchbayCmd('3d', v);
-  else if (low.includes('bypass') || low.includes('跳过')) runPatchbayCmd('bypass', v);
-  else if (low.includes('高') || low.includes('twist') || low.includes('扭')) runPatchbayCmd('raise', v);
-  else runPatchbayCmd('custom', v);
-});
-
-renderNetNodes();
-window.addEventListener('resize', () => { netLayoutInit = false; renderNetNodes(); });
-
-/* ============================================================
-   4. ACT III — REAL-TIME 3D PHONG STUDIO RENDER <-> TOPOLOGY / NORMAL / CLAY CURTAIN
-   ============================================================ */
-let forgeModel = 'codex:gpt-image-2.5';
-let inspectChannel = 'wire'; // 'wire' | 'normal' | 'clay'
-let curtainPct = 50;
-let forgeTick = 0.55;
-
-// Build a high-craft fluted procedural Houdini torus-knot sculpture (U=64 x V=18 = 1,152 quads)
-const FORGE_U = 64, FORGE_V = 18;
-const FORGE_MESH = (() => {
-  const verts = [];
-  const faces = [];
-  const P = 2, Q = 3;
-  function knotPos(u){
-    const r = 1.05 + 0.36 * Math.cos(Q * u);
-    return [r * Math.cos(P * u), 0.44 * Math.sin(Q * u), r * Math.sin(P * u)];
-  }
-  const eps = 0.001;
-  for (let i = 0; i < FORGE_U; i++){
-    const u = (i / FORGE_U) * Math.PI * 2;
-    const p0 = knotPos(u);
-    const p1 = knotPos(u + eps);
-    // Frenet-like orthonormal frame
-    let tx = p1[0]-p0[0], ty = p1[1]-p0[1], tz = p1[2]-p0[2];
-    const tl = Math.hypot(tx,ty,tz) || 1; tx/=tl; ty/=tl; tz/=tl;
-    // Reference up (0,1,0)
-    let nx = -tz, ny = 0, nz = tx;
-    const nl = Math.hypot(nx,ny,nz) || 1; nx/=nl; ny/=nl; nz/=nl;
-    let bx = ty*nz - tz*ny, by = tz*nx - tx*nz, bz = tx*ny - ty*nx;
-    for (let j = 0; j < FORGE_V; j++){
-      const v = (j / FORGE_V) * Math.PI * 2;
-      // Sculptural Houdini fluting + bevel ribs along the knot
-      const flute = 0.25 + 0.055 * Math.cos(v * 6 + u * 4) + 0.025 * Math.sin(u * 9);
-      const cv = Math.cos(v) * flute, sv = Math.sin(v) * flute;
-      verts.push([
-        p0[0] + nx * cv + bx * sv,
-        p0[1] + ny * cv + by * sv,
-        p0[2] + nz * cv + bz * sv
-      ]);
-    }
-  }
-  for (let i = 0; i < FORGE_U; i++){
-    const ni = (i + 1) % FORGE_U;
-    for (let j = 0; j < FORGE_V; j++){
-      const nj = (j + 1) % FORGE_V;
-      faces.push([
-        i * FORGE_V + j,
-        ni * FORGE_V + j,
-        ni * FORGE_V + nj,
-        i * FORGE_V + nj
-      ]);
-    }
-  }
-  return {verts, faces};
-})();
-
-const FORGE_PALETTES = {
-  'codex:gpt-image-2.5':          { bg0:'#15324a', bg1:'#09111b', base:[42, 92, 134],  key:[158, 224, 255], rim:[239, 231, 214], spec:[220, 245, 255] },
-  'codex:gpt-image-2.5-sunburst': { bg0:'#4a2e14', bg1:'#110a08', base:[138, 76, 36],  key:[255, 198, 128], rim:[255, 232, 185], spec:[255, 236, 200] },
-  'codex:gpt-image-2.5-flare':    { bg0:'#451b32', bg1:'#0d0914', base:[122, 46, 94],  key:[245, 152, 202], rim:[132, 206, 255], spec:[255, 218, 240] },
-  'meshy:nano-banana-pro':        { bg0:'#263a14', bg1:'#090d08', base:[76, 114, 38],  key:[205, 250, 102], rim:[242, 248, 214], spec:[235, 255, 185] },
-};
-
-function drawCurtains(){
-  const cv2 = document.getElementById('curtain2dCanvas');
-  const cv3 = document.getElementById('curtain3dCanvas');
-  if (!cv2 || !cv3) return;
-  const c2 = cv2.getContext('2d'), c3 = cv3.getContext('2d');
-  const W = cv2.width, H = cv2.height, cx = W * 0.5, cy = H * 0.50;
-  const pal = FORGE_PALETTES[forgeModel] || FORGE_PALETTES['codex:gpt-image-2.5'];
-
-  // 1) Backdrops
-  const g2 = c2.createRadialGradient(cx - 70, cy - 90, 20, cx, cy, 460);
-  g2.addColorStop(0, pal.bg0); g2.addColorStop(0.55, pal.bg1); g2.addColorStop(1, '#050609');
-  c2.fillStyle = g2; c2.fillRect(0, 0, W, H);
-  // Subtle studio ring light reflection behind sculpture
-  c2.strokeStyle = 'rgba(255,255,255,.07)'; c2.lineWidth = 1.2;
-  c2.beginPath(); c2.arc(cx, cy, 188, 0, Math.PI * 2); c2.stroke();
-  c2.beginPath(); c2.arc(cx, cy, 224, 0, Math.PI * 2); c2.stroke();
-
-  c3.fillStyle = '#07090d'; c3.fillRect(0, 0, W, H);
-  // Perspective Houdini viewport floor grid on right side
-  c3.strokeStyle = inspectChannel === 'normal' ? 'rgba(142,202,230,.12)' : 'rgba(197,249,85,.10)';
-  c3.lineWidth = 1;
-  const fy = cy + 165;
-  for (let i = -8; i <= 8; i++){
-    c3.beginPath(); c3.moveTo(cx + i * 32, fy - 42); c3.lineTo(cx + i * 74, H); c3.stroke();
-  }
-  for (let r = 0; r < 6; r++){
-    const y = fy - 42 + r * 26;
-    c3.beginPath(); c3.moveTo(40, y); c3.lineTo(W - 40, y); c3.stroke();
-  }
-
-  // 2) Transform all 3D vertices once (pixel-perfect sync between Left 2D & Right 3D!)
-  const ry = forgeTick, rx = 0.42 + Math.sin(forgeTick * 0.6) * 0.14;
-  const cyR = Math.cos(ry), syR = Math.sin(ry), cxR = Math.cos(rx), sxR = Math.sin(rx);
-  const fov = 560, camZ = 4.35;
-  const tv = FORGE_MESH.verts.map(([x, y, z]) => {
-    const x1 = x * cyR - z * syR;
-    const z1 = x * syR + z * cyR;
-    const y2 = y * cxR - z1 * sxR;
-    const z2 = y * sxR + z1 * cxR;
-    const sc = fov / (camZ - z2);
-    return [x1, y2, z2, cx + x1 * sc, cy - y2 * sc];
-  });
-
-  // Light vectors (normalized)
-  const L1 = [-0.52, 0.68, 0.51];   // studio key light
-  const L2 = [ 0.72, 0.25, -0.64];  // cool/warm rim light
-  const H1 = [-0.30, 0.42, 0.85];   // half-vector for crisp specular
-
-  // Collect visible faces & sort back-to-front (Painter's algorithm)
-  const drawList = [];
-  const faces = FORGE_MESH.faces;
-  for (let i = 0; i < faces.length; i++){
-    const [a, b, d, e] = faces[i];
-    const va = tv[a], vb = tv[b], vd = tv[d], ve = tv[e];
-    // 2D backface cull (signed screen area: positive = outward front-facing)
-    const cross2d = (vb[3] - va[3]) * (vd[4] - va[4]) - (vb[4] - va[4]) * (vd[3] - va[3]);
-    if (cross2d < 0) continue;
-    // 3D face normal in view space
-    const ux = vb[0] - va[0], uy = vb[1] - va[1], uz = vb[2] - va[2];
-    const wx = ve[0] - va[0], wy = ve[1] - va[1], wz = ve[2] - va[2];
-    let nx = uy*wz - uz*wy, ny = uz*wx - ux*wz, nz = ux*wy - uy*wx;
-    const nl = Math.hypot(nx, ny, nz) || 1;
-    nx /= nl; ny /= nl; nz /= nl;
-    if (nz < 0){ nx = -nx; ny = -ny; nz = -nz; }
-    const depth = (va[2] + vb[2] + vd[2] + ve[2]) * 0.25;
-    drawList.push({va, vb, vd, ve, nx, ny, nz, depth});
-  }
-  drawList.sort((p, q) => p.depth - q.depth);
-
-  // Soft floor shadow on left 2D studio canvas
-  const sh = c2.createRadialGradient(cx, cy + 165, 10, cx, cy + 165, 195);
-  sh.addColorStop(0, 'rgba(0,0,0,.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-  c2.fillStyle = sh; c2.beginPath(); c2.ellipse(cx, cy + 165, 195, 42, 0, 0, Math.PI * 2); c2.fill();
-
-  // 3) Render every quad identically on BOTH canvases with different shading pipelines
-  for (let i = 0; i < drawList.length; i++){
-    const f = drawList[i];
-    const {va, vb, vd, ve, nx, ny, nz} = f;
-    const diff1 = Math.max(0, nx*L1[0] + ny*L1[1] + nz*L1[2]);
-    const diff2 = Math.max(0, nx*L2[0] + ny*L2[1] + nz*L2[2]);
-    const fresnel = Math.pow(1 - Math.max(0, nz), 2.4);
-    const spec = Math.pow(Math.max(0, nx*H1[0] + ny*H1[1] + nz*H1[2]), 26);
-
-    // --- LEFT CANVAS: Smooth Studio-Lit 2D Concept Render ---
-    const r2 = Math.min(255, Math.round(pal.base[0]*(0.22+diff1*0.65) + pal.key[0]*diff1*0.42 + pal.rim[0]*(diff2*0.38 + fresnel*0.48) + pal.spec[0]*spec*0.9));
-    const g2c = Math.min(255, Math.round(pal.base[1]*(0.22+diff1*0.65) + pal.key[1]*diff1*0.42 + pal.rim[1]*(diff2*0.38 + fresnel*0.48) + pal.spec[1]*spec*0.9));
-    const b2 = Math.min(255, Math.round(pal.base[2]*(0.22+diff1*0.65) + pal.key[2]*diff1*0.42 + pal.rim[2]*(diff2*0.38 + fresnel*0.48) + pal.spec[2]*spec*0.9));
-    const col2 = `rgb(${r2},${g2c},${b2})`;
-    c2.beginPath();
-    c2.moveTo(va[3], va[4]); c2.lineTo(vb[3], vb[4]); c2.lineTo(vd[3], vd[4]); c2.lineTo(ve[3], ve[4]);
-    c2.closePath();
-    c2.fillStyle = col2; c2.fill();
-    c2.strokeStyle = col2; c2.lineWidth = 0.6; c2.stroke();
-
-    // --- RIGHT CANVAS: Meshy 3D Inspection Channel (Quad Wire / Normal Map / Clay AO) ---
-    c3.beginPath();
-    c3.moveTo(va[3], va[4]); c3.lineTo(vb[3], vb[4]); c3.lineTo(vd[3], vd[4]); c3.lineTo(ve[3], ve[4]);
-    c3.closePath();
-    if (inspectChannel === 'normal'){
-      // Authentic Tangent/View-Space RGB Normal Map shading!
-      const nr = Math.round((nx * 0.5 + 0.5) * 255);
-      const ng = Math.round((ny * 0.5 + 0.5) * 255);
-      const nb = Math.round((nz * 0.5 + 0.5) * 255);
-      c3.fillStyle = `rgb(${nr},${ng},${nb})`;
-      c3.fill();
-      c3.strokeStyle = 'rgba(10,12,18,.22)'; c3.lineWidth = 0.5; c3.stroke();
-    } else if (inspectChannel === 'clay'){
-      // Authentic Houdini Matte Studio Clay + subtle quad lines
-      const lum = Math.min(242, Math.round(46 + diff1 * 158 + fresnel * 38 + spec * 24));
-      c3.fillStyle = `rgb(${lum},${Math.round(lum*0.98)},${Math.round(lum*0.94)})`;
-      c3.fill();
-      c3.strokeStyle = 'rgba(18,18,22,.28)'; c3.lineWidth = 0.65; c3.stroke();
-    } else {
-      // Dark PBR Core + Razor-Sharp Glowing Meshy Quad Wireframe
-      const core = Math.round(12 + diff1 * 28 + fresnel * 24);
-      c3.fillStyle = `rgb(${core},${Math.round(core*1.12)},${Math.round(core*0.95)})`;
-      c3.fill();
-      c3.strokeStyle = `rgba(197,249,85,${(0.24 + diff1*0.48 + fresnel*0.35).toFixed(2)})`;
-      c3.lineWidth = 0.85;
-      c3.stroke();
-    }
-  }
-
-  // Axis tripod gizmo (bottom-right of 3D viewport, authentic Houdini touch)
-  const gx = W - 46, gy = H - 56;
-  const drawAxis = (vx, vy, vz, col, ch) => {
-    const x1 = vx*cyR - vz*syR, z1 = vx*syR + vz*cyR;
-    const y2 = vy*cxR - z1*sxR;
-    c3.strokeStyle = col; c3.lineWidth = 1.6;
-    c3.beginPath(); c3.moveTo(gx, gy); c3.lineTo(gx + x1*22, gy - y2*22); c3.stroke();
-    c3.fillStyle = col; c3.font = "9px 'Space Mono',monospace";
-    c3.fillText(ch, gx + x1*28 - 3, gy - y2*28 + 3);
-  };
-  drawAxis(1,0,0,'#f26b6b','X');
-  drawAxis(0,1,0,'#c5f955','Y');
-  drawAxis(0,0,1,'#74ccf4','Z');
-}
-
-function animForge(){
-  if (!REDUCED){
-    forgeTick += 0.0085;
-    drawCurtains();
-    requestAnimationFrame(animForge);
-  }
-}
-
-function setCurtain(pct){
-  curtainPct = Math.max(6, Math.min(94, pct));
-  document.getElementById('curtainTop').style.clipPath = `inset(0 ${100 - curtainPct}% 0 0)`;
-  document.getElementById('curtainHandle').style.left = curtainPct + '%';
-}
-const cBox = document.getElementById('curtainBox');
-let cDrag = false;
-function updateCurtainFromEvt(e){
-  const r = cBox.getBoundingClientRect();
-  setCurtain(((e.clientX - r.left) / Math.max(1, r.width)) * 100);
-}
-cBox.addEventListener('pointerdown', e => { cDrag = true; cBox.setPointerCapture(e.pointerId); updateCurtainFromEvt(e); });
-cBox.addEventListener('pointermove', e => { if (cDrag) updateCurtainFromEvt(e); });
-window.addEventListener('pointerup', () => cDrag = false);
-
-document.querySelectorAll('#forgePicker .mpill').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('#forgePicker .mpill').forEach(x => x.classList.remove('active'));
-  b.classList.add('active');
-  forgeModel = b.dataset.m;
-  const isCodex = forgeModel.startsWith('codex:');
-  document.getElementById('curtainLeftLbl').textContent = isCodex
-    ? ('CODEX · ' + forgeModel.slice(6))
-    : ('MESHY · ' + forgeModel.slice(6));
-  document.getElementById('curtainFootL').textContent = isCodex
-    ? '2D STUDIO CONCEPT · 0 MESHY KEY'
-    : '2D STUDIO CONCEPT · MESHY ENGINE';
-  drawCurtains();
-}));
-
-document.querySelectorAll('#inspectBar .ipill').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('#inspectBar .ipill').forEach(x => x.classList.remove('active'));
-  b.classList.add('active');
-  inspectChannel = b.dataset.ch;
-  const rMap = { wire:'MESHY 3D · QUAD WIREFRAME', normal:'MESHY 3D · NORMAL MAP', clay:'MESHY 3D · STUDIO CLAY AO' };
-  document.getElementById('curtainRightLbl').textContent = rMap[inspectChannel];
-  drawCurtains();
-}));
-
-if (!REDUCED) animForge(); else drawCurtains();
-
-/* ============================================================
-   5. SEARCHABLE TOOL REGISTRY
-   ============================================================ */
-const TOOLS = [
-  {n:'get_scene_info', c:'nodes', zh:'读取完整节点树、参数与当前选中状态', en:'Inspect scene hierarchy, parameters & selection'},
-  {n:'create_nodes_batch', c:'nodes', zh:'批量创建并连线节点，附带一键 Keep / Undo', en:'Batch-create & wire SOPs with 1-click Keep / Undo'},
-  {n:'set_parameter', c:'nodes', zh:'修改节点参数并输出红绿 Diff 对比', en:'Modify parameters with red/green diff output'},
-  {n:'layout_nodes', c:'nodes', zh:'自动整理节点图布局与 NetworkBox 分组', en:'Auto-layout network & group with NetworkBoxes'},
-  {n:'create_wrangle_node', c:'code', zh:'创建 Attribute Wrangle 并实时流式写入 VEX', en:'Create Attribute Wrangle & stream VEX live'},
-  {n:'execute_python', c:'code', zh:'在 Houdini 主线程安全执行 hou.* Python', en:'Execute hou.* Python safely on main thread'},
-  {n:'search_houdini_docs', c:'code', zh:'本地离线检索 VEX / HOM / 节点文档知识库', en:'Offline RAG search over VEX, HOM & node docs'},
-  {n:'meshy_text_to_image', c:'gen', zh:'文生图画廊（支持 Codex 订阅免 Key 与 Meshy）', en:'Text-to-image gallery (Codex zero-key & Meshy)'},
-  {n:'meshy_image_to_image', c:'gen', zh:'多参考图局部编辑（支持 Codex 与 Meshy）', en:'Multi-reference image editing (Codex & Meshy)'},
-  {n:'meshy_concept_to_3d', c:'gen', zh:'概念图多选画廊 → 一键升级 PBR 3D 导入', en:'Concept gallery multi-select → PBR 3D import'},
-  {n:'meshy_text_to_3d', c:'gen', zh:'纯文字生成带 PBR 贴图的 3D 模型并落入 /obj', en:'Text-to-3D PBR asset generation into /obj'},
-  {n:'meshy_retexture', c:'gen', zh:'为场景已有几何体 AI 重绘 PBR 贴图', en:'AI PBR retexturing for existing geometry'},
-  {n:'meshy_remesh', c:'gen', zh:'云端四边面/三角面智能重拓扑', en:'Smart quad/triangle remeshing to target polycount'},
-  {n:'meshy_rig', c:'rig', zh:'人形角色一键自动绑骨与蒙皮', en:'One-click humanoid auto-rigging & skinning'},
-  {n:'meshy_search_animations', c:'rig', zh:'本地免费检索 600+ 预设角色动作', en:'Free local semantic search across 600+ motions'},
-  {n:'import_rigged_character', c:'rig', zh:'导入带骨架与关键帧动画的 FBX 角色', en:'Import rigged FBX with keyframes into Houdini'},
-  {n:'capture_viewport', c:'scene', zh:'截取 3D 视口直接喂给视觉大模型审查', en:'Capture 3D viewport directly for vision LLMs'},
-  {n:'profile_scene', c:'scene', zh:'运行 perfMon 剖析定位最慢 Cook 节点', en:'Run perfMon profiling to spot slow cook nodes'},
-  {n:'repair_houdini_connection', c:'scene', zh:'自动重连桥接、重装集成包甚至启动 Houdini', en:'Auto-reconnect, repair package or launch Houdini'},
-  {n:'list_houdini_instances', c:'scene', zh:'列出全部在线 Houdini 实例（同版本多开与跨版本）', en:'List all live Houdini instances (same & cross-version)'},
-  {n:'run_in_houdini_instance', c:'scene', zh:'定向在指定 .hip / 版本的 Houdini 实例执行工具', en:'Run any scene tool on a specific Houdini instance'},
-  {n:'transfer_nodes_between_instances', c:'nodes', zh:'跨打开的 Houdini 窗口/版本无损复制节点与子网', en:'Copy nodes & subnets across open Houdini instances'},
-];
-let activeCat = 'all';
-function renderTools(){
-  const q = (document.getElementById('toolSearch').value || '').trim().toLowerCase();
-  const en = curLang() === 'en';
-  const list = TOOLS.filter(t => (activeCat === 'all' || t.c === activeCat) && (!q || t.n.toLowerCase().includes(q) || t.zh.toLowerCase().includes(q) || t.en.toLowerCase().includes(q)));
-  document.getElementById('toolGrid').innerHTML = list.map(t => `
-    <div class="titem">
-      <div class="titem-hd"><code>${t.n}</code><span class="tc">${t.c}</span></div>
-      <p>${en ? t.en : t.zh}</p>
-    </div>`).join('') || `<div style="grid-column:1/-1;text-align:center;color:var(--text-mute);padding:20px">${en?'No matching tools.':'无匹配工具'}</div>`;
-}
-document.querySelectorAll('#toolCats .cat-pill').forEach(p => p.addEventListener('click', () => {
-  activeCat = p.dataset.cat;
-  document.querySelectorAll('#toolCats .cat-pill').forEach(x => x.classList.toggle('active', x === p));
-  renderTools();
-}));
-document.getElementById('toolSearch').addEventListener('input', renderTools);
-
-/* ============================================================
-   6. GLOBAL HOUDINI TAB / ⌘K COMMAND PALETTE
-   ============================================================ */
-const cmdBack = document.getElementById('cmdBackdrop');
-const cmdInp = document.getElementById('cmdInput');
-const cmdListEl = document.getElementById('cmdList');
-let cmdIdx = 0;
-
-function getCommands(){
-  const en = curLang() === 'en';
-  return [
-    {t: en?'Morph 3D Hero → Terrain SOP':'切换 3D 宇宙 → 地形噪波', k:'3D MORPH', fn:()=>{ buildShapeTargets('terrain'); scrollTo({top:0,behavior:'smooth'}); }},
-    {t: en?'Morph 3D Hero → VEX Torus Knot':'切换 3D 宇宙 → VEX 参数扭环', k:'3D MORPH', fn:()=>{ buildShapeTargets('torus'); scrollTo({top:0,behavior:'smooth'}); }},
-    {t: en?'Morph 3D Hero → Humanoid Auto-Rig':'切换 3D 宇宙 → 全息绑骨角色', k:'3D MORPH', fn:()=>{ buildShapeTargets('rig'); scrollTo({top:0,behavior:'smooth'}); }},
-    {t: en?'Morph 3D Hero → Agent Node Constellation':'切换 3D 宇宙 → 节点星图', k:'3D MORPH', fn:()=>{ buildShapeTargets('graph'); scrollTo({top:0,behavior:'smooth'}); }},
-    {t: en?'Jump to Draggable Node Patchbay':'跳到可拖拽 Houdini 节点工坊', k:'SECTION', fn:()=>document.getElementById('patchbay').scrollIntoView({behavior:'smooth'})},
-    {t: en?'Jump to Codex 2D ↔ Meshy 3D Curtain':'跳到 Codex 2D ↔ Meshy 3D 对比熔炉', k:'SECTION', fn:()=>document.getElementById('forge').scrollIntoView({behavior:'smooth'})},
-    {t: en?'Theme → Noir (Darkest)':'切换主题 → 极夜 Noir', k:'THEME', fn:()=>setTheme('noir')},
-    {t: en?'Theme → Graphite (Warm Dark)':'切换主题 → 石墨 Graphite', k:'THEME', fn:()=>setTheme('graphite')},
-    {t: en?'Theme → Midnight Blue':'切换主题 → 午夜蓝 Midnight', k:'THEME', fn:()=>setTheme('midnight')},
-    {t: en?'Theme → Daylight (Light)':'切换主题 → 日光 Daylight', k:'THEME', fn:()=>setTheme('day')},
-    {t: en?'Toggle Language (ZH / EN)':'切换中英文界面 (ZH / EN)', k:'LANG', fn:()=>setLang(curLang()==='zh'?'en':'zh')},
-    {t: en?'Download Houdini Agent v2.1.8':'立即下载 Houdini Agent v2.1.8', k:'DOWNLOAD', fn:()=>document.getElementById('download').scrollIntoView({behavior:'smooth'})},
-  ];
-}
-let filteredCmds = [];
-function renderCmds(){
-  const q = cmdInp.value.trim().toLowerCase();
-  filteredCmds = getCommands().filter(c => !q || c.t.toLowerCase().includes(q) || c.k.toLowerCase().includes(q));
-  cmdIdx = Math.min(cmdIdx, Math.max(0, filteredCmds.length - 1));
-  cmdListEl.innerHTML = filteredCmds.map((c, i) => `
-    <button class="cmd-item ${i===cmdIdx?'sel':''}" data-i="${i}">
-      <b>${c.t}</b><small>${c.k}</small>
-    </button>`).join('');
-  cmdListEl.querySelectorAll('.cmd-item').forEach(b => b.addEventListener('click', () => {
-    const c = filteredCmds[+b.dataset.i];
-    closeCmd();
-    if (c) c.fn();
-  }));
-}
-function openCmd(){ cmdBack.classList.add('open'); cmdInp.value=''; cmdIdx=0; renderCmds(); cmdInp.focus(); }
-function closeCmd(){ cmdBack.classList.remove('open'); }
-
-document.getElementById('openCmd').addEventListener('click', openCmd);
-document.getElementById('heroCmdBtn').addEventListener('click', openCmd);
-cmdBack.addEventListener('click', e => { if (e.target === cmdBack) closeCmd(); });
-cmdInp.addEventListener('input', () => { cmdIdx = 0; renderCmds(); });
-cmdInp.addEventListener('keydown', e => {
-  if (e.key === 'ArrowDown'){ e.preventDefault(); cmdIdx = (cmdIdx + 1) % Math.max(1, filteredCmds.length); renderCmds(); }
-  else if (e.key === 'ArrowUp'){ e.preventDefault(); cmdIdx = (cmdIdx - 1 + filteredCmds.length) % Math.max(1, filteredCmds.length); renderCmds(); }
-  else if (e.key === 'Enter'){ e.preventDefault(); const c = filteredCmds[cmdIdx]; closeCmd(); if (c) c.fn(); }
-  else if (e.key === 'Escape'){ closeCmd(); }
-});
-window.addEventListener('keydown', e => {
-  const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); cmdBack.classList.contains('open') ? closeCmd() : openCmd(); }
-  else if (e.key === 'Tab' && tag !== 'input' && tag !== 'textarea' && !cmdBack.classList.contains('open')){
-    e.preventDefault(); openCmd();
-  } else if (e.key === 'Escape' && cmdBack.classList.contains('open')){ closeCmd(); }
-});
-
-/* Init */
-setLang((() => { try { return localStorage.getItem('ha_lang') || 'zh'; } catch(e){ return 'zh'; } })());
-</script>
+<script src="/assets/site.js"></script>
+<script src="/assets/home.js"></script>
 </body>
 </html>

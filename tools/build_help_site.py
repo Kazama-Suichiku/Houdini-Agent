@@ -8,6 +8,7 @@
   /help/<topic>/<article>/  文章页
   /help/release-notes/      更新日志（docs/release_notes.json，与软件里「新功能」对话框同源）
   /help/search-zh.json      站内搜索索引（search-en.json 同理）
+  /help/releases.json       最近几个版本的更新内容，官网首页的「最新版本」读这里
 软件里的帮助入口（F1、帮助菜单、故障排查、设置里的"了解详情"）都直接打开这些地址。
 
 用法：python tools/build_help_site.py          （生成后用 deploy/remote_deploy.py 的 content 模式同步到服务器）
@@ -32,12 +33,12 @@ SITE = "https://houdini-agent.com"
 LANGS = ("zh", "en")
 
 UI = {
-    "zh": {"center": "帮助中心", "home": "主页", "downloads": "下载", "search": "搜索帮助文章…",
+    "zh": {"center": "帮助中心", "home": "主页", "downloads": "历史版本", "download": "下载", "search": "搜索帮助文章…",
            "hero": "搜索答案或按主题浏览", "articles": "篇文章", "prev": "上一篇", "next": "下一篇",
            "results": "条结果", "none": "没有找到相关文章，换个说法试试。",
            "feedback": "没解决你的问题？在 Houdini Agent 里打开 帮助 › 发送反馈…，诊断信息会自动附上。",
            "other": "English", "topics": "主题", "notes": "更新日志", "notes_desc": "每个版本新增、改进和修复了什么。", "added": "新增", "improved": "已改进", "fixed": "已修复", "desc": "Houdini Agent 使用说明：安装、连接 Houdini、模型、场景面板、Meshy、记忆、Skill、故障排查。"},
-    "en": {"center": "Help Center", "home": "Home", "downloads": "Downloads", "search": "Search help articles…",
+    "en": {"center": "Help Center", "home": "Home", "downloads": "All versions", "download": "Download", "search": "Search help articles…",
            "hero": "Search for answers or browse by topic", "articles": "articles", "prev": "Previous", "next": "Next",
            "results": "results", "none": "No matching articles. Try other words.",
            "feedback": "Didn't solve your problem? In Houdini Agent, open Help › Send feedback… — diagnostics are attached automatically.",
@@ -57,6 +58,14 @@ ICONS = {  # lucide 线条图标（与软件里一致）
     "shield": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
     "keyboard": '<path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
 }
+
+
+BRAND_SVG = ('<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="11" y="3" width="10" height="7" rx="2.5" fill="currentColor"/>'
+             '<rect x="3.5" y="22" width="10" height="7" rx="2.5"/><rect x="18.5" y="22" width="10" height="7" rx="2.5" fill="currentColor"/>'
+             '<path d="M16 10v4M8.5 22v-3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/></svg>')
+THEME_SVG = ('<svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+             '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+             'stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>')
 
 
 def icon(name):
@@ -125,23 +134,33 @@ def page(lang, title, body, nav, alt_path, cur_path, desc=""):
 <meta name="description" content="{esc(desc or u['desc'])}" />
 <link rel="canonical" href="{SITE}{cur_path}" />
 <link rel="alternate" hreflang="{'en' if lang == 'zh' else 'zh-CN'}" href="{SITE}{alt_path}" />
-<meta name="theme-color" content="#060608" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23efe8d8'/%3E%3Cpath%20d='M16%206L26%2016L16%2026L6%2016Z'%20fill='%23070709'/%3E%3C/svg%3E" />
-<script>try{{var t=localStorage.getItem('ha_theme');if(t)document.documentElement.dataset.theme=t;localStorage.setItem('ha_lang','{lang}')}}catch(e){{}}</script>
+<meta name="theme-color" content="#faf9f5" />
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+<script>try{{localStorage.setItem('ha_lang','{lang}')}}catch(e){{}}</script>
+<script src="/assets/boot.js"></script>
+<link rel="stylesheet" href="/assets/site.css" />
 <link rel="stylesheet" href="/help/help.css" />
 </head>
 <body data-lang="{lang}" data-base="{base(lang)}">
-<header class="hc-top">
-  <a class="hc-brand" href="{base(lang)}"><span class="hc-mark">◆</span><span>Houdini Agent</span><span class="hc-sep">/</span><span class="hc-center">{u['center']}</span></a>
-  <nav class="hc-links">
-    <a href="/">{u['home']}</a><a href="/downloads/">{u['downloads']}</a>
-    <a class="hc-lang" href="{alt_path}" hreflang="{other}">{u['other']}</a>
-  </nav>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">{BRAND_SVG}Houdini Agent</a><a class="brand hc-center-link" href="{base(lang)}"><span class="hc-sep">/</span><span class="hc-center">{u['center']}</span></a>
+    <nav class="nav" id="nav">
+      <a href="/">{u['home']}</a><a href="{base(lang)}release-notes/">{u['notes']}</a><a href="/downloads/">{u['downloads']}</a>
+    </nav>
+    <div class="top-right">
+      <a class="lang-btn" href="{alt_path}" hreflang="{other}">{u['other']}</a>
+      <button class="icon-btn" data-toggle-theme aria-label="Theme">{THEME_SVG}</button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe">{u['download']}</a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
 </header>
 <div class="hc-body">
   <aside class="hc-nav" aria-label="{u['topics']}">{nav}</aside>
   <main class="hc-main">{body}</main>
 </div>
+<script src="/assets/site.js"></script>
 <script src="/help/help.js" defer></script>
 </body>
 </html>
@@ -213,6 +232,9 @@ def build(out_dir=OUT):
         p = out_dir / path.lstrip("/").removeprefix("help/") / "index.html"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
+
+    notes = json.loads((REPO / "docs" / "release_notes.json").read_text(encoding="utf-8"))["releases"]
+    (out_dir / "releases.json").write_text(json.dumps(notes[:3], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     pages = 0
     for lang in LANGS:
