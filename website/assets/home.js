@@ -99,27 +99,187 @@
   }, { threshold: .2 });
   document.querySelectorAll("[data-reveal]").forEach(function (el) { io.observe(el); });
 
-  /* ---------------- Skill 浏览：读 /help/skills.json（构建帮助中心时从真实 SKILL.md 生成，只含说明和章节标题） ---------------- */
-  var skillDoc = document.querySelector("[data-skill-doc]");
-  var skillBtns = [].slice.call(document.querySelectorAll("[data-skill]"));
-  var SK = null, skillCur = skillBtns[0].dataset.skill;
-  function showSkill(id) {
-    skillCur = id;
-    skillBtns.forEach(function (b) { b.classList.toggle("is-on", b.dataset.skill === id); });
-    var s = SK && SK[id];
-    var dir = id.indexOf("ue-") === 0 ? "plugins/unreal/skills/" : "skills/";
-    skillDoc.querySelector(".path").textContent = dir + id + "/SKILL.md";
-    if (!s) return;
-    var foot = en() ? s.lines + " lines" + (s.refs ? " · " + s.refs + " reference file" + (s.refs > 1 ? "s" : "") : "")
-                    : s.lines + " 行" + (s.refs ? " · " + s.refs + " 份参考文档" : "");
-    skillDoc.querySelector("pre").innerHTML =
-      '<span class="fm">---</span>\n<span class="k">name:</span> ' + esc(id) + '\n<span class="k">description:</span> ' + esc(s.desc) +
-      '\n<span class="fm">---</span>\n' + s.toc.map(function (l) { return '<span class="h">' + esc(l) + "</span>"; }).join("\n") +
-      '\n\n<span class="fm">' + esc(foot) + "</span>";
+  /* ---------------- Skill 书架：读 /help/skills.json（构建帮助中心时从真实 SKILL.md 生成，只含说明和章节标题） ----------------
+     看到这一块时自动轮播几个典型任务：Agent 先载入对应 Skill、逐行读完再动手。用户点了任何一个就停止轮播。 */
+  var shelf = document.querySelector("[data-shelf]");
+  var skillDoc = shelf.querySelector("[data-skill-doc]");
+  var skillPre = skillDoc.querySelector("pre"), skillProg = skillDoc.querySelector("[data-prog]"), skillStatus = skillDoc.querySelector("[data-status]");
+  var skillBtns = [].slice.call(shelf.querySelectorAll("[data-skill]"));
+  var groupTabs = [].slice.call(shelf.querySelectorAll("[data-group]"));
+  var SK = null, skillCur = "sop-modeling", skillAsk = null, skillRun = 0, skillAuto = !still, shelfSeen = false, autoIdx = 0, autoTimer = 0;
+  var TASKS = [
+    { id: "sop-modeling", zh: "给这个箱子倒角，再挖出把手孔", en: "Bevel this crate and cut out the handle holes" },
+    { id: "pyro", zh: "做一团从地面升起的浓烟", en: "Make thick smoke rising from the ground" },
+    { id: "terrain-heightfield", zh: "做一片有侵蚀痕迹的山谷", en: "Build a valley with erosion detail" },
+    { id: "vellum", zh: "让这块布盖到桌上", en: "Drape this cloth over the table" },
+    { id: "kinefx", zh: "把这套动作重定向到新骨架", en: "Retarget this motion to the new skeleton" },
+    { id: "ue-pcg", zh: "在 UE 里用 PCG 沿路边撒树", en: "Scatter trees along the road with PCG in UE" }
+  ];
+  function groupOf(id) { var b = shelf.querySelector('[data-skill="' + id + '"]'); return b ? +b.parentNode.dataset.chips : 0; }
+  function showGroup(g) {
+    groupTabs.forEach(function (t) { var on = +t.dataset.group === g; t.classList.toggle("is-on", on); t.setAttribute("aria-selected", on); });
+    shelf.querySelectorAll("[data-chips]").forEach(function (c) { c.classList.toggle("is-on", +c.dataset.chips === g); });
   }
-  skillBtns.forEach(function (b) { b.addEventListener("click", function () { showSkill(b.dataset.skill); }); });
-  showSkill(skillCur);
-  fetch("/help/skills.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { SK = j; showSkill(skillCur); }).catch(function () {});
+  function docLines(id, s) {
+    var L = [{ c: "fm", h: "---" }, { h: '<span class="k">name:</span> ' + esc(id) }];
+    if (s) {
+      L.push({ h: '<span class="k">description:</span> ' + esc(s.desc) }, { c: "fm", h: "---" });
+      s.toc.forEach(function (t) { L.push({ c: /^# /.test(t) ? "h" : "h2", h: esc(t) }); });
+    }
+    return L;
+  }
+  function skillFoot(id, s, done, k) {
+    if (!s) return "";
+    if (!done) return en() ? "Reading… " + k + " / " + s.toc.length : "读取中… " + k + " / " + s.toc.length;
+    var checked = id.indexOf("ue-") !== 0;
+    return '<span class="ok">✓</span> ' + (en() ? "Loaded · " + s.lines + " lines" + (s.refs ? " · " + s.refs + " reference file" + (s.refs > 1 ? "s" : "") : "") + (checked ? " · names checked" : "")
+                                              : "已载入 · " + s.lines + " 行" + (s.refs ? " · " + s.refs + " 份参考文档" : "") + (checked ? " · 名称已核对" : ""));
+  }
+  // animate=false：立即整页显示（切换语言、减少动态效果时）
+  function showSkill(id, ask, animate) {
+    if (ask !== undefined) skillAsk = ask;
+    skillCur = id;
+    var run = ++skillRun, s = SK && SK[id];
+    skillBtns.forEach(function (b) { b.classList.toggle("is-on", b.dataset.skill === id); });
+    showGroup(groupOf(id));
+    skillDoc.querySelector("[data-ask]").textContent = skillAsk ? (en() ? skillAsk.en : skillAsk.zh) : "/" + id;
+    skillDoc.querySelector(".path").textContent = (id.indexOf("ue-") === 0 ? "plugins/unreal/skills/" : "skills/") + id + "/SKILL.md";
+    var L = docLines(id, s);
+    skillPre.innerHTML = "";
+    if (!animate || still || !s) {
+      skillPre.innerHTML = L.map(function (l) { return '<span class="' + (l.c || "") + '">' + l.h + "</span>"; }).join("");
+      skillProg.style.width = s ? "100%" : "0";
+      skillStatus.innerHTML = skillFoot(id, s, true);
+      return Promise.resolve();
+    }
+    skillProg.style.width = "0";
+    return new Promise(function (resolve) {
+      var i = 0, prev = null;
+      (function step() {
+        if (run !== skillRun) return resolve();
+        if (prev) prev.classList.remove("is-reading");
+        if (i >= L.length) { skillProg.style.width = "100%"; skillStatus.innerHTML = skillFoot(id, s, true); return resolve(); }
+        var el = document.createElement("span");
+        el.className = (L[i].c || "") + " is-reading";
+        el.innerHTML = L[i].h;
+        skillPre.appendChild(el); prev = el;
+        skillPre.scrollTop = Math.max(0, el.offsetTop - skillPre.offsetTop - skillPre.clientHeight * .55);
+        skillProg.style.width = Math.round((i + 1) / L.length * 100) + "%";
+        skillStatus.innerHTML = skillFoot(id, s, false, Math.max(0, i - 3));
+        i++;
+        setTimeout(step, i === 3 ? 520 : 150);
+      })();
+    });
+  }
+  function stopAuto() { skillAuto = false; clearTimeout(autoTimer); }
+  function autoNext() {
+    if (!skillAuto || !shelfSeen) return;
+    var t = TASKS[autoIdx++ % TASKS.length];
+    showSkill(t.id, t, true).then(function () { if (skillAuto) autoTimer = setTimeout(autoNext, 2600); });
+  }
+  skillBtns.forEach(function (b) { b.addEventListener("click", function () { stopAuto(); showSkill(b.dataset.skill, null, true); }); });
+  groupTabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      stopAuto();
+      var first = shelf.querySelector('[data-chips="' + t.dataset.group + '"] [data-skill]').dataset.skill;
+      showSkill(first, null, true);
+    });
+  });
+  new IntersectionObserver(function (es) {
+    var vis = es[0].isIntersecting, was = shelfSeen;
+    shelfSeen = vis;
+    if (!vis) { clearTimeout(autoTimer); skillRun++; return; }
+    if (!was && skillAuto && SK) autoNext();
+  }, { threshold: .35 }).observe(shelf);
+  showSkill(skillCur, TASKS[0]);
+  fetch("/help/skills.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    SK = j;
+    if (shelfSeen && skillAuto) autoNext(); else showSkill(skillCur, skillAsk);
+  }).catch(function () {});
+
+  /* ---------------- 同一个要求，两种做法：两边的过程逐行出现，看到时自动切下一项 ---------------- */
+  var vs = document.querySelector("[data-vs]");
+  var vsTabs = [].slice.call(vs.querySelectorAll("[data-vs]"));
+  vs.querySelector("[data-vs-mark]").innerHTML = document.querySelector(".top .brand svg").innerHTML;
+  // 每行：[类型, 中文, 英文]；tool 行用 "工具名|说明"
+  var VS = [
+    { ask: ["给 box1 的边倒角，分 3 段", "Bevel the edges of box1 with 3 segments"],
+      gen: [["say", "好的，加一个 PolyBevel 再设分段。", "Sure, adding a PolyBevel and setting segments."],
+            ["code", 'bevel.parm("segments").set(3)', 'bevel.parm("segments").set(3)'],
+            ["err", "AttributeError: 'NoneType' object has no attribute 'set'", "AttributeError: 'NoneType' object has no attribute 'set'"],
+            ["say", "参数名不对，换一个再试……（第 3 次）", "Wrong parameter name, trying another… (attempt 3)"]],
+      ha: [["tool", "sop-modeling|先读 Skill 里的 PolyBevel 一节", "sop-modeling|reads the PolyBevel part of the skill"],
+           ["tool", "search_node_types|polybevel → polybevel::3.0", "search_node_types|polybevel → polybevel::3.0"],
+           ["tool", "get_node_parameters|在你的 Houdini 里核对分段参数", "get_node_parameters|confirms the segments parameter in your Houdini"],
+           ["tool", "batch_set_parameters|一次设好", "batch_set_parameters|set in one go"]] },
+    { ask: ["沿地面上的曲线摆一排栅栏", "Line a fence along the curve on the ground"],
+      gen: [["say", "我写了一段 180 行的 Python，一次跑完。", "I wrote a 180-line Python script and ran it in one go."],
+            ["err", "hou.OperationFailed  (line 143)", "hou.OperationFailed  (line 143)"],
+            ["say", "场景停在一半：建了 9 个节点，线没接完，不清楚是哪一步出的错。", "The scene is half built: 9 nodes, wiring unfinished, unclear which step failed."]],
+      ha: [["tool", "create_nodes_batch|建好 6 个节点", "create_nodes_batch|6 nodes created"],
+           ["tool", "connect_nodes|按顺序接好", "connect_nodes|wired in order"],
+           ["tool", "create_wrangle_node|让栅栏朝向曲线方向", "create_wrangle_node|orients posts along the curve"],
+           ["tool", "set_display_flag|显示在 OUT_fence", "set_display_flag|display on OUT_fence"],
+           ["sub", "每一步都有返回结果，出错就停在那一步修。", "Each step reports back; a failure stops right there to be fixed."]] },
+    { ask: ["把这套地形流水线收个尾", "Wrap up this terrain pipeline"],
+      gen: [["say", "脚本跑完了，没有报错，完成。", "The script ran without errors. Done."],
+            ["err", "显示标记还在 noise1 上，merge2 没接进输出", "Display flag still on noise1; merge2 never reaches the output"]],
+      ha: [["tool", "check_errors|0 个 cook 错误", "check_errors|0 cook errors"],
+           ["tool", "verify_and_summarize|发现孤立节点 merge2", "verify_and_summarize|found orphan node merge2"],
+           ["tool", "connect_nodes|把 merge2 接回 OUT", "connect_nodes|merge2 wired back into OUT"],
+           ["tool", "set_display_flag|显示标记移到 OUT", "set_display_flag|display flag moved to OUT"],
+           ["sub", "复查通过以后才说做完。", "Only calls it done after the check passes."]] },
+    { ask: ["河道看起来对吗？", "Does the river look right?"],
+      gen: [["say", "我看不到你的视口，麻烦你自己检查一下。", "I can't see your viewport. Please check it yourself."]],
+      ha: [["tool", "capture_viewport|截取当前视口", "capture_viewport|captures the viewport"],
+           ["shot", "/assets/img/layer_all.jpg", "/assets/img/layer_all.jpg"],
+           ["say", "河道是连通的。北边那段水面偏宽，要收窄一些吗？", "The river is continuous. The northern stretch looks wide; narrow it?"]] },
+    { ask: ["刚才第 3 步改坏了，退回去", "Step 3 broke things, roll it back"],
+      gen: [["say", "没法只撤销那一步，只能一路按撤销。", "There's no way to undo just that step, so it's undo all the way back."],
+            ["code", "Ctrl+Z × 40", "Ctrl+Z × 40"],
+            ["err", "顺带撤掉了你后来手动改的参数", "Also undid parameters you changed by hand afterwards"]],
+      ha: [["tool", "restore_checkpoint|回到第 3 步之前", "restore_checkpoint|back to just before step 3"],
+           ["sub", "其它改动都在，.hip 文件没被动过。", "Everything else stays, and your .hip file is untouched."]] }
+  ];
+  var vsCur = 0, vsRun = 0, vsAuto = !still, vsSeen = false, vsTimer = 0;
+  function vsLine(l) {
+    var t = en() ? l[2] : l[1];
+    if (l[0] === "tool") { var p = t.split("|"); return '<div class="tool">' + esc(p[0]) + (p[1] ? " <small>" + esc(p[1]) + "</small>" : "") + "</div>"; }
+    if (l[0] === "shot") return '<div class="shot"><img src="' + esc(t) + '" alt=""></div>';
+    return '<div class="' + l[0] + '">' + esc(t) + "</div>";
+  }
+  function showVs(i, animate) {
+    vsCur = i; var run = ++vsRun, v = VS[i];
+    clearTimeout(vsTimer);
+    vsTabs.forEach(function (t, k) {
+      t.classList.toggle("is-on", k === i); t.setAttribute("aria-selected", k === i);
+      var bar = t.querySelector("i"); bar.style.transition = "none"; bar.style.width = "0";
+    });
+    vs.querySelector("[data-vs-ask]").textContent = en() ? v.ask[1] : v.ask[0];
+    var gen = vs.querySelector("[data-vs-gen]"), ha = vs.querySelector("[data-vs-ha]");
+    gen.innerHTML = v.gen.map(vsLine).join(""); ha.innerHTML = v.ha.map(vsLine).join("");
+    var rows = [].slice.call(gen.children).concat([].slice.call(ha.children));
+    if (!animate || still) { rows.forEach(function (r) { r.classList.add("is-in"); }); return; }
+    // 左右交替出现：先通用 Agent 一行，再 Houdini Agent 一行
+    var order = [], g = [].slice.call(gen.children), h = [].slice.call(ha.children);
+    for (var k = 0; k < Math.max(g.length, h.length); k++) { if (g[k]) order.push(g[k]); if (h[k]) order.push(h[k]); }
+    order.forEach(function (r, k) { setTimeout(function () { if (run === vsRun) r.classList.add("is-in"); }, 180 + k * 260); });
+    if (vsAuto && vsSeen) {
+      var dur = 180 + order.length * 260 + 3800, bar = vsTabs[i].querySelector("i");
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        if (run !== vsRun) return;
+        bar.style.transition = "width " + dur + "ms linear"; bar.style.width = "100%";
+      }); });
+      vsTimer = setTimeout(function () { if (run === vsRun && vsAuto && vsSeen) showVs((i + 1) % VS.length, true); }, dur);
+    }
+  }
+  vsTabs.forEach(function (t, k) { t.addEventListener("click", function () { vsAuto = false; showVs(k, true); }); });
+  new IntersectionObserver(function (es) {
+    var was = vsSeen; vsSeen = es[0].isIntersecting;
+    if (vsSeen && !was) showVs(vsCur, true);
+    if (!vsSeen) { vsRun++; clearTimeout(vsTimer); }
+  }, { threshold: .4 }).observe(vs);
+  showVs(0, false);
 
   /* ---------------- 一天的活 ---------------- */
   var DAY = [
@@ -358,7 +518,7 @@
     }
   }, { threshold: .3 }).observe(graph);
   buildGraph();
-  new MutationObserver(function () { showSkill(skillCur); buildGraph(); if (graph.classList.contains("is-drawn")) graph.querySelectorAll("path").forEach(function (p) { p.style.strokeDashoffset = 0; }); })
+  new MutationObserver(function () { showSkill(skillCur); showVs(vsCur, false); buildGraph(); if (graph.classList.contains("is-drawn")) graph.querySelectorAll("path").forEach(function (p) { p.style.strokeDashoffset = 0; }); })
     .observe(d, { attributes: true, attributeFilter: ["data-lang"] });
 
   /* ---------------- 显示标记 ---------------- */

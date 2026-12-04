@@ -112,58 +112,78 @@
         <h2 class="serif" data-words><span lang="zh">它懂 Houdini，靠的是 Skill</span><span lang="en">It knows Houdini because of its skills</span></h2>
       </div>
       <div>
-        <p><span lang="zh">通用 Agent 凭记忆猜节点名和参数名，猜错了再反复试。Houdini Agent 带着按模块写好的 Skill：节点怎么接、参数叫什么、哪些坑要绕开，动手之前先读。每份 Skill 里的节点类型、参数名、hou 调用和 VEX 函数，都对照从 Houdini 21 导出的完整名单逐个核对过。</span><span lang="en">General agents guess node and parameter names from memory, then retry when the guess is wrong. Houdini Agent carries skills written module by module — how nodes connect, what parameters are called, which traps to avoid — and reads them before it starts. Every node type, parameter, hou call and VEX function in a skill is checked against the full name list exported from Houdini 21.</span></p>
-        <div class="big">
-          <div><b>41</b><span lang="zh">份 Houdini Skill</span><span lang="en">Houdini skills</span></div>
-          <div><b>16</b><span lang="zh">份 Unreal Skill</span><span lang="en">Unreal skills</span></div>
-          <div><b>0</b><span lang="zh">个编造的节点名或参数名</span><span lang="en">invented node or parameter names</span></div>
+        <p><span lang="zh">通用 Agent 凭记忆猜节点名和参数名。Houdini Agent 动手之前先读按模块写好的 Skill：节点怎么接、参数叫什么、哪些坑要绕开。里面每个节点类型、参数名、hou 调用和 VEX 函数，都对照 Houdini 21 导出的完整名单核对过。</span><span lang="en">General agents guess node and parameter names from memory. Houdini Agent first reads a skill written for the module: how nodes connect, what parameters are called, which traps to avoid. Every node type, parameter, hou call and VEX function in it is checked against the full list exported from Houdini 21.</span></p>
+        <p class="ledger"><span><b>41</b><span lang="zh">份 Houdini Skill</span><span lang="en">Houdini skills</span></span><span><b>16</b><span lang="zh">份 Unreal Skill</span><span lang="en">Unreal skills</span></span><span><b>0</b><span lang="zh">个编造的名称</span><span lang="en">invented names</span></span></p>
+      </div>
+    </div>
+
+    <div class="shelf" data-shelf>
+      <div class="shelf-tabs" role="tablist">
+        <button role="tab" data-group="0" class="is-on"><span lang="zh">SOP、VEX 与 Python</span><span lang="en">SOPs, VEX &amp; Python</span><i>12</i></button>
+        <button role="tab" data-group="1"><span lang="zh">模拟与角色</span><span lang="en">Simulation &amp; characters</span><i>10</i></button>
+        <button role="tab" data-group="2"><span lang="zh">环境、渲染与管线</span><span lang="en">Environments &amp; pipeline</span><i>7</i></button>
+        <button role="tab" data-group="3"><span lang="zh">游戏、AI 3D 与 Labs</span><span lang="en">Games, AI 3D &amp; Labs</span><i>10</i></button>
+        <button role="tab" data-group="4">Unreal Engine<i>16</i></button>
+      </div>
+      <div class="shelf-body">
+        <div class="shelf-side">
+          <div class="shelf-chips">
+            <div class="is-on" data-chips="0"><button data-skill="sop-modeling">sop-modeling</button><button data-skill="sop-attributes">sop-attributes</button><button data-skill="sop-scatter-copy">sop-scatter-copy</button><button data-skill="sop-volumes-vdb">sop-volumes-vdb</button><button data-skill="sop-particles">sop-particles</button><button data-skill="sop-deform-animation">sop-deform-animation</button><button data-skill="curves-sweep">curves-sweep</button><button data-skill="uv-native">uv-native</button><button data-skill="vex-language">vex-language</button><button data-skill="expressions-channels">expressions-channels</button><button data-skill="houdini-python-common">houdini-python-common</button><button data-skill="hda-authoring">hda-authoring</button></div>
+            <div data-chips="1"><button data-skill="pyro">pyro</button><button data-skill="vellum">vellum</button><button data-skill="rbd-destruction">rbd-destruction</button><button data-skill="flip-ocean">flip-ocean</button><button data-skill="dop-simulation">dop-simulation</button><button data-skill="groom">groom</button><button data-skill="muscles-tissue">muscles-tissue</button><button data-skill="kinefx">kinefx</button><button data-skill="crowds">crowds</button><button data-skill="ml-tools">ml-tools</button></div>
+            <div data-chips="2"><button data-skill="terrain-heightfield">terrain-heightfield</button><button data-skill="solaris-usd">solaris-usd</button><button data-skill="shading-materials">shading-materials</button><button data-skill="render-preview">render-preview</button><button data-skill="copernicus">copernicus</button><button data-skill="tops-pdg">tops-pdg</button><button data-skill="scene-panel">scene-panel</button></div>
+            <div data-chips="3"><button data-skill="game-asset-pipeline">game-asset-pipeline</button><button data-skill="game-engine-export">game-engine-export</button><button data-skill="meshy-3d-workflow">meshy-3d-workflow</button><button data-skill="labs-nodes">labs-nodes</button><button data-skill="labs-terrain-biome">labs-terrain-biome</button><button data-skill="labs-geometry-fx">labs-geometry-fx</button><button data-skill="labs-uv-texturing">labs-uv-texturing</button><button data-skill="labs-render-materials">labs-render-materials</button><button data-skill="labs-photogrammetry">labs-photogrammetry</button><button data-skill="labs-tops-pipeline">labs-tops-pipeline</button></div>
+            <div data-chips="4"><button data-skill="ue-editor-core">ue-editor-core</button><button data-skill="ue-world">ue-world</button><button data-skill="ue-landscape">ue-landscape</button><button data-skill="ue-pcg">ue-pcg</button><button data-skill="ue-materials">ue-materials</button><button data-skill="ue-blueprint">ue-blueprint</button><button data-skill="ue-cpp">ue-cpp</button><button data-skill="ue-niagara">ue-niagara</button><button data-skill="ue-sequencer">ue-sequencer</button><button data-skill="ue-animation">ue-animation</button><button data-skill="ue-mesh">ue-mesh</button><button data-skill="ue-geometry-script">ue-geometry-script</button><button data-skill="ue-import">ue-import</button><button data-skill="ue-lighting-render">ue-lighting-render</button><button data-skill="ue-render-debug">ue-render-debug</button><button data-skill="ue-debug">ue-debug</button></div>
+          </div>
+          <p class="shelf-note"><span lang="zh">做相关任务时自动载入，也可以在输入框里打 /名称 直接调用。团队自己的流程也能写成 Skill。</span><span lang="en">Loaded automatically for related work, or call one with /name in the composer. Your team's own workflows can be skills too.</span> <a href="/help/extend/skills/" data-help="extend/skills/"><span lang="zh">了解 Skill</span><span lang="en">About skills</span></a></p>
+        </div>
+        <div class="reader" data-skill-doc>
+          <div class="reader-ask"><span class="who"><span lang="zh">你</span><span lang="en">You</span></span><span data-ask></span></div>
+          <div class="reader-load"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><span class="path"></span></div>
+          <pre></pre>
+          <div class="reader-foot"><span class="reader-prog"><i data-prog></i></span><span data-status></span></div>
         </div>
       </div>
     </div>
 
-    <div class="skill-box">
-      <div class="skill-groups">
-        <div class="skill-group"><h4><span lang="zh">SOP、VEX 与 Python</span><span lang="en">SOPs, VEX &amp; Python</span></h4><div><button data-skill="sop-modeling">sop-modeling</button><button data-skill="sop-attributes">sop-attributes</button><button data-skill="sop-scatter-copy">sop-scatter-copy</button><button data-skill="sop-volumes-vdb">sop-volumes-vdb</button><button data-skill="sop-particles">sop-particles</button><button data-skill="sop-deform-animation">sop-deform-animation</button><button data-skill="curves-sweep">curves-sweep</button><button data-skill="uv-native">uv-native</button><button data-skill="vex-language">vex-language</button><button data-skill="expressions-channels">expressions-channels</button><button data-skill="houdini-python-common">houdini-python-common</button><button data-skill="hda-authoring">hda-authoring</button></div></div>
-        <div class="skill-group"><h4><span lang="zh">模拟与角色</span><span lang="en">Simulation &amp; characters</span></h4><div><button data-skill="pyro">pyro</button><button data-skill="vellum">vellum</button><button data-skill="rbd-destruction">rbd-destruction</button><button data-skill="flip-ocean">flip-ocean</button><button data-skill="dop-simulation">dop-simulation</button><button data-skill="groom">groom</button><button data-skill="muscles-tissue">muscles-tissue</button><button data-skill="kinefx">kinefx</button><button data-skill="crowds">crowds</button><button data-skill="ml-tools">ml-tools</button></div></div>
-        <div class="skill-group"><h4><span lang="zh">环境、渲染与管线</span><span lang="en">Environments, rendering &amp; pipeline</span></h4><div><button data-skill="terrain-heightfield">terrain-heightfield</button><button data-skill="solaris-usd">solaris-usd</button><button data-skill="shading-materials">shading-materials</button><button data-skill="render-preview">render-preview</button><button data-skill="copernicus">copernicus</button><button data-skill="tops-pdg">tops-pdg</button><button data-skill="scene-panel">scene-panel</button></div></div>
-        <div class="skill-group"><h4><span lang="zh">游戏、AI 3D 与 SideFX Labs</span><span lang="en">Games, AI 3D &amp; SideFX Labs</span></h4><div><button data-skill="game-asset-pipeline">game-asset-pipeline</button><button data-skill="game-engine-export">game-engine-export</button><button data-skill="meshy-3d-workflow">meshy-3d-workflow</button><button data-skill="labs-nodes">labs-nodes</button><button data-skill="labs-terrain-biome">labs-terrain-biome</button><button data-skill="labs-geometry-fx">labs-geometry-fx</button><button data-skill="labs-uv-texturing">labs-uv-texturing</button><button data-skill="labs-render-materials">labs-render-materials</button><button data-skill="labs-photogrammetry">labs-photogrammetry</button><button data-skill="labs-tops-pipeline">labs-tops-pipeline</button></div></div>
-        <div class="skill-group"><h4>Unreal Engine</h4><div><button data-skill="ue-editor-core">ue-editor-core</button><button data-skill="ue-world">ue-world</button><button data-skill="ue-landscape">ue-landscape</button><button data-skill="ue-pcg">ue-pcg</button><button data-skill="ue-materials">ue-materials</button><button data-skill="ue-blueprint">ue-blueprint</button><button data-skill="ue-cpp">ue-cpp</button><button data-skill="ue-niagara">ue-niagara</button><button data-skill="ue-sequencer">ue-sequencer</button><button data-skill="ue-animation">ue-animation</button><button data-skill="ue-mesh">ue-mesh</button><button data-skill="ue-geometry-script">ue-geometry-script</button><button data-skill="ue-import">ue-import</button><button data-skill="ue-lighting-render">ue-lighting-render</button><button data-skill="ue-render-debug">ue-render-debug</button><button data-skill="ue-debug">ue-debug</button></div></div>
+    <div class="vs" data-vs>
+      <div class="vs-side">
+        <h3 class="serif"><span lang="zh">同一个要求，<br>两种做法</span><span lang="en">Same request,<br>two ways to do it</span></h3>
+        <div class="vs-tabs" role="tablist">
+          <button role="tab" data-vs="0" class="is-on"><span lang="zh">节点和参数名</span><span lang="en">Node &amp; parameter names</span><i></i></button>
+          <button role="tab" data-vs="1"><span lang="zh">改场景</span><span lang="en">Editing the scene</span><i></i></button>
+          <button role="tab" data-vs="2"><span lang="zh">什么时候算做完</span><span lang="en">When it's done</span><i></i></button>
+          <button role="tab" data-vs="3"><span lang="zh">看结果</span><span lang="en">Seeing the result</span><i></i></button>
+          <button role="tab" data-vs="4"><span lang="zh">改坏了</span><span lang="en">If something breaks</span><i></i></button>
+        </div>
       </div>
-      <div class="skill-doc" data-skill-doc>
-        <div class="bar"><i></i><i></i><i></i><span class="path"></span></div>
-        <pre></pre>
+      <div class="vs-stage">
+        <div class="vs-ask"><span class="who"><span lang="zh">你</span><span lang="en">You</span></span><span data-vs-ask></span></div>
+        <div class="vs-cols">
+          <div class="vs-col is-gen"><div class="vs-who"><span lang="zh">通用 Agent</span><span lang="en">A general agent</span></div><div class="vs-log" data-vs-gen></div></div>
+          <div class="vs-col is-ha"><div class="vs-who"><svg viewBox="0 0 100 100" aria-hidden="true" data-vs-mark></svg>Houdini Agent</div><div class="vs-log" data-vs-ha></div></div>
+        </div>
       </div>
-    </div>
-    <p class="skills-note"><span lang="zh">做相关任务时它会先载入对应的 Skill，你也可以在输入框里打 /名称 直接调用。团队自己的流程也能写成 Skill，放进共享目录给所有人用。</span><span lang="en">It loads the matching skill before related work, or call one yourself with /name in the composer. Write your team's own workflows as skills in a shared folder and everyone gets them.</span> <a href="/help/extend/skills/" data-help="extend/skills/"><span lang="zh">了解 Skill</span><span lang="en">About skills</span> →</a></p>
-
-    <div class="vs" data-reveal>
-      <div class="vs-row head"><span></span><span><span lang="zh">通用 Agent</span><span lang="en">A general agent</span></span><span>Houdini Agent</span></div>
-      <div class="vs-row"><b><span lang="zh">节点和参数名</span><span lang="en">Node &amp; parameter names</span></b><span class="gen"><span lang="zh">凭记忆写，不存在的参数要试错几轮才发现</span><span lang="en">Written from memory; made-up parameters surface only after a few failed runs</span></span><span class="ha"><span lang="zh">先读 Skill，不确定的再到你的 Houdini 里查节点类型和文档</span><span lang="en">Reads the skill first, then looks up node types and docs in your own Houdini when unsure</span></span></div>
-      <div class="vs-row"><b><span lang="zh">改场景</span><span lang="en">Editing the scene</span></b><span class="gen"><span lang="zh">写一大段 Python 一口气跑完，出错不好定位</span><span lang="en">One long Python script run in one go; errors are hard to pin down</span></span><span class="ha"><span lang="zh">50 多个 Houdini 专用工具，一步一个动作，每步结果都看得见</span><span lang="en">50+ Houdini-specific tools, one action per step, every result visible</span></span></div>
-      <div class="vs-row"><b><span lang="zh">什么时候算做完</span><span lang="en">When it's done</span></b><span class="gen"><span lang="zh">代码跑通就收工</span><span lang="en">Stops when the code runs</span></span><span class="ha"><span lang="zh">查 cook 错误，再查孤立节点、连线和显示标记，不过关就接着修</span><span lang="en">Checks cook errors, orphan nodes, wiring and display flags, and keeps fixing until it passes</span></span></div>
-      <div class="vs-row"><b><span lang="zh">看结果</span><span lang="en">Seeing the result</span></b><span class="gen"><span lang="zh">看不到视口</span><span lang="en">Can't see the viewport</span></span><span class="ha"><span lang="zh">截视口给能看图的模型核对</span><span lang="en">Captures the viewport so vision models can check it</span></span></div>
-      <div class="vs-row"><b><span lang="zh">改坏了</span><span lang="en">If something breaks</span></b><span class="gen"><span lang="zh">只能靠 Houdini 自己的撤销</span><span lang="en">Only Houdini's own undo</span></span><span class="ha"><span lang="zh">每批改动逐项可撤销，场景自动存检查点，不动你的 .hip</span><span lang="en">Every change undoable item by item, automatic scene checkpoints, your .hip untouched</span></span></div>
     </div>
   </div>
 </section>
 
 <!-- ============ 专用工具 ============ -->
 <section class="sec" id="tools">
-  <div class="wrap">
-    <div class="sec-head">
+  <div class="wrap tools">
+    <div class="tools-head">
       <h2 class="serif" data-words><span lang="zh">配套的专用工具</span><span lang="en">Tools built for Houdini</span></h2>
-      <p><span lang="zh">不是让模型自己拼 Python，而是给它一套 Houdini 里真正用得上的动作。每个工具只做一件事，返回的结果模型和你都看得懂。</span><span lang="en">Instead of leaving the model to piece together Python, it gets a set of actions that matter in Houdini. Each tool does one thing and returns a result both of you can read.</span></p>
+      <p><span lang="zh">不让模型自己拼 Python，而是给它 50 多个 Houdini 里真正用得上的动作。每个工具只做一件事，返回的结果模型和你都看得懂。</span><span lang="en">Instead of leaving the model to piece together Python, it gets 50+ actions that matter in Houdini. Each does one thing and returns a result you can both read.</span></p>
     </div>
-    <div class="tools-grid">
-      <div class="tool-card" data-reveal><h4><span lang="zh">读懂网络</span><span lang="en">Read the network</span></h4><p><span lang="zh">结构、参数、输入、几何体信息、当前选择。</span><span lang="en">Structure, parameters, inputs, geometry info, selection.</span></p><div class="names"><span>get_network_structure</span><span>get_node_parameters</span><span>get_geometry_info</span><span>read_selection</span></div></div>
-      <div class="tool-card" data-reveal><h4><span lang="zh">建节点与连线</span><span lang="en">Build and wire</span></h4><p><span lang="zh">成批创建、写 Wrangle、连线、整理布局。</span><span lang="en">Batch creation, wrangles, wiring, layout.</span></p><div class="names"><span>create_nodes_batch</span><span>create_wrangle_node</span><span>connect_nodes</span><span>layout_nodes</span></div></div>
-      <div class="tool-card" data-reveal><h4><span lang="zh">参数、动画与代码</span><span lang="en">Parameters, animation, code</span></h4><p><span lang="zh">批量改参数、表达式、关键帧，精确修改 Wrangle 代码。</span><span lang="en">Batch parameters, expressions, keyframes, precise wrangle edits.</span></p><div class="names"><span>batch_set_parameters</span><span>set_parm_expression</span><span>set_keyframes</span><span>edit_node_code</span></div></div>
-      <div class="tool-card" data-reveal><h4><span lang="zh">查节点和文档</span><span lang="en">Look things up</span></h4><p><span lang="zh">在你装的 Houdini 里查节点类型和官方文档。</span><span lang="en">Node types and official docs from your own install.</span></p><div class="names"><span>search_node_types</span><span>get_houdini_node_doc</span><span>search_local_doc</span></div></div>
-      <div class="tool-card" data-reveal><h4><span lang="zh">检查与性能</span><span lang="en">Check and profile</span></h4><p><span lang="zh">cook 错误、收尾核对、性能分析。</span><span lang="en">Cook errors, final verification, profiling.</span></p><div class="names"><span>check_errors</span><span>verify_and_summarize</span><span>perf_start_profile</span></div></div>
-      <div class="tool-card" data-reveal><h4><span lang="zh">显示标记与截图</span><span lang="en">Flags and captures</span></h4><p><span lang="zh">把要看的节点设为显示，截视口或整个窗口。</span><span lang="en">Flag the node to show, capture the viewport or window.</span></p><div class="names"><span>set_display_flag</span><span>capture_viewport</span><span>capture_houdini_window</span></div></div>
-      <div class="tool-card" data-reveal><h4><span lang="zh">资产、存档与回滚</span><span lang="en">Assets, saves, rollback</span></h4><p><span lang="zh">打包 HDA、渲染 ROP、存档、回到检查点。</span><span lang="en">Package HDAs, run ROPs, save, restore checkpoints.</span></p><div class="names"><span>save_as_hda</span><span>run_rop</span><span>save_hip</span><span>restore_checkpoint</span></div></div>
-      <div class="tool-card" data-reveal><h4><span lang="zh">面板与多实例</span><span lang="en">Panels and sessions</span></h4><p><span lang="zh">做场景控制面板，同时管多个 Houdini、跨实例搬节点。</span><span lang="en">Build scene panels, manage several Houdini sessions, move nodes between them.</span></p><div class="names"><span>save_scene_panel</span><span>list_houdini_instances</span><span>transfer_nodes_between_instances</span></div></div>
-    </div>
+    <dl class="tool-tray">
+      <div><dt><span lang="zh">读懂网络</span><span lang="en">Read the network</span></dt><dd><code>get_network_structure</code><code>get_node_parameters</code><code>get_geometry_info</code><code>read_selection</code></dd></div>
+      <div><dt><span lang="zh">建节点与连线</span><span lang="en">Build and wire</span></dt><dd><code>create_nodes_batch</code><code>create_wrangle_node</code><code>connect_nodes</code><code>layout_nodes</code></dd></div>
+      <div><dt><span lang="zh">参数、动画与代码</span><span lang="en">Parameters, animation, code</span></dt><dd><code>batch_set_parameters</code><code>set_parm_expression</code><code>set_keyframes</code><code>edit_node_code</code></dd></div>
+      <div><dt><span lang="zh">查节点和文档</span><span lang="en">Look things up</span></dt><dd><code>search_node_types</code><code>get_houdini_node_doc</code><code>search_local_doc</code></dd></div>
+      <div><dt><span lang="zh">检查与性能</span><span lang="en">Check and profile</span></dt><dd><code>check_errors</code><code>verify_and_summarize</code><code>perf_start_profile</code></dd></div>
+      <div><dt><span lang="zh">显示标记与截图</span><span lang="en">Flags and captures</span></dt><dd><code>set_display_flag</code><code>capture_viewport</code><code>capture_houdini_window</code></dd></div>
+      <div><dt><span lang="zh">资产、存档与回滚</span><span lang="en">Assets, saves, rollback</span></dt><dd><code>save_as_hda</code><code>run_rop</code><code>save_hip</code><code>restore_checkpoint</code></dd></div>
+      <div><dt><span lang="zh">面板与多实例</span><span lang="en">Panels and sessions</span></dt><dd><code>save_scene_panel</code><code>list_houdini_instances</code><code>transfer_nodes_between_instances</code></dd></div>
+    </dl>
   </div>
 </section>
 
