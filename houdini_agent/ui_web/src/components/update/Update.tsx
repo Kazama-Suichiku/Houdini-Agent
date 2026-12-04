@@ -1,22 +1,22 @@
 // 应用更新（对齐 Claude 桌面端）：
 // - 侧栏底部的更新卡片（侧栏收起时标题栏小按钮）：下载中 / 重启以更新 / 等任务结束 / 重启以重试；
 // - 点击时 Agent 正在工作 → 询问：取消 / 等它完成 / 仍然更新；
-// - 升级后首次启动：侧栏提示"已更新到 vX"，点开看这一版的更新说明。
-import { useEffect, useState } from "react";
+// - 升级后首次启动：侧栏提示"已更新到 vX"，点开是「新功能」对话框（docs/release_notes.json）。
+import { useEffect } from "react";
 import { create } from "zustand";
 import { ArrowUpCircle, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Button, Dialog, Tooltip, cx } from "../ui";
 import { act, query } from "../sidebar/rpc";
-import { Markdown } from "../markdown/Markdown";
+import { ReleaseNotesDialog } from "../dialogs/ReleaseNotesDialog";
 import "./update.css";
 
 type Lang = "zh" | "en";
 
 interface UpdateUi {
   busyAsk: boolean;
-  whatsNew: { version: string; notes: string } | null;
+  whatsNew: { version: string } | null;
   notesOpen: boolean;
   set: (p: Partial<UpdateUi>) => void;
 }
@@ -122,18 +122,16 @@ export function UpdatePill() {
   );
 }
 
-/** 全局：忙碌确认 + 更新说明弹窗；启动时取一次"本次升级的更新说明" */
+/** 全局：忙碌确认 + 升级后的「新功能」（与 帮助 › 更新日志 同一个对话框，最新版本在最上面） */
 export function UpdateDialogs() {
   const lang = useLang();
   const running = !!useCtl<boolean>("running");
   const { busyAsk, whatsNew, notesOpen, set } = useUpdateUi();
-  const [url, setUrl] = useState("");
 
   useEffect(() => {
     query<{ version?: string; notes?: string }>("whatsNew").then((r) => {
-      if (r && r.version) set({ whatsNew: { version: String(r.version), notes: String(r.notes || "") } });
+      if (r && r.version) set({ whatsNew: { version: String(r.version) } });
     }).catch(() => {});
-    query<string>("releasesUrl").then((u) => setUrl(String(u || ""))).catch(() => {});
   }, [set]);
 
   const closeNotes = () => {
@@ -163,18 +161,7 @@ export function UpdateDialogs() {
         </p>
       </Dialog>
 
-      <Dialog open={notesOpen && !!whatsNew} onClose={closeNotes} width={560}
-        title={whatsNew ? t(lang, `v${whatsNew.version} 更新了什么`, `What's new in v${whatsNew.version}`) : ""}
-        footer={<>
-          {url && <Button variant="ghost" onClick={() => act("openExternalUrl", url)}>{t(lang, "查看全部更新记录", "View all releases")}</Button>}
-          <Button variant="primary" onClick={closeNotes}>{t(lang, "知道了", "Got it")}</Button>
-        </>}>
-        <div className="up-notes">
-          {whatsNew?.notes
-            ? <Markdown text={whatsNew.notes} />
-            : <p className="tr-dialog-text">{t(lang, "这一版没有附带更新说明。", "No release notes for this version.")}</p>}
-        </div>
-      </Dialog>
+      <ReleaseNotesDialog open={notesOpen && !!whatsNew} onClose={closeNotes} />
     </>
   );
 }

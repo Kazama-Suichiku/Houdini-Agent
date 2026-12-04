@@ -28,9 +28,10 @@ export function act<T = any>(method: string, ...args: unknown[]): Promise<T | un
 /* ---------- 帮助 ---------- */
 export const HELP_URLS = { site: "https://houdini-agent.com" };
 
-/** 帮助中心（应用内，离线）；article 给出时直接打开那篇文章 */
-export function openHelp(article = "") {
-  openDialog("help", { article });
+/** 官网帮助中心 houdini-agent.com/help（英文界面打开 /help/en/）；path 形如 "trouble/" 或 "privacy/telemetry/" */
+export function openHelp(path = "") {
+  const en = useApp.getState().ctl.lang === "en";
+  act("openExternalUrl", `${HELP_URLS.site}/help/${en ? "en/" : ""}${path}`);
 }
 
 /** 发送反馈：应用内对话框，后端打包描述 + 诊断 + 日志 +（可选）对话记录发到 houdini-agent.com */

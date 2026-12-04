@@ -91,26 +91,58 @@ def test_feedback_url_follows_telemetry_endpoint(monkeypatch):
     assert feedback.feedback_url() == "https://example.test/api/feedback"
 
 
-# ---------------- 帮助中心 ----------------
+# ---------------- 帮助中心（官网 /help/）与更新日志 ----------------
+
+ROOT = Path(__file__).resolve().parents[1]
+HELP_DIR = ROOT / "docs" / "help"
+
 
 def test_help_topics_and_articles_complete():
     """topics.json 里列的每篇文章都必须有中英两份，标题在第一行，站内链接指向存在的文章。"""
     import re
-    from houdini_agent.utils import help_docs
-    spec = json.loads((help_docs.HELP_DIR / "topics.json").read_text(encoding="utf-8"))
+    spec = json.loads((HELP_DIR / "topics.json").read_text(encoding="utf-8"))
     ids = [a for t in spec["topics"] for a in t["articles"]]
     assert len(ids) == len(set(ids))
     for lang in ("zh", "en"):
         for aid in ids:
-            p = help_docs.HELP_DIR / lang / (aid + ".md")
+            p = HELP_DIR / lang / (aid + ".md")
             assert p.is_file(), "missing %s" % p
             text = p.read_text(encoding="utf-8")
             assert text.startswith("# "), p
             for target in re.findall(r"\]\(help:([^)\s]+)\)", text):
                 assert target in ids, "%s links to unknown help:%s" % (p, target)
-        data = help_docs.load(lang)
-        assert [t["id"] for t in data["topics"]] == [t["id"] for t in spec["topics"]]
-        assert all(a["title"] and a["summary"] and a["body"] for t in data["topics"] for a in t["articles"])
+
+
+def test_help_site_builds_pages_the_app_links_to(tmp_path):
+    """软件里的帮助入口打开 houdini-agent.com/help/...：这些页面必须由生成器产出，help: 链接已改写成网址。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_help_site", ROOT / "tools" / "build_help_site.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    n = mod.build(tmp_path)
+    assert n > 60
+    for base in ("", "en/"):
+        for path in ("", "trouble/", "privacy/telemetry/", "release-notes/"):
+            assert (tmp_path / base / path / "index.html").is_file(), base + path
+        assert (tmp_path / ("search-%s.json" % ("en" if base else "zh"))).is_file()
+    for f in tmp_path.rglob("*.html"):
+        assert 'href="help:' not in f.read_text(encoding="utf-8"), f
+    from houdini_agent.utils import release_notes
+    ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    rn = (tmp_path / "release-notes" / "index.html").read_text(encoding="utf-8")
+    assert 'class="rn-badge">%s<' % ver in rn and "新增" in rn
+    assert release_notes.load("en")[0]["version"] in (tmp_path / "en" / "release-notes" / "index.html").read_text(encoding="utf-8")
+
+
+def test_release_notes_cover_current_version():
+    from houdini_agent.utils import release_notes
+    ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    for lang in ("zh", "en"):
+        rels = release_notes.load(lang)
+        assert rels[0]["version"] == ver
+        for r in rels:
+            assert r["date"] and (r["added"] or r["improved"] or r["fixed"])
+            assert all(isinstance(x, str) and x for k in ("added", "improved", "fixed") for x in r[k])
 
 
 # ---------------- 设置里的两个开关真的生效 ----------------

@@ -35,4 +35,3 @@ button.up-card-main { cursor: pointer; }
 .up-pill.is-action:hover { background: var(--surface-hover); }
 @container main (max-width: 560px) { .up-pill > span { display: none; } }
 
-.up-notes { max-height: 60vh; overflow: auto; }

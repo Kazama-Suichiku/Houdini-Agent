@@ -15,6 +15,13 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
+# 0) 更新日志必须写好：软件里的「新功能」对话框和官网 /help/release-notes/ 都读 docs/release_notes.json
+$ver = (Get-Content (Join-Path $Root "VERSION") -Raw).Trim()
+$notes = Get-Content (Join-Path $Root "docs\release_notes.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not ($notes.releases | Where-Object { $_.version -eq $ver })) {
+    throw "docs\release_notes.json 里还没有 $ver 的更新日志，先写好再发版"
+}
+
 # 1) 构建（除非 -UploadOnly）
 if (-not $UploadOnly) {
     Write-Host "==> 构建安装程序..." -ForegroundColor Cyan

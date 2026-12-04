@@ -275,7 +275,6 @@ def _fill_from_manifest(result, m):
     result["remote_version"] = m["version"].strip().lstrip("vV")
     result["release_name"] = m.get("name") or ("v" + result["remote_version"])
     result["release_notes"] = _first_line(m.get("notes", ""))
-    result["release_notes_full"] = str(m.get("notes") or "").strip()
     result["source"] = "manifest"
     # 服务端开关（清单带签名，可信）：检查间隔、是否允许后台自动下载 / 到期自动重启
     try:
@@ -294,7 +293,6 @@ def _fill_from_release(result, data):
     result["remote_version"] = _release_version(data)
     result["release_name"] = data.get("name", "") or data.get("tag_name", "")
     result["release_notes"] = _first_line(data.get("body", ""))
-    result["release_notes_full"] = str(data.get("body") or "").strip()
     result["source"] = "github"
     _cached_zipball_url = data.get("zipball_url", "") or _cached_zipball_url
 
@@ -369,36 +367,19 @@ def check_update(timeout: float = 8.0) -> dict:
         result["error"] = "无法解析远程版本号"
         return result
     result["has_update"] = _version_gt(result["remote_version"], result["local_version"])
-    remember_release_notes(result["remote_version"], result.get("release_notes_full", ""))
     return result
 
 
 # ==========================================================
-# 更新说明（What's new）与失败记录
+# 升级后的「新功能」提示与失败记录
 # ==========================================================
-
-def _notes_file(version: str) -> Path:
-    return _user_state_dir() / "release_notes" / ("%s.md" % str(version).lstrip("vV"))
-
-
-def remember_release_notes(version: str, notes: str) -> None:
-    """检查更新时记下目标版本的完整说明，装好后首次启动显示"更新了什么"。"""
-    if not version or not notes:
-        return
-    try:
-        f = _notes_file(version)
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(notes, encoding="utf-8")
-    except OSError:
-        pass
-
 
 def _seen_file() -> Path:
     return _user_state_dir() / "last_seen_version"
 
 
 def whats_new() -> Optional[dict]:
-    """升级后首次启动：返回 {"version", "notes"}；首次安装或已看过返回 None。"""
+    """升级后首次启动：返回 {"version"}（界面弹「新功能」，内容读 docs/release_notes.json）；首次安装或已看过返回 None。"""
     cur = get_local_version()
     f = _seen_file()
     try:
@@ -409,14 +390,7 @@ def whats_new() -> Optional[dict]:
         if seen != cur:
             mark_whats_new_seen()
         return None
-    notes = ""
-    try:
-        notes = _notes_file(cur).read_text(encoding="utf-8")
-    except OSError:
-        m = _load_etag_cache().get("manifest")
-        if isinstance(m, dict) and str(m.get("version", "")).strip().lstrip("vV") == cur:
-            notes = str(m.get("notes") or "")
-    return {"version": cur, "notes": notes.strip()}
+    return {"version": cur}
 
 
 def mark_whats_new_seen() -> None:

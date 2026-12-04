@@ -2,7 +2,6 @@
 // 由 components/dialogs/rpc.ts 在 mockMode 时优先查询；没列出的方法回落到 fixture.mockCall。
 import { emitLocal } from "../bridge";
 import { useApp } from "../store";
-import { mockHelpData } from "./mock-help";
 
 const setProp = (values: Record<string, unknown>) =>
   useApp.getState().apply({ kind: "state", data: { target: "controller", values } });
@@ -195,10 +194,13 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   writeMemoryFile: () => true,
   editInstructions: () => "C:/Users/demo/.houdini_agent/HOUDINI_AGENT.md",
   openMemoryFile: () => {},
-  helpData: () => mockHelpData(useApp.getState().ctl.lang === "en" ? "en" : "zh"),
   sendFeedback: () => { setTimeout(() => { signal("feedbackResult", true, "反馈已发送，谢谢！"); toast("反馈已发送，谢谢！"); }, 600); },
   telemetryState: () => ({ enabled: mockTelemetry, env_off: false }),
   setTelemetryEnabled: (v) => { mockTelemetry = !!v; toast(v ? "已开启匿名用量统计" : "已关闭匿名用量统计"); signal("managementChanged"); },
+  releaseNotes: () => JSON.stringify({ releases: [
+    { version: "2.1.8", date: "2026-11-26", added: [], improved: ["版本更新优先下载只含改动部分的小补丁（约 5 MB），不用每次下载完整安装包。"], fixed: ["更新后程序连续两次启动失败时，自动退回到上一个能正常运行的版本。"] },
+    { version: "2.1.5", date: "2026-11-26", added: ["后台自动下载更新，重启或下次退出时安装。"], improved: [], fixed: [] },
+  ] }),
   acceptDialogConfirm: () => {},
   skillItems: () => [
     { name: "terrain-heightfield", description: "HeightField 地形全流程：噪声、侵蚀、遮罩与散布。", resources: ["references/erode.md"] },

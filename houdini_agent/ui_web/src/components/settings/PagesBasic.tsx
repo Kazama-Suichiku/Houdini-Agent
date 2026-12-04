@@ -8,6 +8,7 @@ import { Badge, Progress, Row, Section, Segmented } from "../dialogs/kit";
 import { FontScaleControl } from "../dialogs/SimpleDialogs";
 import { openDialog, openPanel, readPrefs, rpc, rpcSafe, useRpc, writePrefs } from "../dialogs/rpc";
 import { startUpdate } from "../update/Update";
+import { openHelp } from "../sidebar/rpc";
 
 const set = (slot: string, ...a: unknown[]) => rpc(slot, ...a).catch(() => {});
 
@@ -282,7 +283,7 @@ function TelemetrySection() {
             ? t(lang, "已被环境变量 HAGENT_TELEMETRY_OFF 关闭。", "Turned off by the HAGENT_TELEMETRY_OFF environment variable.")
             : t(lang, "统计通过本程序发起的 Meshy 任务用了多少额度，不包含对话、场景、文件或提示词原文。",
               "Counts how many credits Meshy tasks started from this app use. No conversations, scenes, files or prompt text.")}
-          {" "}<a href="#" onClick={(e) => { e.preventDefault(); openDialog("help", { article: "telemetry" }); }}>{t(lang, "了解详情", "Learn more")}</a>
+          {" "}<a href="#" onClick={(e) => { e.preventDefault(); openHelp("privacy/telemetry/"); }}>{t(lang, "了解详情", "Learn more")}</a>
         </>}>
         <Switch checked={!!st.enabled} disabled={!!st.env_off} onChange={(v) => set("setTelemetryEnabled", v)} label="telemetry" />
       </Row>

@@ -445,7 +445,7 @@ class ControllerUpdaterMixin:
 
     @Slot(result="QVariantMap")
     def whatsNew(self):
-        """升级后首次启动：{"version", "notes"}；否则空。"""
+        """升级后首次启动：{"version"}；否则空。"""
         try:
             from houdini_agent.utils.updater import whats_new
             return whats_new() or {}
@@ -459,8 +459,3 @@ class ControllerUpdaterMixin:
             mark_whats_new_seen()
         except Exception:
             pass
-
-    @Slot(result=str)
-    def releasesUrl(self):
-        from houdini_agent.utils.updater import GITHUB_OWNER, GITHUB_REPO
-        return "https://github.com/%s/%s/releases" % (GITHUB_OWNER, GITHUB_REPO)

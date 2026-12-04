@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Scene panels · Help Center</title>
+<meta name="description" content="Scene panels gather a scene&#x27;s key parameters into sliders, toggles and menus, so you can adjust the scene without digging through nodes; changes reach Houdini by manual sync or auto update." />
+<link rel="canonical" href="https://houdini-agent.com/help/en/panels/scene-panels/" />
+<link rel="alternate" hreflang="zh-CN" href="https://houdini-agent.com/help/panels/scene-panels/" />
+<meta name="theme-color" content="#060608" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23efe8d8'/%3E%3Cpath%20d='M16%206L26%2016L16%2026L6%2016Z'%20fill='%23070709'/%3E%3C/svg%3E" />
+<script>try{var t=localStorage.getItem('ha_theme');if(t)document.documentElement.dataset.theme=t;localStorage.setItem('ha_lang','en')}catch(e){}</script>
+<link rel="stylesheet" href="/help/help.css" />
+</head>
+<body data-lang="en" data-base="/help/en/">
+<header class="hc-top">
+  <a class="hc-brand" href="/help/en/"><span class="hc-mark">◆</span><span>Houdini Agent</span><span class="hc-sep">/</span><span class="hc-center">Help Center</span></a>
+  <nav class="hc-links">
+    <a href="/">Home</a><a href="/downloads/">Downloads</a>
+    <a class="hc-lang" href="/help/panels/scene-panels/" hreflang="zh">中文</a>
+  </nav>
+</header>
+<div class="hc-body">
+  <aside class="hc-nav" aria-label="Topics"><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/start/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg><span>Getting started</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/chat/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat &amp; modes</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/models/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/></svg><span>Models &amp; usage</span></a></div><div class="hc-nav-group is-open"><a class="hc-nav-item" href="/help/en/panels/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span>Scene panels</span></a><div class="hc-nav-sub"><a class="is-on" href="/help/en/panels/scene-panels/">Scene panels</a></div></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/meshy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span>Meshy 3D generation</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/memory/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg><span>Memory &amp; instructions</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg><span>Skills, plugins &amp; extensions</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/tasks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Tasks &amp; schedules</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/trouble/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Troubleshooting</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span>Privacy &amp; data</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg><span>Shortcuts &amp; updates</span></a></div><div class="hc-nav-group hc-nav-end"><a class="hc-nav-item" href="/help/en/release-notes/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Release notes</span></a></div></aside>
+  <main class="hc-main"><article class="hc-page"><div class="hc-crumbs"><a href="/help/en/">Help Center</a> / <a href="/help/en/panels/">Scene panels</a></div><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="hc-q" placeholder="Search help articles…" autocomplete="off" aria-label="Search help articles…" /></form><div id="hc-results" class="hc-results" hidden data-none="No matching articles. Try other words." data-unit="results"></div><h1>Scene panels</h1><div class="hc-md"><p>Scene panels gather a scene's key parameters into sliders, toggles and menus, so you can adjust the scene without digging through nodes; changes reach Houdini by manual sync or auto update.</p>
+<h2>Open scene panels</h2>
+<ul>
+<li>The "Scene panels" button at the right of the top bar, or <code>Ctrl+Shift+P</code>.</li>
+<li>"Scene panels" in the sidebar.</li>
+<li>Type <code>/panels</code>.</li>
+<li>When a reply mentions a panel, click the link to open it directly.</li>
+</ul>
+<p>Panels appear on the "Panels" tab of the right-hand panel. Without Houdini it shows "Houdini not connected".</p>
+<h2>Create a panel</h2>
+<p>Ask the agent to "make a control panel for this scene". It groups the key parameters by purpose and turns them into controls with plain names. Panels are stored in the .hip file and travel with the scene; a scene can have several panels, switched with tabs at the top. If you change the network later, ask the agent to update the panel as well.</p>
+<h2>Controls</h2>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>How to use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Slider</td>
+<td>Drag, or type a value</td>
+</tr>
+<tr>
+<td>Toggle, menu</td>
+<td>Click to choose</td>
+</tr>
+<tr>
+<td>Color</td>
+<td>Color square and hue bar, or type hex / RGB</td>
+</tr>
+<tr>
+<td>Vector</td>
+<td>Type X, Y, Z separately</td>
+</tr>
+<tr>
+<td>Button</td>
+<td>Click to press the matching button in Houdini</td>
+</tr>
+<tr>
+<td>Text, file path</td>
+<td>Type it in</td>
+</tr>
+<tr>
+<td>Node path</td>
+<td>Type a path; the crosshair next to it is "Show in Houdini"</td>
+</tr>
+<tr>
+<td>Ramp</td>
+<td>Edit each point's position and value; "Add point" or remove points</td>
+</tr>
+</tbody>
+</table>
+<p>Hover over a control's name to see the node and parameter it drives. Parameters driven by an expression or keyframes only show their value; change those in Houdini.</p>
+<h2>Manual sync and auto update</h2>
+<p>At the top of the panel, choose how changes reach Houdini:</p>
+<ul>
+<li>Manual sync (default): changes wait and don't trigger a cook yet. The panel shows "N unsynced"; click "Sync" to write them all at once, or "Discard" to go back to the values in Houdini. One sync is one undo step in Houdini.</li>
+<li>Auto update: changes are written as you make them. While you keep dragging, they are combined into one write about 0.3 s after you stop.</li>
+</ul>
+<p>Use manual sync for scenes where a parameter change causes a long cook. Switching from manual to auto first syncs any waiting changes. Your choice is remembered.</p>
+<p>When you change a parameter in Houdini, the panel follows.</p>
+<h2>Presets</h2>
+<ol>
+<li>Once the values look right, click "Preset", enter a "Preset name" and save.</li>
+<li>Click the preset name later to apply all those values at once.</li>
+<li>Click the cross next to a preset name to delete it.</li>
+</ol>
+<h2>Broken controls</h2>
+<p>If a bound node or parameter is deleted or renamed, that control turns grey with the reason, and the other controls keep working. Click "Remove" to drop the control, or ask the agent to fix the panel.</p>
+<h2>Delete a panel</h2>
+<p>Click "Panel actions" at the top right of the panel and choose "Delete this panel (parameters stay)". Only the panel goes away; the parameters in Houdini are untouched.</p></div><nav class="hc-pager"><span></span><span></span></nav><div class="hc-foot">Didn&#x27;t solve your problem? In Houdini Agent, open Help › Send feedback… — diagnostics are attached automatically.</div></article></main>
+</div>
+<script src="/help/help.js" defer></script>
+</body>
+</html>

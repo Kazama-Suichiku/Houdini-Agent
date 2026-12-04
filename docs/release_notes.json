@@ -1,0 +1,85 @@
+{
+  "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复。",
+  "releases": [
+    {
+      "version": "2.1.8", "date": "2026-11-26",
+      "added": [],
+      "improved": [
+        {"zh": "版本更新优先下载只含改动部分的小补丁（约 5 MB），不用每次下载完整安装包。", "en": "Updates now download a small patch with just the changes (about 5 MB) instead of the full installer when possible."},
+        {"zh": "更新下载在网络中断后从断点继续，并自动重试；官网和 GitHub 两个下载源互为备用。", "en": "Update downloads resume after a network drop and retry automatically, switching between the website and GitHub if one fails."}
+      ],
+      "fixed": [
+        {"zh": "更新后程序连续两次启动失败时，自动退回到上一个能正常运行的版本。", "en": "If the app fails to start twice in a row after an update, it automatically goes back to the previous working version."},
+        {"zh": "手动点「检查更新」不再把已经下载好的更新状态清掉。", "en": "Clicking Check for updates no longer discards an update that was already downloaded."}
+      ]
+    },
+    {
+      "version": "2.1.7", "date": "2026-11-26",
+      "added": [],
+      "improved": [],
+      "fixed": [
+        {"zh": "程序装在和系统临时目录不同的磁盘（比如 D 盘）时，后台更新现在能正常替换文件并重启。旧版本需要用这一版的安装包覆盖安装一次。", "en": "Background updates now replace files and restart correctly when the app is installed on a different drive from the temp folder (for example D:). Older versions need this installer run once over the top."}
+      ]
+    },
+    {
+      "version": "2.1.6", "date": "2026-11-26",
+      "added": [],
+      "improved": [
+        {"zh": "长对话在接近上下文上限时才自动压缩成摘要，平时不改动历史，回复更快、费用更低；计划和任务清单在压缩后保留。", "en": "Long conversations are summarised only when they approach the context limit, so replies are faster and cheaper the rest of the time; plans and task lists survive the summary."},
+        {"zh": "Token 用量和费用统计更准确，包括缓存命中的部分。", "en": "Token and cost figures are more accurate, including cached tokens."}
+      ],
+      "fixed": [
+        {"zh": "同时打开多个 Houdini 时，一轮里的修改只会写进开始时的那个 Houdini 和 .hip，不会因为重连而改到另一个文件。", "en": "With several Houdini sessions open, every change in a turn goes to the Houdini and .hip it started on, even after a reconnect."},
+        {"zh": "DeepSeek Pro 模型不再被误认为能看图。", "en": "DeepSeek Pro models are no longer treated as able to read images."}
+      ]
+    },
+    {
+      "version": "2.1.5", "date": "2026-11-26",
+      "added": [
+        {"zh": "后台自动下载更新，重启或下次退出时安装；在 设置 › 更新 的「在后台下载更新」可以关闭。", "en": "Updates download in the background and install when you relaunch or next quit. Turn this off with Download updates in the background in Settings › Updates."}
+      ],
+      "improved": [
+        {"zh": "新安装默认装到当前用户目录，安装和更新都不再需要管理员权限。", "en": "New installs go to your user folder by default, so installing and updating no longer need administrator rights."}
+      ],
+      "fixed": []
+    },
+    {
+      "version": "2.1.4", "date": "2026-11-26",
+      "added": [
+        {"zh": "可以用 Google 账号登录 Google 反重力订阅，不用 API Key 就能使用 Gemini 模型。", "en": "Sign in to a Google Antigravity subscription with your Google account to use Gemini models without an API key."}
+      ],
+      "improved": [
+        {"zh": "Claude、ChatGPT 订阅的模型列表自动同步到最新，已下线的旧模型不再显示。", "en": "Model lists for Claude and ChatGPT subscriptions stay up to date automatically, and retired models are hidden."}
+      ],
+      "fixed": []
+    },
+    {
+      "version": "2.1.3", "date": "2026-11-25",
+      "added": [
+        {"zh": "可以同时连接多个 Houdini（同一版本多开或不同版本），在顶部的 Houdini 胶囊里切换。", "en": "Connect several Houdini sessions at once (same or different versions) and switch between them from the Houdini pill at the top."},
+        {"zh": "助手可以列出所有打开的 Houdini 和工程，在它们之间协作。", "en": "The assistant can list every open Houdini and scene and work across them."}
+      ],
+      "improved": [],
+      "fixed": [
+        {"zh": "同一版本的 Houdini 开多个时不再抢同一个连接端口。", "en": "Several copies of the same Houdini version no longer fight over one connection port."}
+      ]
+    },
+    {
+      "version": "2.1.2", "date": "2026-11-24",
+      "added": [],
+      "improved": [
+        {"zh": "支持看图的 DeepSeek Flash 模型默认可以发送图片和视口截图。", "en": "DeepSeek Flash models that can read images now accept pictures and viewport captures by default."}
+      ],
+      "fixed": []
+    },
+    {
+      "version": "2.1.1", "date": "2026-11-23",
+      "added": [
+        {"zh": "登录 ChatGPT 订阅后可以直接生图和改图，不需要 Meshy API Key。", "en": "With a ChatGPT subscription you can generate and edit images without a Meshy API key."},
+        {"zh": "在 设置 › 图片生成 选择默认的生图模型。", "en": "Choose the default image model in Settings › Image generation."}
+      ],
+      "improved": [],
+      "fixed": []
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>任务面板 · 帮助中心</title>
+<meta name="description" content="任务面板集中显示正在运行的对话、助手在后台跑的命令、Meshy 后台生成和待确认的场景变更，可以随时查看输出或停止。" />
+<link rel="canonical" href="https://houdini-agent.com/help/tasks/tasks-panel/" />
+<link rel="alternate" hreflang="en" href="https://houdini-agent.com/help/en/tasks/tasks-panel/" />
+<meta name="theme-color" content="#060608" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23efe8d8'/%3E%3Cpath%20d='M16%206L26%2016L16%2026L6%2016Z'%20fill='%23070709'/%3E%3C/svg%3E" />
+<script>try{var t=localStorage.getItem('ha_theme');if(t)document.documentElement.dataset.theme=t;localStorage.setItem('ha_lang','zh')}catch(e){}</script>
+<link rel="stylesheet" href="/help/help.css" />
+</head>
+<body data-lang="zh" data-base="/help/">
+<header class="hc-top">
+  <a class="hc-brand" href="/help/"><span class="hc-mark">◆</span><span>Houdini Agent</span><span class="hc-sep">/</span><span class="hc-center">帮助中心</span></a>
+  <nav class="hc-links">
+    <a href="/">主页</a><a href="/downloads/">下载</a>
+    <a class="hc-lang" href="/help/en/tasks/tasks-panel/" hreflang="en">English</a>
+  </nav>
+</header>
+<div class="hc-body">
+  <aside class="hc-nav" aria-label="主题"><div class="hc-nav-group"><a class="hc-nav-item" href="/help/start/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg><span>入门</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/chat/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>对话与模式</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/models/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/></svg><span>模型与用量</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/panels/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span>场景面板</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/meshy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span>Meshy 3D 生成</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/memory/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg><span>记忆与说明文件</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg><span>Skill、插件与扩展</span></a></div><div class="hc-nav-group is-open"><a class="hc-nav-item" href="/help/tasks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>任务与定时</span></a><div class="hc-nav-sub"><a class="is-on" href="/help/tasks/tasks-panel/">任务面板</a><a class="" href="/help/tasks/scheduled/">值班与定时任务</a></div></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/trouble/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>故障排查</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span>隐私与数据</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg><span>快捷键与更新</span></a></div><div class="hc-nav-group hc-nav-end"><a class="hc-nav-item" href="/help/release-notes/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>更新日志</span></a></div></aside>
+  <main class="hc-main"><article class="hc-page"><div class="hc-crumbs"><a href="/help/">帮助中心</a> / <a href="/help/tasks/">任务与定时</a></div><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="hc-q" placeholder="搜索帮助文章…" autocomplete="off" aria-label="搜索帮助文章…" /></form><div id="hc-results" class="hc-results" hidden data-none="没有找到相关文章，换个说法试试。" data-unit="条结果"></div><h1>任务面板</h1><div class="hc-md"><p>任务面板集中显示正在运行的对话、助手在后台跑的命令、Meshy 后台生成和待确认的场景变更，可以随时查看输出或停止。</p>
+<h2>打开任务面板</h2>
+<ul>
+<li>在输入框输入 <code>/tasks</code> 并发送。</li>
+<li>或按 <code>Ctrl+Shift+P</code> 打开右侧面板，点顶部的 <strong>任务</strong> 标签。</li>
+</ul>
+<p>有任务在运行或有场景变更待确认时，<strong>任务</strong> 标签上会出现一个小圆点。</p>
+<h2>面板里有什么</h2>
+<p>从上到下依次是：</p>
+<table>
+<thead>
+<tr>
+<th>卡片</th>
+<th>显示内容</th>
+<th>可以做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>当前会话</td>
+<td>助手此刻在做什么</td>
+<td><strong>停止</strong></td>
+</tr>
+<tr>
+<td>另一个会话 · 运行中</td>
+<td>其他正在运行的对话</td>
+<td><strong>查看</strong>，切换到那个对话</td>
+</tr>
+<tr>
+<td>后台命令</td>
+<td>命令名称、完整命令、已运行时长</td>
+<td>点标题展开实时输出；<strong>停止</strong></td>
+</tr>
+<tr>
+<td>Meshy 后台任务</td>
+<td>进度百分比和当前阶段</td>
+<td>查看进度；结束后移到下方的已完成记录</td>
+</tr>
+<tr>
+<td>N 个场景变更待确认</td>
+<td>助手对场景做的、还没确认的节点操作</td>
+<td><strong>全部撤销</strong> 或 <strong>全部保留</strong></td>
+</tr>
+</tbody>
+</table>
+<p>后台命令指助手转入后台执行的耗时操作，例如导出和渲染。展开后的输出每 1.5 秒刷新一次，还没有内容时显示“还没有输出”。</p>
+<h2>已完成的记录</h2>
+<p>结束的后台任务收在 <strong>已完成 N</strong> 分组里，有失败时旁边会标出失败数量。</p>
+<ol>
+<li>点分组标题可以折叠或展开。</li>
+<li>点某一条可以看详情：<strong>状态</strong>、<strong>开始</strong>、<strong>结束</strong>、<strong>工具</strong>、<strong>命令</strong>、<strong>任务号</strong>，以及输出结果。</li>
+<li>记录较多时，点底部 <strong>显示更多</strong> 每次多显示 10 条。</li>
+<li>点分组右侧的垃圾桶图标 <strong>清空记录</strong>。</li>
+</ol>
+<h2>没有任务时</h2>
+<p>面板显示“当前无后台任务”。只有助手在后台跑的命令（导出、渲染等）和转入后台的 Meshy 生成才会出现在这里；普通的单步工具调用直接显示在对话里。</p>
+<h2>相关面板</h2>
+<p>右侧面板的其他标签：<strong>场景面板</strong>、<strong>概览</strong>、<strong>值班</strong>（定时任务，见 <a href="/help/tasks/scheduled/">值班与定时任务</a>）和 <strong>资产库</strong>。</p>
+<p>相关：<a href="/help/chat/confirm-undo/">执行确认与撤销</a>、<a href="/help/meshy/meshy-generate/">Meshy 生成</a>。</p></div><nav class="hc-pager"><span></span><a class="hc-pg is-next" href="/help/tasks/scheduled/"><span>下一篇</span>值班与定时任务</a></nav><div class="hc-foot">没解决你的问题？在 Houdini Agent 里打开 帮助 › 发送反馈…，诊断信息会自动附上。</div></article></main>
+</div>
+<script src="/help/help.js" defer></script>
+</body>
+</html>

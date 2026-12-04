@@ -15,9 +15,7 @@ def test_whats_new_after_upgrade(monkeypatch):
     monkeypatch.setattr(up, "get_local_version", lambda: "2.1.8")
     assert up.whats_new() is None                    # 首次安装：只记下版本
     monkeypatch.setattr(up, "get_local_version", lambda: "2.2.0")
-    up.remember_release_notes("2.2.0", "- 新的更新卡片\n- 修复")
-    wn = up.whats_new()
-    assert wn == {"version": "2.2.0", "notes": "- 新的更新卡片\n- 修复"}
+    assert up.whats_new() == {"version": "2.2.0"}
     up.mark_whats_new_seen()
     assert up.whats_new() is None
 

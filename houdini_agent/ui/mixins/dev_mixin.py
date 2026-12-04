@@ -129,15 +129,15 @@ class ControllerDevMixin:
             self.toast.emit(self.tr("已开启匿名用量统计") if on else self.tr("已关闭匿名用量统计"))
         self.managementChanged.emit()
 
-    # ---- 帮助中心（帮助菜单 → 使用说明 / F1） ----
+    # ---- 帮助 › 更新日志（「新功能」对话框） ----
     @Slot(result=str)
-    def helpData(self):
-        from houdini_agent.utils import help_docs
+    def releaseNotes(self):
+        from houdini_agent.utils import release_notes
         try:
-            return json.dumps(help_docs.load(getattr(self, "_lang", "zh")), ensure_ascii=False)
+            return json.dumps({"releases": release_notes.load(getattr(self, "_lang", "zh"))}, ensure_ascii=False)
         except Exception as e:
-            print("[help] load failed:", e)
-            return json.dumps({"topics": [], "error": str(e)}, ensure_ascii=False)
+            print("[release notes] load failed:", e)
+            return json.dumps({"releases": [], "error": str(e)}, ensure_ascii=False)
 
     # ---- 发送反馈（帮助菜单 → 发送反馈…） ----
     def _feedback_transcript(self):

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>值班与定时任务 · 帮助中心</title>
+<meta name="description" content="让助手按固定间隔巡检场景、监听 Meshy 任务或自动发送提示词；也可以直接让它在某个时间点执行一件事。" />
+<link rel="canonical" href="https://houdini-agent.com/help/tasks/scheduled/" />
+<link rel="alternate" hreflang="en" href="https://houdini-agent.com/help/en/tasks/scheduled/" />
+<meta name="theme-color" content="#060608" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23efe8d8'/%3E%3Cpath%20d='M16%206L26%2016L16%2026L6%2016Z'%20fill='%23070709'/%3E%3C/svg%3E" />
+<script>try{var t=localStorage.getItem('ha_theme');if(t)document.documentElement.dataset.theme=t;localStorage.setItem('ha_lang','zh')}catch(e){}</script>
+<link rel="stylesheet" href="/help/help.css" />
+</head>
+<body data-lang="zh" data-base="/help/">
+<header class="hc-top">
+  <a class="hc-brand" href="/help/"><span class="hc-mark">◆</span><span>Houdini Agent</span><span class="hc-sep">/</span><span class="hc-center">帮助中心</span></a>
+  <nav class="hc-links">
+    <a href="/">主页</a><a href="/downloads/">下载</a>
+    <a class="hc-lang" href="/help/en/tasks/scheduled/" hreflang="en">English</a>
+  </nav>
+</header>
+<div class="hc-body">
+  <aside class="hc-nav" aria-label="主题"><div class="hc-nav-group"><a class="hc-nav-item" href="/help/start/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg><span>入门</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/chat/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>对话与模式</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/models/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/></svg><span>模型与用量</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/panels/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span>场景面板</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/meshy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span>Meshy 3D 生成</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/memory/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg><span>记忆与说明文件</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg><span>Skill、插件与扩展</span></a></div><div class="hc-nav-group is-open"><a class="hc-nav-item" href="/help/tasks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>任务与定时</span></a><div class="hc-nav-sub"><a class="" href="/help/tasks/tasks-panel/">任务面板</a><a class="is-on" href="/help/tasks/scheduled/">值班与定时任务</a></div></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/trouble/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>故障排查</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span>隐私与数据</span></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg><span>快捷键与更新</span></a></div><div class="hc-nav-group hc-nav-end"><a class="hc-nav-item" href="/help/release-notes/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>更新日志</span></a></div></aside>
+  <main class="hc-main"><article class="hc-page"><div class="hc-crumbs"><a href="/help/">帮助中心</a> / <a href="/help/tasks/">任务与定时</a></div><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="hc-q" placeholder="搜索帮助文章…" autocomplete="off" aria-label="搜索帮助文章…" /></form><div id="hc-results" class="hc-results" hidden data-none="没有找到相关文章，换个说法试试。" data-unit="条结果"></div><h1>值班与定时任务</h1><div class="hc-md"><p>让助手按固定间隔巡检场景、监听 Meshy 任务或自动发送提示词；也可以直接让它在某个时间点执行一件事。</p>
+<p>有两种方式：在 <strong>值班</strong> 面板里手动建任务，或在对话里让助手替你安排。两者都只在程序打开期间运行。</p>
+<h2>值班面板</h2>
+<p>打开方式（任选其一）：</p>
+<ul>
+<li>点侧栏的 <strong>值班任务</strong>。</li>
+<li>在输入框输入 <code>/watch</code> 并发送。</li>
+<li><strong>设置 › 会话 › 值班任务</strong>，点 <strong>打开</strong>。</li>
+</ul>
+<h3>新建值班任务</h3>
+<ol>
+<li>点右上角 <strong>新建</strong>（没有任务时点 <strong>新建任务</strong>）。</li>
+<li>选择类型：</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>每次运行时做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Houdini 场景巡检</strong></td>
+<td>检查 Houdini 是否在线并刷新场景信息；未连接时弹出桌面通知</td>
+</tr>
+<tr>
+<td><strong>Meshy 任务监听</strong></td>
+<td>统计 Meshy 后台任务的进行中和已完成数量；全部完成时弹出桌面通知</td>
+</tr>
+<tr>
+<td><strong>定时发送 Prompt</strong></td>
+<td>把你写的提示词发给助手；助手正忙时排在当前回复之后</td>
+</tr>
+</tbody>
+</table>
+<ol start="3">
+<li>填 <strong>名称</strong> 和 <strong>间隔（分钟）</strong>（1 到 1440）。选了 <strong>定时发送 Prompt</strong> 时，再填 <strong>提示词</strong>，写成到点后助手能独立完成的完整指令。</li>
+<li>点 <strong>添加</strong>。</li>
+</ol>
+<p>新任务在添加后半分钟左右先运行一次，之后按间隔重复。</p>
+<h3>管理值班任务</h3>
+<p>每个任务显示类型、“每 N 分钟”、上次运行的结果和时间。右侧三个按钮：</p>
+<ul>
+<li><strong>立即运行</strong>：不等间隔，马上执行一次。</li>
+<li><strong>暂停</strong> / <strong>启用</strong>：暂时停用或恢复。</li>
+<li><strong>删除</strong>：移除这个任务。</li>
+</ul>
+<h2>让助手安排定时任务</h2>
+<p>也可以直接在对话里说，例如“每天 18:00 帮我把当前场景渲染一张预览”或“30 分钟后检查一下缓存有没有写完”。助手支持三种时间：</p>
+<table>
+<thead>
+<tr>
+<th>方式</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>每隔 N 分钟</td>
+<td>最少 5 分钟</td>
+</tr>
+<tr>
+<td>每天固定时间</td>
+<td>本地时间，24 小时制</td>
+</tr>
+<tr>
+<td>一次性</td>
+<td>指定日期和时间，运行后不再重复</td>
+</tr>
+</tbody>
+</table>
+<p>到点后，这条指令以“【定时任务】”开头作为一条新消息交给助手，助手空闲时执行。开启 <strong>每步操作需批准</strong> 时，创建定时任务前会先请你确认。</p>
+<p>想查看或取消，直接问助手“列出定时任务”或“取消某某定时任务”。这类任务不显示在 <strong>值班</strong> 面板里。</p>
+<h2>程序关闭时</h2>
+<p>值班任务和定时任务都依赖程序在运行。由助手安排的定时任务，如果在程序关闭期间错过了运行，下次启动时只补发一次，之后照常计时。</p>
+<p>相关：<a href="/help/tasks/tasks-panel/">任务面板</a>、<a href="/help/meshy/meshy-generate/">Meshy 生成</a>。</p></div><nav class="hc-pager"><a class="hc-pg" href="/help/tasks/tasks-panel/"><span>上一篇</span>任务面板</a><span></span></nav><div class="hc-foot">没解决你的问题？在 Houdini Agent 里打开 帮助 › 发送反馈…，诊断信息会自动附上。</div></article></main>
+</div>
+<script src="/help/help.js" defer></script>
+</body>
+</html>

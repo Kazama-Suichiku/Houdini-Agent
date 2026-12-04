@@ -104,3 +104,13 @@
 .fb-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--fs-sm); cursor: pointer; }
 .fb-note { margin: 8px 0 0; font-size: var(--fs-xs); line-height: 1.55; }
 .fb-error { margin-top: 10px; word-break: break-all; }
+
+/* 帮助 › 更新日志（「新功能」） */
+.rn-body { max-height: min(70vh, 720px); overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+.rn-ver + .rn-ver { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.rn-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.rn-head h3 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--text); }
+.rn-badge { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-muted); }
+.rn-kind { margin: 12px 0 4px; font-size: var(--fs-sm); color: var(--text-muted); }
+.rn-ver ul { margin: 0; padding-left: 22px; }
+.rn-ver li { margin-top: 6px; line-height: 1.6; color: var(--text); }

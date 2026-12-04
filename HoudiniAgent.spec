@@ -38,8 +38,8 @@ datas += datas_for("houdini_agent/houdini_package", "houdini_agent/houdini_packa
 # 模块代码进 PYZ，Markdown 不会自动跟进去——缺了这行，打包后 skill 静默消失
 # （Houdini 侧那份由上面 bridge_payload 整目录拷贝覆盖，无需重复）。
 datas += datas_for("houdini_agent/skills", "houdini_agent/skills")
-# 应用内帮助中心的文章（topics.json + zh/en Markdown），运行时按 __file__ 读。
-datas += datas_for("houdini_agent/help", "houdini_agent/help")
+# 帮助 › 更新日志（「新功能」对话框）读这份；运行时在 _MEIPASS/docs。
+datas += datas_for("docs/release_notes.json", "docs")
 datas += datas_for("houdini_agent/utils/mcp/node_inputs.json", "houdini_agent/utils/mcp")
 # meshy 动作库目录：app 侧由冻结模块按 __file__ 相对路径加载，必须放到顶层 meshy 包路径下
 # （bridge_payload 那份只供 Houdini 侧；此处与 node_inputs.json 同理）。
