@@ -184,7 +184,11 @@ hagent --version</pre>
 <script src="/assets/site.js?v=ff13570926"></script>
 <script>
 const RELEASES = [
-  {ver:"3.0.3", date:"2026-12-05", size:"171.9 MB", latest:true, series:"3.0", milestone:false, badge:"UPDATE FIX",
+  {ver:"3.0.4", date:"2026-12-05", size:"171.9 MB", latest:true, series:"3.0", milestone:false, badge:"IMAGE VIEWER",
+   sha:"0b031e95376727c1f5beeb1fa7d1843eba89e8232bb4d4692794c93e6ef5b9f3",
+   zh:"全新图片查看器：缩放、在对话所有图片间切换、复制图片、另存为、旋转翻转等；按 Esc 关闭图片不再停止正在运行的任务。Meshy 同一轮的多个生成任务改为同时提交。",
+   en:"A new image viewer: zoom, browse every image in the conversation, copy, save as, rotate and flip; pressing Esc to close an image no longer stops the running task. Several Meshy generations in one turn are now submitted at the same time."},
+  {ver:"3.0.3", date:"2026-12-05", size:"171.9 MB", latest:false, series:"3.0", milestone:false, badge:"UPDATE FIX",
    sha:"16e2621cd78fdb1005b249199f0dbbf6240196e980f000b960f66b88e008c017",
    zh:"修复从旧版本自动更新时，安装目录里有文件被占用会把安装目录删坏（提示 no Qt platform plugin could be initialized）；更新失败时已安装的版本保持原样。",
    en:"Fixes automatic updates from older versions breaking the install (\"no Qt platform plugin could be initialized\") when a file in the install folder was in use; failed updates now leave the installed version untouched."},
