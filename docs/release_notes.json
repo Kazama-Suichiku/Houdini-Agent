@@ -2,6 +2,29 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页、README 版本历史、GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.0.4", "date": "2026-12-05",
+      "badge": "IMAGE VIEWER",
+      "summary": {"zh": "全新图片查看器：缩放、在对话所有图片间切换、复制图片、另存为、旋转翻转等；按 Esc 关闭图片不再停止正在运行的任务。Meshy 同一轮的多个生成任务改为同时提交。", "en": "A new image viewer: zoom, browse every image in the conversation, copy, save as, rotate and flip; pressing Esc to close an image no longer stops the running task. Several Meshy generations in one turn are now submitted at the same time."},
+      "added": [
+        {"zh": "图片查看器：滚轮以鼠标位置为中心缩放、拖动平移、双击在放大和适应窗口间切换、实际大小（1）和适应窗口（0）；在整个对话的图片间切换（方向键、两侧按钮、底部缩略图）；顶部显示文件名、分辨率、大小和第几张。", "en": "Image viewer: zoom around the cursor with the wheel, drag to pan, double-click to toggle zoom and fit, actual size (1) and fit (0); browse every image in the conversation (arrow keys, side buttons, thumbnail strip); the top bar shows name, resolution, size and position."},
+        {"zh": "图片操作：复制图片到剪贴板（Ctrl+C）、另存为（Ctrl+S，改扩展名自动转换格式并记住目录）、用默认程序打开、在文件夹中显示、复制路径、添加到输入框、旋转、水平/垂直翻转、切换透明格子 / 深色 / 浅色背景；右键菜单里有全部操作，按 ? 查看快捷键。", "en": "Image actions: copy the image to the clipboard (Ctrl+C), save as (Ctrl+S, converts by extension and remembers the folder), open with the default app, show in folder, copy path, add to the message box, rotate, flip, and switch between checker, dark and light backgrounds; every action is in the right-click menu and ? lists the shortcuts."},
+        {"zh": "输入框上方的状态行显示当前这一轮已经运行了多久。", "en": "The status line above the message box shows how long the current turn has been running."},
+        {"zh": "回复里的节点路径记住生成它的 .hip：点击时如果是当前场景直接跳转，另一个已连接的 Houdini 打开着就切过去，否则先询问再打开（有未保存改动会先存检查点）。", "en": "Node paths in replies remember the .hip they were produced in: clicking jumps directly in that scene, switches to another connected Houdini that has it open, or asks before opening it (unsaved changes get a checkpoint first)."},
+        {"zh": "安装程序跟随 Windows 界面语言显示中文。", "en": "The installer follows the Windows display language, including Simplified Chinese."}
+      ],
+      "improved": [
+        {"zh": "Meshy：同一轮里分开调用的多个生成任务（图生 3D、生图、重拓扑、绑定、套动作等）同时提交，最多 4 个同时进行；遇到 Meshy 并发上限时自动等待重试。", "en": "Meshy: separate generation calls in one turn (image to 3D, image generation, remesh, rig, animate and more) are submitted together, up to 4 at a time, and wait and retry when Meshy's concurrency limit is hit."},
+        {"zh": "自动更新更稳：被短暂占用的文件会重试而不是直接失败，增量补丁在运行时未变时都能用上。", "en": "Automatic updates are more robust: briefly locked files are retried instead of failing, and the small patch applies whenever the runtime is unchanged."}
+      ],
+      "fixed": [
+        {"zh": "打开图片后按 Esc 返回会把正在运行的任务也停止。", "en": "Pressing Esc to close an opened image also stopped the running task."},
+        {"zh": "更新到 3.0 后任务栏和快捷方式仍显示旧图标。", "en": "The taskbar and shortcuts kept showing the old icon after updating to 3.0."},
+        {"zh": "没有 PyYAML 的环境里，技能元数据带缩进字段时所有技能加载失败。", "en": "Without PyYAML, skills whose metadata had indented fields made every skill fail to load."},
+        {"zh": "英文等非 UTF-8 的 Windows 上，Python 写的 MCP 服务回复中文时崩溃。", "en": "Python MCP servers crashed when replying with non-ASCII text on non-UTF-8 Windows (for example English)."},
+        {"zh": "同时运行的 Meshy 任务结果有时没进资产库。", "en": "Results of Meshy jobs finishing at the same time sometimes did not show up in the asset library."}
+      ]
+    },
+    {
       "version": "3.0.3", "date": "2026-12-05",
       "badge": "UPDATE FIX",
       "summary": {"zh": "修复从旧版本自动更新时，安装目录里有文件被占用会把安装目录删坏（提示 no Qt platform plugin could be initialized）；更新失败时已安装的版本保持原样。", "en": "Fixes automatic updates from older versions breaking the install (\"no Qt platform plugin could be initialized\") when a file in the install folder was in use; failed updates now leave the installed version untouched."},
