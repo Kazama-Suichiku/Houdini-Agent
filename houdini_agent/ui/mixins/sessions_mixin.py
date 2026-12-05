@@ -118,6 +118,10 @@ class ControllerSessionsMixin:
                     b["state"] = "cancelled"
                 elif k == "askq" and st == "pending":
                     b["state"] = "answered"
+                elif k == "community_publish" and st in ("pending", "uploading"):
+                    from .community_mixin import card_alive
+                    if not card_alive(b.get("cid")):
+                        b["state"] = "expired"
 
     # ---- 图片外置 ----
     # 截图 / 附图以前以完整 base64 data URI 存在消息行里：单张数百 KB，每次刷新都整串

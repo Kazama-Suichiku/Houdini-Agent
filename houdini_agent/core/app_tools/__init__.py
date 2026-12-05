@@ -20,6 +20,7 @@ ctx 是 UI Controller（或测试里的替身），模块只通过下面这些�
     ctx.app_model_info() -> dict          {"model","provider","context_limit","supports_vision","mode"}
     ctx.app_tool_progress(name, text)     运行中的工具在界面上那一行显示一句进度（空串清掉）
     ctx.app_stop_requested() -> bool      用户按了停止
+    ctx.app_community_card(prep) -> dict   显示社区发布确认卡并等用户操作（只有桌面 App 有）
 
 分派顺序由 controller 决定：确认门之后、连接工具/bridge 之前调用 dispatch()。
 """
@@ -44,6 +45,7 @@ _MODULE_NAMES = (
     "schedule_tools",  # schedule_task / list / cancel
     "scene_panel_tools",  # list / get / save / delete_scene_panel（跟着 .hip 走的场景面板）
     "meshy_library_tools",  # meshy_library_search / view / fetch / sync（Meshy 资产库本地索引）
+    "community_tools", # community_create_draft / prepare_publish / prepare_update / my_posts（社区发布）
     "tool_search",     # tool_search（延迟加载）
 )
 

@@ -1,7 +1,7 @@
 // 设置窗口：左侧分类导航 + 右侧内容。对应 QML SettingsWindow + ManagementPanel（Skills/记忆内嵌）。
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Blocks, Brain, CreditCard, Cpu, Image, Info, MessagesSquare, Palette, Puzzle, RefreshCw, Settings, X,
+  Blocks, Brain, CreditCard, Cpu, Image, Info, MessagesSquare, Palette, Puzzle, RefreshCw, Settings, Users, X,
 } from "lucide-react";
 import { IconButton, cx } from "../ui";
 import { t, useLang } from "../../hooks";
@@ -9,18 +9,19 @@ import { Modal } from "../dialogs/kit";
 import { AboutPage, AppearancePage, GeneralPage, SessionsPage, UpdatesPage } from "./PagesBasic";
 import { ImagesPage, ModelsPage, SubscriptionPage } from "./PagesModels";
 import { MemoryPage, PluginsPage, SkillsPage } from "./PagesManage";
+import { CommunityPage } from "../community/CommunityPage";
 import "./settings.css";
 
 export type SettingsPage =
   | "general" | "appearance" | "models" | "subscription" | "images" | "memory" | "skills" | "plugins"
-  | "sessions" | "updates" | "about";
+  | "sessions" | "community" | "updates" | "about";
 
 /** 外部可能传入的别名（QML 旧分区名 / 其他工程师的叫法） */
 export function normalizePage(p?: string): SettingsPage {
   const m: Record<string, SettingsPage> = {
     model: "models", providers: "models", provider: "models", appearance: "appearance", theme: "appearance",
     font: "appearance", sub: "subscription", subscriptions: "subscription", image: "images", memory_mgr: "memory",
-    update: "updates", version: "about", session: "sessions", plugin: "plugins",
+    update: "updates", version: "about", session: "sessions", plugin: "plugins", account: "community",
   };
   const k = String(p || "general");
   return (m[k] || k) as SettingsPage;
@@ -41,6 +42,7 @@ export function SettingsDialog({ open, page, onClose }: { open: boolean; page: S
     { id: "subscription", name: t(lang, "订阅", "Subscriptions"), icon: <CreditCard /> },
     { id: "images", name: t(lang, "图片生成", "Image generation"), icon: <Image /> },
     { id: "sessions", name: t(lang, "会话", "Sessions"), icon: <MessagesSquare /> },
+    { id: "community", name: t(lang, "社区账号", "Community"), icon: <Users /> },
     { grp: t(lang, "扩展", "Extensions") },
     { id: "memory", name: t(lang, "记忆", "Memory"), icon: <Brain /> },
     { id: "skills", name: "Skills", icon: <Puzzle /> },
@@ -76,6 +78,7 @@ export function SettingsDialog({ open, page, onClose }: { open: boolean; page: S
             {sec === "subscription" && <SubscriptionPage />}
             {sec === "images" && <ImagesPage />}
             {sec === "sessions" && <SessionsPage />}
+            {sec === "community" && <CommunityPage />}
             {sec === "memory" && <MemoryPage />}
             {sec === "skills" && <SkillsPage />}
             {sec === "plugins" && <PluginsPage />}

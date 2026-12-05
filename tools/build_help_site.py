@@ -47,7 +47,7 @@ SITE = "https://houdini-agent.com"
 LANGS = ("zh", "en")
 
 UI = {
-    "zh": {"center": "帮助中心", "home": "主页", "downloads": "历史版本", "download": "下载", "search": "搜索帮助文章…",
+    "zh": {"center": "帮助中心", "home": "主页", "community": "社区", "downloads": "历史版本", "download": "下载", "search": "搜索帮助文章…",
            "hero": "有什么可以帮你？", "hero_sub": "搜索答案，或按主题浏览 Houdini Agent 的使用说明。",
            "popular": "常用：", "collections": "主题", "featured": "常见文章", "articles": "篇文章", "article1": "篇文章",
            "prev": "上一篇", "next": "下一篇", "results": "条结果", "none": "没有找到相关文章，换个说法试试。",
@@ -61,7 +61,7 @@ UI = {
            "moved": "这篇文章已移到新地址。", "foot_tag": "在 SideFX Houdini 里工作的 AI 助手。",
            "foot_product": "产品", "foot_help": "帮助", "foot_trademark": "SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。",
            "desc": "Houdini Agent 帮助中心：安装、连接 Houdini、模型与账号、命令行版 hagent、Meshy、Unreal、记忆、Skill、隐私与故障排查。"},
-    "en": {"center": "Help Center", "home": "Home", "downloads": "All versions", "download": "Download", "search": "Search help articles…",
+    "en": {"center": "Help Center", "home": "Home", "community": "Community", "downloads": "All versions", "download": "Download", "search": "Search help articles…",
            "hero": "How can we help?", "hero_sub": "Search for answers or browse Houdini Agent guides by topic.",
            "popular": "Popular:", "collections": "Topics", "featured": "Common articles", "articles": "articles", "article1": "article",
            "prev": "Previous", "next": "Next", "results": "results", "none": "No matching articles. Try other words.",
@@ -255,9 +255,10 @@ def search_box(lang, kind):
     """kind: hero（首页大搜索框，结果就地显示）/ top（顶栏，下拉结果）/ inline（窄屏页内）"""
     u = UI[lang]
     return ('<div class="hc-search-wrap is-%s" data-hc-search><form class="hc-search" role="search" onsubmit="return false">%s'
-            '<input type="search" placeholder="%s" autocomplete="off" aria-label="%s" /><kbd class="hc-kbd">/</kbd></form>'
+            '<input type="search"%s placeholder="%s" autocomplete="off" aria-label="%s" /><kbd class="hc-kbd">/</kbd></form>'
             '<div class="hc-results" hidden data-none="%s" data-unit="%s" data-searching="%s"></div></div>'
-            % (kind, SEARCH_SVG, esc(u["search"]), esc(u["search"]), esc(u["none"]), esc(u["results"]), esc(u["searching"])))
+            # 顶栏的搜索框 size=1：最小宽度不再按 20 个字符算，窄屏时让出位置给导航，不把顶栏撑出横向滚动
+            % (kind, SEARCH_SVG, ' size="1"' if kind == "top" else "", esc(u["search"]), esc(u["search"]), esc(u["none"]), esc(u["results"]), esc(u["searching"])))
 
 
 def page(lang, title, body, nav, alt_path, cur_path, desc="", top_search=True, toc=""):
@@ -291,7 +292,7 @@ def page(lang, title, body, nav, alt_path, cur_path, desc="", top_search=True, t
     <a class="brand" href="/" aria-label="Houdini Agent">{BRAND_SVG}<span class="hc-brand-name">Houdini Agent</span></a><a class="hc-center-link" href="{base(lang)}"><span class="hc-sep">/</span>{u['center']}</a>
     {search_box(lang, 'top') if top_search else ''}
     <nav class="nav" id="nav">
-      <a href="/">{u['home']}</a><a href="{base(lang)}release-notes/">{u['notes']}</a><a href="/downloads/">{u['downloads']}</a>
+      <a href="/">{u['home']}</a><a href="/community/">{u['community']}</a><a href="{base(lang)}release-notes/">{u['notes']}</a><a href="/downloads/">{u['downloads']}</a>
     </nav>
     <div class="top-right">
       <a class="lang-btn" href="{alt_path}" hreflang="{other}">{u['other']}</a>
@@ -321,7 +322,7 @@ def footer(lang):
     return (f'<footer class="hc-footer"><div class="hc-footer-in">'
             f'<div class="hc-foot-brand"><a class="brand" href="/">{BRAND_SVG}Houdini Agent</a><p>{u["foot_tag"]}</p></div>'
             f'<div><h4>{u["foot_product"]}</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">{u["download"]}</a></li>'
-            f'<li><a href="/downloads/">{u["downloads"]}</a></li><li><a href="{b}release-notes/">{u["notes"]}</a></li></ul></div>'
+            f'<li><a href="/downloads/">{u["downloads"]}</a></li><li><a href="/community/">{u["community"]}</a></li><li><a href="{b}release-notes/">{u["notes"]}</a></li></ul></div>'
             f'<div><h4>{u["foot_help"]}</h4><ul><li><a href="{b}">{u["center"]}</a></li><li><a href="{b}start/install-launch/">'
             f'{"安装 Houdini Agent" if lang == "zh" else "Install Houdini Agent"}</a></li><li><a href="{b}trouble/">'
             f'{"故障排查" if lang == "zh" else "Troubleshooting"}</a></li><li><a href="{b}privacy/">{"隐私与数据" if lang == "zh" else "Privacy & data"}</a></li></ul></div>'
@@ -542,15 +543,16 @@ def build(out_dir=OUT):
     if out_dir == OUT:
         write_sitemap(indexed)
         pages_html += [REPO / "website" / "index.html", REPO / "website" / "downloads" / "index.html"]
+        pages_html += sorted((REPO / "website" / "community").glob("*.html"))
     stamp_assets(pages_html, out_dir)
     return pages
 
 
-_ASSET_REF = re.compile(r'"(/assets/[\w.-]+\.(?:css|js)|/help/help\.(?:css|js))(?:\?v=[0-9a-f]+)?"')
+_ASSET_REF = re.compile(r'"(/assets/[\w.-]+\.(?:css|js)|/help/help\.(?:css|js)|/community/community\.(?:css|js))(?:\?v=[0-9a-f]+)?"')
 
 
 def stamp_assets(pages, help_dir):
-    """给页面里 /assets/*.css|js 和 /help/help.css|js 的引用加上内容哈希（?v=…）。
+    """给页面里 /assets/*.css|js、/help/help.css|js 和 /community/community.css|js 的引用加上内容哈希（?v=…）。
     nginx 给静态资源 30 天缓存：地址不变时，改过样式后浏览器还拿旧 CSS 配新页面，版面直接散掉。"""
     ver = {}
 
@@ -568,8 +570,8 @@ def stamp_assets(pages, help_dir):
 
 
 def write_sitemap(help_paths):
-    """website/sitemap.xml：首页、下载页和帮助中心的全部正式页面（跳转页不收录），robots.txt 指向它。"""
-    urls = ["/", "/downloads/"] + sorted(set(help_paths))
+    """website/sitemap.xml：首页、下载页、社区列表页和帮助中心的全部正式页面（跳转页不收录），robots.txt 指向它。"""
+    urls = ["/", "/downloads/", "/community/"] + sorted(set(help_paths))
     body = "".join("  <url><loc>%s%s</loc></url>\n" % (SITE, esc(u)) for u in urls)
     (REPO / "website" / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'

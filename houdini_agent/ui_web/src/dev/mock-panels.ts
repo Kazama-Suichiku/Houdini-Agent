@@ -86,7 +86,32 @@ let bgHist = [
   { op: "b77e01aa90", label: "图生3D", tool: "meshy_image_to_3d", stage: "完成", ok: true, summary: "模型已生成：rock_cluster.glb", started: _now - 86400, ended: _now - 86100 },
 ];
 
+const community = { loggedIn: false, user: { id: 3, name: "kazama", avatar: "", github: "", approved_posts: 0 } as any, githubWaiting: false };
+const communityAcct = () => ({ loggedIn: community.loggedIn, user: community.loggedIn ? community.user : {}, site: "https://houdini-agent.com",
+  myPostsUrl: "https://houdini-agent.com/community/login.html", github: true, githubWaiting: community.githubWaiting });
+const communityEv = (d: Record<string, unknown>) => {
+  signal("communityEvent", JSON.stringify(d));
+  signal("communityAccountChanged");
+};
+
 export const mockHandlers: Record<string, (...a: any[]) => any> = {
+  /* ---- community ---- */
+  communityAccount: () => communityAcct(),
+  communityRefresh: () => undefined,
+  communityEmailStart: (email: string) => setTimeout(() => communityEv({ kind: "email_sent", ok: true, email }), 500),
+  communityEmailVerify: (_e: string, code: string) => setTimeout(() => {
+    if (code === "000000") return communityEv({ kind: "login", ok: false, error: "验证码不对，还可以再试 4 次" });
+    community.loggedIn = true;
+    communityEv({ kind: "login", ok: true, user: community.user });
+  }, 500),
+  communityGithubLogin: () => { community.githubWaiting = true; signal("communityAccountChanged"); },
+  communityGithubCancel: () => { community.githubWaiting = false; signal("communityAccountChanged"); },
+  communityRename: (name: string) => setTimeout(() => { community.user = { ...community.user, name }; communityEv({ kind: "renamed", ok: true, user: community.user }); }, 400),
+  communityLogout: () => { community.loggedIn = false; communityEv({ kind: "logout", ok: true }); },
+  communityOpenMyPosts: () => toast("打开 houdini-agent.com/community/login.html"),
+  communityPublish: () => toast("（mock）开始上传"),
+  communityCancel: () => toast("（mock）已取消"),
+  communityPreview: (u: string) => toast("在浏览器打开 " + String(u).slice(0, 60)),
   /* ---- appearance / general setters ---- */
   setAppTheme: (v) => setProp({ appTheme: v }),
   setAccentKey: (v) => setProp({ accentKey: v }),

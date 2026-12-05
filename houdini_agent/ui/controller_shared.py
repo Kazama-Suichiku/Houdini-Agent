@@ -396,6 +396,9 @@ UI_EN = {
     "从文字、图片或概念图生成，直接进场景": "From text, an image or a concept — straight into the scene",
     "Houdini 程序化": "Houdini procedural", "有了模型，用 Houdini 接着做": "Got a model? Build on it in Houdini",
     "返回对话": "Back to chat",
+    "这张发布卡已失效，请让 Agent 重新准备发布": "This publish card has expired. Ask the agent to prepare it again",
+    "请先登录社区账号": "Sign in to your community account first",
+    "已登录社区账号": "Signed in to the community",
 }
 
 

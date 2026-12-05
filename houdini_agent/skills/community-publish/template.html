@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<!--
+  Houdini Agent community page template. Copy lives in the draft as site/index.html.
+  Replace every {{...}} placeholder and delete the sections you do not need.
+  Rules: relative paths only (media/x.jpg), no local absolute paths, no secrets,
+  no localStorage / cookies, no fetch to houdini-agent.com APIs. The page runs in a
+  sandboxed iframe (scripts allowed, no same-origin), light and dark both follow the system.
+-->
+<html lang="{{zh-CN|en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{Tool name}}</title>
+<style>
+:root{
+  --bg:#faf7f0; --bg-2:#f2eee3; --card:#ffffff; --ink:#1b1a17; --ink-2:#3d3b35; --mute:#716e66;
+  --line:#e6e1d4; --accent:#E85D3A; --accent-soft:rgba(232,93,58,.10); --accent-ink:#ffffff;
+  --code:#efebe0; --shadow:0 1px 2px rgba(20,18,12,.05),0 12px 32px -14px rgba(20,18,12,.18);
+  --serif:"Iowan Old Style","Palatino Linotype",Georgia,"Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"SFMono-Regular",monospace;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#191915; --bg-2:#22221d; --card:#24241f; --ink:#f2efe6; --ink-2:#d3cfc3; --mute:#a29e93;
+  --line:#35342d; --accent:#F07656; --accent-soft:rgba(240,118,86,.15); --accent-ink:#191915;
+  --code:#2b2a24; --shadow:0 1px 2px rgba(0,0,0,.3),0 14px 34px -16px rgba(0,0,0,.65);
+}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.7 var(--sans);-webkit-font-smoothing:antialiased}
+img,video{display:block;max-width:100%}
+a{color:var(--accent)}
+.wrap{max-width:960px;margin:0 auto;padding:0 28px}
+h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:-.01em;line-height:1.2}
+h1{font-size:clamp(34px,5vw,54px)}
+h2{font-size:28px;margin:0 0 16px}
+h3{font-size:19px;margin:0 0 6px}
+p{color:var(--ink-2)}
+code{font-family:var(--mono);font-size:.88em;background:var(--code);padding:.1em .4em;border-radius:6px}
+section{padding:44px 0;border-top:1px solid var(--line)}
+.hero{padding:64px 0 40px}
+.eyebrow{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:600;margin-bottom:14px}
+.lede{font-size:19px;max-width:680px;margin-top:16px}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.tag{font-size:13px;padding:3px 11px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.media{margin-top:32px;border-radius:18px;overflow:hidden;background:var(--bg-2);box-shadow:var(--shadow)}
+.media img,.media video{width:100%;height:auto}
+.ph{aspect-ratio:16/9;display:grid;place-items:center;color:var(--mute);font-size:14px;background:repeating-linear-gradient(45deg,var(--bg-2),var(--bg-2) 12px,var(--card) 12px,var(--card) 24px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+.card p{font-size:15px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.gallery figure{border-radius:14px;overflow:hidden;background:var(--bg-2);cursor:zoom-in}
+.gallery img{width:100%;aspect-ratio:16/10;object-fit:cover}
+figcaption{font-size:13px;color:var(--mute);padding:8px 12px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+td:first-child{font-family:var(--mono);font-size:14px;white-space:nowrap}
+ol.steps{list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;position:relative;padding:0 0 18px 48px}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:600;font-size:15px}
+.ba{position:relative;border-radius:18px;overflow:hidden;user-select:none;background:var(--bg-2);box-shadow:var(--shadow);aspect-ratio:16/9}
+.ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ba .after{clip-path:inset(0 0 0 50%)}
+.ba input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize}
+.ba .bar{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+.ba .lbl{position:absolute;top:12px;font-size:12px;padding:2px 9px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff}
+.files li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);list-style:none}
+.files span:last-child{color:var(--mute);font-size:14px}
+.note{font-size:14px;color:var(--mute)}
+footer{padding:36px 0 56px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+footer b{font-family:var(--serif);font-weight:500;color:var(--ink)}
+.lightbox{position:fixed;inset:0;background:rgba(10,10,8,.88);display:none;place-items:center;z-index:9;cursor:zoom-out;padding:24px}
+.lightbox.on{display:grid}
+.lightbox img{max-height:92vh;border-radius:10px}
+@media (max-width:640px){.wrap{padding:0 18px}.hero{padding:40px 0 28px}}
+</style>
+</head>
+<body>
+
+<header class="hero wrap">
+  <div class="eyebrow">{{Houdini HDA | Houdini scene | Unreal tool}}</div>
+  <h1>{{Tool name}}</h1>
+  <p class="lede">{{Two or three sentences: what it makes, who it is for, what is special about it.}}</p>
+  <div class="tags"><span class="tag">{{tag}}</span><span class="tag">{{tag}}</span></div>
+  <!-- Hero media: replace the placeholder div with an img or a video (autoplay muted loop playsinline) that points at a file in site/media/ -->
+  <div class="media"><div class="ph">{{hero image or turntable video}}</div></div>
+</header>
+
+<main>
+<section class="wrap">
+  <h2>{{What it does}}</h2>
+  <div class="grid">
+    <div class="card"><h3>{{Feature}}</h3><p>{{One or two sentences.}}</p></div>
+    <div class="card"><h3>{{Feature}}</h3><p>{{One or two sentences.}}</p></div>
+    <div class="card"><h3>{{Feature}}</h3><p>{{One or two sentences.}}</p></div>
+  </div>
+</section>
+
+<!-- Optional: before / after. Two images of the same framing; delete this section if you have none. -->
+<section class="wrap">
+  <h2>{{Before and after}}</h2>
+  <div class="ba" data-ba>
+    <div class="ph" style="position:absolute;inset:0">{{before image}}</div>
+    <div class="ph after" style="position:absolute;inset:0">{{after image}}</div>
+    <span class="lbl" style="left:12px">{{Before}}</span><span class="lbl" style="right:12px">{{After}}</span>
+    <div class="bar"></div>
+    <input type="range" min="0" max="100" value="50" aria-label="{{Compare}}">
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>{{Gallery}}</h2>
+  <div class="gallery">
+    <figure><div class="ph">{{image}}</div><figcaption>{{caption}}</figcaption></figure>
+    <figure><div class="ph">{{image}}</div><figcaption>{{caption}}</figcaption></figure>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>{{Inputs and parameters}}</h2>
+  <p class="note">{{Inputs: what geometry or assets to connect, e.g. "Input 1: a curve for the wall path".}}</p>
+  <table>
+    <thead><tr><th>{{Parameter}}</th><th>{{What it does}}</th><th>{{Default / range}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{height}}</td><td>{{Wall height in metres}}</td><td>{{2 · 0.5–10}}</td></tr>
+      <tr><td>{{seed}}</td><td>{{Changes the random stone layout}}</td><td>{{0}}</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="wrap">
+  <h2>{{How to use}}</h2>
+  <ol class="steps">
+    <li><b>{{Install}}</b> — {{e.g. download the .hda below, Assets → Install Asset Library, then Tab → "Stone Wall".}}</li>
+    <li><b>{{Connect}}</b> — {{what to plug in.}}</li>
+    <li><b>{{Tweak}}</b> — {{the two or three parameters that matter most.}}</li>
+  </ol>
+</section>
+
+<section class="wrap">
+  <h2>{{Files}}</h2>
+  <ul class="files">
+    <li><span><code>{{stone_wall.hda}}</code> — {{the digital asset}}</span><span>{{Houdini 21.0}}</span></li>
+  </ul>
+  <p class="note">{{Download the files from the buttons on this post. Requirements: Houdini version, licence (Apprentice / Indie / FX), plugins.}}</p>
+</section>
+</main>
+
+<footer class="wrap">
+  <b>{{Tool name}}</b> · {{Made with Houdini Agent}} · {{Houdini 21.0.440}}
+</footer>
+
+<div class="lightbox" id="lb" role="dialog" aria-modal="true"><img alt=""></div>
+<script>
+// Before / after sliders
+document.querySelectorAll("[data-ba]").forEach(function (ba) {
+  var after = ba.querySelector(".after"), bar = ba.querySelector(".bar"), input = ba.querySelector("input");
+  function set(v) { after.style.clipPath = "inset(0 0 0 " + v + "%)"; bar.style.left = v + "%"; }
+  input.addEventListener("input", function () { set(input.value); });
+  set(input.value);
+});
+// Gallery lightbox
+var lb = document.getElementById("lb");
+document.querySelectorAll(".gallery img").forEach(function (img) {
+  img.addEventListener("click", function () { lb.querySelector("img").src = img.src; lb.classList.add("on"); });
+});
+lb.addEventListener("click", function () { lb.classList.remove("on"); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") lb.classList.remove("on"); });
+</script>
+</body>
+</html>

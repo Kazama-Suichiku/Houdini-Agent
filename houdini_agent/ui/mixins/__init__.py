@@ -2,6 +2,7 @@
 from .app_tools_mixin import ControllerAppToolsMixin
 from .attachments_mixin import ControllerAttachmentsMixin
 from .bridge_mixin import ControllerBridgeMixin
+from .community_mixin import ControllerCommunityMixin
 from .context_mixin import ControllerContextMixin
 from .dev_mixin import ControllerDevMixin
 from .file_tools_mixin import ControllerFileToolsMixin

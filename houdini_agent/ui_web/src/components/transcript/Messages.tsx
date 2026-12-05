@@ -14,6 +14,7 @@ import {
   NodeOpCard, NodeOpGroupCard, ProseBlock, TodoCard,
 } from "./cards";
 import { PlanCard, PlanStreamCard } from "./Plan";
+import { CommunityPublishCard } from "../community/PublishCard";
 import { SteerBubble } from "./Steer";
 import { openLightbox } from "./Lightbox";
 import { absTime, fmtTokens, relTime, sameJson, segmentBlocks } from "./util";
@@ -133,6 +134,7 @@ function renderBlock(b: Block): ReactNode {
     case "meshy": return <MeshyCard block={b} />;
     case "confirm": return <ConfirmCard block={b} />;
     case "askq": return <AskCard block={b} />;
+    case "community_publish": return <CommunityPublishCard block={b} />;
     case "compaction": return <CompactionRow block={b} />;
     case "steer": return <SteerBubble block={b} />;
     // 旧会话里的插队记录：已被模型读到的（pos 0）照常显示为用户气泡，其余不显示

@@ -20,6 +20,7 @@ from .mixins import (
     ControllerAppToolsMixin,
     ControllerAttachmentsMixin,
     ControllerBridgeMixin,
+    ControllerCommunityMixin,
     ControllerContextMixin,
     ControllerDevMixin,
     ControllerFileToolsMixin,
@@ -46,6 +47,7 @@ class Controller(
     ControllerAppToolsMixin,
     ControllerAttachmentsMixin,
     ControllerBridgeMixin,
+    ControllerCommunityMixin,
     ControllerContextMixin,
     ControllerDevMixin,
     ControllerFileToolsMixin,
@@ -130,11 +132,16 @@ class Controller(
         "_sigToolProgress", "_sigDone", "_sigNodeOp", "_sigPlan", "_sigPlanStep",
         "_sigConfirm", "_sigAskQ", "_sigResolveCard", "_sigImage", "_sigTodo", "_sigShell",
         "_sigStatus", "_sigPreview", "_sigPlanStream", "_sigCompaction", "_sigMeshyProgress",
+        "_sigCommunityCard",
     )
     _sigRouted = Signal()
     _sigMeshyAccount = Signal(str)   # json {connected, balance, error} -> main thread
     _sigDeliverBg = Signal()         # a backgrounded Meshy task finished -> feed agent
     # 画廊已移除：无 _sigShowBgGallery（后台生图完成走 _enqueue_bg_feedback → MeshyCard）
+    _sigCommunityUpdate = Signal(str, str)   # (卡片 id, 字段 JSON) -> 主线程更新社区发布卡
+    _sigCommunity = Signal(str)       # worker -> main: 社区账号操作结果 JSON
+    communityEvent = Signal(str)      # 社区账号操作结果（邮件已发 / 登录 / 改名 / 退出 / 出错）
+    communityAccountChanged = Signal()  # 社区登录状态变化
     libraryOpenChanged = Signal()
     libraryChanged = Signal()        # items list changed
     libraryLoadingChanged = Signal()
@@ -331,6 +338,9 @@ class Controller(
         self._sigTodo.connect(self._ui_todo)
         self._sigMeshyProgress.connect(self._ui_meshy_progress)
         self._sigMeshyAccount.connect(self._ui_meshy_account)
+        self._sigCommunityCard.connect(self._ui_community_card)
+        self._sigCommunityUpdate.connect(self._ui_community_update)
+        self._sigCommunity.connect(self._ui_community_event)
         self._sigDeliverBg.connect(self._flush_bg_feedback)
         self._sigShell.connect(self._ui_shell)
         self._sigStatus.connect(self._ui_status)

@@ -17,6 +17,13 @@ function swatch(i: number) {
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
 
+const demoPage = "data:text/html;charset=utf-8," + encodeURIComponent(
+  `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font:16px/1.6 sans-serif;background:#faf7f0;color:#1b1a17}` +
+  `header{padding:40px 32px}h1{font:500 40px/1.2 Georgia,serif;margin:0}.e{color:#E85D3A;font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:600}` +
+  `.m{margin:0 32px;aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,#b9a68a,#6f7d5c)}` +
+  `@media (prefers-color-scheme:dark){body{background:#191915;color:#f2efe6}}</style></head><body><header><div class="e">Houdini HDA</div>` +
+  `<h1>程序化石墙生成器</h1><p>沿曲线生成干砌石墙，石块大小、错缝、苔藓都能调。</p></header><div class="m"></div></body></html>`);
+
 export const mockRows: Row[] = [
   { index: 0, type: "user", payload: { text: "做一个带侵蚀的山地地形，再按坡度撒松树。参考图在附件里。", ts: now - 3600, images: [svg(120, "ref 1"), svg(200, "ref 2")] }, blocks: [] },
   {
@@ -73,6 +80,20 @@ export const mockRows: Row[] = [
         { id: "extra", prompt: "还需要哪些附加效果？", allow_multiple: true, options: [{ id: "fog", label: "山谷雾" }, { id: "rock", label: "裸岩" }, { id: "river", label: "河流" }] },
       ] },
       { kind: "steer", text: "顺便把相机挪到东南方向" },
+      { kind: "community_publish", cid: "cp1", mode: "publish", post_id: "", meta_only: false, title: "程序化石墙生成器",
+        summary: "沿曲线生成干砌石墙：石块大小、错缝、苔藓都能调，带场景面板。", tags: ["hda", "procedural", "architecture"],
+        app: "houdini", app_version: "21.0.440", agent_version: "3.0.4",
+        provenance: { generated_by_agent: true, host: "Houdini 21.0.440", scene: "stone_wall.hip", tools_used: ["create_nodes_batch", "create_wrangle_node", "save_as_hda", "save_scene_panel"], published_from: "app" },
+        files: [{ name: "stone_wall.hda", size: 182344 }, { name: "stone_wall_demo.hiplc", size: 2483012 }],
+        site_files: 7, site_bytes: 4821000, total_bytes: 7486356, preview: demoPage, cover: svg(30, "cover"), draft: "",
+        warnings: [], state: "pending", progress: 0, stage: "", error: "", post_url: "", post_status: "" },
+      { kind: "community_publish", cid: "cp2", mode: "publish", title: "松林散布工具", summary: "按坡度和高度撒松树。", tags: ["scatter"],
+        app: "houdini", files: [{ name: "pine_scatter.hda", size: 92344 }], site_files: 3, site_bytes: 1821000, total_bytes: 1913344,
+        preview: demoPage, cover: "", warnings: ["没有封面（site/cover.png|jpg|webp），列表里会用默认图"], provenance: {},
+        state: "uploading", progress: 46, stage: "上传", error: "" },
+      { kind: "community_publish", cid: "cp3", mode: "update", post_id: "k3x9a2b1", title: "程序化石墙生成器", summary: "修复了转角处石块重叠。",
+        tags: ["hda"], app: "houdini", files: [], site_files: 7, site_bytes: 4821000, total_bytes: 4821000, preview: demoPage, provenance: {},
+        state: "done", progress: 100, post_url: "https://houdini-agent.com/community/post.html?id=k3x9a2b1", post_status: "pending" },
       { kind: "prose", md: "密度已经从 0.8 降到 0.4，雪线 mask 正在做。" },
     ],
   },

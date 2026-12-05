@@ -24,6 +24,7 @@ cache/
 
 # Config (contains API keys)
 config/houdini_ai.ini
+config/community.ini
 
 # Training data (user-specific)
 trainData/
