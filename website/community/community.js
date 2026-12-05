@@ -1,4 +1,4 @@
-/* 社区页面共用：接口调用、登录状态、顶栏用户入口、中英文切换、DOM / 格式化 / 对话框小工具。约定见 deploy/community_server/API.md。
+/* 社区页面共用：接口调用、登录状态、顶栏用户入口、中英文切换、DOM / 格式化 / 对话框小工具。接口约定在私有仓库 houdini-agent-community 的 API.md。
    用户写的内容（标题、简介、评论、昵称……）一律用 textContent 放进页面，不拼 HTML。
    中英文：页面跟随全站语言（html[data-lang]，site.js 负责切换）。
    - 长期留在页面上的文字用 L(zh, en) / el(..., {text: T(zh, en)})：同时放两种语言的 <span lang>，由 site.css 按语言显示，切换时不用重画；

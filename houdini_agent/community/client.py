@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Houdini Agent 社区接口客户端（约定见 deploy/community_server/API.md）。
+"""Houdini Agent 社区接口客户端（接口约定在私有仓库 houdini-agent-community 的 API.md）。
 
 - 地址：默认 https://houdini-agent.com/api/community；环境变量 HA_COMMUNITY_URL 可改（本地联调用
   http://127.0.0.1:8001/api/community）。
