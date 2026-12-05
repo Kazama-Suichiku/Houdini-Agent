@@ -2,6 +2,25 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页、README 版本历史、GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.0.5", "date": "2026-12-05",
+      "badge": "COMMUNITY",
+      "summary": {"zh": "新增社区：让 Agent 把你做的工具整理成网页，连同工程文件发布到 houdini-agent.com 社区，大家可以点赞、评论、反馈能不能用。Agent 同时支持 Houdini 和 Unreal，并补全了 UE 角色 3C 与动画技能。之后的自动更新只下几 MB 的补丁，重启更新只要几秒；修复完整更新后生成图片和设置丢失。", "en": "New community: the agent turns a tool you made into a web page and publishes it with the project files to houdini-agent.com, where people like, comment and say whether it works. The agent now works across Houdini and Unreal, with new UE character (3C) and animation skills. Later updates download a few-MB patch and apply in seconds; generated images and settings are no longer lost after a full update."},
+      "added": [
+        {"zh": "社区：对 Agent 说「把这个工具发布到社区」，它会把你做的工具整理成一个介绍网页（可以带图片、视频和交互演示），连同 HDA / .hip / UE 资产等工程文件一起发布到 houdini-agent.com/community。发布前在对话里出现确认卡片，可预览页面、查看要上传的文件，点「发布」才会上传；首次发布经审核后公开。", "en": "Community: ask the agent to publish a tool to the community and it turns your work into an intro page (images, video, interactive demos) and publishes it with the project files (HDA, .hip, UE assets) to houdini-agent.com/community. A confirmation card in the chat lets you preview the page and the files; nothing is uploaded until you click Publish. Your first post is reviewed before it goes public."},
+        {"zh": "社区账号：设置里新增「社区账号」，用邮箱验证码或 GitHub 登录，可改昵称、查看自己发布的作品。官网社区可以浏览、点赞、评论、反馈「能用 / 不能用」，下载工程文件不需要登录。", "en": "Community account: a new Community page in Settings signs in with an email code or GitHub, edits your nickname and opens your posts. On the website anyone can browse, like, comment, mark a tool as working or not, and download project files without signing in."},
+        {"zh": "Unreal 角色 3C 技能：从零搭出可操作的第三人称 / 第一人称角色，包括增强输入、弹簧臂相机、角色移动、事件图输入连线、Game Mode 和移动动画蓝图；还有攻击 / 翻滚 Montage、冲刺、下蹲、Aim Offset、相机延迟、震屏和第一人称手臂。", "en": "Unreal 3C skill: build a playable third- or first-person character from scratch: Enhanced Input, spring-arm camera, character movement, input wiring in the Event Graph, Game Mode and a locomotion Anim Blueprint; plus attack / roll montages, sprint, crouch, Aim Offset, camera lag, camera shake and first-person arms."},
+        {"zh": "Unreal 动画：用 Python 新建 Blend Space（1D / 2D）并放置采样、新建 Anim Montage 并设置 section 和 slot（UE 辅助插件 1.8）。", "en": "Unreal animation: create 1D / 2D Blend Spaces with samples and Anim Montages with sections and slots from Python (UE helper plugin 1.8)."}
+      ],
+      "improved": [
+        {"zh": "不再只为 Houdini 设计：同时连着 Houdini 和 Unreal 时，顶部显示已连接的软件，Agent 每轮都知道哪些软件开着、打开了什么场景或工程，按你说的软件干活；连上 Unreal 时常用的 UE 工具直接可用。", "en": "Not Houdini-only any more: when Houdini and Unreal are connected, the header shows the connected apps and the agent knows each turn which apps are open and with what scene or project, and works in the one you mean; common UE tools are ready as soon as Unreal connects."},
+        {"zh": "自动更新更快：之后的版本只需下载几 MB 的增量补丁，重启换入时不再跨磁盘复制几百 MB，重启更新从半分钟缩短到几秒。本次 3.0.5 还需要完整更新一次。", "en": "Faster updates: later versions download a patch of a few MB, and the restart no longer copies hundreds of MB across drives, so updating on restart takes seconds instead of half a minute. This update to 3.0.5 is still a full one."}
+      ],
+      "fixed": [
+        {"zh": "完整更新后，Meshy 生成的图片、模型缓存和保存在应用里的设置（如 API Key）会丢失：它们以前放在安装目录里，现在移到了用户数据目录（%LOCALAPPDATA%\\HoudiniAgent），首次启动时自动搬过去。", "en": "After a full update, Meshy images, cached models and settings saved in the app (such as API keys) were lost: they lived in the install folder and now live in the user data folder (%LOCALAPPDATA%\\HoudiniAgent); existing data is moved on first start."},
+        {"zh": "官网在手机上横向溢出、导航和下载卡片显示错乱。", "en": "The website overflowed sideways on phones and the navigation and download cards were broken."}
+      ]
+    },
+    {
       "version": "3.0.4", "date": "2026-12-05",
       "badge": "IMAGE VIEWER",
       "summary": {"zh": "全新图片查看器：缩放、在对话所有图片间切换、复制图片、另存为、旋转翻转等；按 Esc 关闭图片不再停止正在运行的任务。Meshy 同一轮的多个生成任务改为同时提交。", "en": "A new image viewer: zoom, browse every image in the conversation, copy, save as, rotate and flip; pressing Esc to close an image no longer stops the running task. Several Meshy generations in one turn are now submitted at the same time."},
