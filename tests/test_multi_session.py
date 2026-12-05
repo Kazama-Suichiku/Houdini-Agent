@@ -120,7 +120,7 @@ def ctl(qapp, monkeypatch):
     for name in ("_suggest_on_send", "_suggest_after_turn", "_panels_turn_start", "_finish_turn_checkpoint"):
         monkeypatch.setattr(c, name, lambda *a, **k: None)
     monkeypatch.setattr(c, "_active_task_state_summary", lambda: "")
-    c._provider, c._model_name, c._mode = "duojie", "test-model", "Agent"   # 不受本机 QSettings 里存的订阅供应商影响
+    c._provider, c._model_name, c._mode = "openai", "test-model", "Agent"   # 不受本机 QSettings 里存的订阅供应商影响
     prim = FakeBackend()
     prim.set_tool_executor(c._tool_executor)
     c._primary_backend = prim

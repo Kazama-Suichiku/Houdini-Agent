@@ -49,8 +49,13 @@ export function ModelsPage() {
   return (
     <>
       <Section title={t(lang, "当前", "Current")}>
-        <Row label={<span className="kit-mono">{model}</span>}
-          desc={(builtins.filter((b) => b.key === provider).map(nameOf)[0]) || customs.find((c) => "custom:" + c.id === provider)?.name || provider} />
+        {provider ? (
+          <Row label={<span className="kit-mono">{model}</span>}
+            desc={(builtins.filter((b) => b.key === provider).map(nameOf)[0]) || customs.find((c) => "custom:" + c.id === provider)?.name || provider} />
+        ) : (
+          <Row label={t(lang, "未选择", "None selected")}
+            desc={t(lang, "在下面选一个供应商，或添加自定义供应商。", "Pick a provider below, or add a custom one.")} />
+        )}
         {effortOpts.length > 0 && (
           <Row label={t(lang, "推理强度", "Reasoning effort")}
             desc={t(lang, "越高越周全，也越慢。", "Higher is more thorough and slower.")}>

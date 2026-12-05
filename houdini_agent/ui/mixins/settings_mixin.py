@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """供应商 / 模型 / 推理强度 / 自定义供应商 / API Key / 偏好与外观设置。"""
 
+import copy
 import json
+import os
 import uuid
 from PySide6.QtCore import QSettings, QTimer, Slot
 from houdini_agent.utils import model_catalog as catalog
@@ -617,6 +619,49 @@ class ControllerSettingsMixin:
         except Exception as e:
             print("[controller] load custom providers failed:", e)
         self._custom_providers = out
+        self._seed_duojie_preset(s)
+
+    def _seed_duojie_preset(self, s):
+        """首次运行（或从内置 Duojie 的旧版本升级）时写入一次预置的 Duojie 自定义供应商。
+
+        - 之后用户可以像其它自定义供应商一样编辑 / 删除，删掉后不会再被加回来；
+        - 旧版内置 Duojie 的 Key（环境变量或配置文件 duojie_api_key）搬进这条记录，
+          配置文件里的 duojie_api_key 随即删除；
+        - 旧版选中的是 Duojie 且有 Key：选择改成这条自定义供应商（模型不变）；
+          没有 Key：清空选择，不替用户默认选任何供应商。
+        """
+        if self._qbool(s.value("duojie_preset_seeded", False), False):
+            return
+        from shared.common_utils import load_config, save_config
+        cfg, _ = load_config("ai", dcc_type="houdini")
+        cfg = cfg or {}
+        key = ""
+        for env_var in ("DUOJIE_API_KEY", "DCC_AI_DUOJIE_API_KEY"):
+            key = (os.environ.get(env_var) or "").strip()
+            if key:
+                break
+        key = key or str(cfg.get("duojie_api_key") or "").strip()
+        preset = copy.deepcopy(catalog.DUOJIE_PRESET)
+        preset["api_key"] = key
+        pkey = "custom:" + preset["id"]
+        if str(s.value("last_provider", "") or "") == "duojie":
+            last_m = str(s.value("last_model", "") or "")
+            if key:
+                if last_m and last_m not in [m["name"] for m in preset["models"]]:
+                    preset["models"].append({"name": last_m,
+                                             "context": catalog.context_limit(last_m) or 128000,
+                                             "vision": bool(catalog.supports_vision(last_m))})
+                s.setValue("last_provider", pkey)
+            else:
+                s.setValue("last_provider", "")
+                s.setValue("last_model", "")
+        if not any(p.get("id") == preset["id"] for p in self._custom_providers):
+            self._custom_providers.append(preset)
+            self._save_custom_providers()
+        if "duojie_api_key" in cfg:
+            cfg.pop("duojie_api_key", None)
+            save_config("ai", cfg, dcc_type="houdini")
+        s.setValue("duojie_preset_seeded", True)
 
     def _load_custom(self):
         """会话建立/切换后，如果当前激活的是某自定义供应商，把它的配置应用到 client。"""
@@ -637,9 +682,9 @@ class ControllerSettingsMixin:
             return True
 
     def _revert_provider_from_custom(self):
-        # custom not configured -> fall back to a real provider
-        self._provider = "duojie"
-        self._model_name = MODEL_MAP["duojie"][0]
+        # 当前的自定义供应商被删除：回到「未选择」，不替用户挑别的供应商
+        self._provider = ""
+        self._model_name = ""
         self.providerChanged.emit()
         self.modelChanged.emit()
         self._save_prefs()

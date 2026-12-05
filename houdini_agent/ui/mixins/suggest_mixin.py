@@ -69,7 +69,7 @@ class ControllerSuggestMixin:
         """_ui_done 在一轮正常结束（无错误、未停止、没有排队消息要发）时调用。"""
         self._suggest_clear()
         sess = self._session
-        if not self._suggest_enabled or sess is None or self._running:
+        if not self._suggest_enabled or sess is None or self._running or not self._provider:
             return
         if getattr(self, "_pending_plan_confirm", False) or getattr(self, "_plan_phase", "") == "awaiting":
             return self._suggest_log("suppressed", reason="plan_pending")

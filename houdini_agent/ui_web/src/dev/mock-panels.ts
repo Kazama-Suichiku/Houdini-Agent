@@ -94,6 +94,13 @@ const communityEv = (d: Record<string, unknown>) => {
   signal("communityAccountChanged");
 };
 
+/** 宣传视频（dev/demo-player.ts）：左下角显示一个已登录的社区账号（虚构） */
+export function demoCommunityLogin(name: string, email: string) {
+  community.loggedIn = true;
+  community.user = { ...community.user, name, email, approved_posts: 3 };
+  signal("communityAccountChanged");
+}
+
 export const mockHandlers: Record<string, (...a: any[]) => any> = {
   /* ---- community ---- */
   communityAccount: () => communityAcct(),
@@ -144,10 +151,10 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   /* ---- providers ---- */
   effortItems: () => ["low", "medium", "high"].map((v) => ({ label: { low: "低", medium: "中（默认）", high: "高" }[v], val: v, checked: useApp.getState().ctl.reasoningEffort === v })),
   providerItems: () => [
-    { label: "Duojie", val: "duojie", checked: useApp.getState().ctl.provider === "duojie" },
+    { label: "OpenRouter", val: "openrouter", checked: useApp.getState().ctl.provider === "openrouter" },
     { label: "DeepSeek", val: "deepseek", checked: false },
     { label: "ChatGPT 订阅", val: "codex", checked: false },
-    { label: "Claude 订阅 · 未登录", val: "claude_sub", checked: false },
+    { label: "Claude 订阅", val: "claude_sub", checked: useApp.getState().ctl.provider === "claude_sub" },
     { label: "Google 反重力 · 未登录", val: "antigravity", checked: false },
     { sep: true },
     ...customs.map((c) => ({ label: c.name, val: "custom:" + c.id, checked: false })),
@@ -155,7 +162,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   builtinProviderItems: () => {
     const p = useApp.getState().ctl.provider;
     return [
-      { key: "duojie", name: "Duojie", models: ["claude-opus-5-5", "claude-sonnet-5", "gpt-5.2"] },
+      { key: "openrouter", name: "OpenRouter", models: ["anthropic/claude-opus-5.5", "openai/gpt-6.1-sol"] },
       { key: "deepseek", name: "DeepSeek", models: ["deepseek-chat", "deepseek-reasoner"] },
       { key: "codex", name: "ChatGPT 订阅", models: ["gpt-5.2", "gpt-5.2-codex"] },
       { key: "claude_sub", name: "Claude 订阅", models: ["claude-opus-5-5"] },

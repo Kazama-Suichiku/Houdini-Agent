@@ -29,7 +29,7 @@ ROLE_PAYLOAD = Qt.UserRole + 2
 # 各 provider 的 /v1/models 后就地更新（custom / codex / claude_sub 不参与拉取）
 MODEL_MAP = {k: list(v) for k, v in catalog.STATIC_MODELS.items()}
 PROVIDER_LABELS = {
-    "duojie": "Duojie", "openrouter": "OpenRouter", "openai": "OpenAI",
+    "openrouter": "OpenRouter", "openai": "OpenAI",
     "codex": "ChatGPT 订阅", "claude_sub": "Claude 订阅", "antigravity": "Google 反重力",
     "deepseek": "DeepSeek", "custom": "Custom",
 }
@@ -281,6 +281,7 @@ UI_EN = {
     "最高": "Max", "极限": "Ultra", "默认": "default", "未登录": "signed out",
     "登录 ChatGPT 订阅…": "Sign in to ChatGPT plan…", "账号：": "Account: ",
     "请先登录 ChatGPT 订阅": "Sign in to your ChatGPT plan first",
+    "请先选择模型供应商": "Choose a model provider first",
     "登录后即可使用订阅额度，无需 API key。": "Sign in to use your plan's allowance. No API key needed.",
     "Claude 订阅": "Claude plan", "登录 Claude 订阅…": "Sign in to Claude plan…",
     "请先登录 Claude 订阅": "Sign in to your Claude plan first",
@@ -399,6 +400,7 @@ UI_EN = {
     "这张发布卡已失效，请让 Agent 重新准备发布": "This publish card has expired. Ask the agent to prepare it again",
     "请先登录社区账号": "Sign in to your community account first",
     "已登录社区账号": "Signed in to the community",
+    "社区账号已创建": "Community account created",
 }
 
 

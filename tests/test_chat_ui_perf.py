@@ -36,7 +36,7 @@ def _bare_controller(tmp_path):
     c._saved_refs = {}
     c._sessions = []
     c._active = 0
-    c._provider = "duojie"
+    c._provider = "openai"
     c._model_name = "claude-opus-5-5"
     c._node_name_map = {}
     return c

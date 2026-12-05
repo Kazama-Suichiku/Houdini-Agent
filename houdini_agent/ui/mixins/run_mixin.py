@@ -62,6 +62,10 @@ class ControllerRunMixin:
             self._steer_queue.append(self._new_msg(text, attachments or self._take_attachments()))
             self.queueChanged.emit()
             return True
+        if not self._provider and self._session:
+            self.toast.emit(self.tr("请先选择模型供应商"))
+            self.openModelsSettings.emit()
+            return False
         if self._sub_kind() and self._session and not self._sub_logged_in():
             self.toast.emit(self.tr("请先登录 %s" % PROVIDER_LABELS.get(self._provider, "")))
             self._sub_dialog_provider = self._provider

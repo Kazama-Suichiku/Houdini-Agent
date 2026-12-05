@@ -49,15 +49,14 @@ User request → model → tool calls → results → more tool calls → … �
 |----------|-----------------------|-------|
 | **DeepSeek** | `deepseek-v4-flash`, `deepseek-v4-pro`, `deepseek-v4-flash-vision-exp` | Key: `DEEPSEEK_API_KEY` |
 | **OpenAI** | `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5` | Key: `OPENAI_API_KEY` |
-| **Duojie** (relay) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-sonnet-5`, `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`, `grok-4.7`, `kiro-auto` | Claude / GPT / Grok through one relay key: `DUOJIE_API_KEY` |
 | **OpenRouter** | 16 curated models: Claude Opus/Sonnet/Haiku 5.5, Fable 5.1, Opus 5, GPT-6.1 Sol, GPT-6 Astra/Luna, GPT-5.6 Sol, Gemini 4 Argon, Gemini 3.8 Flash, DeepSeek V4.1 Flash / V4 Pro, Grok 4.7, Kimi K3, MiniMax M3 | Key: `OPENROUTER_API_KEY` |
 | **ChatGPT subscription** | GPT-6.2 / 6.1 / 6 / 5.6 / 5.5 family (Codex) | Sign in with your ChatGPT account; no API key |
 | **Claude subscription** | Claude Opus / Fable / Sonnet / Haiku family | Sign in with a Claude account. Anthropic does not allow third-party products to use Claude subscriptions; the app shows this warning and the account may be refused or limited |
 | **Google Antigravity** | Gemini 4 / 3.8 / 3 models and Claude models | Sign in with a Google account |
-| **Custom** | Any | Any number of custom providers, each with a base URL, API key, OpenAI-compatible or Anthropic Messages protocol, and its own model list (context size and vision flag per model) |
+| **Custom** | Any | Any number of custom providers, each with a base URL, API key, OpenAI-compatible or Anthropic Messages protocol, and its own model list (context size and vision flag per model). The Duojie relay (Claude / GPT / Grok through one key) ships as a pre-added custom provider you can edit or delete |
 
 - **Subscriptions** run through a local [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) process that the app downloads (sha256-verified), configures and manages under `%LOCALAPPDATA%\HoudiniAgent\cpa\`. It listens on `127.0.0.1` only, with a random client key; OAuth credentials stay on the machine.
-- **Model catalog refresh** — Duojie, OpenRouter, OpenAI and DeepSeek model lists are fetched from each provider's `/v1/models` (chat models only, cached for 6 hours, refreshed silently at startup when stale, or manually from Settings › Model & Provider). Subscription model lists are synced from the local proxy. Without network or key, the bundled list is used.
+- **Model catalog refresh** — OpenRouter, OpenAI and DeepSeek model lists are fetched from each provider's `/v1/models` (chat models only, cached for 6 hours, refreshed silently at startup when stale, or manually from Settings › Model & Provider). Subscription model lists are synced from the local proxy. Without network or key, the bundled list is used.
 - API keys come from the environment variables above (each also accepts a `DCC_AI_` prefixed name) or from Settings › Model & Provider, which saves them to `config/houdini_ai.ini`.
 
 ### Vision & Images
@@ -455,7 +454,6 @@ The app checks for updates (the website's `latest.json`, then GitHub Releases) a
 ```powershell
 [Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'sk-xxx', 'User')
 [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', 'sk-xxx', 'User')
-[Environment]::SetEnvironmentVariable('DUOJIE_API_KEY', 'xxx', 'User')
 [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', 'xxx', 'User')
 [Environment]::SetEnvironmentVariable('MESHY_API_KEY', 'msy_xxx', 'User')
 ```

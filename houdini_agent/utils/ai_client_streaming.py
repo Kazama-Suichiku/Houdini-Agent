@@ -844,9 +844,8 @@ class AIClientStreamingMixin:
             if 'v4-pro' in model.lower():
                 payload['reasoning_effort'] = 'high'
 
-        # Duojie 中转：思考模式通过系统提示词中的 <think> 标签实现
-        # 经测试 thinking/reasoningEffort 参数对 Duojie API 无效（reasoning_tokens 始终为 0）
-        # 且 thinking 参数偶尔导致 403，因此不发送任何额外参数
+        # 第三方中转（自定义供应商）：思考模式通过系统提示词中的 <think> 标签实现，
+        # 不发送 thinking / reasoningEffort 等额外参数（部分中转会因此 403）
 
         # DeepSeek / OpenAI prompt caching 自动启用（保持前缀稳定即可命中）
 
@@ -1021,7 +1020,7 @@ class AIClientStreamingMixin:
                         # 完成（先发送工具调用，但不 return，等后续 usage chunk / [DONE]）
                         if finish_reason:
                             if tool_calls_buffer:
-                                # ★ 修复：检测并拆分被代理错误拼接的 arguments（如 duojie Claude 代理）
+                                # ★ 修复：检测并拆分被代理错误拼接的 arguments（如部分 Claude 中转代理）
                                 # 某些代理在流式传输时对多个工具调用使用相同 index，导致 arguments 被拼接为 {...}{...}
                                 import uuid as _uuid
                                 fixed_buffer = {}

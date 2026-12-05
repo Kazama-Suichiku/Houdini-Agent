@@ -949,7 +949,6 @@ class AIClient(AIClientContextMixin, AIClientProvidersMixin, AIClientStreamingMi
         self._api_keys: Dict[str, Optional[str]] = {
             'openai': api_key or self._read_api_key('openai'),
             'deepseek': self._read_api_key('deepseek'),
-            'duojie': self._read_api_key('duojie'),
             'openrouter': self._read_api_key('openrouter'),
             'custom': self._read_api_key('custom'),
         }

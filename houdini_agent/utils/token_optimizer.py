@@ -37,7 +37,7 @@ MODEL_PRICING: Dict[str, Dict[str, float]] = {
     'o3':                   {'input': 10.00, 'input_cache': 2.50,  'output': 40.00, 'reasoning': 40.00},
     'o3-mini':              {'input': 1.10,  'input_cache': 0.55,  'output': 4.40,  'reasoning': 4.40},
     'o4-mini':              {'input': 1.10,  'input_cache': 0.275, 'output': 4.40,  'reasoning': 4.40},
-    # ---- Claude (Duojie / OpenRouter / 订阅；OpenRouter 的 4.8 写法为 claude-opus-4.8) ----
+    # ---- Claude (自定义中转 / OpenRouter / 订阅；OpenRouter 的 4.8 写法为 claude-opus-4.8) ----
     'claude-fable-5-2':     {'input': 8.00,  'input_cache': 0.80,  'input_cache_write': 10.00, 'output': 40.00, 'reasoning': 40.00},
     'claude-fable-5-1':     {'input': 10.00, 'input_cache': 1.00,  'input_cache_write': 12.50, 'output': 50.00, 'reasoning': 50.00},
     'claude-fable-5.1':     {'input': 10.00, 'input_cache': 1.00,  'input_cache_write': 12.50, 'output': 50.00, 'reasoning': 50.00},

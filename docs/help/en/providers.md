@@ -7,7 +7,6 @@ Houdini Agent works with several model providers and with any OpenAI- or Anthrop
 
 | Provider | How to connect | Notes |
 |----------|----------------|-------|
-| Duojie | API key | One key for Claude, GPT, Grok and other models |
 | OpenRouter | API key | A curated set of Claude, GPT, Gemini, DeepSeek, Grok and other models |
 | OpenAI | API key | GPT models |
 | DeepSeek | API key | DeepSeek models, including a version that reads images |
@@ -17,7 +16,7 @@ Houdini Agent works with several model providers and with any OpenAI- or Anthrop
 
 - To enter an API key, see [Set up a model API key](help:api-keys).
 - To sign in with an account, see [Sign in with a ChatGPT, Claude or Google account](help:subscription).
-- Under **Custom providers** you can also add any compatible endpoint, including a local model server, each with several models.
+- Under **Custom providers** you can also add any compatible endpoint, including a local model server, each with several models. The Duojie relay (Claude, GPT and Grok through one key) is pre-added there; fill in its API key to use it, or edit or delete it like any other custom provider.
 
 > [!WARNING]
 > Anthropic doesn't allow third-party tools to use Claude subscriptions, so your account may be refused or restricted. Whether to use it is your decision.

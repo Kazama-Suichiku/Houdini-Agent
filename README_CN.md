@@ -49,15 +49,14 @@
 |--------|------------------|------|
 | **DeepSeek** | `deepseek-v4-flash`、`deepseek-v4-pro`、`deepseek-v4-flash-vision-exp` | Key：`DEEPSEEK_API_KEY` |
 | **OpenAI** | `gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna`、`gpt-5.5` | Key：`OPENAI_API_KEY` |
-| **Duojie**（中转） | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-sonnet-5`、`gpt-6.1-sol`、`gpt-6-sol`、`gpt-6-astra`、`grok-4.7`、`kiro-auto` | 一个中转 Key 使用 Claude / GPT / Grok：`DUOJIE_API_KEY` |
 | **OpenRouter** | 精选 16 个：Claude Opus/Sonnet/Haiku 5.5、Fable 5.1、Opus 5、GPT-6.1 Sol、GPT-6 Astra/Luna、GPT-5.6 Sol、Gemini 4 Argon、Gemini 3.8 Flash、DeepSeek V4.1 Flash / V4 Pro、Grok 4.7、Kimi K3、MiniMax M3 | Key：`OPENROUTER_API_KEY` |
 | **ChatGPT 订阅** | GPT-6.2 / 6.1 / 6 / 5.6 / 5.5 系列（Codex） | 用 ChatGPT 账号登录，无需 API Key |
 | **Claude 订阅** | Claude Opus / Fable / Sonnet / Haiku 系列 | 用 Claude 账号登录。Anthropic 不允许第三方产品使用 Claude 订阅；界面会提示这一点，账号可能被拒绝或限制 |
 | **Google 反重力** | Gemini 4 / 3.8 / 3 系列及 Claude 模型 | 用 Google 账号登录 |
-| **自定义** | 任意 | 可添加多个自定义供应商，每个包含 Base URL、API Key、OpenAI 兼容或 Anthropic Messages 协议，以及自己的模型列表（每个模型可设上下文大小和是否支持视觉） |
+| **自定义** | 任意 | 可添加多个自定义供应商，每个包含 Base URL、API Key、OpenAI 兼容或 Anthropic Messages 协议，以及自己的模型列表（每个模型可设上下文大小和是否支持视觉）。Duojie 中转（一个 Key 使用 Claude / GPT / Grok）作为预置的自定义供应商提供，可编辑或删除 |
 
 - **订阅** 通过本机 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 进程实现：程序自动下载（校验 sha256）、配置并托管在 `%LOCALAPPDATA%\HoudiniAgent\cpa\` 下。它只监听 `127.0.0.1` 并使用随机客户端 Key；OAuth 凭据只保存在本机。
-- **模型目录刷新** — Duojie、OpenRouter、OpenAI、DeepSeek 的模型列表从各自 `/v1/models` 拉取（只保留对话模型，缓存 6 小时；启动时若过期会后台静默刷新，也可在 设置 › 模型与 Provider 中手动刷新）。订阅模型列表从本机代理同步。没有网络或 Key 时使用内置清单。
+- **模型目录刷新** — OpenRouter、OpenAI、DeepSeek 的模型列表从各自 `/v1/models` 拉取（只保留对话模型，缓存 6 小时；启动时若过期会后台静默刷新，也可在 设置 › 模型与 Provider 中手动刷新）。订阅模型列表从本机代理同步。没有网络或 Key 时使用内置清单。
 - API Key 读取上表中的环境变量（每个也接受带 `DCC_AI_` 前缀的名字），或在 设置 › 模型与 Provider 中填写，保存到 `config/houdini_ai.ini`。
 
 ### 视觉与图片
@@ -454,7 +453,6 @@ Houdini-Agent/
 ```powershell
 [Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY', 'sk-xxx', 'User')
 [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', 'sk-xxx', 'User')
-[Environment]::SetEnvironmentVariable('DUOJIE_API_KEY', 'xxx', 'User')
 [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', 'xxx', 'User')
 [Environment]::SetEnvironmentVariable('MESHY_API_KEY', 'msy_xxx', 'User')
 ```

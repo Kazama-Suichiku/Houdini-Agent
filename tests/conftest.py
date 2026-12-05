@@ -18,6 +18,35 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+# QSettings("HoudiniAI", "Assistant") 在 Windows 上默认写注册表，测试会读写到用户真实在用的
+# 偏好（供应商、自定义供应商、一次性迁移标记……）。在任何被测模块 import QSettings 之前，
+# 把双字符串构造统一改成 IniFormat；路径由下面的 isolated_qsettings 夹具按用例指到临时目录。
+try:
+    from PySide6 import QtCore as _QtCore
+except ImportError:          # 无 PySide6 的环境只跑纯 Python 测试
+    _QtCore = None
+else:
+    _OrigQSettings = _QtCore.QSettings
+
+    class _IniQSettings(_OrigQSettings):
+        def __init__(self, *args, **kwargs):
+            if len(args) >= 2 and isinstance(args[0], str) and isinstance(args[1], str):
+                super().__init__(_OrigQSettings.Format.IniFormat, _OrigQSettings.Scope.UserScope, *args, **kwargs)
+            else:
+                super().__init__(*args, **kwargs)
+
+    _QtCore.QSettings = _IniQSettings
+
+
+@pytest.fixture(autouse=True)
+def isolated_qsettings(tmp_path):
+    """每个用例的 QSettings 都落在自己的临时目录（见上方 IniFormat 重定向）。"""
+    if _QtCore is not None:
+        d = tmp_path / "qsettings"
+        d.mkdir(exist_ok=True)
+        _OrigQSettings.setPath(_OrigQSettings.Format.IniFormat, _OrigQSettings.Scope.UserScope, str(d))
+    return tmp_path / "qsettings"
+
 
 @pytest.fixture(autouse=True)
 def isolated_paths(tmp_path, monkeypatch):

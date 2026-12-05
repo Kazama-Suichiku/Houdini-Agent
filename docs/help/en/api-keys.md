@@ -26,7 +26,6 @@ You can also put the key in a user environment variable. When the variable is se
 
 | Provider | Environment variable |
 |----------|----------------------|
-| Duojie | `DUOJIE_API_KEY` |
 | OpenRouter | `OPENROUTER_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |
 | DeepSeek | `DEEPSEEK_API_KEY` |
@@ -50,6 +49,8 @@ Any OpenAI- or Anthropic-compatible endpoint, such as a local model server or an
 5. Click **Save**, then click **Use** in the list.
 
 To change or remove it, click **Edit** on that provider; **Delete** is at the bottom of the editor.
+
+The list starts with **Duojie**, a relay that serves Claude, GPT and Grok through one key. Click **Edit**, paste your Duojie key into **API Key**, save, then click **Use**. Delete it if you don't need it; it won't come back.
 
 > [!IMPORTANT]
 > The model must support function calling, or the agent can't work in the scene. Choosing the wrong **API format** for a custom provider also stops the model from calling tools.

@@ -891,7 +891,7 @@ class AIClientAgentMixin:
             self._ensure_tool_call_ids(round_tool_calls)
 
             # ★ 防御性修复：确保每个 tool_call 的 arguments 是合法 JSON
-            # 某些代理（如 duojie）可能产生拼接的无效 JSON，存入历史后会导致下一轮 API 400 错误
+            # 某些中转代理可能产生拼接的无效 JSON，存入历史后会导致下一轮 API 400 错误
             for _tc in round_tool_calls:
                 _args_str = _tc.get('function', {}).get('arguments', '{}')
                 try:
@@ -924,7 +924,6 @@ class AIClientAgentMixin:
             # Claude/Anthropic 兼容代理拒绝 content="" + tool_calls 共存
             assistant_msg['content'] = round_content or None
             # reasoning_content 仅在回传消息时对 DeepSeek 有效
-            # Duojie 的 reasoning_content 无需在后续请求中回传
             if self.is_reasoning_model(model) and provider == 'deepseek':
                 assistant_msg['reasoning_content'] = round_thinking or ''
             if round_thinking_blocks:
@@ -1811,7 +1810,7 @@ class AIClientAgentMixin:
 
             # 添加助手消息（使用清理后的内容，但不要重复添加到full_content）
             json_assistant_msg = {'role': 'assistant', 'content': cleaned_content}
-            # reasoning_content 仅在回传时对 DeepSeek 有效（Duojie 无需回传）
+            # reasoning_content 仅在回传时对 DeepSeek 有效
             if self.is_reasoning_model(model) and provider == 'deepseek':
                 json_assistant_msg['reasoning_content'] = ''
             working_messages.append(json_assistant_msg)

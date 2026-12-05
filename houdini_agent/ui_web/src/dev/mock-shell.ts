@@ -104,7 +104,7 @@ function startRun() {
 
 const PROVIDERS: Record<string, { label: string; models: string[]; sub?: boolean }> = {
   claude_sub: { label: "Claude 订阅", models: ["claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5"], sub: true },
-  duojie: { label: "Duojie", models: ["claude-opus-5-5", "gpt-5.2", "gemini-3-pro"] },
+  openrouter: { label: "OpenRouter", models: ["anthropic/claude-opus-5.5", "openai/gpt-6.1-sol", "google/gemini-4-argon"] },
   deepseek: { label: "DeepSeek", models: ["deepseek-chat", "deepseek-reasoner"] },
   codex: { label: "ChatGPT 订阅", models: ["gpt-5.2-codex", "gpt-5.2"], sub: true },
 };

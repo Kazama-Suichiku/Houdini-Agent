@@ -11,7 +11,7 @@
   经 ``is_chat_model`` 过滤掉图片生成 / 语音 / 嵌入等非对话模型与不支持的 GLM 系后，
   连同元数据（context / vision）写入 ``<config>/model_catalog.json``，TTL 6 小时。
   任何失败（缺 key、网络异常、非 200、JSON 坏、data 为空）都静默返回 ``None``，绝不抛异常。
-- **merge 策略**（duojie / openai / deepseek）：缓存里有 live 清单时，
+- **merge 策略**（openai / deepseek）：缓存里有 live 清单时，
   存活的静态项保持原顺序在前，新发现的模型按字母序追加，已下线的静态项被剔除；
   无缓存或拉取失败则原样回退静态表。
 - **enrich 策略**（openrouter）：始终返回人工挑选的静态顺序（455 条 live 不直接铺开），
@@ -43,11 +43,6 @@ MODEL_CATALOG_TTL_SECONDS = 6 * 3600
 # ------------------------------------------------------------------ 静态表（从 controller.py / header.py 搬运并更新）
 
 STATIC_MODELS: Dict[str, List[str]] = {
-    # 2026-11 对齐 /v1/models 实测：kimi-k3 / deepseek-v4-pro / deepseek-v4.1-flash 已下线；
-    # 新增 kiro-auto（新模型一律追加在人工清单末尾，保留原有顺序）
-    "duojie": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5",
-               "gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra",
-               "grok-4.7", "kiro-auto"],
     # OpenRouter 必须保留人工精挑的顺序，不能直接铺 455 条 live 数据
     "openrouter": ["anthropic/claude-opus-5.5", "anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5",
                    "anthropic/claude-fable-5.1", "anthropic/claude-opus-5",
@@ -78,7 +73,7 @@ STATIC_MODELS: Dict[str, List[str]] = {
 # 两份现有上下文表（controller.CONTEXT_LIMITS / header._model_context_limits）的并集；
 # 同一模型取值不一致时以 controller.py 为准（实测两表一致）
 STATIC_CONTEXT: Dict[str, int] = {
-    # Duojie（中转；Claude 走 200K 保守值）
+    # 中转常用裸 id（Claude 走 200K 保守值；自定义供应商的模型以其自身 context 为准）
     "claude-opus-5-5": 200000, "claude-sonnet-5-5": 200000, "claude-sonnet-5": 200000,
     "gpt-6.1-sol": 1000000, "gpt-6-sol": 1000000, "gpt-6-astra": 1000000,
     "kimi-k3": 1048576, "grok-4.7": 500000,
@@ -95,7 +90,7 @@ STATIC_CONTEXT: Dict[str, int] = {
     "deepseek/deepseek-v4-pro": 1048576,
     "x-ai/grok-4.7": 500000, "moonshotai/kimi-k3": 1048576,
     "minimax/minimax-m3": 1048576,
-    # DeepSeek 直连（deepseek-v4-pro 也在 Duojie 上）
+    # DeepSeek 直连
     "deepseek-v4-flash": 1048576, "deepseek-v4-pro": 1048576, "deepseek-v4-flash-vision-exp": 1048576,
     # 2026-11 新增目录条目
     "kiro-auto": 200000,  # Claude 系路由模型，沿用其它 Claude 条目的保守 200K 约定
@@ -105,7 +100,7 @@ STATIC_CONTEXT: Dict[str, int] = {
 
 # 现有 VISION_MODELS + 新增 kiro-auto
 STATIC_VISION: Set[str] = {
-    # Duojie
+    # 中转常用裸 id
     "claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5",
     "gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra",
     "kimi-k3", "grok-4.7", "deepseek-v4.1-flash", "kiro-auto",
@@ -137,20 +132,20 @@ STATIC_FEATURES: Dict[str, Dict[str, bool]] = {
     "gpt-5.6-terra":                dict(_FEAT_VIS),
     "gpt-5.6-luna":                 dict(_FEAT_VIS),
     "gpt-5.5":                      dict(_FEAT_VIS),
-    # Duojie - Claude
+    # Claude（裸 id）
     "claude-opus-5-5":              dict(_FEAT_VIS),
     "claude-sonnet-5-5":            dict(_FEAT_VIS),
     "claude-sonnet-5":              dict(_FEAT_VIS),
-    # Duojie - GPT
+    # GPT（裸 id）
     "gpt-6.1-sol":                  dict(_FEAT_VIS),
     "gpt-6-sol":                    dict(_FEAT_VIS),
     "gpt-6-astra":                  dict(_FEAT_VIS),
-    # Duojie - Kimi / Grok
+    # Kimi / Grok
     "kimi-k3":                      dict(_FEAT_VIS),
     "grok-4.7":                     dict(_FEAT_VIS),
-    # Duojie - Kiro（Claude 系路由）
+    # Kiro（Claude 系路由）
     "kiro-auto":                    dict(_FEAT_VIS),
-    # Duojie - DeepSeek
+    # DeepSeek（裸 id）
     "deepseek-v4.1-flash":          dict(_FEAT_VIS),
     # OpenRouter 模型
     "anthropic/claude-opus-5.5":           dict(_FEAT_VIS),
@@ -174,12 +169,6 @@ STATIC_FEATURES: Dict[str, Dict[str, bool]] = {
 # ------------------------------------------------------------------ provider 源注册表（可做网络拉取的 provider）
 
 PROVIDER_SOURCES: Dict[str, Dict[str, Any]] = {
-    "duojie": {
-        "models_url": "https://api.duojie.games/v1/models",
-        "key_provider": "duojie",
-        "policy": "merge",
-        "auth_required": True,
-    },
     "openrouter": {
         "models_url": "https://openrouter.ai/api/v1/models",
         "key_provider": "openrouter",
@@ -199,6 +188,28 @@ PROVIDER_SOURCES: Dict[str, Dict[str, Any]] = {
         "auth_required": True,
     },
     # codex / claude_sub（订阅侧由 subscription 模块单独刷新）与 custom 不做网络拉取，故不在注册表内
+}
+
+# ------------------------------------------------------------------ 预置的第三方（自定义）供应商
+
+# Duojie 中转：首次运行时作为一条普通的自定义供应商写入（可编辑 / 删除），不是内置渠道，
+# 也不会被默认选中。字段与「设置 › 模型与供应商 › 添加供应商」保存的条目完全一致。
+DUOJIE_PRESET: Dict[str, Any] = {
+    "id": "duojie",
+    "name": "Duojie",
+    "base_url": "https://api.duojie.games/v1",
+    "api_key": "",
+    "anthropic": False,
+    "models": [
+        {"name": "claude-opus-5-5", "context": 200000, "vision": True},
+        {"name": "claude-sonnet-5-5", "context": 200000, "vision": True},
+        {"name": "claude-sonnet-5", "context": 200000, "vision": True},
+        {"name": "gpt-6.1-sol", "context": 1000000, "vision": True},
+        {"name": "gpt-6-sol", "context": 1000000, "vision": True},
+        {"name": "gpt-6-astra", "context": 1000000, "vision": True},
+        {"name": "grok-4.7", "context": 500000, "vision": True},
+        {"name": "kiro-auto", "context": 200000, "vision": True},
+    ],
 }
 
 # ------------------------------------------------------------------ 过滤规则
@@ -258,13 +269,11 @@ def is_chat_model(model_id: str, supported_endpoint_types: Optional[List[str]] =
 # ------------------------------------------------------------------ key 解析（纯函数，测试可 monkeypatch 环境变量）
 
 _ENV_KEY_VARS: Dict[str, List[str]] = {
-    "duojie": ["DUOJIE_API_KEY", "DCC_AI_DUOJIE_API_KEY"],
     "openai": ["OPENAI_API_KEY"],
     "deepseek": ["DEEPSEEK_API_KEY"],
     "openrouter": ["OPENROUTER_API_KEY"],
 }
 _INI_KEY_FIELDS: Dict[str, str] = {
-    "duojie": "duojie_api_key",
     "openai": "openai_api_key",
     "deepseek": "deepseek_api_key",
     "openrouter": "openrouter_api_key",

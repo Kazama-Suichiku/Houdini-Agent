@@ -26,7 +26,6 @@ Key 只保存在这台电脑上，只用于调用该供应商的接口。
 
 | 供应商 | 环境变量 |
 |--------|----------|
-| Duojie | `DUOJIE_API_KEY` |
 | OpenRouter | `OPENROUTER_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |
 | DeepSeek | `DEEPSEEK_API_KEY` |
@@ -50,6 +49,8 @@ Key 只保存在这台电脑上，只用于调用该供应商的接口。
 5. 点「保存」，再在列表里点「使用」。
 
 要修改或删除，点该供应商的「编辑」，「删除」在编辑页底部。
+
+列表里预置了 **Duojie**：一个 Key 使用 Claude、GPT、Grok 的中转。点「编辑」，把 Duojie 的 Key 粘贴到「API Key」，保存后点「使用」。不需要的话直接删除，之后不会再自动加回来。
 
 > [!IMPORTANT]
 > 模型必须支持函数调用（Function Calling），否则 Agent 无法操作场景。自定义供应商选错「API 格式」也会导致模型不调用工具。

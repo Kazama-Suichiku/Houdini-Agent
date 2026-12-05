@@ -11,13 +11,7 @@ class AIClientProvidersMixin:
 
     OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
     DEEPSEEK_API_URL = "https://api.deepseek.com/v1/chat/completions"
-    DUOJIE_API_URL = "https://api.duojie.games/v1/chat/completions"  # Duojie 中转站（OpenAI 协议）
-    DUOJIE_ANTHROPIC_API_URL = "https://api.duojie.games/v1/messages"  # Duojie 中转站（Anthropic 协议）
     OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"  # OpenRouter（OpenAI 兼容）
-
-    # 使用 Anthropic 协议的 Duojie 模型
-    # Duojie 统一走 OpenAI 协议，此集合留空（协议适配层仍供 Custom provider 使用）
-    _DUOJIE_ANTHROPIC_MODELS = frozenset()
 
     # ChatGPT 订阅（codex）推理设置：由 UI 在每轮开始前写入（set_reasoning）
     _REASONING_EFFORT: str = ''
@@ -35,7 +29,6 @@ class AIClientProvidersMixin:
         env_map = {
             'openai': ['OPENAI_API_KEY', 'DCC_AI_OPENAI_API_KEY'],
             'deepseek': ['DEEPSEEK_API_KEY', 'DCC_AI_DEEPSEEK_API_KEY'],
-            'duojie': ['DUOJIE_API_KEY', 'DCC_AI_DUOJIE_API_KEY'],
             'openrouter': ['OPENROUTER_API_KEY', 'DCC_AI_OPENROUTER_API_KEY'],
             'custom': ['CUSTOM_API_KEY', 'DCC_AI_CUSTOM_API_KEY'],
         }
@@ -47,7 +40,6 @@ class AIClientProvidersMixin:
         if cfg:
             key_map = {
                 'openai': 'openai_api_key', 'deepseek': 'deepseek_api_key',
-                'duojie': 'duojie_api_key',
                 'openrouter': 'openrouter_api_key',
                 'custom': 'custom_api_key',
             }
@@ -100,9 +92,7 @@ class AIClientProvidersMixin:
 
     def _is_anthropic_protocol(self, provider: str, model: str) -> bool:
         """判断是否应使用 Anthropic Messages 协议（而非 OpenAI 协议）"""
-        if provider == 'custom':
-            return bool(self._CUSTOM_ANTHROPIC_PROTOCOL)
-        return provider == 'duojie' and model.lower() in self._DUOJIE_ANTHROPIC_MODELS
+        return provider == 'custom' and bool(self._CUSTOM_ANTHROPIC_PROTOCOL)
 
     @staticmethod
     def _build_image_block(img_b64: str, img_mt: str, use_anthropic: bool) -> dict:
@@ -139,10 +129,6 @@ class AIClientProvidersMixin:
         provider = (provider or 'openai').lower()
         if provider == 'deepseek':
             return self.DEEPSEEK_API_URL
-        elif provider == 'duojie':
-            if model and self._is_anthropic_protocol(provider, model):
-                return self.DUOJIE_ANTHROPIC_API_URL
-            return self.DUOJIE_API_URL
         elif provider == 'openrouter':
             return self.OPENROUTER_API_URL
         elif self._sub_kind(provider):
@@ -160,7 +146,7 @@ class AIClientProvidersMixin:
     def _get_vendor_name(self, provider: str) -> str:
         names = {
             'openai': 'OpenAI', 'deepseek': 'DeepSeek',
-            'duojie': 'Duojie', 'openrouter': 'OpenRouter',
+            'openrouter': 'OpenRouter',
             'codex': 'ChatGPT 订阅', 'claude_sub': 'Claude 订阅', 'antigravity': 'Google 反重力',
             'custom': 'Custom',
         }
@@ -221,7 +207,7 @@ class AIClientProvidersMixin:
 
         仅限明确通过 reasoning_content 字段返回推理的模型：
         DeepSeek V4 (flash/pro), DeepSeek-R1/Reasoner
-        注：Duojie 模型思考模式通过系统提示词 <think> 标签实现，不依赖 API 参数
+        注：其它中转模型的思考模式通过系统提示词 <think> 标签实现，不依赖 API 参数
         """
         m = model.lower()
         return (
@@ -237,7 +223,7 @@ class AIClientProvidersMixin:
         - OpenAI / CPA / Codex: prompt_tokens（含缓存） + prompt_tokens_details.cached_tokens
         - DeepSeek: prompt_tokens（含缓存） + prompt_cache_hit_tokens + prompt_cache_miss_tokens
         - Anthropic 原生: input_tokens（仅未命中且未写入部分！）+ cache_read_input_tokens + cache_creation_input_tokens
-        - Factory/Duojie 代理: claude_cache_creation_*_tokens, input_tokens_details 内嵌
+        - Factory 等中转代理: claude_cache_creation_*_tokens, input_tokens_details 内嵌
         """
         if not usage or not isinstance(usage, dict):
             return {}

@@ -119,6 +119,7 @@ class Controller(
     openSkillsDialog = Signal()
     openMemoryDialog = Signal()
     openSettingsDialog = Signal()         # request the unified settings window
+    openModelsSettings = Signal()         # 设置窗口直接打开「模型与供应商」页（还没选供应商时发送）
     modelsChanged = Signal()              # 模型目录已更新（MODEL_MAP 被后台刷新改写）
     modelsRefreshingChanged = Signal()    # 刷新开始/结束
     imageModelChanged = Signal()          # 默认生图模型或 Codex 生图模型目录变化
@@ -177,8 +178,9 @@ class Controller(
             setattr(self, _n, _srt.RoutedSignal(self))
         self._fg_rt = self._new_rt(None)
         self._model = model
-        self._provider = "duojie"
-        self._model_name = MODEL_MAP["duojie"][0]
+        # 默认不选任何供应商：用户在模型菜单 / 设置里选定后才有（见 _load_prefs）
+        self._provider = ""
+        self._model_name = ""
         # 自定义供应商列表（每个含 name/base_url/api_key/anthropic/models[]，
         # 每个模型带 name/context/vision）。激活键形如 "custom:<id>"。
         self._custom_providers = []
@@ -281,9 +283,9 @@ class Controller(
             p = self._custom_provider(self._provider)
             names = self._provider_model_names(self._provider)
             if p is None or not names:
-                # 该自定义供应商已被删除/无模型：回退到内置默认
-                self._provider = "duojie"
-                self._model_name = MODEL_MAP["duojie"][0]
+                # 该自定义供应商已被删除/无模型：回到未选择
+                self._provider = ""
+                self._model_name = ""
             elif self._model_name not in names:
                 self._model_name = names[0]
 

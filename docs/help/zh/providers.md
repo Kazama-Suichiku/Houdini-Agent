@@ -7,7 +7,6 @@ Houdini Agent 支持多家模型供应商，也可以接入任何 OpenAI 或 Ant
 
 | 供应商 | 接入方式 | 说明 |
 |--------|----------|------|
-| Duojie | API Key | 一个 Key 使用 Claude、GPT、Grok 等多家模型 |
 | OpenRouter | API Key | 精选的 Claude、GPT、Gemini、DeepSeek、Grok 等模型 |
 | OpenAI | API Key | GPT 系列 |
 | DeepSeek | API Key | DeepSeek 系列，含支持图片的版本 |
@@ -17,7 +16,7 @@ Houdini Agent 支持多家模型供应商，也可以接入任何 OpenAI 或 Ant
 
 - API Key 的填法见 [如何配置模型 API Key](help:api-keys)。
 - 账号登录见 [用 ChatGPT、Claude 或 Google 账号登录](help:subscription)。
-- 还可以在「自定义供应商」里添加任意兼容接口（包括本地模型服务），每个可以配多个模型。
+- 还可以在「自定义供应商」里添加任意兼容接口（包括本地模型服务），每个可以配多个模型。那里已预置 Duojie 中转（一个 Key 使用 Claude、GPT、Grok），点「编辑」填入它的 API Key 即可使用，也可以像其它自定义供应商一样修改或删除。
 
 > [!WARNING]
 > Anthropic 不允许第三方工具使用 Claude 订阅，账号可能被拒绝或限制，是否使用请自行决定。

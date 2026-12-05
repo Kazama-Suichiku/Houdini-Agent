@@ -33,6 +33,7 @@ export function DialogsHost() {
 
   /* ---- Controller 信号 ---- */
   useSignal("openSettingsDialog", () => openSettings("general"));
+  useSignal("openModelsSettings", () => openSettings("models"));
   useSignal("openSkillsDialog", () => openSettings("skills"));
   useSignal("openMemoryDialog", () => openSettings("memory"));
   useSignal("openSubscriptionDialog", () => show("subscription"));
