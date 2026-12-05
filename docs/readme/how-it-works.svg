@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8B949E"/></marker></defs>
+<rect x="10" y="140" width="120" height="60" rx="30" fill="none" stroke="#8B949E" stroke-width="1.5"/>
+<text x="70" y="176" text-anchor="middle" font-size="17" font-weight="600" fill="#8B949E">你</text>
+<line x1="132" y1="170" x2="268" y2="170" stroke="#8B949E" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="200" y="160" text-anchor="middle" font-size="13" fill="#8B949E">描述任务</text>
+<rect x="270" y="80" width="210" height="180" rx="14" fill="#E85D3A"/>
+<text x="375" y="166" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">Houdini Agent</text>
+<text x="375" y="192" text-anchor="middle" font-size="14" fill="#fff" fill-opacity="0.9">桌面程序</text>
+<path d="M482 98 C 540 98, 540 50, 572 50 L 640 50" fill="none" stroke="#8B949E" stroke-width="1.5" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="606" y="42" text-anchor="middle" font-size="12.5" fill="#8B949E">工具调用</text>
+<rect x="642" y="17" width="268" height="66" rx="10" fill="none" stroke="#E85D3A" stroke-width="1.5"/>
+<text x="658" y="46" font-size="16" font-weight="600" fill="#E85D3A">AI 模型</text>
+<text x="658" y="68" font-size="13" fill="#8B949E">Claude · GPT · Gemini · DeepSeek</text>
+<path d="M482 146 C 540 146, 540 130, 572 130 L 640 130" fill="none" stroke="#8B949E" stroke-width="1.5" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="606" y="122" text-anchor="middle" font-size="12.5" fill="#8B949E">本机 Bridge</text>
+<rect x="642" y="97" width="268" height="66" rx="10" fill="none" stroke="#E85D3A" stroke-width="1.5"/>
+<text x="658" y="126" font-size="16" font-weight="600" fill="#E85D3A">Houdini 19.5+</text>
+<text x="658" y="148" font-size="13" fill="#8B949E">可同时连接多个</text>
+<path d="M482 194 C 540 194, 540 210, 572 210 L 640 210" fill="none" stroke="#8B949E" stroke-width="1.5" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="606" y="202" text-anchor="middle" font-size="12.5" fill="#8B949E">插件</text>
+<rect x="642" y="177" width="268" height="66" rx="10" fill="none" stroke="#E85D3A" stroke-width="1.5"/>
+<text x="658" y="206" font-size="16" font-weight="600" fill="#E85D3A">Unreal 编辑器 5.5+</text>
+<text x="658" y="228" font-size="13" fill="#8B949E">通过 UE 插件</text>
+<path d="M482 242 C 540 242, 540 290, 572 290 L 640 290" fill="none" stroke="#8B949E" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="606" y="282" text-anchor="middle" font-size="12.5" fill="#8B949E">资产</text>
+<rect x="642" y="257" width="268" height="66" rx="10" fill="none" stroke="#E85D3A" stroke-width="1.5"/>
+<text x="658" y="286" font-size="16" font-weight="600" fill="#E85D3A">Meshy AI</text>
+<text x="658" y="308" font-size="13" fill="#8B949E">生成 3D 资产</text>
+</svg>
