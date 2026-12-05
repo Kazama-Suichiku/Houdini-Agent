@@ -58,7 +58,7 @@ TOOLS = [
              **_META_PROPS),
         ["post_id", "title", "summary"]),
     _fn("community_my_posts",
-        "列出用户自己在 Houdini Agent 社区发布的作品（含审核中 / 被驳回的）：id、标题、状态、点赞、下载、反馈、链接。"
+        "列出用户自己在 Houdini Agent 社区发布的作品：id、标题、状态、点赞、下载、反馈、链接。"
         "需要用户已登录社区账号（设置 → 社区账号）。"),
 ]
 READONLY = {"community_my_posts"}
@@ -113,7 +113,7 @@ def _prepare(ctx, kw, mode):
                "告诉用户在卡片上确认即可。" % ("更新" if mode == "update" else "发布", text and (text + " ") or ""))
 
 
-_STATUS = {"pending": "审核中", "published": "已公开", "rejected": "被驳回", "removed": "已下架"}
+_STATUS = {"published": "已公开", "removed": "已下架"}
 
 
 def _my_posts(ctx, kw):

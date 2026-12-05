@@ -20,6 +20,7 @@ from PySide6.QtCore import Slot
 from houdini_agent.community import bundle as _bundle
 from houdini_agent.community import client as _client
 from houdini_agent.community import publish as _publish
+from houdini_agent.community import preview_server as _preview_server
 
 # cid -> 卡片登记（模块级：会话恢复时 sessions_mixin._sanitize_rows 据此判断卡片是否还活着）
 CARDS = {}
@@ -186,6 +187,16 @@ class ControllerCommunityMixin:
         self._community_patch(cid, state="cancelled")
         self._community_finish(entry, {"state": "cancelled",
                                        "text": _publish.outcome_text(entry["prep"], cancelled=True)})
+
+    @Slot(str, result=str)
+    def communityPreviewUrl(self, url):
+        """发布卡 iframe 用的预览地址：草稿 file:// 地址换成本机预览服务器的 http 地址
+        （sandbox iframe 里 file:// 页面引用的本地图片会被拦掉）。"""
+        try:
+            return _preview_server.http_url(url)
+        except Exception as e:
+            print("[community] preview server failed:", e)
+            return str(url or "")
 
     @Slot(str)
     def communityPreview(self, url):

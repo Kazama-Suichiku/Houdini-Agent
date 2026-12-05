@@ -34,11 +34,21 @@ def _qwebchannel_js():
     return ""
 
 
+def _is_preview_url(url):
+    if url.scheme() != "http" or url.host() != "127.0.0.1":
+        return False
+    from houdini_agent.community import preview_server
+    return url.port() == preview_server.port()
+
+
 class _Page(QWebEnginePage):
     """外链在系统浏览器打开；页面内只允许本地内容导航。"""
 
     def acceptNavigationRequest(self, url, nav_type, is_main_frame):
         scheme = url.scheme()
+        if not is_main_frame and _is_preview_url(url):
+            # 社区发布卡的预览 iframe（本机预览服务器），在卡片里显示
+            return True
         if scheme in ("http", "https", "mailto") and not os.environ.get("HAGENT_WEB_DEV"):
             QDesktopServices.openUrl(url)
             return False
@@ -93,7 +103,8 @@ def create_view(parent=None, controller=None, model=None, window_host=None,
     if transparent:
         page.setBackgroundColor(QColor(0, 0, 0, 0))
     s = page.settings()
-    for attr in ("LocalContentCanAccessFileUrls", "JavascriptCanAccessClipboard",
+    # LocalContentCanAccessRemoteUrls：社区发布卡的预览 iframe 要加载本机预览服务器（http://127.0.0.1）
+    for attr in ("LocalContentCanAccessFileUrls", "LocalContentCanAccessRemoteUrls", "JavascriptCanAccessClipboard",
                  "JavascriptCanPaste", "FullScreenSupportEnabled"):
         try:
             s.setAttribute(getattr(QWebEngineSettings, attr), True)

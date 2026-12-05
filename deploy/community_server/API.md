@@ -43,7 +43,7 @@ X-Content-Type-Options: nosniff
   token 30 天有效，每次使用顺延。
 - 网页登录后把 token 存 `localStorage["ha_community_token"]`。App 存在用户数据目录的配置里。
 - 没有单独的注册：第一次用某个邮箱或 GitHub 登录就建好账号，登录接口返回 `created: true`，页面据此显示"账号已创建"并引导改昵称。
-- 用户：`{id, name, avatar, github, created_at, is_admin, banned, approved_posts}`；本人（`/me`、登录返回）另有 `email`、`avatar_custom`。`name` 默认取邮箱 @ 前部分或 GitHub 登录名，可改。
+- 用户：`{id, name, avatar, github, created_at, is_admin, banned}`；本人（`/me`、登录返回）另有 `email`、`avatar_custom`。`name` 默认取邮箱 @ 前部分或 GitHub 登录名，可改。
 - 头像存在本站：`avatar` 是 `/api/community/avatars/<uid>?v=<内容哈希>`（相对地址，App 里补上站点地址），没有头像时为空串（显示昵称首字）。
   用 GitHub 登录 / 绑定 GitHub 时，没自己传过头像就拷一份 GitHub 头像（GitHub 的头像地址在国内经常打不开）；自己传的头像优先。
 
@@ -93,14 +93,12 @@ GitHub：`HA_GITHUB_CLIENT_ID / HA_GITHUB_CLIENT_SECRET`；没配置时 `/auth/g
   "cover": "/c/k3x9a2/cover.png", // 作品包里的封面（可选）
   "files": [{"name": "stone_wall.hda", "size": 182344, "downloads": 12}],
   "author": {"id": 3, "name": "kazama", "avatar": "..."},
-  "status": "published",          // pending | published | rejected | removed
+  "status": "published",          // published | removed
   "likes": 41, "liked": false,    // liked：当前登录用户是否点过
   "comments": 7,
   "works": 9, "not_works": 1,     // "能用 / 不能用"反馈数
   "my_feedback": null,            // true | false | null
   "downloads": 120,               // 所有文件下载次数之和
-  "reject_reason": "...",         // 仅被驳回时，作者 / 管理员可见
-  "preview_url": "...",           // 仅未公开时，作者 / 管理员可见
   "created_at": 1765000000, "updated_at": 1765000000
 }
 ```
@@ -124,16 +122,16 @@ files/*                  可选：可下载的工程文件（.hip/.hiplc/.hda/.o
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/community/posts?app=&tag=&q=&sort=new\|top\|works&page=1&per=24&author=<uid>` | 列表（只返回 published；作者本人查 `author=me` 可看到自己的 pending / rejected）→ `{items:[作品], total, page, per}` |
+| GET | `/api/community/posts?app=&tag=&q=&sort=new\|top\|works&page=1&per=24&author=<uid>` | 列表（只返回 published；`author=me` 查自己的作品）→ `{items:[作品], total, page, per}` |
 | GET | `/api/community/posts/<id>` | 详情（非 published 只有作者和管理员能看） |
-| POST | `/api/community/posts` | 发布（需登录，被封禁的用户 403）→ `{post}`。用户还没有被审核通过的作品时 `status=pending`，否则直接 `published` |
+| POST | `/api/community/posts` | 发布（需登录，被封禁的用户 403）→ `{post}`，发布后直接公开（`status=published`），不需要审核 |
 | PUT | `/api/community/posts/<id>` | 作者更新：同样的 multipart，`bundle` 可省（只改 meta）；更新内容时作品包整体替换，下载计数按文件名保留 |
 | DELETE | `/api/community/posts/<id>` | 作者或管理员删除（状态改 removed，文件删除） |
 | POST | `/api/community/posts/<id>/like` | 切换点赞 → `{liked, likes}` |
 | POST | `/api/community/posts/<id>/feedback` | `{works: true\|false\|null}`（null 撤销）→ `{works, not_works, my_feedback}` |
 | GET | `/api/community/posts/<id>/files/<name>` | 下载：计数（同 IP 同文件 1 小时内只计 1 次）后返回文件，`Content-Disposition: attachment` |
 | POST | `/api/community/posts/<id>/report` | `{reason}`（需登录，每人每作品 1 次）→ `{ok}` |
-| GET | `/c/<id>/<path>` | 作品内容文件（published 才公开）。未公开的作品，作者 / 管理员拿到的作品 JSON 里有 `preview_url`（`/c/<id>/@pv/<签名>/index.html`，只对这一篇有效、几小时过期，登录 token 不进作品页地址）；带 `?t=<token>` 访问会 302 到这个地址 |
+| GET | `/c/<id>/<path>` | 作品内容文件（只提供 published 的作品，其余 404） |
 
 ### 评论
 
@@ -152,9 +150,7 @@ files/*                  可选：可下载的工程文件（.hip/.hiplc/.hda/.o
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/community/admin/queue` | 待审核作品 + 未处理举报 → `{pending:[作品], reports:[{id, kind:"post"\|"comment", target, reason, reporter, created_at}]}` |
-| POST | `/api/community/admin/posts/<id>/approve` | 通过（作者 `approved_posts+1`，以后直接发布）|
-| POST | `/api/community/admin/posts/<id>/reject` | `{reason}` 驳回 |
+| GET | `/api/community/admin/queue` | 未处理举报 → `{reports:[{id, kind:"post"\|"comment", target, reason, reporter, created_at}]}` |
 | POST | `/api/community/admin/posts/<id>/remove` | 下架已发布作品 |
 | POST | `/api/community/admin/comments/<cid>/remove` | 删除评论 |
 | POST | `/api/community/admin/reports/<rid>/dismiss` | 忽略举报 |

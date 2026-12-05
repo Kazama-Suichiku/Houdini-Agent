@@ -213,7 +213,6 @@ def outcome_text(prep: Dict[str, Any], res: Optional[Dict[str, Any]] = None, err
         return "%s「%s」失败：%s" % (verb, title, error)
     post = (res or {}).get("post") or {}
     status = post.get("status") or ""
-    st = {"pending": "等待管理员审核（作者第一次发布需要审核，通过后公开）",
-          "published": "已公开", "rejected": "被驳回", "removed": "已下架"}.get(status, status or "未知")
+    st = {"published": "已公开", "removed": "已下架"}.get(status, status or "未知")
     return "已%s「%s」到 Houdini Agent 社区：%s\n状态：%s\n作品 id：%s" % (
         verb, title, (res or {}).get("url", ""), st, post.get("id", ""))

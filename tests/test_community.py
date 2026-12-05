@@ -307,7 +307,7 @@ def test_confirm_uploads_multipart(http, monkeypatch):
     monkeypatch.setattr(publish, "agent_version", lambda: "3.0.4")
     make_draft()
     client.store_login("tok123", {"id": 3, "name": "kazama"})
-    post = {"id": "k3x9a2b1", "status": "pending", "title": "石墙生成器"}
+    post = {"id": "k3x9a2b1", "status": "published", "title": "石墙生成器"}
     fake = http({("POST", "/posts"): Resp(200, {"post": post})})
     prep = publish.prepare(Ctx(), {"draft": "stone-wall", "title": "石墙生成器", "summary": "沿曲线生成石墙",
                                    "tags": ["hda"]})
@@ -331,7 +331,7 @@ def test_confirm_uploads_multipart(http, monkeypatch):
     assert seen[-1] == ("上传", 100)
     assert not list(bundle.work_dir().glob("*.zip"))       # 临时包已删除
     text = publish.outcome_text(prep, res)
-    assert "k3x9a2b1" in text and "审核" in text
+    assert "k3x9a2b1" in text and "已公开" in text
 
 
 def test_update_meta_only_has_no_bundle(http):
@@ -407,10 +407,10 @@ def test_my_posts_tool(http):
     assert not ct.handle(None, "community_my_posts", {})["success"]
     client.store_login("tok", {})
     fake = http({("GET", "/posts"): Resp(200, {"items": [
-        {"id": "k3x9a2b1", "title": "石墙", "status": "pending", "likes": 2, "downloads": 5, "works": 1, "not_works": 0,
+        {"id": "k3x9a2b1", "title": "石墙", "status": "published", "likes": 2, "downloads": 5, "works": 1, "not_works": 0,
          "updated_at": 1765000000}], "total": 1})})
     r = ct.handle(None, "community_my_posts", {})
-    assert r["success"] and "k3x9a2b1" in r["result"] and "审核中" in r["result"]
+    assert r["success"] and "k3x9a2b1" in r["result"] and "已公开" in r["result"]
     assert fake.calls[0]["params"]["author"] == "me"
 
 
@@ -493,7 +493,7 @@ def test_card_cancel_and_late_result_goes_to_feedback(http, monkeypatch):
 
     # Agent 被停止：工具先返回，用户之后点发布 → 结果作为新消息
     client.store_login("tok", {})
-    http({("POST", "/posts"): Resp(200, {"post": {"id": "zz", "status": "pending"}})})
+    http({("POST", "/posts"): Resp(200, {"post": {"id": "zz", "status": "published"}})})
     ctl2 = _fake_controller()
     ctl2.stop = True
     r = ct.handle(ctl2, "community_prepare_publish", {"draft": "stone-wall", "title": "石墙", "summary": "s"})
@@ -505,7 +505,7 @@ def test_card_cancel_and_late_result_goes_to_feedback(http, monkeypatch):
         if ctl2.feedback:
             break
         time.sleep(0.02)
-    assert ctl2.feedback and "zz" in ctl2.feedback[0] and "审核" in ctl2.feedback[0]
+    assert ctl2.feedback and "zz" in ctl2.feedback[0] and "已公开" in ctl2.feedback[0]
 
 
 def test_card_publish_needs_login(no_network):

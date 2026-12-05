@@ -12,7 +12,7 @@ metadata:
 A post is an introduction page (HTML written by you, with images, video, small scripts) plus downloadable
 project files. People browse, like, comment and report "works / does not work". Publishing is public, so
 the user always confirms: you prepare a draft, `community_prepare_publish` shows a confirmation card with a
-live preview, and nothing is uploaded until the user clicks 发布 on it. A first post waits for moderator review.
+live preview, and nothing is uploaded until the user clicks 发布 on it. It goes public as soon as it is uploaded.
 
 Only publish when the user asks to. Load the tools with `tool_search("select:community_create_draft,community_prepare_publish,community_prepare_update,community_my_posts")`.
 

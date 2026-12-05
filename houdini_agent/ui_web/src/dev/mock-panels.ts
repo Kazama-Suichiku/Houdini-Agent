@@ -118,6 +118,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   communityOpenMyPosts: () => toast("打开 houdini-agent.com/community/login.html"),
   communityPublish: () => toast("（mock）开始上传"),
   communityCancel: () => toast("（mock）已取消"),
+  communityPreviewUrl: (u: string) => String(u || ""),
   communityPreview: (u: string) => toast("在浏览器打开 " + String(u).slice(0, 60)),
   /* ---- appearance / general setters ---- */
   setAppTheme: (v) => setProp({ appTheme: v }),

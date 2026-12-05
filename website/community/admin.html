@@ -57,12 +57,12 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=966e6c6262"></script>
+<script src="/community/community.js?v=8eaa085600"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
   var root = document.getElementById("admin");
-  var tab = "pending", data = { pending: [], reports: [] };
+  var tab = "reports", data = { reports: [] };
   var tabBtns = {}, list;
 
   function denied(u) {
@@ -90,32 +90,6 @@
         : H.t("解封后可以重新发布和评论（已下架的作品不会自动恢复）。", "They'll be able to publish and comment again. Removed posts won't come back automatically."),
       ok: banned ? H.t("封禁", "Ban") : H.t("解封", "Unban"), danger: banned })
       .then(function (v) { if (v === null) return; return call("POST", "/admin/users/" + uid + "/ban", { banned: banned }, banned ? H.t("已封禁", "User banned") : H.t("已解封", "User unbanned")).then(refresh); });
-  }
-  // 服务器给的限时预览地址；没有时退回 ?t=（服务器会 302 到预览地址）
-  function previewUrl(p) { return p.preview_url || "/c/" + encodeURIComponent(p.id) + "/index.html?t=" + encodeURIComponent(H.token()); }
-
-  function pendingRow(p) {
-    var a = p.author || {};
-    return el("div", { class: "cm-row" }, [
-      el("div", null, [
-        el("h3", null, [el("a", { href: "/community/post.html?id=" + encodeURIComponent(p.id), text: p.title })]),
-        p.summary ? el("p", { text: p.summary }) : null,
-        el("small", { text: H.Tf(function (l) {
-          var nf = (p.files || []).length;
-          return [H.appName(p.app, l), H.pick(l, "作者 " + (a.name || "?") + "（#" + a.id + "）", "By " + (a.name || "?") + " (#" + a.id + ")"), H.fmtTime(p.created_at),
-            H.pick(l, nf + " 个文件", nf + (nf === 1 ? " file" : " files"))].join(" · ");
-        }) })
-      ]),
-      el("div", { class: "cm-row-acts" }, [
-        el("a", { class: "btn btn-sm btn-line", href: previewUrl(p), target: "_blank", rel: "noopener", text: H.T("预览", "Preview") }),
-        btn(H.T("通过", "Approve"), "btn-dark", function () { return call("POST", "/admin/posts/" + p.id + "/approve", null, H.t("已通过", "Approved")).then(refresh); }),
-        btn(H.T("驳回", "Reject"), "btn-line", function () {
-          return H.ask({ title: H.t("驳回「" + p.title + "」", "Reject \u201c" + p.title + "\u201d"), text: H.t("原因会显示给作者。", "The author will see the reason."), label: H.t("驳回原因", "Reason"), multiline: true, required: true, ok: H.t("驳回", "Reject"), danger: true, max: 500 })
-            .then(function (reason) { if (reason === null) return; return call("POST", "/admin/posts/" + p.id + "/reject", { reason: reason }, H.t("已驳回", "Rejected")).then(refresh); });
-        }),
-        a.id ? btn(H.T("封禁作者", "Ban author"), "btn-danger", function () { return ban(a.id, a.name, true); }) : null
-      ])
-    ]);
   }
   function reportRow(r) {
     var t = r.target && typeof r.target === "object" ? r.target : { id: r.target, deleted: true };
@@ -161,24 +135,23 @@
     }
     return el("div", null, [
       el("div", { class: "cm-ban" }, [uid, btn(H.T("封禁", "Ban"), "btn-danger", function () { return go(true); }), btn(H.T("解封", "Unban"), "btn-line", function () { return go(false); })]),
-      el("p", { class: "cm-link", style: { "margin-top": "12px" }, text: H.T("用户 ID 在待审核和举报列表里的作者名后面（#数字）。", "You'll find user IDs after author names in the review and report lists (#number).") })
+      el("p", { class: "cm-link", style: { "margin-top": "12px" }, text: H.T("用户 ID 在举报列表里的作者名后面（#数字）。", "You'll find user IDs after author names in the report list (#number).") })
     ]);
   }
   function paint() {
-    tabBtns.pending.lastChild.textContent = data.pending.length;
     tabBtns.reports.lastChild.textContent = data.reports.length;
     Object.keys(tabBtns).forEach(function (k) { tabBtns[k].classList.toggle("is-on", k === tab); });
     list.textContent = "";
     if (tab === "users") { list.appendChild(usersPane()); return; }
     var items = data[tab];
-    if (!items.length) { list.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: tab === "pending" ? H.T("没有待审核的作品", "Nothing to review") : H.T("没有待处理的举报", "No open reports") })])); return; }
+    if (!items.length) { list.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: H.T("没有待处理的举报", "No open reports") })])); return; }
     var rows = el("div", { class: "cm-rows" });
-    items.forEach(function (x) { rows.appendChild(tab === "pending" ? pendingRow(x) : reportRow(x)); });
+    items.forEach(function (x) { rows.appendChild(reportRow(x)); });
     list.appendChild(rows);
   }
   function refresh() {
     return H.api("GET", "/admin/queue").then(function (r) {
-      data.pending = r.pending || []; data.reports = r.reports || []; paint();
+      data.reports = r.reports || []; paint();
     });
   }
   function shell() {
@@ -190,8 +163,8 @@
     list = el("div");
     root.append(
       el("h1", { class: "serif", text: H.T("社区管理", "Community admin") }),
-      el("p", { text: H.T("审核新作者的第一个作品，处理举报，封禁违规用户。", "Review first posts from new authors, handle reports and ban users who break the rules.") }),
-      el("div", { class: "cm-pills cm-tabs" }, [tb("pending", H.T("待审核", "To review")), tb("reports", H.T("举报", "Reports")), tb("users", H.T("用户", "Users"))]),
+      el("p", { text: H.T("处理举报，封禁违规用户。", "Handle reports and ban users who break the rules.") }),
+      el("div", { class: "cm-pills cm-tabs" }, [tb("reports", H.T("举报", "Reports")), tb("users", H.T("用户", "Users"))]),
       list
     );
   }

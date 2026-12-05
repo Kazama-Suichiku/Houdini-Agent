@@ -16,16 +16,11 @@ Houdini Agent 社区后端（FastAPI + SQLite）。接口约定见同目录 API.
     HA_COMMUNITY_DATA        数据根目录（默认 /var/lib/ha-community），作品存 <DATA>/posts/<id>/{site,files}
     HA_COMMUNITY_DB          SQLite 文件（默认 <DATA>/community.db）
     HA_COMMUNITY_ADMINS      管理员邮箱，逗号分隔（登录时自动设为管理员）
-    HA_COMMUNITY_SECRET      预览链接签名密钥（不设时自动生成并存 <DATA>/secret.key）
     HA_SMTP_HOST / HA_SMTP_PORT / HA_SMTP_USER / HA_SMTP_PASS / HA_SMTP_FROM   发验证码邮件
     HA_GITHUB_CLIENT_ID / HA_GITHUB_CLIENT_SECRET    GitHub App 的用户登录（回调地址按请求的 Host 拼：
                                                      https://houdini-agent.com/... 与 http://127.0.0.1:8001/... 都已登记）
     HA_COMMUNITY_MAX_BUNDLE_MB(300) / _MAX_SITE_MB(150) / _MAX_SITE_FILES(500) /
     HA_COMMUNITY_MAX_FILE_MB(200) / _MAX_FILES(10)                            作品包限制（MB 可为小数）
-
-待审核作品的预览：作者 / 管理员打开 /c/<id>/<path>?t=<token> 会被 302 到
-/c/<id>/@pv/<签名>/<path>（签名只对该作品有效，几小时过期），这样页面里的相对路径资源也能加载，
-而登录 token 不会出现在资源请求里。作者 / 管理员拿到的作品 JSON 里另有 preview_url。
 """
 
 import hashlib
@@ -152,26 +147,6 @@ def github_configured():
     return bool(_env("HA_GITHUB_CLIENT_ID") and _env("HA_GITHUB_CLIENT_SECRET"))
 
 
-_secret_cache = {}
-
-
-def preview_secret() -> bytes:
-    s = _env("HA_COMMUNITY_SECRET")
-    if s:
-        return s.encode()
-    root = str(data_root())
-    if root not in _secret_cache:
-        f = data_root() / "secret.key"
-        if f.is_file():
-            _secret_cache[root] = f.read_bytes().strip()
-        else:
-            key = secrets.token_hex(32).encode()
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_bytes(key)
-            _secret_cache[root] = key
-    return _secret_cache[root]
-
-
 # ============================================================
 # 错误
 # ============================================================
@@ -225,7 +200,6 @@ CREATE TABLE IF NOT EXISTS users (
     created_at INTEGER NOT NULL,
     is_admin INTEGER NOT NULL DEFAULT 0,
     banned INTEGER NOT NULL DEFAULT 0,
-    approved_posts INTEGER NOT NULL DEFAULT 0,
     avatar_custom INTEGER NOT NULL DEFAULT 0,
     deleted INTEGER NOT NULL DEFAULT 0
 );
@@ -264,7 +238,6 @@ CREATE TABLE IF NOT EXISTS posts (
     provenance TEXT NOT NULL DEFAULT '{}',
     cover TEXT,
     status TEXT NOT NULL,
-    reject_reason TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 );
@@ -346,6 +319,9 @@ def init_storage():
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(%s)" % table)}
                 if col not in cols:
                     conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, decl))
+            # 发布不再审核：旧库里待审核的作品直接公开，被驳回的按下架处理
+            conn.execute("UPDATE posts SET status='published' WHERE status='pending'")
+            conn.execute("UPDATE posts SET status='removed' WHERE status='rejected'")
             conn.commit()
         finally:
             conn.close()
@@ -426,7 +402,6 @@ def user_json(u, include_email=False):
     d = {
         "id": u["id"], "name": u["name"], "avatar": u["avatar"] or "", "github": u["github"],
         "created_at": u["created_at"], "is_admin": bool(u["is_admin"]), "banned": bool(u["banned"]),
-        "approved_posts": u["approved_posts"],
     }
     if include_email:      # 只给本人：账号页要显示登录方式
         d["email"] = u["email"]
@@ -472,11 +447,8 @@ def bearer(request: Request):
     return ""
 
 
-def current_user(conn, request: Request, allow_query=False):
-    token = bearer(request)
-    if not token and allow_query:
-        token = request.query_params.get("t", "")
-    return user_by_token(conn, token)
+def current_user(conn, request: Request):
+    return user_by_token(conn, bearer(request))
 
 
 def require_user(conn, request: Request, active=False):
@@ -690,24 +662,6 @@ def post_dir(post_id) -> Path:
     return data_root() / "posts" / post_id
 
 
-def preview_key(post_id):
-    exp = (now() // 3600 + 6) * 3600       # 同一小时内不变，便于缓存
-    sig = hmac.new(preview_secret(), ("%s.%d" % (post_id, exp)).encode(), hashlib.sha256).hexdigest()[:32]
-    return "%d.%s" % (exp, sig)
-
-
-def check_preview_key(post_id, key):
-    try:
-        exp_s, sig = key.split(".", 1)
-        exp = int(exp_s)
-    except ValueError:
-        return False
-    if exp < now():
-        return False
-    good = hmac.new(preview_secret(), ("%s.%d" % (post_id, exp)).encode(), hashlib.sha256).hexdigest()[:32]
-    return hmac.compare_digest(good, sig)
-
-
 def can_manage(post_row, viewer):
     return viewer is not None and (viewer["id"] == post_row["user_id"] or bool(viewer["is_admin"]))
 
@@ -744,14 +698,6 @@ def post_json(conn, r, viewer, liked=None, my_fb="unset"):
         "downloads": r["n_downloads"],
         "created_at": r["created_at"], "updated_at": r["updated_at"],
     }
-    if can_manage(r, viewer):
-        if r["status"] == "rejected":
-            d["reject_reason"] = r["reject_reason"] or ""
-        if r["status"] != "published" and r["status"] != "removed":
-            base = "/c/%s/@pv/%s/" % (r["id"], preview_key(r["id"]))
-            d["preview_url"] = base + "index.html"
-            if cover:
-                d["cover"] = base + cover
     return d
 
 
@@ -1010,10 +956,6 @@ async def read_post_form(request: Request):
         return meta_raw, zip_path
     finally:
         await form.close()
-
-
-def status_for_new(user):
-    return "published" if user["approved_posts"] > 0 or user["is_admin"] else "pending"
 
 
 def sync_files(conn, post_id, files):
@@ -1418,7 +1360,7 @@ def list_posts(request: Request, tag: str = "", q: str = "", sort: str = "new",
         if author == "me":
             if viewer is None:
                 raise err_unauthorized()
-            where.append("p.user_id=? AND p.status IN ('published','pending','rejected')")
+            where.append("p.user_id=? AND p.status='published'")
             args.append(viewer["id"])
         else:
             where.append("p.status='published'")
@@ -1493,7 +1435,7 @@ def _create_post(uid, meta_raw, zip_path):
             conn.execute("INSERT INTO posts(id, user_id, title, summary, tags, app, app_version, agent_version, "
                          "provenance, cover, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          (pid, uid, meta["title"], meta["summary"], meta["tags"], meta["app"], meta["app_version"],
-                          meta["agent_version"], meta["provenance"], cover, status_for_new(u), t, t))
+                          meta["agent_version"], meta["provenance"], cover, "published", t, t))
             sync_files(conn, pid, files)
             return {"post": post_json(conn, load_post(conn, pid), u)}
     except BaseException:
@@ -1535,9 +1477,6 @@ def _update_post(uid, post_id, meta_raw, zip_path):
         if zip_path is not None:
             sets["cover"] = cover
             sync_files(conn, post_id, files)
-        if r["status"] == "rejected":            # 被驳回后修改 = 重新提交
-            sets["status"] = status_for_new(u)
-            sets["reject_reason"] = None
         conn.execute("UPDATE posts SET %s WHERE id=?" % ", ".join("%s=?" % k for k in sets),
                      list(sets.values()) + [post_id])
         return {"post": post_json(conn, load_post(conn, post_id), u)}
@@ -1594,7 +1533,7 @@ def feedback_post(post_id: str, request: Request, body: Optional[dict] = Body(No
 @app.api_route("/api/community/posts/{post_id}/files/{name}", methods=["GET", "HEAD"])
 def download_file(post_id: str, name: str, request: Request):
     with db() as conn:
-        viewer = current_user(conn, request, allow_query=True)
+        viewer = current_user(conn, request)
         r = visible_post(conn, post_id, viewer)
         f = conn.execute("SELECT * FROM post_files WHERE post_id=? AND name=?", (post_id, name)).fetchone()
         path = post_dir(post_id) / "files" / name
@@ -1634,7 +1573,7 @@ def _reason(body):
 
 # ---------- 作品内容 /c/ ----------
 
-def _serve_site_file(post_id, rel, private):
+def _serve_site_file(post_id, rel):
     base = (post_dir(post_id) / "site").resolve()
     if not rel or rel.endswith("/"):
         rel += "index.html"
@@ -1649,31 +1588,16 @@ def _serve_site_file(post_id, rel, private):
         raise err_not_found("文件")
     ctype = CONTENT_TYPES.get(target.suffix.lower(), "application/octet-stream")
     return FileResponse(target, media_type=ctype, content_disposition_type="inline",
-                        headers={"Cache-Control": "private, no-store" if private else "no-cache"})
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.api_route("/c/{post_id}/{rel:path}", methods=["GET", "HEAD"])
-def serve_content(post_id: str, rel: str, request: Request):
-    parts = rel.split("/", 2)
-    if len(parts) >= 2 and parts[0] == "@pv":    # 待审核预览：/c/<id>/@pv/<key>/<path>
-        if not check_preview_key(post_id, parts[1]):
-            raise err_not_found("作品")
-        with db() as conn:
-            r = load_post(conn, post_id)
-        if r is None or r["status"] == "removed":
-            raise err_not_found("作品")
-        return _serve_site_file(post_id, parts[2] if len(parts) > 2 else "", True)
+def serve_content(post_id: str, rel: str):
     with db() as conn:
         r = load_post(conn, post_id)
-        if r is None or r["status"] == "removed":
-            raise err_not_found("作品")
-        if r["status"] != "published":
-            viewer = current_user(conn, request, allow_query=True)
-            if not can_manage(r, viewer):
-                raise err_not_found("作品")
-            loc = "/c/%s/@pv/%s/%s" % (post_id, preview_key(post_id), urllib.parse.quote(rel))
-            return RedirectResponse(loc, status_code=302, headers={"Cache-Control": "no-store"})
-    return _serve_site_file(post_id, rel, False)
+    if r is None or r["status"] != "published":
+        raise err_not_found("作品")
+    return _serve_site_file(post_id, rel)
 
 
 @app.get("/c/{post_id}")
@@ -1765,9 +1689,7 @@ def report_comment(cid: int, request: Request, body: Optional[dict] = Body(None)
 @app.get("/api/community/admin/queue")
 def admin_queue(request: Request):
     with db() as conn:
-        admin = require_admin(conn, request)
-        pending = [post_json(conn, r, admin) for r in
-                   conn.execute(POST_SELECT + " WHERE p.status='pending' ORDER BY p.created_at")]
+        require_admin(conn, request)
         reports = []
         for rp in conn.execute("SELECT r.*, u.name AS a_name, u.avatar AS a_avatar FROM reports r "
                                "JOIN users u ON u.id=r.user_id WHERE r.status='open' ORDER BY r.created_at"):
@@ -1784,7 +1706,7 @@ def admin_queue(request: Request):
             reports.append({"id": rp["id"], "kind": rp["kind"], "target": target, "reason": rp["reason"],
                             "reporter": {"id": rp["user_id"], "name": rp["a_name"], "avatar": rp["a_avatar"] or ""},
                             "created_at": rp["created_at"]})
-        return {"pending": pending, "reports": reports}
+        return {"reports": reports}
 
 
 def _admin_post(conn, request, post_id):
@@ -1793,27 +1715,6 @@ def _admin_post(conn, request, post_id):
     if r is None:
         raise err_not_found("作品")
     return admin, r
-
-
-@app.post("/api/community/admin/posts/{post_id}/approve")
-def admin_approve(post_id: str, request: Request):
-    with db() as conn:
-        admin, r = _admin_post(conn, request, post_id)
-        if not (post_dir(post_id) / "site" / "index.html").is_file():
-            raise err_invalid("作品文件已删除，不能恢复发布")
-        if r["status"] in ("pending", "rejected"):
-            conn.execute("UPDATE users SET approved_posts=approved_posts+1 WHERE id=?", (r["user_id"],))
-        conn.execute("UPDATE posts SET status='published', reject_reason=NULL WHERE id=?", (post_id,))
-        return {"post": post_json(conn, load_post(conn, post_id), admin)}
-
-
-@app.post("/api/community/admin/posts/{post_id}/reject")
-def admin_reject(post_id: str, request: Request, body: Optional[dict] = Body(None)):
-    reason = _reason(body)
-    with db() as conn:
-        admin, r = _admin_post(conn, request, post_id)
-        conn.execute("UPDATE posts SET status='rejected', reject_reason=? WHERE id=?", (reason, post_id))
-        return {"post": post_json(conn, load_post(conn, post_id), admin)}
 
 
 @app.post("/api/community/admin/posts/{post_id}/remove")
@@ -1858,6 +1759,6 @@ def admin_ban(uid: int, request: Request, body: Optional[dict] = Body(None)):
             raise err_invalid("不能封禁自己")
         conn.execute("UPDATE users SET banned=? WHERE id=?", (int(b["banned"]), uid))
         if b["banned"]:
-            conn.execute("UPDATE posts SET status='removed' WHERE user_id=? AND status IN ('published','pending')",
+            conn.execute("UPDATE posts SET status='removed' WHERE user_id=? AND status='published'",
                          (uid,))
         return {"user": user_json(conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())}

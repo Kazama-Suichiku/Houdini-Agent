@@ -4,7 +4,7 @@ import { ExternalLink, LogOut, Pencil } from "lucide-react";
 import { Button, Spinner, pushToast } from "../ui";
 import { t, useLang } from "../../hooks";
 import { rpc } from "../dialogs/rpc";
-import { Badge, Row, Section, TextInput } from "../dialogs/kit";
+import { Row, Section, TextInput } from "../dialogs/kit";
 import { CommunityAvatar, CommunityLogin, useCommunityAccount, useCommunityEvent } from "./account";
 import "./community.css";
 
@@ -52,7 +52,6 @@ export function CommunityPage() {
               <span className="cm-user">
                 <CommunityAvatar user={acct.user} className={acct.user?.avatar ? "" : "cm-avatar"} />
                 <b>{acct.user?.name || "?"}</b>
-                {Number(acct.user?.approved_posts) > 0 && <Badge tone="ok">{t(L, `已通过 ${acct.user?.approved_posts} 个作品`, `${acct.user?.approved_posts} approved`)}</Badge>}
               </span>
             </Row>
             <Row label={t(L, "昵称", "Nickname")} desc={t(L, "显示在你的作品和评论上，2–32 个字符。", "Shown on your posts and comments, 2–32 characters.")}>
@@ -68,7 +67,7 @@ export function CommunityPage() {
               )}
             </Row>
             <Row label={t(L, "账号与作品", "Account and posts")}
-              desc={t(L, "在网站上换头像、绑定 GitHub、查看你发布的作品和审核状态，或注销账号。", "Change your avatar, link GitHub, see your posts and their review status, or delete your account on the website.")}>
+              desc={t(L, "在网站上换头像、绑定 GitHub、查看你发布的作品，或注销账号。", "Change your avatar, link GitHub, see your posts, or delete your account on the website.")}>
               <Button size="sm" variant="secondary" onClick={() => rpc("communityOpenMyPosts").catch(() => undefined)}><ExternalLink size={13} />{t(L, "打开账号页", "Open account page")}</Button>
             </Row>
             <Row label={t(L, "退出登录", "Sign out")} desc={t(L, "这台电脑上的社区登录会被清除。", "Removes the community sign-in from this computer.")}>

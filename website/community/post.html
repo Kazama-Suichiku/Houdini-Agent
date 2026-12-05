@@ -58,7 +58,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=966e6c6262"></script>
+<script src="/community/community.js?v=8eaa085600"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -79,8 +79,6 @@
 
   function needLogin() { if (me) return false; H.goLogin(); return true; }
   function contentUrl() {
-    // 未公开的作品：服务器给作者 / 管理员一个限时预览地址（不把登录 token 放进作品页的地址里）
-    if (post.status !== "published" && post.preview_url) return post.preview_url;
     return "/c/" + encodeURIComponent(id) + "/index.html";
   }
 
@@ -88,11 +86,7 @@
   function banner() {
     var s = post.status;
     if (s === "published") return null;
-    var reason = post.reject_reason || post.status_reason || post.reason || "";
-    var t = { pending: [H.T("正在审核", "In review"), H.T("你的第一个作品需要管理员审核，通过后会公开显示，以后发布的作品不再需要审核。现在只有你和管理员能看到这个页面。",
-                "Your first post needs an admin's approval before it goes public. Later posts won't need review. For now, only you and the admins can see this page.")],
-              rejected: [H.T("没有通过审核", "Not approved"), reason ? H.T("原因：" + reason, "Reason: " + reason) : H.T("可以修改后在 Houdini Agent 里重新发布。", "You can make changes and publish it again from Houdini Agent.")],
-              removed: [H.T("已下架", "Removed"), H.T("这个作品已被删除或下架，其他人看不到。", "This post was deleted or taken down. Other people can't see it.")] }[s] || [H.T("未公开", "Not public"), ""];
+    var t = { removed: [H.T("已下架", "Removed"), H.T("这个作品已被删除或下架，其他人看不到。", "This post was deleted or taken down. Other people can't see it.")] }[s] || [H.T("未公开", "Not public"), ""];
     return el("div", { class: "cm-banner is-" + s, role: "status" }, [el("div", null, [el("b", { text: t[0] }), t[1]])]);
   }
   function head() {

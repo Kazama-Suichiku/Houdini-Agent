@@ -114,12 +114,11 @@ def publish(c, token, meta=None, data=None, method="post", post_id=None):
     return getattr(c, method)(url, files=files, headers=H(token))
 
 
-def approved_user(c, email="alice@example.com"):
-    """登录并让该用户的第一篇作品通过审核；返回 (token, user, post_id)。"""
+def published_user(c, email="alice@example.com"):
+    """登录并发布一篇作品；返回 (token, user, post_id, admin_token)。"""
     admin = login(c, ADMIN)["token"]
     u = login(c, email)
     pid = publish(c, u["token"]).json()["post"]["id"]
-    assert c.post("/api/community/admin/posts/%s/approve" % pid, headers=H(admin)).status_code == 200
     return u["token"], u["user"], pid, admin
 
 
@@ -170,9 +169,9 @@ def test_email_code_wrong_five_times(client):
     assert r.status_code == 400   # 已作废
 
 
-# ---------- 发布 / 审核 / 可见性 ----------
+# ---------- 发布 / 可见性 ----------
 
-def test_publish_pending_approve_flow(client):
+def test_publish_is_public_immediately(client):
     admin = login(client, ADMIN)["token"]
     alice = login(client, "alice@example.com")
     r = publish(client, alice["token"])
@@ -180,43 +179,36 @@ def test_publish_pending_approve_flow(client):
     post = r.json()["post"]
     pid = post["id"]
     assert re.match(r"^[a-z0-9]{8}$", pid)
-    assert post["status"] == "pending" and post["files"] == [{"name": "tool.hda", "size": 300, "downloads": 0}]
-    assert post["preview_url"].startswith("/c/%s/@pv/" % pid)
+    assert post["status"] == "published" and post["files"] == [{"name": "tool.hda", "size": 300, "downloads": 0}]
+    assert "preview_url" not in post and "approved_posts" not in alice["user"]
     assert post["author"]["name"] == "alice"
-    # 匿名看不到
-    assert client.get("/api/community/posts").json()["total"] == 0
-    assert client.get("/api/community/posts/" + pid).status_code == 404
-    # 作者 / 管理员能看
-    assert client.get("/api/community/posts/" + pid, headers=H(alice["token"])).status_code == 200
-    assert client.get("/api/community/posts/" + pid, headers=H(admin)).status_code == 200
+    # 第一篇就对所有人公开
+    assert client.get("/api/community/posts/" + pid).json()["status"] == "published"
     mine = client.get("/api/community/posts?author=me", headers=H(alice["token"])).json()
     assert [p["id"] for p in mine["items"]] == [pid]
     assert client.get("/api/community/posts?author=me").status_code == 401
-    # 审核队列 → 通过
+    # 管理队列只有举报；审核接口已不存在
     q = client.get("/api/community/admin/queue", headers=H(admin)).json()
-    assert [p["id"] for p in q["pending"]] == [pid]
+    assert q == {"reports": []}
     assert client.get("/api/community/admin/queue", headers=H(alice["token"])).status_code == 403
-    r = client.post("/api/community/admin/posts/%s/approve" % pid, headers=H(admin))
-    assert r.json()["post"]["status"] == "published"
-    assert client.get("/api/community/posts/" + pid).json()["status"] == "published"
-    assert client.get("/api/community/me", headers=H(alice["token"])).json()["approved_posts"] == 1
-    # 第二篇直接发布
+    assert client.post("/api/community/admin/posts/%s/approve" % pid, headers=H(admin)).status_code in (404, 405)
     p2 = publish(client, alice["token"], meta={"title": "第二个"}).json()["post"]
     assert p2["status"] == "published"
     lst = client.get("/api/community/posts").json()
     assert lst["total"] == 2 and lst["page"] == 1 and lst["per"] == 24
 
 
-def test_reject_and_resubmit(client):
-    admin = login(client, ADMIN)["token"]
+def test_legacy_pending_posts_published_on_start(client):
     alice = login(client, "alice@example.com")["token"]
     pid = publish(client, alice).json()["post"]["id"]
-    r = client.post("/api/community/admin/posts/%s/reject" % pid, json={"reason": "缺说明"}, headers=H(admin))
-    assert r.json()["post"]["status"] == "rejected"
-    d = client.get("/api/community/posts/" + pid, headers=H(alice)).json()
-    assert d["reject_reason"] == "缺说明"
-    r = publish(client, alice, meta={"title": "改好了"}, data=False, method="put", post_id=pid)
-    assert r.json()["post"]["status"] == "pending" and r.json()["post"]["title"] == "改好了"
+    pid2 = publish(client, alice, meta={"title": "旧驳回"}).json()["post"]["id"]
+    with community.db() as conn:
+        conn.execute("UPDATE posts SET status='pending' WHERE id=?", (pid,))
+        conn.execute("UPDATE posts SET status='rejected' WHERE id=?", (pid2,))
+    community._initialized.clear()
+    community.init_storage()
+    assert client.get("/api/community/posts/" + pid).json()["status"] == "published"
+    assert client.get("/api/community/posts/" + pid2).status_code == 404
 
 
 def test_publish_validation(client):
@@ -232,7 +224,7 @@ def test_publish_validation(client):
 
 
 def test_list_filter_search_sort(client):
-    tok, user, p1, admin = approved_user(client)
+    tok, user, p1, admin = published_user(client)
     p2 = publish(client, tok, meta={"title": "Unreal 灯光", "summary": "lighting", "tags": ["light"],
                                     "app": "unreal"}).json()["post"]["id"]
     p3 = publish(client, tok, meta={"title": "Other 工具", "tags": ["misc", "light"]}).json()["post"]["id"]
@@ -254,7 +246,7 @@ def test_list_filter_search_sort(client):
 
 
 def test_update_keeps_download_counts(client):
-    tok, _, pid, _ = approved_user(client)
+    tok, _, pid, _ = published_user(client)
     assert client.get("/api/community/posts/%s/files/tool.hda" % pid).status_code == 200
     assert client.get("/api/community/posts/" + pid).json()["downloads"] == 1
     data = bundle("v2", {"files/extra.hip": b"HIP", "site/index.html": "<h1>v2</h1>"})
@@ -274,7 +266,7 @@ def test_update_keeps_download_counts(client):
 
 
 def test_like_and_feedback(client):
-    tok, _, pid, admin = approved_user(client)
+    tok, _, pid, admin = published_user(client)
     assert client.post("/api/community/posts/%s/like" % pid).status_code == 401
     assert client.post("/api/community/posts/%s/like" % pid, headers=H(tok)).json() == {"liked": True, "likes": 1}
     assert client.post("/api/community/posts/%s/like" % pid, headers=H(admin)).json() == {"liked": True, "likes": 2}
@@ -289,7 +281,7 @@ def test_like_and_feedback(client):
 
 
 def test_comments(client):
-    tok, _, pid, admin = approved_user(client)
+    tok, _, pid, admin = published_user(client)
     bob = login(client, "bob@example.com")["token"]
     url = "/api/community/posts/%s/comments" % pid
     assert client.post(url, json={"body": "hi"}).status_code == 401
@@ -318,7 +310,7 @@ def test_comments(client):
 
 
 def test_download_counting(client):
-    tok, _, pid, _ = approved_user(client)
+    tok, _, pid, _ = published_user(client)
     url = "/api/community/posts/%s/files/tool.hda" % pid
     r = client.get(url, headers={"X-Real-IP": "1.1.1.1"})
     assert r.status_code == 200 and r.content == b"HDA" * 100
@@ -338,27 +330,14 @@ def test_download_counting(client):
 
 
 def test_content_serving(client):
-    admin = login(client, ADMIN)["token"]
     alice = login(client, "alice@example.com")["token"]
     data = bundle("内容", {"site/v.mp4": bytes(range(256)) * 40, "site/app.js": "console.log(1)"})
     pid = publish(client, alice, data=data).json()["post"]["id"]
-    # pending：匿名 404（也带 CSP）
+    assert client.get("/c/nope0000/index.html").status_code == 404
+    # 发布即公开，相对资源可加载
+    assert client.get("/c/%s/img/a.png" % pid).status_code == 200
     r = client.get("/c/%s/index.html" % pid)
-    assert r.status_code == 404 and r.headers["content-security-policy"] == CSP
-    # 作者 ?t= 预览 → 302 到签名地址，相对资源可加载
-    r = client.get("/c/%s/index.html?t=%s" % (pid, alice))
-    assert r.status_code == 302
-    loc = r.headers["location"]
-    assert loc.startswith("/c/%s/@pv/" % pid) and alice not in loc
-    r = client.get(loc)
-    assert r.status_code == 200 and "内容" in r.text and r.headers["content-security-policy"] == CSP
-    assert client.get(loc.replace("index.html", "img/a.png")).status_code == 200
-    assert client.get("/c/%s/@pv/123.abc/index.html" % pid).status_code == 404
-    assert client.get("/c/%s/index.html?t=garbage" % pid).status_code == 404
-    # 发布后公开
-    client.post("/api/community/admin/posts/%s/approve" % pid, headers=H(admin))
-    r = client.get("/c/%s/index.html" % pid)
-    assert r.status_code == 200
+    assert r.status_code == 200 and "内容" in r.text
     assert r.headers["content-security-policy"] == CSP
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["content-type"].startswith("text/html")
@@ -412,7 +391,7 @@ def test_zip_validation_and_limits(client, monkeypatch):
 
 
 def test_delete_post(client):
-    tok, _, pid, admin = approved_user(client)
+    tok, _, pid, admin = published_user(client)
     other = login(client, "eve@example.com")["token"]
     assert client.delete("/api/community/posts/" + pid, headers=H(other)).status_code == 403
     assert client.delete("/api/community/posts/" + pid, headers=H(tok)).json() == {"ok": True}
@@ -422,7 +401,7 @@ def test_delete_post(client):
 
 
 def test_reports_queue_ban(client):
-    tok, alice, pid, admin = approved_user(client)
+    tok, alice, pid, admin = published_user(client)
     bob = login(client, "bob@example.com")["token"]
     assert client.post("/api/community/posts/%s/report" % pid, json={"reason": "spam"}).status_code == 401
     assert client.post("/api/community/posts/%s/report" % pid, json={"reason": "spam"}, headers=H(bob)).json() \
@@ -604,7 +583,6 @@ def test_account_register_avatar_link_delete(client, monkeypatch):
     tok = relogin(client, "eve@example.com")["token"]
     admin = login(client, ADMIN)["token"]
     pid = publish(client, tok).json()["post"]["id"]
-    client.post("/api/community/admin/posts/%s/approve" % pid, headers=H(admin))
     cid = client.post("/api/community/posts/%s/comments" % pid, headers=H(tok), json={"body": "hi"}).json()["comment"]["id"]
     assert client.post("/api/community/me/delete", headers=H(tok), json={"confirm": "nope"}).status_code == 400
     assert client.post("/api/community/me/delete", headers=H(tok), json={"confirm": "eve"}).json() == {"ok": True}

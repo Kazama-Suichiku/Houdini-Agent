@@ -226,7 +226,7 @@
     return el("span", { class: "cm-badge is-agent", title: T("这个作品由 Houdini Agent 生成", "This post was made by Houdini Agent") },
       [icon("spark"), T("由 Agent 生成", "Made by Agent")]);
   }
-  var STATUS = { pending: ["审核中", "In review", "is-warn"], rejected: ["未通过", "Rejected", "is-bad"], removed: ["已下架", "Removed", "is-bad"] };
+  var STATUS = { removed: ["已下架", "Removed", "is-bad"] };
   function statusBadge(s) { return STATUS[s] ? el("span", { class: "cm-badge " + STATUS[s][2], text: T(STATUS[s][0], STATUS[s][1]) }) : null; }
 
   function hue(s) { var h = 0; s = String(s || ""); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return [18, 32, 48, 150, 190, 215, 265, 330][h % 8]; }

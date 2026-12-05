@@ -7,7 +7,7 @@ import { rpc, useRpc } from "../dialogs/rpc";
 import { TextInput } from "../dialogs/kit";
 
 export interface CommunityUser {
-  id?: number; name?: string; avatar?: string; github?: string; email?: string; approved_posts?: number; avatar_custom?: boolean;
+  id?: number; name?: string; avatar?: string; github?: string; email?: string; avatar_custom?: boolean;
 }
 export interface CommunityAccount {
   loggedIn: boolean; user: CommunityUser; site: string; myPostsUrl: string; github: boolean; githubWaiting: boolean;

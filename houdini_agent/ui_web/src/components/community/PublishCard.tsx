@@ -1,6 +1,6 @@
 // 聊天里的社区发布确认卡（block kind = community_publish，Python 侧 ui/mixins/community_mixin.py）。
 // 显示标题 / 介绍 / 标签 / 文件 / 大小 / 页面预览 / 登录状态；用户点「发布」后才打包上传。
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { AlertCircle, Check, CloudUpload, ExternalLink, Eye, FileArchive, Square, Users, X } from "lucide-react";
 import type { Block } from "../../types";
 import { Button, Spinner, cx } from "../ui";
@@ -30,6 +30,14 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
   const loggedIn = acct.loggedIn;
   const cid = String(block.cid || "");
   const preview = String(block.preview || "");
+  // iframe 不能直接加载 file://（sandbox 页面引用的本地图片会被拦），由 Python 换成本机预览服务器地址
+  const [frameSrc, setFrameSrc] = useState("");
+  useEffect(() => {
+    if (!preview) return;
+    let alive = true;
+    rpc<string>("communityPreviewUrl", preview).then((u) => { if (alive) setFrameSrc(u || ""); }, () => undefined);
+    return () => { alive = false; };
+  }, [preview]);
 
   if (state === "cancelled" || state === "expired") {
     return (
@@ -43,7 +51,6 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
 
   const done = state === "done";
   const uploading = state === "uploading";
-  const pendingReview = block.post_status === "pending";
 
   return (
     <div className={cx("tr-card cm-card", done && "is-done")}>
@@ -52,7 +59,7 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
         <span className="tr-card-title">{isUpdate ? t(L, "更新社区作品", "Update community post") : t(L, "发布到社区", "Publish to the community")}</span>
         <span className="tr-card-sub">houdini-agent.com</span>
         <span className="tr-card-right">
-          {done ? <span className="tr-op-state is-kept"><Check size={12} />{pendingReview ? t(L, "已提交，待审核", "Submitted, in review") : t(L, `已${verb}`, "Published")}</span>
+          {done ? <span className="tr-op-state is-kept"><Check size={12} />{t(L, `已${verb}`, isUpdate ? "Updated" : "Published")}</span>
             : uploading ? <span className="tr-card-sub tr-mono">{Number(block.progress) || 0}%</span> : null}
         </span>
       </div>
@@ -98,8 +105,8 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
                 </Button>
               </span>
             </div>
-            {showPreview && (
-              <iframe className="cm-frame" src={preview} title="preview"
+            {showPreview && frameSrc && (
+              <iframe className="cm-frame" src={frameSrc} title="preview"
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals" />
             )}
           </div>
@@ -132,9 +139,7 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
               <ExternalLink size={13} />{block.post_url}
             </a>
             <div className="cm-faint">
-              {pendingReview
-                ? t(L, "第一次发布需要管理员审核，通过后公开；以后的作品直接公开。", "Your first post is reviewed by a moderator before it goes public; later posts go public right away.")
-                : t(L, "已公开，所有人都能看到。", "It's public now.")}
+              {t(L, "已公开，所有人都能看到。", "It's public now.")}
             </div>
           </div>
         )}
