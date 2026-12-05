@@ -43,12 +43,12 @@ html[data-lang="en"] .cm-howto q{quotes:"\201C" "\201D"}
 .cm-card h3{font-family:var(--serif);font-weight:500;font-size:19px;line-height:1.3;letter-spacing:-.005em;overflow-wrap:anywhere}
 .cm-card p{font-size:14px;color:var(--ink-2);line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .cm-card-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:8px;font-size:13px;color:var(--mute)}
-.cm-author{display:inline-flex;align-items:center;gap:7px;min-width:0}
-.cm-author span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-stats{display:flex;gap:10px;flex:0 0 auto}
 .cm-stat{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .cm-stat svg{width:14px;height:14px}
 
+.cm-author{display:inline-flex;align-items:center;gap:7px;min-width:0}
+.cm-author span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;line-height:1;padding:5px 9px;border-radius:999px;background:color-mix(in srgb,var(--card) 88%,transparent);color:var(--ink-2);border:1px solid var(--line-2);backdrop-filter:blur(6px);white-space:nowrap}
 .cm-badge svg{width:12px;height:12px}
 .cm-badge.is-agent{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
@@ -163,32 +163,9 @@ html[data-theme="dark"] .cm-banner.is-rejected,html[data-theme="dark"] .cm-banne
 .cm-replies:not(:empty){border-left:2px solid var(--line);padding-left:14px;margin-top:10px}
 .cm-reply-form{margin-top:10px}
 
-/* ---------- 登录 / 账号 ---------- */
-.cm-auth{max-width:440px;margin:64px auto 0}
-.cm-auth h1{font-size:clamp(34px,5vw,46px);line-height:1.1;text-align:center}
-.cm-auth>p{text-align:center;color:var(--ink-2);margin-top:12px}
-.cm-panel{margin-top:30px;padding:26px 24px;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow)}
-.cm-field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
-.cm-field label{font-size:13px;font-weight:600;color:var(--ink-2)}
-.cm-field .cm-input{width:100%;height:46px;font-size:15.5px}
-.cm-field-row{display:flex;gap:8px}
-.cm-field-row .cm-input{flex:1;min-width:0}
-.cm-field-row .btn{flex:0 0 auto;height:46px}
-.cm-panel .btn-wide{width:100%}
-.cm-or{display:flex;align-items:center;gap:12px;margin:20px 0;font-size:13px;color:var(--faint)}
-.cm-or::before,.cm-or::after{content:"";flex:1;height:1px;background:var(--line)}
-.cm-note{font-size:13px;color:var(--mute);margin-top:12px;text-align:center}
 .cm-msg{font-size:13.5px;margin-top:10px;min-height:1.2em}
 .cm-msg.is-err{color:#c25454}
 .cm-msg.is-ok{color:#3b8a5a}
-.cm-me{display:flex;align-items:center;gap:14px}
-.cm-me b{font-size:18px;display:block;overflow-wrap:anywhere}
-.cm-me small{display:block;color:var(--mute);font-size:13px}
-.cm-mine{margin-top:22px}
-.cm-mine h2{font-size:13px;font-weight:600;margin-bottom:8px}
-.cm-mine a{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
-.cm-mine a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cm-mine a:hover span{color:var(--accent)}
 
 /* ---------- 管理 ---------- */
 .cm-admin h1{font-size:clamp(32px,4vw,44px);margin:48px 0 8px}
@@ -245,30 +222,13 @@ html[data-theme="dark"] .cm-banner.is-rejected,html[data-theme="dark"] .cm-banne
   .cm-search{flex:1;width:auto;min-width:0}
   .cm-grid{grid-template-columns:minmax(0,1fr);gap:16px}
   .cm-viewer iframe{height:68vh;min-height:380px}
-  .cm-auth{margin-top:40px}
-  .cm-panel{padding:22px 18px}
   .cm-user > span:not(.cm-av){display:none}
   .cm-user{padding:0 7px}
   .cm-ban .cm-input{flex:1;width:auto;min-width:0}
 }
-/* 账号页：头像按钮、登录方式、账号安全 */
-.cm-av-btns{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px}
-.cm-methods{margin-top:22px}
-.cm-methods h2,.cm-danger h2{font-size:13px;font-weight:600;margin-bottom:8px}
-.cm-method{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
-.cm-method>span{flex:0 0 auto;min-width:96px}
-.cm-method small{flex:1;min-width:0;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cm-danger{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .cm-dl{border:0;cursor:pointer;font:inherit}
 .cm-dl:disabled{opacity:.6;cursor:default;transform:none}
 .cm-dl-note{margin-top:12px;font-size:13px}
-.cm-meter{padding:10px 0;border-top:1px solid var(--line)}
-.cm-meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:14px}
-.cm-meter-head small,.cm-meter-note{color:var(--mute);font-size:13px}
-.cm-meter-note{display:block;margin-top:6px}
-.cm-meter-bar{height:6px;margin-top:8px;border-radius:3px;background:var(--line);overflow:hidden}
-.cm-meter-bar>span{display:block;height:100%;background:var(--ink)}
-.cm-meter-bar.is-full>span{background:#c2410c}
 .cm-user-info{margin-top:18px}
 .cm-user-info h3{font-size:15px;margin-bottom:4px}
 .cm-user-info p{color:var(--mute);font-size:13px;margin-bottom:10px}
@@ -278,46 +238,6 @@ html[data-theme="dark"] .cm-banner.is-rejected,html[data-theme="dark"] .cm-banne
 .cm-badge.is-ok{color:#2f7a4c;border-color:#9fd0b0;background:#eaf6ee}
 html[data-theme="dark"] .cm-badge.is-ok{color:#8fd4a8;border-color:#2f5a3e;background:#1a2a20}
 
-/* ---------- 购买 ---------- */
-.cm-buy{max-width:1040px;margin:0 auto}
-.cm-buy h1{font-size:clamp(32px,4.4vw,48px);margin:48px 0 8px;line-height:1.12}
-.cm-buy>p{color:var(--ink-2);max-width:720px}
-.cm-buy .cm-banner{margin:22px 0 0}
-.cm-banner.is-ok{background:#eaf6ee;border-color:#b8dcc4;color:#24603b}
-.cm-banner.is-info{background:var(--bg-2);border-color:var(--line-2);color:var(--ink-2)}
-html[data-theme="dark"] .cm-banner.is-ok{background:#1a2a20;border-color:#2f5a3e;color:#a6dcb9}
-.cm-banner .btn{margin-top:10px}
-.cm-buy-plan{margin-top:22px;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
-.cm-buy-plan h2{font-size:15px;font-weight:600;margin-bottom:4px}
-.cm-buy-plan .cm-meters{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
-.cm-buy-sec{margin-top:34px}
-.cm-buy-sec>h2{font-family:var(--serif);font-weight:400;font-size:26px;margin-bottom:12px}
-.cm-compare{width:100%;max-width:560px;border-collapse:collapse;font-size:14.5px}
-.cm-compare th,.cm-compare td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}
-.cm-compare thead th{font-size:13px;color:var(--mute);font-weight:600}
-.cm-compare td:not(:first-child),.cm-compare th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
-.cm-compare .is-member{color:var(--accent);font-weight:600}
-.cm-buy-opts{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
-.cm-buy-opt{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.cm-buy-opt>span{font-size:13px;font-weight:600;color:var(--ink-2);min-width:64px}
-.cm-buy-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px}
-.cm-buy-card{display:flex;flex-direction:column;gap:10px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--card);min-width:0}
-.cm-buy-card h3{font-family:var(--serif);font-weight:500;font-size:20px;line-height:1.3}
-.cm-buy-card ul{margin:0;padding-left:18px;font-size:14px;color:var(--ink-2);line-height:1.6}
-.cm-buy-card li{margin:2px 0}
-.cm-buy-card .cm-price{margin-top:auto;padding-top:6px;font-family:var(--serif);font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
-.cm-buy-card .btn{width:100%}
-.cm-buy-card small{font-size:12.5px;color:var(--mute)}
-/* 账号页订单 */
-.cm-orders{margin-top:22px}
-.cm-orders h2{font-size:13px;font-weight:600;margin-bottom:8px}
-.cm-order{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
-.cm-order>div{flex:1;min-width:0}
-.cm-order b{display:block;font-weight:500;overflow-wrap:anywhere}
-.cm-order small{display:block;color:var(--mute);font-size:12.5px;overflow-wrap:anywhere}
-.cm-order .btn{flex:0 0 auto}
-.cm-upgrade{display:inline-block;margin-top:10px;font-size:13.5px;color:var(--accent)}
-.cm-upgrade:hover{text-decoration:underline}
 /* 管理页订单 */
 .cm-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .cm-filters .cm-input{width:200px}
@@ -343,21 +263,15 @@ html[data-theme="dark"] .cm-banner.is-ok{background:#1a2a20;border-color:#2f5a3e
 html[data-theme="dark"] .cm-refund .cm-warn{color:#f19a9a}
 .cm-refund .cm-textarea{margin-top:4px}
 @media (max-width:560px){
-  .cm-buy-plan .cm-meters{grid-template-columns:minmax(0,1fr)}
-  .cm-buy-grid{grid-template-columns:minmax(0,1fr)}
   .cm-filters .cm-input,.cm-filters input[type="date"]{flex:1;width:auto;min-width:0}
 }
 
-/* 政策页（服务条款 / 隐私 / 退款）与 Paddle 结账页 */
+/* 政策页（服务条款 / 隐私 / 退款） */
 .cm-legal { max-width: 760px; margin: 0 auto; padding: 8px 0 48px; line-height: 1.75; }
 .cm-legal h1 { font-family: var(--serif); font-size: 34px; margin: 0 0 6px; }
 .cm-legal h2 { font-size: 18px; margin: 30px 0 8px; }
 .cm-legal p, .cm-legal li { color: var(--ink-2); }
 .cm-legal ul { padding-left: 1.3em; margin: 6px 0; }
 .cm-legal li { margin: 4px 0; }
-.cm-legal a, .cm-legal-links a { color: var(--accent); }
+.cm-legal a { color: var(--accent); }
 .cm-legal-meta { color: var(--mute); font-size: 13px; margin: 0 0 20px; }
-.cm-legal-links { max-width: 760px; margin: 18px auto 0; font-size: 13px; color: var(--mute); line-height: 1.7; text-align: center; }
-.cm-pay-box { max-width: 520px; margin: 48px auto; text-align: center; }
-.cm-pay-box h1 { font-family: var(--serif); font-size: 30px; margin: 0 0 10px; }
-.cm-pay-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }

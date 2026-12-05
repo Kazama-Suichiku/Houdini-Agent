@@ -235,6 +235,12 @@
     cross: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
     spark: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5c.5 4.6 2.4 6.5 7 7-4.6.5-6.5 2.4-7 7-.5-4.6-2.4-6.5-7-7 4.6-.5 6.5-2.4 7-7Z"/><path d="M19 15c.2 1.8 1 2.6 2.8 2.8-1.8.2-2.6 1-2.8 2.8-.2-1.8-1-2.6-2.8-2.8 1.8-.2 2.6-1 2.8-2.8Z"/></svg>',
     external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5h5.5V10M19.5 4.5 11 13M18 14v5.5H4.5V6H10"/></svg>',
+    mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7 8 6 8-6"/></svg>',
+    github: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2.2Z"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
+    spin: '<svg class="ac-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5" /></svg>',
+    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.3v.2"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4.5M7 9l5-5 5 5M5 19.5h14"/></svg>',
     flower: '<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>'
   };
   function icon(name) { var s = document.createElement("span"); s.style.display = "contents"; s.innerHTML = ICON[name]; return s.firstChild; }
@@ -293,10 +299,11 @@
   }
   function fmtSize(b) {
     b = +b || 0;
+    function n(v, d) { return v.toFixed(d).replace(/\.0$/, ""); }   // 20.0 GB → 20 GB
     if (b < 1024) return b + " B";
-    if (b < 1048576) return (b / 1024).toFixed(b < 10240 ? 1 : 0) + " KB";
-    if (b < 1073741824) return (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + " MB";
-    return (b / 1073741824).toFixed(1) + " GB";
+    if (b < 1048576) return n(b / 1024, b < 10240 ? 1 : 0) + " KB";
+    if (b < 1073741824) return n(b / 1048576, b < 10485760 ? 1 : 0) + " MB";
+    return n(b / 1073741824, 1) + " GB";
   }
   // 中文：12345 → 1.2 万；英文：1234 → 1.2k、1234567 → 1.2M
   function fmtNum(n, l) {
@@ -394,15 +401,16 @@
   function meter(label, used, limit, note) {
     var pct = limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : 100;
     return el("div", { class: "cm-meter" }, [
-      el("div", { class: "cm-meter-head" }, [el("span", { text: label }), el("small", { text: Tf(function (l) { return pick(l, "已用 ", "") + fmtSize(used) + " / " + fmtSize(limit) + pick(l, "", " used"); }) })]),
-      el("div", { class: "cm-meter-bar" + (pct >= 90 ? " is-full" : "") }, [el("span", { style: { width: pct + "%" } })]),
+      el("div", { class: "cm-meter-head" }, [el("span", { text: label }), el("span", { text: pct + "%" })]),
+      el("div", { class: "cm-meter-val" }, [el("b", { text: fmtSize(used) }), el("span", { text: "/ " + fmtSize(limit) })]),
+      el("div", { class: "cm-meter-bar" + (pct >= 90 ? " is-full" : ""), role: "progressbar", "aria-valuenow": pct, "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": label }, [el("span", { style: { width: pct + "%" } })]),
       note ? el("small", { class: "cm-meter-note", text: note }) : null
     ]);
   }
 
   // ---------- 购买：订单状态、金额、渠道名、去收银台、轮询 ----------
   // 付款是否成功只看服务器的订单状态（服务器只在验签通过的支付回调里履约）
-  var ORDER_STATUS = { pending: ["待支付", "Pending", "is-warn"], paid: ["已支付", "Paid", "is-ok"], refunded: ["已退款", "Refunded", ""], closed: ["已关闭", "Closed", ""] };
+  var ORDER_STATUS = { pending: ["待支付", "Pending", "is-warn"], paid: ["已支付", "Paid", "is-ok"], refunding: ["退款审核中", "Refund pending", "is-warn"], refunded: ["已退款", "Refunded", ""], closed: ["已关闭", "Closed", ""] };
   function orderBadge(s) { var x = ORDER_STATUS[s] || [s, s, ""]; return el("span", { class: "cm-badge" + (x[2] ? " " + x[2] : ""), text: T(x[0], x[1]) }); }
   function orderStatusText(s, l) { var x = ORDER_STATUS[s]; return x ? pick(l || lang(), x[0], x[1]) : s; }
   // 金额单位是分 / 美分：money(2900, "CNY") → ¥29.00

@@ -65,10 +65,10 @@ def absolute_avatar(user: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def my_posts_url(with_login: bool = False) -> str:
-    """官网账号页（头像、绑定 GitHub、我的作品、注销）。with_login：把 App 的登录带过去（#token=，不发给服务器），网页上不用再登录一次。"""
+    """官网账号页的「作品」标签。with_login：把 App 的登录带过去（#token=…&tab=posts，不发给服务器），网页上不用再登录一次。"""
     url = "%s/community/login.html" % site_base()
     tok = saved_token() if with_login else ""
-    return url + ("#token=" + tok if tok else "")
+    return url + ("#token=" + tok + "&tab=posts" if tok else "#posts")
 
 
 def buy_url(with_login: bool = False) -> str:

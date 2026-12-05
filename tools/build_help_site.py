@@ -548,11 +548,11 @@ def build(out_dir=OUT):
     return pages
 
 
-_ASSET_REF = re.compile(r'"(/assets/[\w.-]+\.(?:css|js)|/help/help\.(?:css|js)|/community/community\.(?:css|js))(?:\?v=[0-9a-f]+)?"')
+_ASSET_REF = re.compile(r'"(/assets/[\w.-]+\.(?:css|js)|/help/help\.(?:css|js)|/community/(?:community\.(?:css|js)|account\.css))(?:\?v=[0-9a-f]+)?"')
 
 
 def stamp_assets(pages, help_dir):
-    """给页面里 /assets/*.css|js、/help/help.css|js 和 /community/community.css|js 的引用加上内容哈希（?v=…）。
+    """给页面里 /assets/*.css|js、/help/help.css|js 、/community/community.css|js 和 /community/account.css 的引用加上内容哈希（?v=…）。
     nginx 给静态资源 30 天缓存：地址不变时，改过样式后浏览器还拿旧 CSS 配新页面，版面直接散掉。"""
     ver = {}
 

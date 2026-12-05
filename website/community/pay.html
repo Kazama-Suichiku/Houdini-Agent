@@ -12,7 +12,8 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=68c848237d">
+<link rel="stylesheet" href="/community/community.css?v=a9651b2902">
+<link rel="stylesheet" href="/community/account.css?v=78f60b6993">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -44,7 +45,7 @@
 </header>
 
 <main class="wrap cm-main">
-  <div class="cm-pay" id="pay"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
+  <div class="ac-pay ac-card" id="pay"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
 </main>
 
 <footer class="foot">
@@ -57,7 +58,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=3b75ffd344"></script>
+<script src="/community/community.js?v=3a9576e14b"></script>
 <script>
 /* Paddle 结账页：Paddle 下单返回的 checkout.url 就是本页 + ?_ptxn=<交易号>（本站另带 &order=<订单号>）。
    Paddle.js 的环境和 client token 由 /config 下发；没配置时如实提示。付款结果只以服务器收到的回调为准：付完跳到 buy.html?order= 去确认。 */
@@ -69,13 +70,23 @@
   if (!/^[A-Za-z0-9]{6,40}$/.test(order)) order = "";
   var back = order ? "/community/buy.html?order=" + encodeURIComponent(order) : "/community/buy.html";
 
-  function say(zh, en, buttons) {
-    root.textContent = "";
-    root.appendChild(el("div", { class: "cm-pay-box" }, [
-      el("h1", { text: H.T("结账", "Checkout") }),
-      el("p", { text: H.T(zh, en) }),
-      el("div", { class: "cm-pay-actions" }, buttons || [el("a", { class: "btn btn-line btn-sm", href: back, text: H.T("返回购买页", "Back to purchase page") })])
-    ]));
+  var sum = el("div"), msg = el("div", { class: "ac-pay-msg", role: "status", "aria-live": "polite" }), acts = el("div", { class: "ac-pay-acts" });
+  root.textContent = "";
+  root.append(
+    el("span", { class: "ac-pay-mark", html: H.icon("flower").outerHTML }),
+    el("h1", { text: H.T("结账", "Checkout") }),
+    sum, msg, acts,
+    el("p", { class: "ac-pay-foot" }, [H.icon("lock"), el("span", { text: H.T("付款由 Paddle.com 安全处理，它是这笔订单的记录商户。我们不会接触你的银行卡信息。账单上显示 “DYLVEN”。",
+      "Payment is processed securely by Paddle.com, the Merchant of Record for this order. Your card details never reach us. The charge appears as “DYLVEN”.") })])
+  );
+
+  // say(图标名 | null, zh, en, [按钮])；不传按钮时给“返回购买页”
+  function say(ic, zh, en, buttons) {
+    msg.textContent = "";
+    if (ic) msg.appendChild(H.icon(ic));
+    msg.appendChild(el("span", { text: H.T(zh, en) }));
+    acts.textContent = "";
+    (buttons || [el("a", { class: "btn btn-line btn-sm", href: back, text: H.T("返回购买页", "Back to purchase page") })]).forEach(function (b) { acts.appendChild(b); });
   }
   function load(src) {
     return new Promise(function (ok, fail) {
@@ -84,27 +95,45 @@
       document.head.appendChild(s);
     });
   }
+  var paid = false;   // 已登录且订单已付款时不再打开结账
   function open() {
+    if (paid) return;
+    say("spin", "已打开 Paddle 安全结账窗口…", "Paddle secure checkout is open…", []);
     window.Paddle.Checkout.open({ transactionId: txn, settings: {
       displayMode: "overlay", locale: H.lang() === "en" ? "en" : "zh-Hans",
       successUrl: location.origin + back } });
   }
 
-  if (!txn) { say("这个结账链接不完整。请回到购买页重新下单。", "This checkout link is incomplete. Go back to the purchase page and order again."); return; }
+  // 已登录时显示这笔订单的内容和金额（拿不到就不显示）
+  if (order) H.me().then(function (u) {
+    if (!u) return;
+    return Promise.all([H.api("GET", "/orders/" + encodeURIComponent(order)), H.shop().catch(function () { return {}; })]).then(function (rs) {
+      var o = rs[0].order, tt = {};
+      (rs[1].products || []).forEach(function (p) { if (p.sku === o.sku) tt = p.title || {}; });
+      sum.appendChild(el("div", { class: "ac-pay-sum" }, [
+        el("div", { style: { "min-width": "0" } }, [el("b", { text: H.T(tt.zh || o.title, tt.en || o.title) }), el("small", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + o.id; }) })]),
+        el("span", { class: "ac-num", text: H.money(o.amount, o.currency) })
+      ]));
+      if (o.status === "paid") { paid = true; if (window.Paddle && window.Paddle.Checkout && window.Paddle.Checkout.close) window.Paddle.Checkout.close(); }
+      if (o.status === "paid") say("check", "这笔订单已经付过款了。", "This order has already been paid.", [el("a", { class: "btn btn-dark btn-sm", href: back, text: H.T("查看结果", "See the result") })]);
+    });
+  }).catch(function () {});
+
+  if (!txn) { say("alert", "这个结账链接不完整。请回到购买页重新下单。", "This checkout link is incomplete. Go back to the purchase page and order again."); return; }
   // 去掉地址里的交易号再初始化 Paddle.js，由下面显式打开结账，避免重复弹出
   history.replaceState(null, "", location.pathname + (order ? "?order=" + encodeURIComponent(order) : ""));
+  say("spin", "正在打开 Paddle 安全结账…", "Opening Paddle secure checkout…", []);
   H.api("GET", "/config").then(function (cfg) {
     var p = cfg && cfg.pay && cfg.pay.paddle;
-    if (!p) { say("在线结账暂未开放。", "Online checkout isn't available yet."); return; }
-    say("正在打开 Paddle 安全结账…", "Opening Paddle secure checkout…", []);
+    if (!p) { say("alert", "在线结账暂未开放。", "Online checkout isn't available yet."); return; }
     return load("https://cdn.paddle.com/paddle/v2/paddle.js").then(function () {
       if (p.environment === "sandbox") window.Paddle.Environment.set("sandbox");
       window.Paddle.Initialize({ token: p.token, eventCallback: function (e) {
         if (e && e.name === "checkout.completed") {
-          say("付款已提交，正在确认到账…", "Payment submitted. Confirming…", []);
+          say("spin", "付款已提交，正在确认到账…", "Payment submitted. Confirming…", []);
           setTimeout(function () { location.href = back; }, 1500);
-        } else if (e && e.name === "checkout.closed") {
-          say("结账窗口已关闭，订单还没有付款。", "The checkout was closed. The order hasn't been paid.", [
+        } else if (e && e.name === "checkout.closed" && !paid) {
+          say(null, "结账窗口已关闭，这笔订单还没有付款。", "Checkout was closed. This order hasn't been paid.", [
             el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("重新打开结账", "Reopen checkout"), onclick: open }),
             el("a", { class: "btn btn-line btn-sm", href: back, text: H.T("返回购买页", "Back to purchase page") })]);
         }
@@ -112,7 +141,7 @@
       open();
     });
   }).catch(function () {
-    say("结账组件加载失败，请检查网络后刷新重试。", "Couldn't load the checkout. Check your connection and refresh.", [
+    say("alert", "结账组件加载失败，请检查网络后刷新重试。", "Couldn't load the checkout. Check your connection and refresh.", [
       el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("刷新", "Refresh"), onclick: function () { location.reload(); } })]);
   });
 })();

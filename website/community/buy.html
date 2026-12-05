@@ -11,7 +11,8 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=68c848237d">
+<link rel="stylesheet" href="/community/community.css?v=a9651b2902">
+<link rel="stylesheet" href="/community/account.css?v=78f60b6993">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -43,11 +44,7 @@
 </header>
 
 <main class="wrap cm-main">
-  <div class="cm-buy" id="buy"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
-  <p class="cm-legal-links">
-    <span lang="zh">购买即表示你同意<a href="/community/terms.html">服务条款</a>。付款后 14 天内可退款，见<a href="/community/refund.html">退款政策</a>；个人信息见<a href="/community/privacy.html">隐私政策</a>。订单由我们的经销商 Paddle.com 处理，Paddle 是这些订单的记录商户。信用卡或账单上的扣款名称显示为 “DYLVEN”（经 Paddle）。</span>
-    <span lang="en">By buying you agree to the <a href="/community/terms.html">Terms of Service</a>. Refunds are available within 14 days; see the <a href="/community/refund.html">refund policy</a> and <a href="/community/privacy.html">privacy policy</a>. Orders are processed by our reseller Paddle.com, the Merchant of Record for these orders. The charge on your card or statement appears as “DYLVEN” (via Paddle).</span>
-  </p>
+  <div class="ac" id="buy"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
 </main>
 
 <footer class="foot">
@@ -60,82 +57,54 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=3b75ffd344"></script>
+<script src="/community/community.js?v=3a9576e14b"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
   var root = document.getElementById("buy");
   var shop = null, cfg = {}, user = null;
-  var cur = "", prov = "";
+  var cur = "", prov = "", plan = "";
   var checkout = null;   // {k: sku|币种|渠道, idem}：同一次结账重试时复用 idem_key，避免重复下单
-  var banner = el("div"), planBox = el("div"), body = el("div");
+  var statusBox = el("div"), nowBox = el("div"), memberBox = el("div"), addonBox = el("div"), curBox = el("div", { class: "ac-cur" });
   var orderId = H.qs("order").trim();
   if (!/^[A-Za-z0-9]{6,40}$/.test(orderId)) orderId = "";
 
-  function setBanner(kind, zh, en, extra) {
-    banner.textContent = "";
-    if (!kind) return;
-    banner.appendChild(el("div", { class: "cm-banner is-" + kind, role: "status", "aria-live": "polite" }, [el("div", null, [el("b", { text: H.T(zh, en) })].concat(extra || []))]));
+  // ¥128 / $19.99：整数金额不带小数
+  function price(amount, c) {
+    var s = (c === "CNY" ? "¥" : c === "USD" ? "$" : (c || "") + " "), v = (+amount || 0) / 100;
+    return s + (amount % 100 ? v.toFixed(2) : String(v));
+  }
+  function q() { return user && user.quota; }
+  // 订单商品名 {zh, en}：按 sku 找商品，找不到用订单自带的标题
+  function titleOf(o) { var p = (shop.products || []).filter(function (x) { return x.sku === o.sku; })[0]; return { zh: p && p.title.zh || o.title || o.sku, en: p && p.title.en || o.title || o.sku }; }
+  function noExpiryMember() { var x = q(); return !!(x && x.plan === "member" && !x.plan_until && !x.unlimited); }
+  function isOpen() { return (shop.providers || []).length > 0 && (shop.currencies || []).length > 0; }
+  function okProvs() { return (shop.providers || []).filter(function (x) { return (x.currencies || []).indexOf(cur) >= 0; }); }
+  function seg(items, on, label, pickFn) {
+    return el("div", { class: "ac-seg", role: "group", "aria-label": label }, items.map(function (it) {
+      return el("button", { type: "button", class: it.id === on ? "is-on" : null, "aria-pressed": it.id === on ? "true" : "false", onclick: function () { pickFn(it.id); paint(); } },
+        [it.label, it.em ? el("em", { text: it.em }) : null]);
+    }));
   }
 
-  // 当前套餐和配额（GET /me 或 GET /orders/<id> 返回的 quota）
-  function paintPlan(q) {
-    planBox.textContent = "";
-    if (!user) {
-      planBox.appendChild(el("div", { class: "cm-login-hint", style: { margin: "22px 0 0" } }, [H.T("购买的会员、空间和流量包会加到你的社区账号上。", "What you buy is added to your community account. "),
-        el("a", { href: H.loginUrl(), text: H.T("登录", "Sign in") }), H.T("后可以看到你当前的额度。", " to see your current allowance.")]));
-      return;
-    }
-    if (!q) return;
-    var head = q.unlimited ? H.T("管理员账号，不受空间和下载额度限制", "Admin account: no storage or download limits")
-      : H.Tf(function (l) {
-        return H.pick(l, "当前：", "Current plan: ") + (q.plan === "member"
-          ? H.pick(l, "会员" + (q.plan_until ? "（" + H.fmtDate(q.plan_until) + " 到期）" : "（不过期）"), "Member" + (q.plan_until ? " (until " + H.fmtDate(q.plan_until) + ")" : " (no expiry)"))
-          : H.pick(l, "免费账号", "Free account"));
-      });
-    planBox.appendChild(el("div", { class: "cm-buy-plan" }, [
-      el("h2", { text: head }),
-      q.unlimited ? null : el("div", { class: "cm-meters" }, [
-        H.meter(H.T("作品空间", "Post storage"), q.storage.used, q.storage.limit,
-          H.storageNote(q.storage)),
-        H.meter(H.T("本月下载", "Downloads this month"), q.download.used, q.download.limit, H.Tf(function (l) {
-          return H.pick(l, H.fmtDate(q.download.resets_at) + " 重置", "Resets " + H.fmtDate(q.download.resets_at)) +
-            (q.download.credit ? H.pick(l, "；流量包余额 " + H.fmtSize(q.download.credit), ". " + H.fmtSize(q.download.credit) + " left in download packs") : "");
-        }))
-      ])
+  // 状态提示：setStatus(kind, 图标, zh, en, [内容], [按钮])；kind 为空时清掉
+  function setStatus(kind, ic, zh, en, kids, acts) {
+    statusBox.textContent = "";
+    if (!kind) return;
+    statusBox.appendChild(el("div", { class: "ac-status is-" + kind, role: "status", "aria-live": "polite" }, [
+      el("span", { class: "ac-status-ic" }, [ic]),
+      el("div", null, [el("b", { text: H.T(zh, en) })].concat(kids || []).concat(acts && acts.length ? [el("div", { class: "ac-status-acts" }, acts)] : []))
     ]));
   }
-
-  // 每个商品的内容说明（列表项 T(zh, en)）
-  function describe(p) {
-    var g = p.grant || {}, qc = cfg.quota || {};
-    if (p.kind === "member") {
-      var days = g.member_days || 0;
-      var items = [H.Tf(function (l) { return H.pick(l, "会员 " + days + " 天；已是会员时从到期日往后顺延", days + " days of membership, added after your current end date if you're already a member"); })];
-      if (qc.member_storage) items.push(H.Tf(function (l) { return H.pick(l, "作品空间 " + H.fmtSize(qc.member_storage) + "（免费账号 " + H.fmtSize(qc.free_storage) + "）", H.fmtSize(qc.member_storage) + " post storage (free: " + H.fmtSize(qc.free_storage) + ")"); }));
-      if (qc.member_download) items.push(H.Tf(function (l) { return H.pick(l, "每月下载 " + H.fmtSize(qc.member_download) + "（免费账号 " + H.fmtSize(qc.free_download) + "）", H.fmtSize(qc.member_download) + " downloads per month (free: " + H.fmtSize(qc.free_download) + ")"); }));
-      return items;
-    }
-    if (p.kind === "storage") return [
-      H.Tf(function (l) { return H.pick(l, "作品空间上限增加 " + H.fmtSize(g.storage) + "，从付款起 " + g.storage_days + " 天有效", "Adds " + H.fmtSize(g.storage) + " to your storage limit for " + g.storage_days + " days from payment"); }),
-      H.T("和会员分开计算，会员到期也不影响；可以叠加购买", "Separate from membership, so it stays if a membership ends. You can stack several"),
-      H.T("到期后已发布的作品不会被删除，但超出上限时不能再发布新作品", "When it expires your published posts stay, but you can't publish more while you're over the limit")
-    ];
-    if (p.kind === "download") return [
-      H.Tf(function (l) { return H.pick(l, "下载流量 " + H.fmtSize(g.credit), H.fmtSize(g.credit) + " of downloads"); }),
-      H.T("当月额度用完后才使用", "Used only after your monthly allowance runs out"),
-      H.T("永久有效，不随月份清零", "Never expires and doesn't reset each month")
-    ];
-    return [];
-  }
-
-  function noExpiryMember() { var q = user && user.quota; return !!(q && q.plan === "member" && !q.plan_until && !q.unlimited); }
 
   function buy(p, btn) {
     if (!user) { H.goLogin(); return; }
     var k = [p.sku, cur, prov].join("|");
     if (!checkout || checkout.k !== k) checkout = { k: k, idem: H.randKey() };
     btn.disabled = true;
+    var label = btn.innerHTML;
+    btn.textContent = ""; btn.append(H.icon("spin"), H.L("正在创建订单…", "Creating order…"));
+    function reset() { btn.disabled = false; btn.innerHTML = label; }
     H.api("POST", "/orders", { sku: p.sku, currency: cur, provider: prov, idem_key: checkout.idem }).then(function (r) {
       var o = r.order;
       if (o.status !== "pending" || !o.pay) {
@@ -143,97 +112,195 @@
         H.toast(o.status === "paid" ? H.t("这笔订单已经付过款了", "This order has already been paid.") : H.t("订单已过期，请重新购买", "That order expired. Please buy again."), o.status !== "paid");
       } else if (H.goPay(o)) return;   // 去渠道收银台，付完回到 buy.html?order=<id>
       else { checkout = null; H.toast(H.errText({ code: "pay_failed", status: 502 }), true); }
-      btn.disabled = false;
+      reset();
     }).catch(function (e) {
       if (e.status) checkout = null;   // 服务器有明确答复：下次结账用新的 key；网络错误时保留，重试不会重复下单
-      btn.disabled = false;
+      reset();
       if (e.status === 401) { H.goLogin(); return; }
       H.fail(e);
     });
   }
 
-  function pills(items, on, pickFn) {
-    return el("div", { class: "cm-pills", role: "group" }, items.map(function (it) {
-      return el("button", { type: "button", class: it.id === on ? "is-on" : null, text: it.label, onclick: function () { pickFn(it.id); paintBody(); } });
-    }));
+  // ---- 你现在的额度 ----
+  function paintNow() {
+    nowBox.textContent = "";
+    if (!user) {
+      nowBox.appendChild(el("div", { class: "ac-now is-guest" }, [
+        el("span", { text: H.T("买到的会员、空间和流量包会加到你的社区账号上，网站和 Houdini Agent 软件里都能用。", "What you buy is added to your community account, on the website and in the Houdini Agent app.") }),
+        el("a", { class: "btn btn-line btn-sm", href: H.loginUrl(), text: H.T("登录查看我的额度", "Sign in to see your allowance") })
+      ]));
+      return;
+    }
+    var x = q();
+    if (!x) return;
+    if (x.unlimited) {
+      nowBox.appendChild(el("div", { class: "ac-now is-simple" }, [H.avatar(user), el("span", { style: { "margin-left": "12px", "align-self": "center" }, text: H.T("管理员账号，不受作品空间和下载额度限制。", "Admin account: no storage or download limits.") })]));
+      return;
+    }
+    nowBox.appendChild(el("div", { class: "ac-now" }, [
+      el("div", { class: "ac-now-who" }, [H.avatar(user), el("div", { style: { "min-width": "0" } }, [
+        el("b", { text: x.plan === "member" ? H.T("会员", "Member") : H.T("免费账号", "Free account") }),
+        el("small", { text: x.plan === "member" ? (x.plan_until ? H.Tf(function (l) { return H.pick(l, H.fmtDate(x.plan_until) + " 到期", "Until " + H.fmtDate(x.plan_until)); }) : H.T("不过期", "No expiry")) : H.T("你当前的额度", "Your current allowance") })
+      ])]),
+      H.meter(H.T("作品空间", "Post storage"), x.storage.used, x.storage.limit),
+      H.meter(H.T("本月下载", "Downloads this month"), x.download.used, x.download.limit, x.download.credit ? H.Tf(function (l) { return H.pick(l, "流量包余额 " + H.fmtSize(x.download.credit), H.fmtSize(x.download.credit) + " in download packs"); }) : null)
+    ]));
   }
 
-  function paintBody() {
-    body.textContent = "";
-    var provs = shop.providers || [], currencies = shop.currencies || [], open = provs.length > 0 && currencies.length > 0;
-    var qc = cfg.quota;
-    if (qc && qc.free_storage) {
-      body.appendChild(el("section", { class: "cm-buy-sec" }, [
-        el("h2", { text: H.T("免费账号和会员", "Free vs member") }),
-        el("table", { class: "cm-compare" }, [
-          el("thead", null, [el("tr", null, [el("th", { text: "" }), el("th", { text: H.T("免费账号", "Free") }), el("th", { class: "is-member", text: H.T("会员", "Member") })])]),
-          el("tbody", null, [
-            el("tr", null, [el("td", { text: H.T("作品空间", "Post storage") }), el("td", { text: H.fmtSize(qc.free_storage) }), el("td", { class: "is-member", text: H.fmtSize(qc.member_storage) })]),
-            el("tr", null, [el("td", { text: H.T("每月下载", "Downloads per month") }), el("td", { text: H.fmtSize(qc.free_download) }), el("td", { class: "is-member", text: H.fmtSize(qc.member_download) })])
-          ])
-        ]),
-        el("p", { class: "cm-link", style: { "margin-top": "10px" }, text: H.T("作品空间按你已公开作品解压后的总大小计算；每月下载按北京时间自然月计算，同一个文件当月重复下载不再计入。", "Storage counts the unpacked size of your published posts. Downloads reset each calendar month (Beijing time); downloading the same file again that month doesn't count.") })
-      ]));
+  // ---- 会员 ----
+  function memberLabel(p) {
+    var d = (p.grant || {}).member_days || 0;
+    if (d >= 360 && d <= 366) return { seg: H.T("按年", "Yearly"), per: H.T("/ 年", "/ year"), buy: H.T("购买 1 年会员", "Buy 1 year"), renew: H.T("续费 1 年", "Renew for 1 year") };
+    if (d >= 28 && d <= 31) return { seg: H.T("按月", "Monthly"), per: H.T("/ 月", "/ month"), buy: H.T("购买 1 个月会员", "Buy 1 month"), renew: H.T("续费 1 个月", "Renew for 1 month") };
+    return { seg: H.T(p.title.zh, p.title.en), per: H.Tf(function (l) { return H.pick(l, "/ " + d + " 天", "/ " + d + " days"); }), buy: H.T("购买", "Buy"), renew: H.T("续费", "Renew") };
+  }
+  function paintMember() {
+    memberBox.textContent = "";
+    var ms = (shop.products || []).filter(function (p) { return p.kind === "member"; })
+      .sort(function (a, b) { return ((a.grant || {}).member_days || 0) - ((b.grant || {}).member_days || 0); });
+    if (!ms.length) return;
+    if (!ms.some(function (p) { return p.sku === plan; })) plan = ms[ms.length - 1].sku;   // 默认选最长的（按年）
+    var p = ms.filter(function (x) { return x.sku === plan; })[0], lab = memberLabel(p), open = isOpen();
+    var amt = open && p.prices ? p.prices[cur] : undefined;
+    // 按年比按月省多少（两种都有当前币种价格时才算）
+    var short = ms[0], long = ms[ms.length - 1], save = 0, perMonth = 0;
+    if (open && ms.length > 1 && short.prices && long.prices && short.prices[cur] && long.prices[cur]) {
+      var sd = short.grant.member_days, ld = long.grant.member_days;
+      var full = short.prices[cur] / sd * ld;
+      save = Math.round((1 - long.prices[cur] / full) * 100);
+      perMonth = Math.round(long.prices[cur] / (ld / 30.4167));
     }
-    var sec = el("section", { class: "cm-buy-sec" }, [el("h2", { text: H.T("购买", "Buy") })]);
-    body.appendChild(sec);
+    var segItems = ms.map(function (x) { return { id: x.sku, label: memberLabel(x).seg, em: x === long && save > 0 ? H.Tf(function (l) { return H.pick(l, "省 " + save + "%", "Save " + save + "%"); }) : null }; });
+    var x = q(), renewing = x && x.plan === "member" && x.plan_until && !x.unlimited;
+    var sub, cta, hint = null;
     if (!open) {
-      sec.appendChild(el("div", { class: "cm-banner is-info", style: { "margin-bottom": "18px" } }, [el("div", null, [
-        el("b", { text: H.T("暂未开放购买", "Purchases aren't open yet") }),
-        H.T("在线支付还在接入中，开放后可以在这里购买会员、加购作品空间和下载流量包。下面是将要提供的内容。", "Online payment is still being set up. Once it's ready you'll be able to buy memberships, extra storage and download packs here. Here's what will be offered.")
-      ])]));
+      sub = el("div", { class: "ac-price-sub", text: H.T("在线购买还没开放，开放后可以在这里购买。", "Purchases aren't open yet. You'll be able to buy here once they are.") });
+      cta = el("button", { class: "btn btn-dark", type: "button", disabled: true, text: H.T("暂未开放", "Not available yet") });
+    } else if (amt === undefined || !prov) {
+      sub = el("div", { class: "ac-price-sub", text: H.T("暂不支持用这个币种购买。", "Not available in this currency.") });
+      cta = el("button", { class: "btn btn-dark", type: "button", disabled: true, text: lab.buy });
     } else {
-      if (currencies.indexOf(cur) < 0) cur = currencies.indexOf("CNY") >= 0 ? "CNY" : currencies[0];
-      var okProvs = provs.filter(function (x) { return (x.currencies || []).indexOf(cur) >= 0; });
-      if (!okProvs.some(function (x) { return x.id === prov; })) prov = okProvs.length ? okProvs[0].id : "";
-      sec.appendChild(el("div", { class: "cm-buy-opts" }, [
-        el("div", { class: "cm-buy-opt" }, [el("span", { text: H.T("币种", "Currency") }),
-          pills(currencies.map(function (c) { return { id: c, label: c === "CNY" ? H.T("人民币 ¥", "CNY ¥") : c === "USD" ? H.T("美元 $", "USD $") : c }; }), cur, function (c) { cur = c; })]),
-        el("div", { class: "cm-buy-opt" }, [el("span", { text: H.T("支付方式", "Pay with") }),
-          pills(okProvs.map(function (x) { return { id: x.id, label: H.T(x.name && x.name.zh || x.id, x.name && x.name.en || x.id) }; }), prov, function (v) { prov = v; })])
-      ]));
-    }
-    var grid = el("div", { class: "cm-buy-grid" });
-    (shop.products || []).forEach(function (p) {
-      var price = open && p.prices ? p.prices[cur] : undefined;
-      var foot = [];
-      if (open) {
-        if (price === undefined || !prov) foot = [el("small", { text: H.T("暂不支持用这个币种购买", "Not available in this currency") })];
-        else if (p.kind === "member" && noExpiryMember()) foot = [el("div", { class: "cm-price", text: H.money(price, cur) }), el("small", { text: H.T("你的会员不过期，不需要购买", "Your membership doesn't expire, so there's no need to buy one") })];
-        else {
-          var b = el("button", { class: "btn btn-dark", type: "button", text: user ? H.T("购买", "Buy") : H.T("登录后购买", "Sign in to buy") });
-          b.addEventListener("click", function () { buy(p, b); });
-          foot = [el("div", { class: "cm-price", text: H.money(price, cur) }), b];
-        }
+      sub = el("div", { class: "ac-price-sub" }, p === long && perMonth && ms.length > 1
+        ? [H.Lf(function (l) { return H.pick(l, "折合 " + price(perMonth, cur) + " / 月，", "Works out to " + price(perMonth, cur) + " a month, "); }),
+           el("em", { text: H.Tf(function (l) { return H.pick(l, "比按月买省 " + save + "%", save + "% less than monthly"); }) })]
+        : [H.L("一次性付款，不会自动续费。", "One-time payment. It doesn't renew automatically.")]);
+      if (noExpiryMember()) {
+        cta = el("button", { class: "btn btn-dark", type: "button", disabled: true, text: H.T("你的会员不过期", "Your membership doesn't expire") });
+      } else {
+        cta = el("button", { class: "btn btn-dark", type: "button", text: !user ? H.T("登录后购买", "Sign in to buy") : renewing ? lab.renew : lab.buy });
+        cta.addEventListener("click", function () { buy(p, cta); });
       }
-      grid.appendChild(el("div", { class: "cm-buy-card" }, [
-        el("h3", { text: H.T(p.title && p.title.zh || p.sku, p.title && p.title.en || p.sku) }),
-        el("ul", null, describe(p).map(function (x) { return el("li", { text: x }); }))
-      ].concat(foot)));
-    });
-    sec.appendChild(grid);
-    if (open) sec.appendChild(el("p", { class: "cm-link", style: { "margin-top": "14px" }, text: H.T("支付渠道确认收款后，权益立即加到账号上。订单记录可以在账号页查看。", "What you buy is added to your account as soon as the payment provider confirms the payment. You can see your orders on your account page.") }));
+      hint = renewing ? H.Tf(function (l) { return H.pick(l, "会从你当前的到期日 " + H.fmtDate(x.plan_until) + " 往后顺延。", "Added after your current end date, " + H.fmtDate(x.plan_until) + "."); })
+        : H.T("已经是会员时，会从到期日往后顺延。", "If you're already a member, the time is added after your end date.");
+    }
+    var ps = okProvs();
+    var left = el("div", { class: "ac-member-l" }, [
+      el("h2", { text: H.T("会员", "Membership") }),
+      el("p", { text: H.T("更大的作品空间和每月下载额度，适合经常发布和下载工程文件的人。", "More post storage and a bigger monthly download allowance, for people who publish and download project files often.") }),
+      ms.length > 1 ? seg(segItems, plan, H.T("会员时长", "Billing period"), function (v) { plan = v; }) : null,
+      el("div", { class: "ac-price" }, open && amt !== undefined ? [el("b", { text: price(amt, cur) }), el("span", { text: lab.per })] : [el("b", { text: "—" })]),
+      sub, cta,
+      hint ? el("p", { class: "ac-hint", text: hint }) : null,
+      open && ps.length === 1 ? el("p", { class: "ac-hint", style: { display: "flex", gap: "6px", "align-items": "center" } }, [el("span", { style: { width: "14px", height: "14px", display: "inline-flex" } }, [H.icon("lock")]),
+        H.Tf(function (l) { var n = H.provName(shop, ps[0].id); return H.pick(l, "通过 " + n.zh + " 安全结账", "Secure checkout with " + n.en); })]) : null
+    ]);
+    var qc = cfg.quota || {};
+    function scale(zh, en, noteZh, noteEn, free, member) {
+      var max = Math.max(free, member) || 1;
+      function bar(cls, who, v) {
+        return el("div", { class: "ac-bar" + cls }, [el("span", { text: who }), el("div", { class: "ac-track" }, [el("i", { style: { width: (v / max * 100).toFixed(1) + "%" } })]), el("span", { text: H.fmtSize(v) })]);
+      }
+      return el("div", { class: "ac-scale" }, [
+        el("h3", null, [el("span", { text: H.T(zh, en) }), el("small", { text: H.T(noteZh, noteEn) })]),
+        bar("", H.T("免费", "Free"), free), bar(" is-member", H.T("会员", "Member"), member)
+      ]);
+    }
+    var right = el("div", { class: "ac-member-r" }, qc.free_storage ? [
+      scale("作品空间", "Post storage", "已发布作品解压后的总大小", "unpacked size of your posts", qc.free_storage, qc.member_storage),
+      scale("每月下载", "Downloads per month", "北京时间自然月重置", "resets monthly, Beijing time", qc.free_download, qc.member_download),
+      el("p", { class: "ac-foot", text: H.T("同一个文件当月重复下载不重复计入。会员到期后已发布的作品不会被删除，但超出免费空间时不能再发布新作品。",
+        "Downloading the same file again in a month doesn't count twice. When a membership ends your posts stay, but you can't publish more while you're over the free limit.") })
+    ] : []);
+    memberBox.appendChild(el("section", { class: "ac-member ac-card", "aria-label": H.T("会员", "Membership") }, [left, right]));
   }
 
-  // 从收银台跳回来：?order=<id>（渠道另带的参数忽略）。只以服务器订单状态为准，最多等约 2 分钟
+  // ---- 加购 ----
+  function addonText(p) {
+    var g = p.grant || {};
+    if (p.kind === "storage") return {
+      name: H.Tf(function (l) { return H.pick(l, "作品空间 +" + H.fmtSize(g.storage), "+" + H.fmtSize(g.storage) + " post storage"); }),
+      sub: H.Tf(function (l) { return H.pick(l, "从付款起 " + g.storage_days + " 天有效", "Valid for " + g.storage_days + " days from payment"); }),
+      items: [H.T("和会员分开计算，会员到期也不影响，可以叠加购买。", "Separate from membership, so it stays if a membership ends. You can stack several."),
+        H.T("到期后已发布的作品不会被删除，但超出上限时不能再发布新作品。", "When it expires your posts stay, but you can't publish more while you're over the limit.")] };
+    if (p.kind === "download") return {
+      name: H.Tf(function (l) { return H.pick(l, "下载流量包 " + H.fmtSize(g.credit), H.fmtSize(g.credit) + " download pack"); }),
+      sub: H.T("永久有效", "Never expires"),
+      items: [H.T("当月额度用完后才使用。", "Used only after your monthly allowance runs out."), H.T("不随月份清零，用完为止。", "Doesn't reset each month; it lasts until it's used up.")] };
+    return { name: H.T(p.title.zh, p.title.en), sub: null, items: [] };
+  }
+  function paintAddons() {
+    addonBox.textContent = "";
+    var as = (shop.products || []).filter(function (p) { return p.kind !== "member"; });
+    if (!as.length) return;
+    var open = isOpen(), list = el("div", { class: "ac-addons" });
+    as.forEach(function (p) {
+      var tx = addonText(p), amt = open && p.prices ? p.prices[cur] : undefined, tail;
+      if (!open) tail = [el("div", { class: "ac-amt", text: "—" }), el("span", { class: "ac-na", text: H.T("暂未开放", "Not available yet") })];
+      else if (amt === undefined || !prov) tail = [el("div", { class: "ac-amt", text: "—" }), el("span", { class: "ac-na", text: H.T("这个币种暂不支持", "Not in this currency") })];
+      else {
+        var b = el("button", { class: "btn btn-line btn-sm", type: "button", text: user ? H.T("购买", "Buy") : H.T("登录后购买", "Sign in to buy") });
+        b.addEventListener("click", function () { buy(p, b); });
+        tail = [el("div", { class: "ac-amt", text: price(amt, cur) }), b];
+      }
+      list.appendChild(el("div", { class: "ac-addon" }, [
+        el("h3", null, [tx.name, tx.sub ? el("small", { text: tx.sub }) : null]),
+        el("ul", null, tx.items.map(function (x) { return el("li", { text: x }); }))
+      ].concat(tail)));
+    });
+    addonBox.appendChild(el("section", { class: "ac-sec" }, [
+      el("div", { class: "ac-sec-h" }, [el("h2", { text: H.T("单独加购", "Add-ons") }), el("p", { text: H.T("不需要会员也能买，和会员一起用会叠加。", "No membership needed. They stack with a membership.") })]),
+      list
+    ]));
+  }
+
+  function paintCur() {
+    curBox.textContent = "";
+    if (!isOpen()) return;
+    var cs = shop.currencies || [];
+    if (cs.indexOf(cur) < 0) cur = H.lang() === "en" && cs.indexOf("USD") >= 0 ? "USD" : cs.indexOf("CNY") >= 0 ? "CNY" : cs[0];
+    var ps = okProvs();
+    if (!ps.some(function (x) { return x.id === prov; })) prov = ps.length ? ps[0].id : "";
+    if (cs.length > 1) curBox.appendChild(seg(cs.map(function (c) { return { id: c, label: c === "CNY" ? "¥ CNY" : c === "USD" ? "$ USD" : c }; }), cur, H.T("币种", "Currency"), function (c) { cur = c; }));
+    if (ps.length > 1) curBox.appendChild(seg(ps.map(function (x) { return { id: x.id, label: H.T(x.name && x.name.zh || x.id, x.name && x.name.en || x.id) }; }), prov, H.T("支付方式", "Pay with"), function (v) { prov = v; }));
+  }
+
+  function paint() { paintCur(); paintNow(); paintMember(); paintAddons(); }
+
+  // ---- 从收银台跳回来：?order=<id>。只以服务器订单状态为准，最多等约 2 分钟 ----
   function confirmOrder() {
     if (!user) {
-      setBanner("info", "登录后查看这笔订单的付款结果", "Sign in to see this order's payment result", [el("div", null, [el("a", { class: "btn btn-dark btn-sm", href: H.loginUrl(), text: H.T("登录", "Sign in") })])]);
+      setStatus("pending", H.icon("alert"), "登录后查看这笔订单的付款结果", "Sign in to see this order's payment result", null, [el("a", { class: "btn btn-dark btn-sm", href: H.loginUrl(), text: H.T("登录", "Sign in") })]);
       return;
     }
     var idLine = el("div", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + orderId; }) });
-    setBanner("pending", "正在确认付款…", "Confirming your payment…", [idLine]);
-    H.pollOrder(orderId, { every: 3000, until: Date.now() + 120000, onTick: function (r) { if (r.quota) { user.quota = r.quota; paintPlan(r.quota); } } }).then(function (r) {
-      var s = r && r.order ? r.order.status : "pending";
-      if (s === "paid") { setBanner("ok", "付款成功，已到账", "Payment received. You're all set.", [idLine, el("div", { class: "cm-link", text: H.T("信用卡或账单上的扣款名称显示为 “DYLVEN”（经 Paddle）。", "The charge on your card or statement appears as “DYLVEN” (via Paddle).") })]); H.me(true); paintBody(); }
-      else if (s === "refunded") setBanner("info", "这笔订单已退款", "This order has been refunded", [idLine]);
-      else if (s === "closed") setBanner("rejected", "这笔订单已关闭（超时未支付）。如果没有扣款，请重新购买", "This order was closed (not paid in time). If you weren't charged, please buy again.", [idLine]);
-      else setBanner("pending", "还没收到付款结果，稍后可在账号页的订单里查看", "No payment result yet. Check the orders on your account page later.",
-        [idLine, el("div", { style: { display: "flex", gap: "8px", "flex-wrap": "wrap" } }, [
-          r && r.order && r.order.pay ? el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(r.order)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } }) : null,
-          el("a", { class: "btn btn-line btn-sm", href: "/community/login.html", text: H.T("去账号页", "Go to my account") })])]);
+    var acct = el("a", { class: "btn btn-line btn-sm", href: "/community/login.html#orders", text: H.T("查看订单", "View orders") });
+    setStatus("pending", H.icon("spin"), "正在确认付款…", "Confirming your payment…", [idLine, el("div", { text: H.T("通常几秒钟就好，请不要关闭页面。", "This usually takes a few seconds. Please keep this page open.") })]);
+    H.pollOrder(orderId, { every: 3000, until: Date.now() + 120000, onTick: function (r) { if (r.quota) { user.quota = r.quota; paintNow(); } } }).then(function (r) {
+      var o = r && r.order, s = o ? o.status : "pending";
+      if (s === "paid") {
+        setStatus("ok", H.icon("check"), "付款成功，已经加到你的账号上", "Payment received. It's on your account now.", [
+          o ? el("div", { text: H.Tf(function (l) { return titleOf(o)[l] + " · " + H.money(o.amount, o.currency) + H.pick(l, " · 订单号 ", " · Order ") + o.id; }) }) : idLine,
+          o && o.provider === "paddle" ? el("div", { class: "ac-muted", text: H.T("Paddle 会把收据发到你的邮箱。信用卡或账单上的扣款名称显示为 “DYLVEN”。", "Paddle will email you a receipt. The charge appears as “DYLVEN” on your statement.") }) : null
+        ], [acct, el("a", { class: "btn btn-line btn-sm", href: "/community/", text: H.T("去社区看看", "Browse the community") })]);
+        H.me(true).then(function (u) { if (u) user = u; paint(); }, function () {});
+      }
+      else if (s === "refunding") setStatus("pending", H.icon("alert"), "这笔订单的退款正在审核", "A refund for this order is being reviewed", [idLine], [acct]);
+      else if (s === "refunded") setStatus("pending", H.icon("alert"), "这笔订单已退款", "This order has been refunded", [idLine], [acct]);
+      else if (s === "closed") setStatus("bad", H.icon("cross"), "这笔订单已关闭", "This order was closed", [idLine, el("div", { text: H.T("超时没有付款。如果没有扣款，重新购买就好。", "It wasn't paid in time. If you weren't charged, just buy again.") })]);
+      else setStatus("pending", H.icon("alert"), "还没收到付款结果", "No payment result yet", [idLine, el("div", { text: H.T("如果你已经付款，结果可能稍后才到，可以在账号页的订单里查看。", "If you've paid, the result may take a little longer. Check your orders on the account page.") })],
+        [o && o.pay ? el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } }) : null, acct].filter(Boolean));
     }, function (e) {
-      setBanner("rejected", e.status === 404 ? "找不到这笔订单" : "查询订单失败", e.status === 404 ? "Order not found" : "Couldn't check the order", [el("div", null, [H.errNode(e)])]);
+      setStatus("bad", H.icon("cross"), e.status === 404 ? "找不到这笔订单" : "查询订单失败", e.status === 404 ? "Order not found" : "Couldn't check the order", [el("div", null, [H.errNode(e)])]);
     });
   }
 
@@ -246,10 +313,9 @@
       if (!o) return;
       if ((o.status === "pending" && t - o.created_at < 900) || (o.status === "paid" && t - o.paid_at < 600)) { orderId = o.id; confirmOrder(); return; }
       if (o.status !== "pending" || !o.pay) return;
-      setBanner("info", "你有一笔待支付的订单", "You have an unpaid order", [
-        el("div", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + o.id + " · " + H.money(o.amount, o.currency); }) }),
-        el("div", null, [el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } })])
-      ]);
+      setStatus("pending", H.icon("alert"), "你有一笔待支付的订单", "You have an unpaid order", [
+        el("div", { text: H.Tf(function (l) { return titleOf(o)[l] + " · " + H.money(o.amount, o.currency) + H.pick(l, " · 订单号 ", " · Order ") + o.id; }) })
+      ], [el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } })]);
     }, function () {});
   }
 
@@ -258,12 +324,21 @@
       shop = rs[0] || {}; cfg = rs[1] || {}; user = rs[2];
       root.textContent = "";
       root.append(
-        el("h1", { class: "serif", text: H.T("会员与空间", "Membership & storage") }),
-        el("p", { text: H.T("会员有更大的作品空间和每月下载额度；也可以单独加购空间或下载流量包。", "Members get more post storage and a bigger monthly download allowance. You can also buy extra storage or download packs on their own.") }),
-        banner, planBox, body
+        el("div", { class: "ac-buy-top" }, [
+          el("div", null, [el("h1", { text: H.T("会员与空间", "Membership & storage") }),
+            el("p", { text: H.T("免费账号就能发布和下载。需要更多空间或下载量时，买会员或单独加购。", "A free account can already publish and download. When you need more room or more downloads, get a membership or an add-on.") })]),
+          curBox
+        ]),
+        statusBox, nowBox, memberBox, addonBox,
+        el("div", { class: "ac-facts" }, [
+          el("div", { class: "ac-fact" }, [el("b", { text: H.T("一次性付款", "One-time payments") }), el("p", { text: H.T("会员和加购都按次购买，不会自动续费，也不需要取消订阅。", "Memberships and add-ons are bought once. Nothing renews automatically and there's nothing to cancel.") })]),
+          el("div", { class: "ac-fact" }, [el("b", { text: H.T("14 天内可退款", "Refunds within 14 days") }), el("p", null, [H.L("付款后 14 天内可以申请全额退款，不需要说明理由。详见", "Get a full refund within 14 days of payment, no reason needed. See the "), el("a", { href: "/community/refund.html", text: H.T("退款政策", "refund policy") }), H.L("。", ".")])]),
+          el("div", { class: "ac-fact" }, [el("b", { text: H.T("由 Paddle 安全结账", "Secure checkout by Paddle") }), el("p", { text: H.T("付款由 Paddle.com 处理，它是这些订单的记录商户，负责开具收据和处理退款。账单上显示 “DYLVEN”。", "Payments are handled by Paddle.com, the Merchant of Record for these orders, which issues receipts and handles refunds. Charges appear as “DYLVEN”.") })])
+        ]),
+        el("p", { class: "ac-legal" }, [H.L("购买即表示你同意", "By buying you agree to the "), el("a", { href: "/community/terms.html", text: H.T("服务条款", "Terms of Service") }),
+          H.L("。个人信息的处理见", ". See the "), el("a", { href: "/community/privacy.html", text: H.T("隐私政策", "Privacy Policy") }), H.L("。结账页会按你所在的地区显示最终金额，包括适用的税费。", " for how we handle personal data. The checkout shows the final amount for your region, including any applicable tax.")])
       );
-      paintPlan(user && user.quota);
-      paintBody();
+      paint();
       if (orderId) confirmOrder(); else recentOrder();
     }, function (e) {
       root.textContent = "";

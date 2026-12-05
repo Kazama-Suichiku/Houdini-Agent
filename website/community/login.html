@@ -12,7 +12,8 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=68c848237d">
+<link rel="stylesheet" href="/community/community.css?v=a9651b2902">
+<link rel="stylesheet" href="/community/account.css?v=78f60b6993">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -44,7 +45,7 @@
 </header>
 
 <main class="wrap cm-main">
-  <div class="cm-auth" id="auth"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
+  <div class="ac" id="auth"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
 </main>
 
 <footer class="foot">
@@ -57,295 +58,426 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=3b75ffd344"></script>
+<script src="/community/community.js?v=3a9576e14b"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
   var root = document.getElementById("auth");
   var ret = H.safeReturn(H.qs("return"));
 
-  // GitHub 登录回来：地址里带 #token=…（可能还有 &created=1），失败时带 #error=<code>
+  // GitHub 登录回来：地址里带 #token=…（可能还有 &created=1），失败时带 #error=<code>；绑定回来带 #linked=github
   var hp = new URLSearchParams(location.hash.replace(/^#/, ""));
   var justLoggedIn = false;
   var justCreated = hp.get("created") === "1";
   var linked = hp.get("linked") || "";
-  if (hp.get("token")) {
-    H.setToken(hp.get("token"));
-    justLoggedIn = true;
-  }
+  if (hp.get("token")) { H.setToken(hp.get("token")); justLoggedIn = true; }
   var gErr = hp.get("error") || false;
-  if (hp.get("token") || gErr || linked) history.replaceState(null, "", location.pathname + location.search);
+  var TABS = ["overview", "orders", "posts", "settings"];
+  // 软件带登录跳过来时可以指定标签：#token=…&tab=posts
+  if (hp.get("token") || gErr || linked) history.replaceState(null, "", location.pathname + location.search + (TABS.indexOf(hp.get("tab")) >= 0 ? "#" + hp.get("tab") : ""));
+
+  var serverCfg = { github: false };
 
   function done() {
     if (ret) { location.replace(ret); return; }
     show();
   }
+  function msgBox() { return el("div", { class: "cm-msg", role: "status", "aria-live": "polite" }); }
+  // say(msg, T(zh, en) | 错误对象 | 空, "ok" | "err")
+  function say(msg, m, kind) {
+    msg.textContent = "";
+    if (m && m.__bi) msg.appendChild(H.L(m.zh, m.en)); else if (m) msg.appendChild(H.errNode(m));
+    msg.className = "cm-msg" + (kind ? " is-" + kind : "");
+  }
+  function setText(b, zh, en) { b.textContent = ""; b.appendChild(H.L(zh, en)); }
 
+  // ================= 登录：第一步填邮箱，第二步填验证码 =================
   function loginView(cfg) {
     root.textContent = "";
-    var email = el("input", { class: "cm-input", id: "email", type: "email", autocomplete: "email", inputmode: "email", placeholder: "you@example.com", required: true, maxlength: 254 });
-    var sendBtn = el("button", { class: "btn btn-line", type: "button", text: H.T("发送验证码", "Send code") });
-    var code = el("input", { class: "cm-input", id: "code", inputmode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6}", maxlength: 6, placeholder: H.T("6 位数字", "6 digits") });
-    var verifyBtn = el("button", { class: "btn btn-dark btn-wide", type: "submit", text: H.T("登录 / 注册", "Sign in / sign up") });
-    var msg = el("div", { class: "cm-msg", role: "status", "aria-live": "polite" });
-    var timer = null;
-    // say(T(zh, en) | 错误对象 | 空, "ok" | "err")
-    function say(m, kind) {
-      msg.textContent = "";
-      if (m && m.__bi) msg.appendChild(H.L(m.zh, m.en)); else if (m) msg.appendChild(H.errNode(m));
-      msg.className = "cm-msg" + (kind ? " is-" + kind : "");
-    }
-    function setBtn(b, zh, en) { b.textContent = ""; b.appendChild(H.L(zh, en)); }
-    function countdown(n) {
-      clearInterval(timer);
-      sendBtn.disabled = true;
-      function tick() {
-        if (n <= 0) { clearInterval(timer); sendBtn.disabled = false; setBtn(sendBtn, "重新发送", "Resend code"); return; }
-        setBtn(sendBtn, n + " 秒后重发", "Resend in " + n + " s"); n--;
-      }
-      tick(); timer = setInterval(tick, 1000);
-    }
-    sendBtn.addEventListener("click", function () {
-      var v = email.value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { say(H.T("请填写正确的邮箱地址", "Enter a valid email address."), "err"); email.focus(); return; }
-      sendBtn.disabled = true; say("");
-      H.api("POST", "/auth/email/start", { email: v }).then(function () {
-        say(H.T("验证码已发送到 " + v + "，10 分钟内有效。没收到请看看垃圾邮件。", "We sent a code to " + v + ". It's valid for 10 minutes. Check your spam folder if you don't see it."), "ok");
-        countdown(60); code.focus();
-      }, function (e) {
-        sendBtn.disabled = false;
-        say(e, "err");
-        if (e.code === "rate_limited") countdown(60);
-      });
-    });
-    var form = el("form", { novalidate: true }, [
-      el("div", { class: "cm-field" }, [el("label", { for: "email", text: H.T("邮箱", "Email") }), el("div", { class: "cm-field-row" }, [email, sendBtn])]),
-      el("div", { class: "cm-field" }, [el("label", { for: "code", text: H.T("验证码", "Verification code") }), code]),
-      verifyBtn, msg
+    var side = el("aside", { class: "ac-auth-side" }, [
+      el("span", { class: "ac-auth-mark", html: H.icon("flower").outerHTML }),
+      el("h1", { text: H.T("社区账号", "Your community account") }),
+      el("p", { text: H.T("第一次登录会自动创建账号，不需要单独注册。网站和 Houdini Agent 软件里用的是同一个账号。",
+        "Your account is created the first time you sign in, so there's no separate sign-up. The website and the Houdini Agent app share the same account.") }),
+      el("ul", { class: "ac-perks" }, [
+        el("li", null, [el("i", null, [H.icon("download")]), el("div", null, [el("b", { text: H.T("下载工程文件", "Download project files") }), H.T("作品附带的工程文件登录后就能下载。", "Files attached to posts are available once you're signed in.")])]),
+        el("li", null, [el("i", null, [H.icon("upload")]), el("div", null, [el("b", { text: H.T("发布你做的工具", "Publish what you build") }), H.T("在 Houdini Agent 里让 Agent 把它发布到社区。", "Ask the Agent in Houdini Agent to publish it to the community.")])]),
+        el("li", null, [el("i", null, [H.icon("comment")]), el("div", null, [el("b", { text: H.T("点赞、评论、反馈", "Like, comment, report back") }), H.T("告诉作者能不能用，别人也少走弯路。", "Tell authors whether it worked, so others know what to expect.")])])
+      ])
     ]);
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var v = email.value.trim(), c = code.value.trim();
-      if (!v) { say(H.T("请先填写邮箱", "Enter your email first."), "err"); email.focus(); return; }
-      if (!/^\d{6}$/.test(c)) { say(H.T("请填写邮件里的 6 位验证码", "Enter the 6-digit code from the email."), "err"); code.focus(); return; }
-      verifyBtn.disabled = true; say("");
-      H.api("POST", "/auth/email/verify", { email: v, code: c }).then(function (r) {
-        H.setToken(r.token); H.me(true);
-        justCreated = !!r.created;
-        H.toast(r.created ? H.t("账号已创建", "Account created") : H.t("登录成功", "Signed in"));
-        if (r.created) show(); else done();
-      }, function (e) { say(e, "err"); verifyBtn.disabled = false; });
-    });
-    var gh = null;
-    if (cfg && cfg.github) {
-      gh = el("div", null, [
-        el("div", { class: "cm-or", text: H.T("或者", "or") }),
-        el("button", { class: "btn btn-line btn-wide", type: "button", onclick: github }, [
-          el("span", { style: { display: "contents" }, html: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2.2Z"/></svg>' }),
-          H.T("用 GitHub 登录 / 注册", "Continue with GitHub")
-        ])
-      ]);
+    var main = el("div", { class: "ac-auth-main" });
+    root.appendChild(el("div", { class: "ac-auth ac-card" }, [side, main]));
+    var email = "", timer = null;
+
+    function stepEmail(err) {
+      clearInterval(timer);
+      main.textContent = "";
+      var input = el("input", { class: "cm-input", id: "email", type: "email", autocomplete: "email", inputmode: "email", placeholder: "you@example.com", required: true, maxlength: 254, value: email });
+      var send = el("button", { class: "btn btn-dark", type: "submit", text: H.T("发送验证码", "Send code") });
+      var msg = msgBox();
+      var form = el("form", { novalidate: true }, [el("label", { class: "ac-label", for: "email", text: H.T("邮箱", "Email") }), input, send, msg]);
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var v = input.value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { say(msg, H.T("请填写正确的邮箱地址", "Enter a valid email address."), "err"); input.focus(); return; }
+        send.disabled = true; say(msg, "");
+        H.api("POST", "/auth/email/start", { email: v }).then(function () { email = v; stepCode(60); }, function (e2) {
+          send.disabled = false;
+          if (e2.code === "rate_limited") { email = v; stepCode(60, e2); return; }
+          say(msg, e2, "err");
+        });
+      });
+      var gh = cfg && cfg.github ? [
+        el("div", { class: "ac-or", text: H.T("或者", "or") }),
+        el("button", { class: "btn btn-line", type: "button", style: { width: "100%", height: "50px" }, onclick: github }, [H.icon("github"), H.T("用 GitHub 继续", "Continue with GitHub")])
+      ] : [];
+      main.append(
+        el("h2", { text: H.T("登录或注册", "Sign in or sign up") }),
+        el("p", { class: "ac-sub", text: H.T("我们会给你的邮箱发一个 6 位验证码。", "We'll email you a 6-digit code.") }),
+        form
+      );
+      gh.forEach(function (n) { main.appendChild(n); });
+      main.appendChild(el("p", { class: "ac-fine" }, [H.L("继续即表示你同意", "By continuing you agree to the "), el("a", { href: "/community/terms.html", text: H.T("服务条款", "Terms of Service") }),
+        H.L("和", " and "), el("a", { href: "/community/privacy.html", text: H.T("隐私政策", "Privacy Policy") }), H.L("。同一个邮箱用验证码或 GitHub 登录，进的是同一个账号。", ". Signing in with an email code or with GitHub on the same email opens the same account.")]));
+      if (err) say(msg, err, "err");
+      input.focus();
     }
-    root.append(
-      el("h1", { class: "serif", text: H.T("登录或注册社区账号", "Sign in or create an account") }),
-      el("p", { text: H.T("登录后可以下载工程文件、点赞、评论、反馈能不能用。", "Sign in to download project files, like, comment and say whether things work.") }),
-      el("div", { class: "cm-panel" }, [form, gh]),
-      el("p", { class: "cm-note", text: H.T("没有账号也一样填：不需要单独注册，第一次登录就会自动创建账号。同一个邮箱用验证码和 GitHub 登录是同一个账号。", "New here? Just fill this in. There's no separate sign-up: your account is created the first time you sign in. Signing in with an email code or with GitHub on the same email gives you the same account.") })
-    );
-    if (gErr) say(gErr === "github_taken" || gErr === "account_deleted" || gErr === "github_not_configured"
+
+    function stepCode(wait, note) {
+      main.textContent = "";
+      var code = el("input", { class: "cm-input ac-code", id: "code", inputmode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6}", maxlength: 6, placeholder: "······", "aria-label": H.T("验证码", "Verification code") });
+      var go = el("button", { class: "btn btn-dark", type: "submit", text: H.T("登录", "Sign in") });
+      var resend = el("button", { class: "ac-resend", type: "button" });
+      var msg = msgBox();
+      var change = el("button", { type: "button", text: H.T("换个邮箱", "Use a different email"), onclick: function () { stepEmail(); } });
+      function countdown(n) {
+        clearInterval(timer);
+        resend.disabled = true;
+        function tick() {
+          if (n <= 0) { clearInterval(timer); resend.disabled = false; setText(resend, "没收到？重新发送", "Didn't get it? Send again"); return; }
+          setText(resend, n + " 秒后可以重新发送", "You can resend in " + n + " s"); n--;
+        }
+        tick(); timer = setInterval(tick, 1000);
+      }
+      resend.addEventListener("click", function () {
+        resend.disabled = true; say(msg, "");
+        H.api("POST", "/auth/email/start", { email: email }).then(function () {
+          say(msg, H.T("已重新发送。没收到请看看垃圾邮件。", "Sent again. Check your spam folder if you don't see it."), "ok"); countdown(60);
+        }, function (e) { say(msg, e, "err"); countdown(e.code === "rate_limited" ? 60 : 0); });
+      });
+      var form = el("form", { novalidate: true }, [code, go, resend, msg]);
+      function submit() {
+        var c = code.value.trim();
+        if (!/^\d{6}$/.test(c)) { say(msg, H.T("请填写邮件里的 6 位验证码", "Enter the 6-digit code from the email."), "err"); code.focus(); return; }
+        go.disabled = true; code.disabled = true; say(msg, "");
+        H.api("POST", "/auth/email/verify", { email: email, code: c }).then(function (r) {
+          clearInterval(timer);
+          H.setToken(r.token); H.me(true);
+          justCreated = !!r.created;
+          H.toast(r.created ? H.t("账号已创建", "Account created") : H.t("已登录", "Signed in"));
+          if (r.created) show(); else done();
+        }, function (e) { say(msg, e, "err"); go.disabled = false; code.disabled = false; code.select(); });
+      }
+      form.addEventListener("submit", function (e) { e.preventDefault(); submit(); });
+      code.addEventListener("input", function () {
+        var v = code.value.replace(/\D/g, "").slice(0, 6);
+        if (v !== code.value) code.value = v;
+        if (v.length === 6 && !go.disabled) submit();
+      });
+      main.append(
+        el("h2", { text: H.T("输入验证码", "Enter the code") }),
+        el("p", { class: "ac-sub" }, [H.Lf(function (l) { return H.pick(l, "验证码已发到 " + email + "，10 分钟内有效。", "We sent a code to " + email + ". It's valid for 10 minutes."); }), change]),
+        form
+      );
+      if (note) say(msg, note, "err");
+      countdown(wait);
+      code.focus();
+    }
+
+    stepEmail(gErr ? (gErr === "github_taken" || gErr === "account_deleted" || gErr === "github_not_configured"
       ? H.T(H.errText({ code: gErr }, "zh"), H.errText({ code: gErr }, "en"))
-      : H.T("GitHub 登录没有完成，请重试。", "GitHub sign-in didn't finish. Please try again."), "err");
-    email.focus();
+      : H.T("GitHub 登录没有完成，请重试。", "GitHub sign-in didn't finish. Please try again.")) : null);
+    gErr = false;
   }
 
   function github() {
-    var a = new Uint8Array(16); crypto.getRandomValues(a);
-    var state = Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    var state = H.randKey();
     var back = location.origin + "/community/login.html" + (ret ? "?return=" + encodeURIComponent(ret) : "");
     location.href = "/api/community/auth/github/start?state=" + state + "&return=" + encodeURIComponent(back);
   }
 
-  var serverCfg = { github: false };
+  // ================= 账号：概览 / 订单 / 作品 / 设置 =================
+  function curTab() { var h = location.hash.replace(/^#/, ""); return TABS.indexOf(h) >= 0 ? h : "overview"; }
+
   function accountView(u) {
     root.textContent = "";
-    var name = el("input", { class: "cm-input", id: "nick", minlength: 2, maxlength: 32, value: u.name || "" });
-    var save = el("button", { class: "btn btn-line", type: "submit", text: H.T("保存", "Save") });
-    var msg = el("div", { class: "cm-msg", role: "status", "aria-live": "polite" });
-    var nameEl = el("b", { text: u.name });
-    var form = el("form", null, [el("div", { class: "cm-field" }, [el("label", { for: "nick", text: H.T("昵称", "Nickname") }), el("div", { class: "cm-field-row" }, [name, save])]), msg]);
-    function say(m, kind) {
-      msg.textContent = "";
-      if (m && m.__bi) msg.appendChild(H.L(m.zh, m.en)); else if (m) msg.appendChild(H.errNode(m));
-      msg.className = "cm-msg is-" + kind;
-    }
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var v = name.value.trim();
-      if (v.length < 2 || v.length > 32) { say(H.T("昵称要 2–32 个字符", "Nickname must be 2–32 characters."), "err"); return; }
-      save.disabled = true;
-      H.api("POST", "/me", { name: v }).then(function (r) {
-        var nu = r.user || r; nameEl.textContent = nu.name || v; say(H.T("已保存", "Saved"), "ok");
-        H.me(true); H.renderUserSlot();
-      }, function (e2) { say(e2, "err"); }).then(function () { save.disabled = false; });
-    });
+    var created = justCreated; justCreated = false;
+    function refreshUser(nu) { H.me(true); H.renderUserSlot(); accountView(nu); }
+    function signedOut(zh, en) { H.setToken(""); H.me(true); H.renderUserSlot(); H.toast(H.t(zh, en)); location.hash = ""; show(); }
+
+    // ---- 头部 ----
+    var q = u.quota;
+    var planBadge = !q ? null : q.unlimited ? el("span", { class: "cm-badge is-agent", text: H.T("管理员", "Admin") })
+      : q.plan === "member" ? el("span", { class: "cm-badge is-agent", text: H.T("会员", "Member") }) : null;
     function subLine(l) {
-      return [u.email || null, u.github ? "GitHub" + H.pick(l, "：", ": ") + u.github : null,
-        u.created_at ? H.pick(l, "注册于 ", "Joined ") + H.fmtDate(u.created_at) : null].filter(Boolean).join(" · ");
+      return [u.email || null, u.github ? "GitHub " + u.github : null,
+        u.created_at ? H.pick(l, "注册于 ", "Joined ") + H.fmtDate(u.created_at) : null].filter(Boolean).join(H.pick(l, "　", "  ·  "));
     }
-    var sub = subLine("zh") ? H.Tf(subLine) : "";
-    var badges = el("span", { style: { display: "flex", gap: "6px", "margin-top": "4px" } }, [
-      u.is_admin ? el("span", { class: "cm-badge is-agent", text: H.T("管理员", "Admin") }) : null,
-      u.banned ? el("span", { class: "cm-badge is-bad", text: H.T("已封禁", "Banned") }) : null
-    ]);
-    var mine = el("div", { class: "cm-mine" });
-    var avatarBox = el("span", { class: "cm-av-wrap" }, [H.avatar(u, "cm-av-lg")]);
-    function refreshUser(nu) { u = nu; H.me(true); H.renderUserSlot(); accountView(nu); }
+    var logout = el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("退出登录", "Sign out"), onclick: function () {
+      logout.disabled = true;
+      H.api("POST", "/auth/logout").catch(function () {}).then(function () { signedOut("已退出登录", "Signed out"); });
+    } });
+    root.appendChild(el("div", { class: "ac-head" }, [
+      H.avatar(u),
+      el("div", { class: "ac-head-txt" }, [
+        el("h1", null, [el("span", { text: u.name }), planBadge, u.banned ? el("span", { class: "cm-badge is-bad", text: H.T("已封禁", "Banned") }) : null]),
+        subLine("zh") ? el("small", { text: H.Tf(subLine) }) : null
+      ]),
+      el("div", { class: "ac-head-acts" }, [
+        ret ? el("a", { class: "btn btn-dark btn-sm", href: ret, text: H.T("返回刚才的页面", "Back to where you were") }) : null,
+        u.is_admin ? el("a", { class: "btn btn-line btn-sm", href: "/community/admin.html", text: H.T("管理后台", "Admin") }) : null,
+        logout
+      ])
+    ]));
+    if (created) root.appendChild(status("ok", H.icon("check"), "账号已创建，欢迎！", "Your account is ready. Welcome!",
+      [H.L("先在下面给自己起个昵称吧，它会显示在你的作品和评论上。", "Start by picking a nickname below. It's shown on your posts and comments.")]));
+    if (linked === "github") { H.toast(H.t("已绑定 GitHub", "GitHub linked")); linked = ""; }
+    if (gErr) { H.toast(H.errText({ code: gErr }), true); gErr = false; }
 
-    // 头像：自己传（≤ 1 MB），或用 GitHub 头像，没有就显示昵称首字
-    var file = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", hidden: true });
-    file.addEventListener("change", function () {
-      var f = file.files && file.files[0];
-      if (!f) return;
-      if (f.size > 1024 * 1024) { H.toast(H.t("头像不能超过 1 MB", "Avatars can be up to 1 MB."), true); file.value = ""; return; }
-      var fd = new FormData(); fd.append("file", f);
-      H.api("POST", "/me/avatar", fd).then(function (r) { H.toast(H.t("头像已更新", "Avatar updated")); refreshUser(r.user || r); }, H.fail);
-    });
-    var avatarBtns = el("div", { class: "cm-av-btns" }, [
-      el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("更换头像", "Change avatar"), onclick: function () { file.click(); } }),
-      u.avatar_custom ? el("button", { class: "btn btn-line btn-sm", type: "button",
-        text: u.github ? H.T("改回 GitHub 头像", "Use GitHub avatar") : H.T("移除头像", "Remove avatar"),
-        onclick: function () { H.api("DELETE", "/me/avatar").then(function (r) { refreshUser(r.user || r); }, H.fail); } }) : null,
-      file
-    ]);
-
-    // 登录方式：邮箱 / GitHub（绑定、解绑）
-    function linkGithub() {
-      H.api("POST", "/auth/github/link", { "return": location.origin + "/community/login.html" + (ret ? "?return=" + encodeURIComponent(ret) : "") })
-        .then(function (r) { location.href = r.url; }, H.fail);
-    }
-    function unlinkGithub() {
-      H.ask({ title: H.t("解绑 GitHub？", "Unlink GitHub?"),
-        text: H.t("解绑后只能用邮箱验证码登录这个账号。", "You'll only be able to sign in to this account with an email code."),
-        ok: H.t("解绑", "Unlink"), danger: true }).then(function (v) {
-        if (v === null) return;
-        H.api("POST", "/me/unlink_github").then(function (r) { H.toast(H.t("已解绑 GitHub", "GitHub unlinked")); refreshUser(r.user || r); }, H.fail);
+    // ---- 标签 ----
+    var counts = { orders: null, posts: null };
+    var tabs = el("nav", { class: "ac-tabs", "aria-label": H.T("账号", "Account") });
+    var panel = el("div", { class: "ac-panel" });
+    root.append(tabs, panel);
+    function paintTabs() {
+      var on = curTab();
+      tabs.textContent = "";
+      [["overview", "概览", "Overview"], ["orders", "订单", "Orders"], ["posts", "作品", "Posts"], ["settings", "设置", "Settings"]].forEach(function (t) {
+        tabs.appendChild(el("a", { href: "#" + t[0], class: on === t[0] ? "is-on" : null, "aria-current": on === t[0] ? "page" : null },
+          [H.L(t[1], t[2]), counts[t[0]] ? el("em", { text: String(counts[t[0]]) }) : null]));
       });
     }
-    // 空间与下载额度（会员 / 加购可在购买页购买，管理员也可以手动开通）
-    var q = u.quota, meter = H.meter;
-    var upgrade = el("a", { class: "cm-upgrade", href: "/community/buy.html", text: H.T("升级 / 购买 →", "Upgrade / buy →") });
-    var quota = !q ? null : el("div", { class: "cm-methods" }, q.unlimited
-      ? [el("h2", { text: H.T("空间与下载", "Storage and downloads") }), el("p", { class: "cm-link", text: H.T("管理员账号不受空间和下载额度限制。", "Admin accounts have no storage or download limits.") }), upgrade]
-      : [
-        el("h2", { text: H.Tf(function (l) {
-          return H.pick(l, "空间与下载", "Storage and downloads") + " · " + (q.plan === "member"
-            ? H.pick(l, "会员" + (q.plan_until ? "（" + H.fmtDate(q.plan_until) + " 到期）" : ""), "Member" + (q.plan_until ? " (until " + H.fmtDate(q.plan_until) + ")" : ""))
-            : H.pick(l, "免费账号", "Free account"));
-        }) }),
-        meter(H.T("作品空间", "Post storage"), q.storage.used, q.storage.limit, H.Tf(function (l) {
+    function paint() {
+      paintTabs();
+      panel.textContent = "";
+      var t = curTab();
+      if (t === "orders") panel.appendChild(ordersPanel());
+      else if (t === "posts") panel.appendChild(postsPanel());
+      else if (t === "settings") panel.appendChild(settingsPanel());
+      else panel.appendChild(overviewPanel());
+    }
+    window.onhashchange = function () { if (root.contains(tabs)) paint(); };
+
+    // 订单和作品先取一次，标签上显示数量，各面板复用
+    var ordersP = Promise.all([H.api("GET", "/orders"), H.shop().catch(function () { return {}; })]).then(function (rs) {
+      var titles = {};
+      (rs[1].products || []).forEach(function (p) { titles[p.sku] = p.title; });
+      return { items: rs[0].orders || [], shop: rs[1], titles: titles };
+    });
+    var postsP = H.api("GET", "/posts", null, { query: { author: "me", sort: "new", per: 50 } }).then(function (r) { return { items: r.items || [], total: r.total || (r.items || []).length }; });
+    ordersP.then(function (o) { counts.orders = o.items.length || null; paintTabs(); }, function () {});
+    postsP.then(function (p) { counts.posts = p.total || null; paintTabs(); }, function () {});
+
+    // ---- 概览：套餐与额度 ----
+    function overviewPanel() {
+      var box = el("div");
+      if (!q) return box;
+      var qc = serverCfg.quota || {};
+      var left;
+      if (q.unlimited) {
+        left = [el("span", { class: "ac-k", text: H.T("当前套餐", "Current plan") }), el("h2", { text: H.T("管理员", "Admin") }),
+          el("p", { text: H.T("管理员账号不受作品空间和下载额度限制。", "Admin accounts have no storage or download limits.") })];
+      } else if (q.plan === "member") {
+        left = [el("span", { class: "ac-k", text: H.T("当前套餐", "Current plan") }), el("h2", { text: H.T("会员", "Member") }),
+          el("p", { text: q.plan_until ? H.Tf(function (l) { return H.pick(l, "有效期到 " + H.fmtDate(q.plan_until) + "。到期前续费会从到期日往后顺延。", "Active until " + H.fmtDate(q.plan_until) + ". Renewing early adds time after that date."); })
+            : H.T("会员不过期。", "Your membership doesn't expire.") }),
+          el("span", { class: "ac-plan-gap" }),
+          el("a", { class: "btn btn-line btn-sm", href: "/community/buy.html", text: q.plan_until ? H.T("续费或加购", "Renew or add more") : H.T("加购空间或流量", "Add storage or downloads") })];
+      } else {
+        left = [el("span", { class: "ac-k", text: H.T("当前套餐", "Current plan") }), el("h2", { text: H.T("免费账号", "Free") }),
+          el("p", { text: qc.member_storage ? H.Tf(function (l) { return H.pick(l, "会员有 " + H.fmtSize(qc.member_storage) + " 作品空间和每月 " + H.fmtSize(qc.member_download) + " 下载。",
+            "Members get " + H.fmtSize(qc.member_storage) + " of post storage and " + H.fmtSize(qc.member_download) + " of downloads a month."); }) : H.T("会员有更大的作品空间和下载额度。", "Members get more storage and downloads.") }),
+          el("span", { class: "ac-plan-gap" }),
+          el("a", { class: "btn btn-dark btn-sm", href: "/community/buy.html", text: H.T("升级会员", "Become a member") })];
+      }
+      var right = q.unlimited ? [el("span", { text: H.Tf(function (l) {
+        return H.pick(l, "已发布作品共 " + H.fmtSize(q.storage.used) + "，本月下载 " + H.fmtSize(q.download.used) + "。", "Your posts use " + H.fmtSize(q.storage.used) + "; you've downloaded " + H.fmtSize(q.download.used) + " this month.");
+      }) })] : [
+        H.meter(H.T("作品空间", "Post storage"), q.storage.used, q.storage.limit, H.Tf(function (l) {
           var extra = H.storageNote(q.storage);
-          return H.pick(l, "你发布的所有作品解压后的总大小，删除作品后释放。", "The unpacked size of all your posts. Deleting a post frees its space.") +
-            (extra ? (l === "zh" ? "" : " ") + extra[l === "zh" ? "zh" : "en"] + H.pick(l, "。", ".") : "");
+          return H.pick(l, "已发布作品解压后的总大小，删除作品会释放空间。", "Unpacked size of your published posts. Deleting a post frees its space.") +
+            (extra ? (l === "zh" ? "" : " ") + extra[l] + H.pick(l, "。", ".") : "");
         })),
-        meter(H.T("本月下载", "Downloads this month"), q.download.used, q.download.limit, H.Tf(function (l) {
-          return H.pick(l, H.fmtDate(q.download.resets_at) + " 重置；同一个文件本月重复下载不再计入。", "Resets " + H.fmtDate(q.download.resets_at) + ". Downloading the same file again this month doesn't count.") +
+        H.meter(H.T("本月下载", "Downloads this month"), q.download.used, q.download.limit, H.Tf(function (l) {
+          return H.pick(l, H.fmtDate(q.download.resets_at) + " 重置，同一个文件本月重复下载不再计入。", "Resets " + H.fmtDate(q.download.resets_at) + ". Downloading the same file again this month doesn't count.") +
             (q.download.credit ? H.pick(l, "流量包余额 " + H.fmtSize(q.download.credit) + "，本月额度用完后使用。", " " + H.fmtSize(q.download.credit) + " left in download packs, used after the monthly allowance.") : "");
-        })),
-        upgrade
-      ]);
-    // 我的订单：没有订单时不显示
-    var orders = el("div", { class: "cm-orders", hidden: true });
-    function loadOrders() {
-      Promise.all([H.api("GET", "/orders"), H.shop().catch(function () { return {}; })]).then(function (rs) {
-        var items = rs[0].orders || [], shopData = rs[1], titles = {};
-        (rs[1].products || []).forEach(function (p) { titles[p.sku] = p.title; });
-        orders.textContent = "";
-        orders.hidden = !items.length;
-        if (!items.length) return;
-        orders.appendChild(el("h2", { text: H.T("我的订单", "My orders") }));
-        items.forEach(function (o) {
-          var tt = titles[o.sku] || {};
-          var payBtn = o.status === "pending" && o.pay ? el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now") }) : null;
-          if (payBtn) payBtn.addEventListener("click", function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); });
-          var pn = H.provName(shopData, o.provider);
-          orders.appendChild(el("div", { class: "cm-order" }, [
-            el("div", null, [
-              el("b", null, [H.T(tt.zh || o.title, tt.en || o.title), " ", H.orderBadge(o.status)]),
-              el("small", { text: H.Tf(function (l) { return [H.money(o.amount, o.currency), H.pick(l, pn.zh, pn.en), H.fmtTime(o.created_at)].join(" · "); }) }),
-              el("small", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + o.id; }) })
+        }))
+      ];
+      box.appendChild(el("div", { class: "ac-plan ac-card" + (q.unlimited ? " is-unlimited" : "") }, [el("div", { class: "ac-plan-l" }, left), el("div", { class: "ac-plan-r" }, right)]));
+      var pend = el("div");
+      box.appendChild(pend);
+      ordersP.then(function (o) {
+        var p = o.items.filter(function (x) { return x.status === "pending" && x.pay; })[0];
+        if (!p) return;
+        var tt = o.titles[p.sku] || {};
+        pend.appendChild(status("pending", H.icon("alert"), "你有一笔待支付的订单", "You have an unpaid order", [
+          el("div", { text: H.Tf(function (l) { return H.pick(l, tt.zh || p.title, tt.en || p.title) + " · " + H.money(p.amount, p.currency); }) })
+        ], [payBtn(p), el("a", { class: "btn btn-line btn-sm", href: "#orders", text: H.T("查看订单", "View orders") })]));
+      }, function () {});
+      return box;
+    }
+
+    function payBtn(o) {
+      return el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } });
+    }
+
+    // ---- 订单 ----
+    function ordersPanel() {
+      var box = el("div", null, [el("div", { class: "cm-loading", text: H.T("加载中…", "Loading…") })]);
+      ordersP.then(function (o) {
+        box.textContent = "";
+        if (!o.items.length) {
+          box.appendChild(el("div", { class: "ac-empty" }, [el("div", { text: H.T("还没有订单。", "No orders yet.") }),
+            el("a", { class: "btn btn-line btn-sm", href: "/community/buy.html", text: H.T("看看会员与空间", "See membership & storage") })]));
+          return;
+        }
+        var list = el("div", { class: "ac-list" });
+        o.items.forEach(function (x) {
+          var tt = o.titles[x.sku] || {}, pn = H.provName(o.shop, x.provider);
+          list.appendChild(el("div", { class: "ac-row" }, [
+            el("div", { class: "ac-row-main" }, [
+              el("b", null, [el("span", { text: H.T(tt.zh || x.title, tt.en || x.title) }), H.orderBadge(x.status)]),
+              el("small", { text: H.Tf(function (l) { return H.fmtTime(x.created_at) + H.pick(l, "　", "  ·  ") + H.pick(l, pn.zh, pn.en); }) }),
+              el("small", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + x.id; }) }),
+              x.status === "refunding" ? el("small", { text: H.T("退款申请已提交，审核通过后原路退回。", "Your refund has been requested and will go back to your original payment method once approved.") }) : null
             ]),
-            payBtn
+            el("div", { class: "ac-row-amt", text: H.money(x.amount, x.currency) }),
+            el("div", { class: "ac-row-act" }, [x.status === "pending" && x.pay ? payBtn(x) : null])
           ]));
         });
-      }, function () {});
+        box.appendChild(list);
+        box.appendChild(el("p", { class: "ac-fine", text: H.T("需要退款或发票，请发邮件到 support@dylven.com 并附上订单号。", "For refunds or invoices, email support@dylven.com with your order number.") }));
+      }, function (e) { box.textContent = ""; box.appendChild(el("div", { class: "ac-empty" }, [H.errNode(e)])); });
+      return box;
     }
-    loadOrders();
-    var methods = el("div", { class: "cm-methods" }, [
-      el("h2", { text: H.T("登录方式", "Sign-in methods") }),
-      el("div", { class: "cm-method" }, [el("span", { text: H.T("邮箱验证码", "Email code") }),
-        el("small", { text: u.email || H.T("未设置", "Not set") })]),
-      el("div", { class: "cm-method" }, [el("span", { text: "GitHub" }),
-        el("small", { text: u.github || H.T("未绑定", "Not linked") }),
-        u.github
-          ? (u.email ? el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("解绑", "Unlink"), onclick: unlinkGithub }) : null)
-          : (serverCfg.github ? el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("绑定 GitHub", "Link GitHub"), onclick: linkGithub }) : null)])
-    ]);
 
-    // 危险操作
-    var logoutAll = el("button", { class: "btn btn-line btn-wide", type: "button", text: H.T("退出所有设备", "Sign out everywhere"), onclick: function () {
-      H.ask({ title: H.t("退出所有设备？", "Sign out everywhere?"),
-        text: H.t("网页和所有电脑上的 Houdini Agent 都会退出这个账号，需要重新登录。", "This signs the account out of the website and of Houdini Agent on every computer. You'll need to sign in again."),
-        ok: H.t("全部退出", "Sign out everywhere") }).then(function (v) {
-        if (v === null) return;
-        H.api("POST", "/auth/logout_all").then(function () { H.setToken(""); H.me(true); H.renderUserSlot(); H.toast(H.t("已退出所有设备", "Signed out everywhere")); show(); }, H.fail);
+    // ---- 作品 ----
+    function postsPanel() {
+      var box = el("div", null, [el("div", { class: "cm-loading", text: H.T("加载中…", "Loading…") })]);
+      postsP.then(function (p) {
+        box.textContent = "";
+        if (!p.items.length) {
+          box.appendChild(el("div", { class: "ac-empty" }, [el("div", { text: H.T("还没有发布作品。在 Houdini Agent 里对 Agent 说「把这个工具发布到社区」就能发布。", "Nothing published yet. To publish, tell the Agent in Houdini Agent “publish this tool to the community”.") }),
+            el("a", { class: "btn btn-line btn-sm", href: "/community/", text: H.T("去社区看看", "Browse the community") })]));
+          return;
+        }
+        var list = el("div", { class: "ac-list" });
+        p.items.forEach(function (x) {
+          list.appendChild(el("a", { class: "ac-row", href: "/community/post.html?id=" + encodeURIComponent(x.id) }, [
+            el("div", { class: "ac-row-main" }, [el("b", null, [el("span", { text: x.title }), H.statusBadge(x.status)]), el("small", { text: H.fmtDate(x.created_at) })]),
+            el("div", { class: "ac-row-stats", text: H.Tf(function (l) { return H.pick(l, H.fmtNum(x.likes, l) + " 赞　" + H.fmtNum(x.downloads, l) + " 下载", H.fmtNum(x.likes, l) + " likes  ·  " + H.fmtNum(x.downloads, l) + " downloads"); }) }),
+            el("div", { class: "ac-row-act" })
+          ]));
+        });
+        box.appendChild(list);
+      }, function (e) { box.textContent = ""; box.appendChild(el("div", { class: "ac-empty" }, [H.errNode(e)])); });
+      return box;
+    }
+
+    // ---- 设置 ----
+    function setRow(zh, en, noteZh, noteEn, body, danger) {
+      return el("section", { class: "ac-set" + (danger ? " is-danger" : "") }, [
+        el("div", { class: "ac-set-k" }, [el("b", { text: H.T(zh, en) }), noteZh ? el("small", { text: H.T(noteZh, noteEn) }) : null]),
+        el("div", { class: "ac-set-v" }, body)
+      ]);
+    }
+    function settingsPanel() {
+      // 头像：自己传（≤ 1 MB），或用 GitHub 头像，没有就显示昵称首字
+      var file = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", hidden: true });
+      file.addEventListener("change", function () {
+        var f = file.files && file.files[0];
+        if (!f) return;
+        if (f.size > 1024 * 1024) { H.toast(H.t("头像不能超过 1 MB", "Avatars can be up to 1 MB."), true); file.value = ""; return; }
+        var fd = new FormData(); fd.append("file", f);
+        H.api("POST", "/me/avatar", fd).then(function (r) { H.toast(H.t("头像已更新", "Avatar updated")); refreshUser(r.user || r); }, H.fail);
       });
-    } });
-    var del = el("button", { class: "btn btn-danger btn-wide", type: "button", text: H.T("注销账号", "Delete account"), onclick: function () {
-      H.ask({ title: H.t("注销账号？", "Delete your account?"),
-        text: H.t("你发布的作品会下架并删除文件，评论会显示为「已删除」，点赞和反馈会清空。这个操作不能撤销。输入你的昵称「" + u.name + "」确认：",
-          "Your posts will be taken down and their files deleted, your comments will show as deleted, and your likes and feedback will be removed. This can't be undone. Type your nickname “" + u.name + "” to confirm:"),
-        label: H.t("昵称", "Nickname"), required: true, ok: H.t("永久注销", "Delete permanently"), danger: true }).then(function (v) {
-        if (v === null) return;
-        H.api("POST", "/me/delete", { confirm: v }).then(function () {
-          H.setToken(""); H.me(true); H.renderUserSlot(); H.toast(H.t("账号已注销", "Account deleted")); show();
-        }, H.fail);
+      var avatarRow = el("div", { class: "ac-avatar" }, [H.avatar(u), el("div", { class: "ac-btns" }, [
+        el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("上传图片", "Upload image"), onclick: function () { file.click(); } }),
+        u.avatar_custom ? el("button", { class: "btn btn-line btn-sm", type: "button",
+          text: u.github ? H.T("改回 GitHub 头像", "Use GitHub avatar") : H.T("移除", "Remove"),
+          onclick: function () { H.api("DELETE", "/me/avatar").then(function (r) { refreshUser(r.user || r); }, H.fail); } }) : null,
+        file])]);
+
+      var nick = el("input", { class: "cm-input", id: "nick", minlength: 2, maxlength: 32, value: u.name || "", "aria-label": H.T("昵称", "Nickname") });
+      var save = el("button", { class: "btn btn-line", type: "submit", text: H.T("保存", "Save") });
+      var nmsg = msgBox();
+      var nform = el("form", null, [el("div", { class: "ac-inline" }, [nick, save]), nmsg]);
+      nform.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var v = nick.value.trim();
+        if (v.length < 2 || v.length > 32) { say(nmsg, H.T("昵称要 2–32 个字符", "Nickname must be 2–32 characters."), "err"); return; }
+        save.disabled = true;
+        H.api("POST", "/me", { name: v }).then(function (r) { H.toast(H.t("昵称已保存", "Nickname saved")); refreshUser(r.user || r); location.hash = "settings"; },
+          function (e2) { say(nmsg, e2, "err"); save.disabled = false; });
       });
-    } });
-    var welcome = justCreated ? el("div", { class: "cm-msg is-ok", style: { "margin-bottom": "16px" } }, [H.L(
-      "账号已创建，欢迎！先给自己起个昵称吧，它会显示在你的作品和评论上。",
-      "Your account is ready. Pick a nickname first; it's shown on your posts and comments.")]) : null;
-    justCreated = false;
-    if (linked === "github") { H.toast(H.t("已绑定 GitHub", "GitHub linked")); linked = ""; }
-    var logout = el("button", { class: "btn btn-line btn-wide", type: "button", text: H.T("退出登录", "Sign out"), onclick: function () {
-      logout.disabled = true;
-      H.api("POST", "/auth/logout").catch(function () {}).then(function () { H.setToken(""); H.me(true); H.renderUserSlot(); H.toast(H.t("已退出登录", "Signed out")); show(); });
-    } });
-    root.append(
-      el("h1", { class: "serif", text: H.T("我的账号", "My account") }),
-      el("div", { class: "cm-panel" }, [
-        welcome,
-        el("div", { class: "cm-me", style: { "margin-bottom": "12px" } }, [avatarBox, el("div", { style: { "min-width": "0" } }, [nameEl, sub ? el("small", { text: sub }) : null, badges])]),
-        avatarBtns,
-        form, quota, orders, methods, mine,
-        el("div", { style: { display: "flex", "flex-direction": "column", gap: "8px", "margin-top": "22px" } }, [
-          u.is_admin ? el("a", { class: "btn btn-line btn-wide", href: "/community/admin.html", text: H.T("管理后台", "Admin") }) : null,
-          el("a", { class: "btn btn-dark btn-wide", href: ret || "/community/", text: ret ? H.T("返回刚才的页面", "Back to where you were") : H.T("去社区看看", "Browse the community") }),
-          logout
-        ]),
-        el("div", { class: "cm-danger" }, [el("h2", { text: H.T("账号安全", "Account security") }), logoutAll, del])
-      ])
-    );
-    if (welcome) { name.focus(); name.select(); }
-    if (gErr) { H.toast(H.errText({ code: gErr }), true); gErr = false; }
-    H.api("GET", "/posts", null, { query: { author: "me", sort: "new", per: 50 } }).then(function (r) {
-      var items = r.items || [];
-      var total = r.total || items.length;
-      mine.appendChild(el("h2", { text: items.length ? H.T("我发布的作品（" + total + "）", "My posts (" + total + ")") : H.T("我发布的作品", "My posts") }));
-      if (!items.length) { mine.appendChild(el("p", { class: "cm-link", text: H.T("还没有。在 Houdini Agent 里对 Agent 说「把这个工具发布到社区」就能发布。", "None yet. To publish, tell the Agent in Houdini Agent \u201cpublish this tool to the community\u201d.") })); return; }
-      items.forEach(function (p) {
-        mine.appendChild(el("a", { href: "/community/post.html?id=" + encodeURIComponent(p.id) }, [el("span", { text: p.title }), H.statusBadge(p.status) || el("small", { class: "cm-link", text: H.Tf(function (l) { return H.pick(l, H.fmtNum(p.likes, l) + " 赞 · " + H.fmtNum(p.downloads, l) + " 下载", H.fmtNum(p.likes, l) + " likes · " + H.fmtNum(p.downloads, l) + " downloads"); }) })]));
-      });
-    }, function () {});
+
+      function linkGithub() {
+        H.api("POST", "/auth/github/link", { "return": location.origin + "/community/login.html" + (ret ? "?return=" + encodeURIComponent(ret) : "") })
+          .then(function (r) { location.href = r.url; }, H.fail);
+      }
+      function unlinkGithub() {
+        H.ask({ title: H.t("解绑 GitHub？", "Unlink GitHub?"), text: H.t("解绑后只能用邮箱验证码登录这个账号。", "You'll only be able to sign in to this account with an email code."),
+          ok: H.t("解绑", "Unlink"), danger: true }).then(function (v) {
+          if (v === null) return;
+          H.api("POST", "/me/unlink_github").then(function (r) { H.toast(H.t("已解绑 GitHub", "GitHub unlinked")); refreshUser(r.user || r); location.hash = "settings"; }, H.fail);
+        });
+      }
+      var methods = el("div", { class: "ac-methods" }, [
+        el("div", { class: "ac-method" }, [el("i", null, [H.icon("mail")]), el("div", { style: { "min-width": "0" } }, [el("b", { text: H.T("邮箱验证码", "Email code") }), el("small", { text: u.email || H.T("未设置", "Not set") })]), el("span")]),
+        el("div", { class: "ac-method" }, [el("i", null, [H.icon("github")]), el("div", { style: { "min-width": "0" } }, [el("b", { text: "GitHub" }), el("small", { text: u.github || H.T("未绑定", "Not linked") })]),
+          u.github ? (u.email ? el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("解绑", "Unlink"), onclick: unlinkGithub }) : el("span"))
+            : (serverCfg.github ? el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("绑定", "Link"), onclick: linkGithub }) : el("span"))])
+      ]);
+
+      var logoutAll = el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("退出所有设备", "Sign out everywhere"), onclick: function () {
+        H.ask({ title: H.t("退出所有设备？", "Sign out everywhere?"),
+          text: H.t("网页和所有电脑上的 Houdini Agent 都会退出这个账号，需要重新登录。", "This signs the account out of the website and of Houdini Agent on every computer. You'll need to sign in again."),
+          ok: H.t("全部退出", "Sign out everywhere") }).then(function (v) {
+          if (v === null) return;
+          H.api("POST", "/auth/logout_all").then(function () { signedOut("已退出所有设备", "Signed out everywhere"); }, H.fail);
+        });
+      } });
+      var del = el("button", { class: "btn btn-danger btn-sm", type: "button", text: H.T("注销账号", "Delete account"), onclick: function () {
+        H.ask({ title: H.t("注销账号？", "Delete your account?"),
+          text: H.t("你发布的作品会下架并删除文件，评论会显示为「已删除」，点赞和反馈会清空。这个操作不能撤销。输入你的昵称「" + u.name + "」确认：",
+            "Your posts will be taken down and their files deleted, your comments will show as deleted, and your likes and feedback will be removed. This can't be undone. Type your nickname “" + u.name + "” to confirm:"),
+          label: H.t("昵称", "Nickname"), required: true, ok: H.t("永久注销", "Delete permanently"), danger: true }).then(function (v) {
+          if (v === null) return;
+          H.api("POST", "/me/delete", { confirm: v }).then(function () { signedOut("账号已注销", "Account deleted"); }, H.fail);
+        });
+      } });
+
+      var box = el("div", null, [
+        setRow("头像", "Avatar", "PNG、JPG、GIF 或 WebP，不超过 1 MB。", "PNG, JPG, GIF or WebP, up to 1 MB.", [avatarRow]),
+        setRow("昵称", "Nickname", "显示在你的作品和评论上，2–32 个字符。", "Shown on your posts and comments. 2–32 characters.", [nform]),
+        setRow("登录方式", "Sign-in methods", "同一个邮箱的 GitHub 账号会登录到这里。", "A GitHub account with the same email signs in here.", [methods]),
+        setRow("登录设备", "Sessions", "包括网页和装了 Houdini Agent 的电脑。", "The website and every computer running Houdini Agent.", [el("div", { class: "ac-btns" }, [logoutAll])]),
+        setRow("注销账号", "Delete account", "作品、评论和点赞会一并删除，不能撤销。", "Removes your posts, comments and likes. This can't be undone.", [del], true)
+      ]);
+      if (created) setTimeout(function () { nick.focus(); nick.select(); }, 0);
+      return box;
+    }
+
+    if (created && curTab() !== "settings") { history.replaceState(null, "", "#settings"); }
+    paint();
+  }
+
+  // 状态提示：status(kind, 图标, zh, en, [内容], [按钮])
+  function status(kind, ic, zh, en, kids, acts) {
+    return el("div", { class: "ac-status is-" + kind, role: "status" }, [
+      el("span", { class: "ac-status-ic" }, [ic]),
+      el("div", null, [el("b", { text: H.T(zh, en) })].concat(kids || []).concat(acts ? [el("div", { class: "ac-status-acts" }, acts)] : []))
+    ]);
   }
 
   function show() {
@@ -353,10 +485,11 @@
       var u = rs[0]; serverCfg = rs[1] || { github: false };
       if (u) { if (justLoggedIn && ret && !justCreated) { location.replace(ret); return; } accountView(u); H.renderUserSlot(); return; }
       if (justLoggedIn) gErr = true;
+      window.onhashchange = null;
       loginView(serverCfg);
     }, function (e) {
       root.textContent = "";
-      root.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: H.T("暂时连不上社区服务", "Can't reach the community service") }), el("p", null, [H.errNode(e)]),
+      root.appendChild(el("div", { class: "cm-empty", style: { "margin-top": "48px" } }, [el("h2", { text: H.T("暂时连不上社区服务", "Can't reach the community service") }), el("p", null, [H.errNode(e)]),
         el("button", { class: "btn btn-line", text: H.T("重试", "Retry"), onclick: show })]));
     });
   }

@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=68c848237d">
+<link rel="stylesheet" href="/community/community.css?v=a9651b2902">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -57,7 +57,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=3b75ffd344"></script>
+<script src="/community/community.js?v=3a9576e14b"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -189,7 +189,7 @@
         return el("option", { value: o[0], text: o[1], "data-i18n": "text", "data-text-en": o[2] });
       }));
     }
-    var fStatus = sel(H.T("状态", "Status"), [["", "全部状态", "All statuses"], ["pending", "待支付", "Pending"], ["paid", "已支付", "Paid"], ["refunded", "已退款", "Refunded"], ["closed", "已关闭", "Closed"]]);
+    var fStatus = sel(H.T("状态", "Status"), [["", "全部状态", "All statuses"], ["pending", "待支付", "Pending"], ["paid", "已支付", "Paid"], ["refunding", "退款审核中", "Refund pending"], ["refunded", "已退款", "Refunded"], ["closed", "已关闭", "Closed"]]);
     var fProv = sel(H.T("渠道", "Provider"), [["", "全部渠道", "All providers"]]);
     // 渠道选项 = 已启用的渠道 + 查到过的订单里出现的渠道；名字取 /shop 的 name.zh / en
     function fillProv() {
@@ -268,7 +268,7 @@
           el("h3", { text: H.Tf(function (l) { return H.pick(l, "退款 ", "Refund ") + o.id; }) }),
           el("p", { text: H.Tf(function (l) { return [o.title, H.money(o.amount, o.currency), H.pick(l, pn.zh, pn.en), (o.user && (o.user.email || o.user.name)) || "#" + o.user_id].join(" · "); }) }),
           choice("provider", H.T("原路退款（调用支付渠道）", "Refund to the original payment (via the provider)"),
-            [el("small", { text: provOn ? H.T("钱按原支付方式退回给用户，同时撤销权益。", "The money goes back to the original payment method, and what was bought is revoked.")
+            [el("small", { text: provOn ? H.T("钱按原支付方式退回给用户。需要渠道审核的（Paddle）先显示退款审核中，审核通过后才撤销权益；被拒会恢复为已支付。", "The money goes back to the original payment method. Providers that review refunds (Paddle) show Refund pending first; what was bought is revoked once approved, and the order goes back to Paid if rejected.")
               : H.Tf(function (l) { return H.pick(l, pn.zh + "现在没有启用，不能原路退款。", pn.en + " isn't enabled right now, so this isn't available."); }) })], !provOn),
           choice("manual", H.T("只撤销权益（不退钱）", "Revoke only (no money back)"),
             [el("small", { class: "cm-warn", text: H.T("不会退钱！只把订单记为已退款并收回会员 / 空间 / 流量包，钱需要你到商户后台手动退给用户。", "This does NOT refund any money. It only marks the order refunded and revokes the membership / storage / download pack. You must refund the money yourself in the merchant dashboard.") })]),
@@ -282,8 +282,11 @@
           var via = (dlg.querySelector("input[name=via]:checked") || {}).value;
           if (!via) { msg.textContent = ""; msg.appendChild(H.L("请选择退款方式", "Choose a refund method.")); msg.className = "cm-msg is-err"; return; }
           ok.disabled = true;
-          H.api("POST", "/admin/orders/" + encodeURIComponent(o.id) + "/refund", { via: via, reason: reason.value.trim() }).then(function () {
-            H.toast(via === "manual" ? H.t("已撤销权益。记得到商户后台把钱退给用户", "Revoked. Remember to refund the money in the merchant dashboard.") : H.t("已原路退款", "Refunded"));
+          H.api("POST", "/admin/orders/" + encodeURIComponent(o.id) + "/refund", { via: via, reason: reason.value.trim() }).then(function (r) {
+            var st = r && r.order && r.order.status;
+            H.toast(via === "manual" ? H.t("已撤销权益。记得到商户后台把钱退给用户", "Revoked. Remember to refund the money in the merchant dashboard.")
+              : st === "refunding" ? H.t("已提交退款，支付渠道审核通过后才收回权益", "Refund submitted. What was bought is revoked once the provider approves it.")
+              : H.t("已原路退款", "Refunded"));
             finish(); return load();
           }).catch(function (e2) { msg.textContent = ""; msg.appendChild(H.errNode(e2)); msg.className = "cm-msg is-err"; ok.disabled = false; });
         });
