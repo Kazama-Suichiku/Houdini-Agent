@@ -30,6 +30,8 @@ window.HA_DOWNLOAD_URL = "/download/HoudiniAgent-Setup.exe";
 
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-toggle-theme],[data-toggle-lang],[data-toggle-menu],[data-play]");
+    var nav = document.getElementById("nav");
+    if (nav && nav.classList.contains("is-open") && !e.target.closest("#nav,[data-toggle-menu]")) nav.classList.remove("is-open");
     if (!b) return;
     if (b.hasAttribute("data-toggle-theme")) {
       var t = d.dataset.theme === "dark" ? "light" : "dark";
@@ -77,9 +79,12 @@ window.HA_DOWNLOAD_URL = "/download/HoudiniAgent-Setup.exe";
       v.play().catch(function () {});
     } else if (!visible && !v.paused) v.pause();
   };
-  document.querySelectorAll("video[data-autoplay]").forEach(function (v) {
+  // 播放/暂停键的图标跟着视频状态走（自动播放的视频和首屏切换的视频都算）
+  document.querySelectorAll("[data-play]").forEach(function (b) {
+    var v = b.parentElement.querySelector("video");
+    if (!v) return;
     ["play", "pause"].forEach(function (ev) { v.addEventListener(ev, function () { icon(v); }); });
     icon(v);
-    io.observe(v);
   });
+  document.querySelectorAll("video[data-autoplay]").forEach(function (v) { io.observe(v); });
 })();

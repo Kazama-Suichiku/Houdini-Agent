@@ -314,4 +314,35 @@ html[data-theme="dark"] .day-panel{filter:brightness(.88)}
   .flags{grid-template-columns:1fr}
   .flag-col ul{flex-direction:row;flex-wrap:wrap;gap:4px 14px}
   .faq-wrap{grid-template-columns:1fr;gap:24px}
+  .story-dots button,.story-dots button.is-on{height:24px;padding:10px 0;background-clip:content-box}
+  .story-nav button{width:40px;height:40px}
+}
+@media (max-width:560px){
+  .hero-pin{padding:40px 0 24px}
+  .hero-copy p{font-size:17px;margin-top:20px}
+  .hero-cta{margin-top:26px}
+  .hero-cta .btn{flex:1 1 140px}
+  .hero-stage{margin-top:36px;padding:0 12px}
+  .clip-frame{border-radius:12px}
+  .skills-sec{padding:72px 0 64px}
+  .pillars-in{padding-bottom:64px}
+  .reader{height:340px}
+  .reader-ask,.reader-foot{padding-left:16px;padding-right:16px}
+  .reader pre{padding:8px 16px 0}
+  .vs{margin-top:48px}
+  .vs-cols{min-height:0}
+  .ue .big b{font-size:36px}
+  .ue-list{padding:6px 18px}
+  .day-text{min-height:260px}
+  .day-panel{height:auto;min-height:360px;border-radius:16px}
+  .convo{position:relative;inset:auto;justify-content:flex-start;padding:18px;min-height:360px}
+  .prompt-box,.steps{width:100%}
+  .result{position:relative;right:auto;bottom:auto;width:100%}
+  .result:not(.is-in){display:none}
+  .story-text blockquote{font-size:24px}
+  .graph-head h2,.faq-wrap h2{font-size:30px}
+  .flag-sentence{font-size:24px;margin-bottom:36px}
+  .faq summary{font-size:16.5px;padding:18px 36px 18px 0}
+  .faq details p{padding-right:0}
+  .cta h2{font-size:36px}
 }

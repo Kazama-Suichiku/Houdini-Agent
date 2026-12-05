@@ -110,6 +110,27 @@ section{position:relative}
   .foot-grid{grid-template-columns:1fr 1fr}
   .foot-bottom{flex-direction:column}
 }
+/* 手机：顶栏收紧，品牌 + 语言 + 主题 + 菜单放得下一行（320px 起） */
+@media (max-width:560px){
+  .top-in{gap:10px}
+  .nav{max-height:calc(100vh - 68px);overflow-y:auto}
+  .nav a{padding:12px 12px;font-size:16px}
+  .brand{font-size:19px;gap:8px}
+  .brand svg{width:24px;height:24px}
+  .top-right{gap:2px}
+  .lang-btn{padding:0 9px}
+  .sec{padding:64px 0}
+}
+@media (max-width:400px){
+  .wrap{padding:0 16px}
+  .brand{font-size:17.5px}
+  .lang-btn{padding:0 6px;font-size:13.5px}
+  .icon-btn{width:36px;height:36px}
+}
+/* 触屏没有 hover：视频的播放/暂停键常显 */
+@media (hover:none){
+  .play-toggle{opacity:.85}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important;scroll-behavior:auto !important}}
 
 /* 主题按钮：浅色显示月亮，深色显示太阳 */

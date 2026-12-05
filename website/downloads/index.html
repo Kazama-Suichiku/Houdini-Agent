@@ -11,7 +11,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/site.css?v=aea6498897">
+<link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 <style>
 .dl-hero{padding:96px 0 56px;text-align:center}
@@ -62,7 +62,7 @@
 .inst-foot a{color:var(--accent)}
 .inst-foot a:hover{text-decoration:underline}
 .cli-sub{font-size:15px;font-weight:600;color:var(--ink-2);margin:0 0 12px 4px}
-.cli-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cli-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
 .cli-card{display:flex;flex-direction:column;gap:12px;padding:22px 22px 20px;border:1px solid var(--line-2);border-radius:16px;background:var(--card)}
 .cli-card b{font-size:17px}
 .cli-card small{color:var(--mute);font-size:13.5px}
@@ -72,10 +72,23 @@
 .cli-note a{color:var(--accent)}
 .cli-note a:hover{text-decoration:underline}
 @media (max-width:900px){
-  .cli-grid{grid-template-columns:1fr}
+  .cli-grid{grid-template-columns:minmax(0,1fr)}
   .req{grid-template-columns:1fr}
   .rel{grid-template-columns:1fr;gap:12px}
   .rel-cta{flex-direction:row;align-items:center;min-width:0}
+}
+@media (max-width:560px){
+  .dl-hero{padding:56px 0 40px}
+  .dl-hero p{font-size:16.5px}
+  .perm{flex-wrap:wrap;padding:12px 12px 12px 16px}
+  .perm .btn{width:100%}
+  .find{width:100%}
+  .inst{padding:14px 12px 10px}
+  .inst-row{flex-wrap:wrap;gap:6px 10px;padding:10px 10px 10px 12px}
+  .inst-os{flex-basis:100%}
+  .inst-copy{padding:8px 14px}
+  .cli-card{padding:18px 16px 16px}
+  .rel{padding:22px 0}
 }
 </style>
 </head>
@@ -181,7 +194,7 @@ hagent --version</pre>
   </div>
 </footer>
 
-<script src="/assets/site.js?v=ff13570926"></script>
+<script src="/assets/site.js?v=72e6b88e11"></script>
 <script>
 const RELEASES = [
   {ver:"3.0.4", date:"2026-12-05", size:"171.9 MB", latest:true, series:"3.0", milestone:false, badge:"IMAGE VIEWER",
