@@ -1,6 +1,72 @@
-# Houdini Agent
+<p align="center">
+  <img src="assets/brand/mark-color.svg" width="84" alt="Houdini Agent">
+</p>
 
-**[English](README.md)** | **[中文](README_CN.md)**
+<h1 align="center">Houdini Agent</h1>
+
+<p align="center"><b>在 SideFX Houdini 和 Unreal Engine 里干活的 AI Agent。</b><br>描述你想要的场景，它来搭节点网络、写 VEX、渲染，看过结果再把不对的地方改好。</p>
+
+<p align="center">
+  <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Kazama-Suichiku/Houdini-Agent?color=E85D3A&label=release"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/Kazama-Suichiku/Houdini-Agent/total?color=E85D3A"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/Kazama-Suichiku/Houdini-Agent?style=flat&color=E85D3A"></a> <img alt="Houdini 19.5+" src="https://img.shields.io/badge/Houdini-19.5%2B-FF4713"> <img alt="Unreal Engine 5.5+" src="https://img.shields.io/badge/Unreal_Engine-5.5%2B-313131"> <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4"> <img alt="MIT" src="https://img.shields.io/badge/license-MIT-555">
+</p>
+
+<p align="center"><a href="https://houdini-agent.com"><b>官网</b></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><b>下载</b></a> · <a href="https://houdini-agent.com/community/"><b>社区</b></a> · <a href="#快速开始"><b>快速开始</b></a> · <a href="README.md"><b>English</b></a></p>
+
+<p align="center">
+  <img src="docs/readme/build.webp" width="920" alt="Houdini Agent building a valley scene">
+  <br><sub>一句话需求，搭出四阶段的山谷场景：地形、道路、村庄、水系、电线和森林，全程在运行中的 Houdini 里搭建并自检。</sub>
+</p>
+
+## 实际效果
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/readme/plan.webp" alt="先规划再动手">
+      <p><b>先规划再动手</b><br>Plan 模式先问清需求，列出阶段和步骤，你确认后再执行。</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/readme/meshy.webp" alt="生成 3D 资产">
+      <p><b>生成 3D 资产</b><br>用 Meshy 出概念图、图生 3D、重贴图、绑骨和动画，再导入场景。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top" colspan="2">
+      <img src="docs/readme/network.webp" alt="看得懂的节点网络">
+      <p><b>看得懂的节点网络</b><br>每个阶段都有名字、分好组，输出按图层拆开，可以逐层查看。</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/readme/cam_overview.jpg" width="24%" alt=""> <img src="docs/readme/cam_falls.jpg" width="24%" alt=""> <img src="docs/readme/cam_village.jpg" width="24%" alt=""> <img src="docs/readme/cam_power.jpg" width="24%" alt=""><br><sub>上面演示中那个场景的渲染图</sub></p>
+
+## 为什么用 Houdini Agent
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><b>真正的节点网络</b><br>创建、连接、修改节点，写 VEX 和 Python，保存 HDA。每次改动都能保留或撤销。</td>
+    <td width="33%" valign="top"><b>Unreal Engine 插件</b><br>操作运行中的 UE 编辑器：地形、PCG、World Partition、Sequencer、蓝图、Niagara。</td>
+    <td width="33%" valign="top"><b>自己检查结果</b><br>截取视口、读取报错和 cook 耗时，有问题先修好再汇报。</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><b>场景面板</b><br>用通俗的滑块和预设绑定参数，不会 Houdini 的人也能调整结果。</td>
+    <td width="33%" valign="top"><b>40 多个内置 Skill</b><br>地形、散布、FLIP、RBD、Karma、USD 等，全部按 Houdini 21 核对过。</td>
+    <td width="33%" valign="top"><b>模型随你选</b><br>Claude、GPT、Gemini、DeepSeek 等，可以用 API Key，也可以登录订阅账号。</td>
+  </tr>
+</table>
+
+## 工作方式
+
+```mermaid
+flowchart LR
+  U["你"] -->|"描述任务"| A["Houdini Agent<br/>桌面程序"]
+  A <-->|"工具调用"| M["AI 模型<br/>Claude · GPT · Gemini · DeepSeek"]
+  A <-->|"本机 Bridge"| H["Houdini 19.5+<br/>可连多个"]
+  A <-->|"插件"| E["Unreal 编辑器 5.5+"]
+  A -->|"资产"| Y["Meshy AI"]
+```
+
+## 简介
 
 面向 SideFX Houdini 的 AI Agent，并通过插件扩展到其他 3D 软件，第一个是 **Unreal Engine**。Houdini Agent 是一个独立桌面程序（Qt 外壳 + QtWebEngine 中的 Web 前端，布局参照 Claude 桌面端），通过本机 TCP **Bridge** 连接一个或多个正在运行的 Houdini，并以自主工具调用循环操作场景：读取和搭建节点网络、编写 VEX Wrangle、执行 Python 与 Shell 命令、后台渲染 ROP、读写文件、联网搜索与查询内置 Houdini 文档、规划复杂任务、把调研工作委派给子代理、用 **Meshy AI** 生成并导入 3D 资产，并跨会话记住用户偏好。
 
@@ -587,6 +653,9 @@ Agent：[tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_ass
 
 ## 版本历史
 
+<details>
+<summary>展开全部版本</summary>
+
 - **v3.0.5** *（2026-12-05）* — 新增社区：让 Agent 把你做的工具整理成网页，连同工程文件发布到 houdini-agent.com 社区，大家可以点赞、评论、反馈能不能用。Agent 同时支持 Houdini 和 Unreal，并补全了 UE 角色 3C 与动画技能。之后的自动更新只下几 MB 的补丁，重启更新只要几秒；修复完整更新后生成图片和设置丢失。
 - **v3.0.4** *（2026-12-05）* — 全新图片查看器：缩放、在对话所有图片间切换、复制图片、另存为、旋转翻转等；按 Esc 关闭图片不再停止正在运行的任务。Meshy 同一轮的多个生成任务改为同时提交。
 - **v3.0.3** *（2026-12-05）* — 修复从旧版本自动更新时，安装目录里有文件被占用会把安装目录删坏（提示 no Qt platform plugin could be initialized）；更新失败时已安装的版本保持原样。
@@ -658,6 +727,17 @@ Agent：[tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_ass
 - **v0.3.0** *(dev)* — 精简为纯 Houdini 工具
 - **v0.2.0** *(dev)* — 多 DCC 架构
 - **v0.1.0** *(dev)* — 初始原型
+
+</details>
+
+## Star 趋势
+
+<a href="https://star-history.com/#Kazama-Suichiku/Houdini-Agent&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Kazama-Suichiku/Houdini-Agent&type=Date&theme=dark">
+    <img alt="Star history" src="https://api.star-history.com/svg?repos=Kazama-Suichiku/Houdini-Agent&type=Date" width="640">
+  </picture>
+</a>
 
 ## 作者
 

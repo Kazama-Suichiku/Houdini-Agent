@@ -1,6 +1,72 @@
-# Houdini Agent
+<p align="center">
+  <img src="assets/brand/mark-color.svg" width="84" alt="Houdini Agent">
+</p>
 
-**[English](README.md)** | **[中文](README_CN.md)**
+<h1 align="center">Houdini Agent</h1>
+
+<p align="center"><b>An AI agent that works inside SideFX Houdini — and Unreal Engine.</b><br>Describe the scene you want. It builds the node network, writes the VEX, renders, looks at the result and fixes what is off.</p>
+
+<p align="center">
+  <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Kazama-Suichiku/Houdini-Agent?color=E85D3A&label=release"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/Kazama-Suichiku/Houdini-Agent/total?color=E85D3A"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/Kazama-Suichiku/Houdini-Agent?style=flat&color=E85D3A"></a> <img alt="Houdini 19.5+" src="https://img.shields.io/badge/Houdini-19.5%2B-FF4713"> <img alt="Unreal Engine 5.5+" src="https://img.shields.io/badge/Unreal_Engine-5.5%2B-313131"> <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4"> <img alt="MIT" src="https://img.shields.io/badge/license-MIT-555">
+</p>
+
+<p align="center"><a href="https://houdini-agent.com"><b>Website</b></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><b>Download</b></a> · <a href="https://houdini-agent.com/community/"><b>Community</b></a> · <a href="#quick-start"><b>Quick start</b></a> · <a href="README_CN.md"><b>中文</b></a></p>
+
+<p align="center">
+  <img src="docs/readme/build.en.webp" width="920" alt="Houdini Agent building a valley scene">
+  <br><sub>One request, a four-stage valley scene: terrain, roads, village, water, power lines and forest, built and checked in a live Houdini session.</sub>
+</p>
+
+## See it work
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/readme/plan.en.webp" alt="Plan first">
+      <p><b>Plan first</b><br>Plan mode asks what it needs to know, drafts phases and steps, and runs them once you confirm.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/readme/meshy.en.webp" alt="Generate 3D assets">
+      <p><b>Generate 3D assets</b><br>Concept image, image to 3D, retexture, rig and animate with Meshy, then import into the scene.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top" colspan="2">
+      <img src="docs/readme/network.en.webp" alt="A network you can read">
+      <p><b>A network you can read</b><br>Every stage is named, grouped and split into layers you can inspect one at a time.</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/readme/cam_overview.jpg" width="24%" alt=""> <img src="docs/readme/cam_falls.jpg" width="24%" alt=""> <img src="docs/readme/cam_village.jpg" width="24%" alt=""> <img src="docs/readme/cam_power.jpg" width="24%" alt=""><br><sub>Rendered from the scene in the demo above</sub></p>
+
+## Why Houdini Agent
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><b>Real node networks</b><br>Creates, wires and edits nodes, writes VEX and Python, saves HDAs. Every change can be kept or undone.</td>
+    <td width="33%" valign="top"><b>Unreal Engine plugin</b><br>Drives a running UE editor: landscapes, PCG, World Partition, Sequencer, Blueprints, Niagara.</td>
+    <td width="33%" valign="top"><b>Checks its own work</b><br>Captures the viewport, reads errors and cook times, and fixes problems before it reports back.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><b>Scene panels</b><br>Plain-language sliders and presets bound to parameters, so non-Houdini users can steer the result.</td>
+    <td width="33%" valign="top"><b>40+ built-in skills</b><br>Terrain, scattering, FLIP, RBD, Karma, USD and more, each checked against Houdini 21.</td>
+    <td width="33%" valign="top"><b>Bring your own model</b><br>Claude, GPT, Gemini, DeepSeek and more, by API key or by signing in to a subscription.</td>
+  </tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+  U["You"] -->|"describe the task"| A["Houdini Agent<br/>desktop app"]
+  A <-->|"tool calls"| M["AI model<br/>Claude · GPT · Gemini · DeepSeek"]
+  A <-->|"local bridge"| H["Houdini 19.5+<br/>one or more sessions"]
+  A <-->|"plugin"| E["Unreal Editor 5.5+"]
+  A -->|"assets"| Y["Meshy AI"]
+```
+
+## Overview
 
 An AI agent for SideFX Houdini — and, through plugins, for other 3D software, starting with **Unreal Engine**. Houdini Agent is a standalone desktop app (Qt shell + a web front end in QtWebEngine, laid out like the Claude desktop app) that connects to one or more running Houdini sessions over a local TCP **bridge** and works on the scene through an autonomous tool-calling loop: it reads and builds node networks, writes VEX wrangles, runs Python and shell commands, renders ROPs in the background, reads and edits files, searches the web and the bundled Houdini docs, plans complex tasks, delegates research to subagents, generates and imports 3D assets with **Meshy AI**, and remembers user preferences across sessions.
 
@@ -588,6 +654,9 @@ Agent: [tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asse
 
 ## Version History
 
+<details>
+<summary>Show all versions</summary>
+
 - **v3.0.5** *(2026-12-05)* — New community: the agent turns a tool you made into a web page and publishes it with the project files to houdini-agent.com, where people like, comment and say whether it works. The agent now works across Houdini and Unreal, with new UE character (3C) and animation skills. Later updates download a few-MB patch and apply in seconds; generated images and settings are no longer lost after a full update.
 - **v3.0.4** *(2026-12-05)* — A new image viewer: zoom, browse every image in the conversation, copy, save as, rotate and flip; pressing Esc to close an image no longer stops the running task. Several Meshy generations in one turn are now submitted at the same time.
 - **v3.0.3** *(2026-12-05)* — Fixes automatic updates from older versions breaking the install ("no Qt platform plugin could be initialized") when a file in the install folder was in use; failed updates now leave the installed version untouched.
@@ -659,6 +728,17 @@ Agent: [tool_search: select:meshy_text_to_image,meshy_image_to_3d,import_3d_asse
 - **v0.3.0** *(dev)* — Houdini-only tool (removed other DCC support)
 - **v0.2.0** *(dev)* — Multi-DCC architecture
 - **v0.1.0** *(dev)* — Initial prototype
+
+</details>
+
+## Star history
+
+<a href="https://star-history.com/#Kazama-Suichiku/Houdini-Agent&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Kazama-Suichiku/Houdini-Agent&type=Date&theme=dark">
+    <img alt="Star history" src="https://api.star-history.com/svg?repos=Kazama-Suichiku/Houdini-Agent&type=Date" width="640">
+  </picture>
+</a>
 
 ## Author
 
