@@ -12,13 +12,16 @@
                                             TOOLS / READONLY / CONFIRM / handle(ctx, name, kwargs)，
                                             可选 on_stop() —— 用户按停止时调用）
       "skills": "skills",                   子目录：插件自带的 SKILL.md 文件夹
+      "prompt": "prompt.md",                系统提示词里这个软件的一段（工作规则 + skill 路由），插件启用时拼进去
+      "host": "host",                       子模块名：status() -> [str]，每个已连接的实例一行（没连上返回 []）
+      "core_tools": ["ue_status", ...],     软件连上后直接放进工具列表的常用工具（其余仍按需 tool_search）
       "default_enabled": true
     }
 
 规则（与内置工具的区别）：
 - 插件的工具一律是延迟工具：平时只在 tool_search 的索引里占一行，模型用 tool_search 加载后
   才把完整定义放进请求。
-- 插件的 skill 不进系统提示词，由插件工具的描述指过去（run_skill 照常可用）。
+- 插件的 skill 不进「其它 skill」索引；要路由到哪些 skill 写在插件自己的 prompt.md 里。
 - 停用的插件：工具、skill、索引行全部不出现；dispatch 也不再路由到它。
 - 启用状态保存在 <用户数据目录>/plugins.json（{"disabled": [...], "enabled": [...]}，
   只记与默认值不同的）。
@@ -52,6 +55,9 @@ class Plugin:
     tools: str = ""
     skills: str = ""
     default_enabled: bool = True
+    prompt: str = ""
+    host: str = ""
+    core_tools: List[str] = field(default_factory=list)
     path: Path = field(default_factory=Path)
 
     @property
@@ -83,6 +89,8 @@ def _discover() -> Dict[str, Plugin]:
                     description_en=str(raw.get("description_en") or raw.get("description") or ""),
                     version=str(raw.get("version") or ""), tools=str(raw.get("tools") or ""),
                     skills=str(raw.get("skills") or ""), default_enabled=bool(raw.get("default_enabled", True)),
+                    prompt=str(raw.get("prompt") or ""), host=str(raw.get("host") or ""),
+                    core_tools=[str(x) for x in (raw.get("core_tools") or [])],
                     path=d)
             except Exception as e:
                 print("[plugins] %s/plugin.json 无效: %s" % (d.name, e))
@@ -199,6 +207,29 @@ def skill_names(pid: str) -> List[str]:
     p = get(pid)
     d = p.skills_dir if p else None
     return sorted(x.name for x in d.iterdir() if (x / "SKILL.md").is_file()) if d else []
+
+
+def prompt_text(pid: str) -> str:
+    """插件在系统提示词里的那一段（prompt.md）；没有则空串。"""
+    p = get(pid)
+    f = p.path / p.prompt if p and p.prompt else None
+    try:
+        return f.read_text(encoding="utf-8").strip() if f and f.is_file() else ""
+    except OSError:
+        return ""
+
+
+def host_status(pid: str) -> List[str]:
+    """插件对应的软件当前连上的实例（每个一行描述）；没连上、没有 host 模块或探测出错都返回 []。"""
+    p = get(pid)
+    if not p or not p.host or not is_enabled(pid):
+        return []
+    try:
+        mod = importlib.import_module("%s.%s.%s" % (__name__, pid, p.host))
+        return [str(x) for x in (mod.status() or [])]
+    except Exception as e:
+        print("[plugins] %s host status failed: %s" % (pid, e))
+        return []
 
 
 def stop_all() -> None:

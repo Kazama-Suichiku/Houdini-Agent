@@ -278,6 +278,8 @@ class ControllerRunMixin:
             # 本轮开始时在后台线程锁定当前 Houdini 实例/场景指纹，防止中途关窗重连误写到另一份 .hip
             if getattr(self._session, "bridge", None) is not None:
                 self._turn_bridge_target = self._probe_current_bridge_target()
+            # 已连接的软件（Houdini / UE…）：告诉模型，并把连上的插件软件的常用工具直接放进工具列表
+            self._apps_turn_start()
             # 场景面板：读当前 .hip 的面板，概况附在本轮用户消息后；重置本轮的同步记录
             self._panels_turn_start()
             self._session.last_recalled = 0

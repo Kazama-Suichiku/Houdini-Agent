@@ -13,14 +13,14 @@ import re
 
 
 def _make_system_prompt():
-    """Build the canonical Houdini TA system prompt."""
+    """Build the canonical system prompt (core + Houdini + enabled plugin sections)."""
     try:
         from houdini_agent.core.system_prompt import build_system_prompt
         return build_system_prompt()
     except Exception as e:
         print("[agent_session] system prompt fallback:", e)
-        return ("You are an expert Houdini technical artist embedded as an agent. "
-                "Use the provided tools to inspect and modify the Houdini scene. "
+        return ("You are an expert technical artist working as an agent in the user's 3D software "
+                "(Houdini, Unreal Engine). Use the provided tools to inspect and modify the scene. "
                 "Prefer reading the network before changing it, keep changes undoable, "
                 "and verify results before summarizing.")
 
@@ -74,6 +74,7 @@ class BaseAgentSession:
         self._sys_ctx = None          # 本段对话固定使用的说明文件 + 记忆索引（首轮时取）
         self._sys_ctx_sent = None     # 最近一次让模型看到的版本（系统提示或 system-reminder）
         self._surfaced = set()        # 本段对话已附过的记忆名
+        self._hosts_sent = None       # 最近一次告诉模型的「已连接的软件」（变了才再发）
 
     def context_state(self):
         """随对话一起保存的上下文状态（切回这段对话时系统提示保持逐字一致）。"""
@@ -260,6 +261,10 @@ class BaseAgentSession:
             self._sys_ctx_sent = current
         if mode == "Ask":
             reminders.append("<system-reminder>\n%s\n</system-reminder>" % ASK_MODE_NOTE)
+        hosts = getattr(self, "hosts_reminder", "")       # 已连接的软件（controller 每轮开始时刷新，core/hosts.py）
+        if hosts and hosts != self._hosts_sent:
+            reminders.append(hosts)
+            self._hosts_sent = hosts
         if getattr(self, "panel_reminder", ""):
             reminders.append(self.panel_reminder)          # 当前 .hip 的场景面板概况（controller 每轮开始时刷新）
         self.last_recalled = 0

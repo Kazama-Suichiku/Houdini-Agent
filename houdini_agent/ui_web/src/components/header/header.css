@@ -50,6 +50,8 @@
   display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600;
 }
+.ch-app { cursor: default; padding-right: 10px; }
+.ch-app:hover { background: transparent; border-color: var(--border); color: var(--text-2); }
 .ch-hou-chev { width: 13px; height: 13px; flex-shrink: 0; opacity: 0.7; }
 .ch-hou-pop { width: 300px; }
 .ch-hou-head {

@@ -29,10 +29,10 @@ def test_checker_catches_wrong_and_deprecated_names(tmp_path, monkeypatch):
                            "unreal.EditorActorSubsystem.spawn_actor_from_klass 不存在", "unreal.NoSuchClass 不存在"])
 
 
-def test_ue_skills_hidden_from_system_prompt_but_mapped():
-    from houdini_agent.core.system_prompt import build_system_prompt
+def test_ue_skills_routed_by_plugin_section_and_mapped():
+    from houdini_agent.core.system_prompt import _other_skills_text
     from houdini_agent.plugins.unreal import api_index
-    assert "`ue-" not in build_system_prompt()
+    assert "`ue-" not in _other_skills_text()                   # 只由插件的 prompt.md 路由，不进通用索引
     skills = {p.name for p in (ROOT / "houdini_agent" / "plugins" / "unreal" / "skills").glob("ue-*")}
     assert set(api_index.SKILLS.values()) <= skills
 

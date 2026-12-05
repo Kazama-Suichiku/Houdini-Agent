@@ -7,5 +7,27 @@
   "version": "1.0",
   "tools": "agent_tools",
   "skills": "skills",
+  "prompt": "prompt.md",
+  "host": "host",
+  "core_tools": [
+    "ue_status",
+    "ue_setup",
+    "ue_get_editor_state",
+    "ue_list_actors",
+    "ue_get_actor",
+    "ue_spawn_actor",
+    "ue_modify_actors",
+    "ue_delete_actors",
+    "ue_select_actors",
+    "ue_list_assets",
+    "ue_get_asset",
+    "ue_import_files",
+    "ue_open_level",
+    "ue_save",
+    "ue_capture_viewport",
+    "ue_execute_python",
+    "ue_api_search",
+    "ue_api_describe"
+  ],
   "default_enabled": true
 }

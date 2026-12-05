@@ -1,4 +1,4 @@
-// 主区顶栏（Claude 式极简）：[侧栏开关] 会话标题(点击重命名) ‹ ›  ……  待确认变更 · Houdini 连接 · 上下文 · ⋯
+// 主区顶栏（Claude 式极简）：[侧栏开关] 会话标题(点击重命名) ‹ ›  ……  待确认变更 · 其它已连接软件 · Houdini 连接 · 上下文 · ⋯
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3, Box, ChevronDown, ChevronLeft, ChevronRight, Command, Download, Eraser, FolderOpen, GitFork,
@@ -47,6 +47,7 @@ export function ChatHeader({ sidebarOpen, onToggleSidebar }: { sidebarOpen: bool
       <div className="ch-right">
         {!sidebarOpen && <UpdatePill />}
         <PendingOps lang={lang} />
+        <AppChips lang={lang} />
         <HoudiniChip lang={lang} />
         {!empty && <ContextIndicator />}
         <PanelsButton lang={lang} />
@@ -166,6 +167,26 @@ function PendingOps({ lang }: { lang: Lang }) {
 }
 
 /* ---------- Houdini 连接 / 实例切换 ---------- */
+
+interface ConnectedApp { id: string; name: string; label: string }
+
+/** Houdini 之外已连接的软件（插件：Unreal Engine…）：每个一枚状态胶囊，连上才出现 */
+function AppChips({ lang }: { lang: Lang }) {
+  const apps = (useCtl<ConnectedApp[]>("connectedApps") || []).filter((a) => a && a.id !== "houdini");
+  if (!apps.length) return null;
+  return (
+    <>
+      {apps.map((a) => (
+        <Tooltip key={a.id} side="bottom" label={t(lang, `已连接 ${a.name}：Agent 可以直接操作它`, `${a.name} connected: the agent can work in it`)}>
+          <span className="ch-hou ch-app is-on">
+            <span className="ch-hou-dot" />
+            <span className="ch-hou-label">{a.label || a.name}</span>
+          </span>
+        </Tooltip>
+      ))}
+    </>
+  );
+}
 
 interface InstItem { label?: string; val?: string; checked?: boolean; sep?: boolean }
 

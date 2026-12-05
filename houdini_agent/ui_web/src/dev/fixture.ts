@@ -12,6 +12,7 @@ const ctl: Record<string, any> = {
   libraryOpen: false, libraryLoading: false, modelsRefreshing: false,
   modelsUpdatedAt: "10:02", scenePath: "/obj/terrain", sceneSelection: "heightfield_noise1",
   activeInstanceLabel: "H21.0 · forest.hip", houdiniInstanceCount: 1, houdiniConnected: true, stopping: false,
+  connectedApps: [{ id: "houdini", name: "Houdini", label: "H21.0 · forest.hip" }, { id: "unreal", name: "Unreal Engine", label: "UE 5.7 · Forest" }],
 };
 
 const rows = [

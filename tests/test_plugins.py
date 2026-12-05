@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """插件框架（houdini_agent/plugins）：发现、启停、工具只按需注入、skill 归属、上下文归类。"""
 
+import re
+
 from houdini_agent import plugins
 from houdini_agent.core import app_tools
 from houdini_agent.core.app_tools import tool_search
@@ -88,9 +90,72 @@ def test_disable_removes_tools_skills_and_index(tmp_path):
         reload_skills()
 
 
-def test_plugin_skills_not_in_system_prompt():
-    from houdini_agent.core.system_prompt import build_system_prompt
-    assert "`ue-" not in build_system_prompt()
+def test_system_prompt_has_plugin_section_only_when_enabled():
+    """插件启用时它的 prompt.md 拼进系统提示词（身份里也列出这个软件）；「其它 skill」索引永远不列插件 skill。"""
+    from houdini_agent.core.system_prompt import build_system_prompt, _other_skills_text
+    from houdini_agent.skills import reload_skills
+    p = build_system_prompt("en")
+    assert "(Houdini and Unreal Engine)" in p and "run_skill('ue-editor-core')" in p and "`ue-pcg`" in p and "`ue_import_files`" in p
+    assert "Houdini (scene tools over the Houdini bridge)" in p
+    assert "`ue-" not in _other_skills_text()
+    try:
+        plugins.set_enabled("unreal", False)
+        reload_skills()
+        p2 = build_system_prompt("en")
+        assert "(Houdini)" in p2 and "`ue-" not in p2 and "`ue_" not in p2
+    finally:
+        plugins.set_enabled("unreal", True)
+        reload_skills()
+
+
+def test_plugin_prompt_names_real_tools_and_skills():
+    """prompt.md 里点名的 ue_* 工具和 ue-* skill、plugin.json 的 core_tools 都必须真实存在。"""
+    text = plugins.prompt_text("unreal")
+    tools = set(re.findall(r"`(ue_[a-z_]+)`", text))
+    skills = set(re.findall(r"`(ue-[a-z-]+)`", text))
+    assert tools and tools <= _ue(), tools - _ue()
+    assert skills and skills <= set(plugins.skill_names("unreal")), skills - set(plugins.skill_names("unreal"))
+    assert set(plugins.get("unreal").core_tools) <= _ue()
+
+
+def test_connected_app_promotes_core_tools_and_reminds(monkeypatch):
+    """每轮开始：列出已连接的软件；连上的插件软件的常用工具直接进工具列表，其余仍在 tool_search 索引里。"""
+    import types
+    from houdini_agent.core import hosts
+    ue_line = "Unreal Editor 5.7 — project Forest (D:/F/Forest.uproject)"
+    monkeypatch.setattr(plugins, "host_status", lambda pid: [ue_line] if pid == "unreal" else [])
+    sess = FakeSession(_session_tools())
+    ctl = types.SimpleNamespace(_session=sess, _houdini_instances=[
+        {"houdini": "21.0.440", "hip_path": "D:/p/forest.hip", "active": True}])
+    apps = hosts.turn_start(ctl)
+    assert [a["id"] for a in apps] == ["houdini", "unreal"]
+    assert "- Houdini 21.0.440 — scene D:/p/forest.hip" in sess.hosts_reminder and ue_line in sess.hosts_reminder
+    core = set(plugins.get("unreal").core_tools)
+    assert core <= _names(sess.tools)
+    assert "ue_blueprint_edit" not in _names(sess.tools) and "ue_blueprint_edit" in sess.deferred_tools
+    assert "ue_blueprint_edit" in sess.tools[-1]["function"]["description"]
+    hosts.turn_start(ctl)                                       # 幂等：不重复加工具 / 索引
+    assert [t["function"]["name"] for t in sess.tools].count("tool_search") == 1
+    assert len([t for t in sess.tools if t["function"]["name"] == "ue_status"]) == 1
+    assert hosts.short_label(apps[1]) == "UE 5.7 · Forest"
+
+    monkeypatch.setattr(plugins, "host_status", lambda pid: [])
+    ctl._houdini_instances = []
+    assert hosts.turn_start(ctl) == [] and "Connected apps: none" in sess.hosts_reminder
+
+
+def test_hosts_reminder_sent_only_when_it_changes():
+    from houdini_agent.ui.agent_session import BaseAgentSession
+    s = BaseAgentSession.__new__(BaseAgentSession)
+    s.history = []
+    s.context_block = lambda memory: "CTX"
+    s.hosts_reminder = "<system-reminder>\nConnected apps:\n- Houdini\n</system-reminder>"
+    assert "Connected apps" in s._turn_context("hi", False, "Agent")[1]
+    assert "Connected apps" not in s._turn_context("again", False, "Agent")[1]
+    s.hosts_reminder = s.hosts_reminder.replace("- Houdini", "- Houdini\n- Unreal Editor 5.7")
+    assert "Unreal Editor 5.7" in s._turn_context("ue now", False, "Agent")[1]
+    s.history = []                                              # 换一段对话：重新告诉一次
+    assert "Unreal Editor 5.7" in s._turn_context("new chat", False, "Agent")[1]
 
 
 def test_context_tool_buckets():

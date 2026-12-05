@@ -102,6 +102,7 @@ class Controller(
     requestOpenHoudini = Signal()         # 断开时请求外部协调器弹启动器/重连 Houdini
     requestLaunchAnotherHoudini = Signal()  # 多开：请求外部协调器再启动另一个 Houdini
     houdiniInstancesChanged = Signal()    # 在线 Houdini 实例列表或当前活跃实例变化
+    appsChanged = Signal()                # 已连接的软件（Houdini + 插件的 UE…）变化
     _sigInstances = Signal(str)           # worker -> main: 扫描到的实例列表 JSON
     openFontDialog = Signal()             # request the font-size slider popup
     openTokenDialog = Signal()            # request the token analytics popup
@@ -191,6 +192,8 @@ class Controller(
         self._default_image_model = ""    # ""=自动（未配 Meshy Key 且已登录 Codex 时自动走 Codex，否则 Meshy GPT Image 2.6 Flare）
         self._codex_image_refreshing = False
         self._houdini_instances = []      # 多实例列表：[{port, pid, houdini, hip_name, hip_path, path, selection, active, label}]
+        self._connected_apps = []         # 界面用：[{id, name, label}]，core/hosts.connected_apps 的结果
+        self._apps_polling = False
         self._init_scene_panels()
         self._scanning_instances = False
         self._scene_path = "/obj"
@@ -380,6 +383,12 @@ class Controller(
         # 启动后若模型目录缓存过期（>6h 或无缓存），在事件循环里静默后台刷新一次；
         # 不在构造函数里做网络请求，避免阻塞启动
         QTimer.singleShot(4000, self._auto_refresh_models_if_stale)
+        # 插件软件（UE…）的连接状态：后台定时探测，界面显示连上了哪些软件
+        self._apps_timer = QTimer(self)
+        self._apps_timer.setInterval(8000)
+        self._apps_timer.timeout.connect(self._poll_apps)
+        self._apps_timer.start()
+        QTimer.singleShot(1500, self._poll_apps)
 
     @staticmethod
     def _session_cache_dir():
@@ -752,6 +761,10 @@ class Controller(
     def _get_houdini_instance_count(self):
         return len(self._houdini_instances)
     houdiniInstanceCount = Property(int, _get_houdini_instance_count, notify=houdiniInstancesChanged)
+
+    def _get_connected_apps(self):
+        return list(self._connected_apps)
+    connectedApps = Property("QVariantList", _get_connected_apps, notify=appsChanged)
 
     def _get_houdini_connected_prop(self):
         return bool(self._houdini_instances)

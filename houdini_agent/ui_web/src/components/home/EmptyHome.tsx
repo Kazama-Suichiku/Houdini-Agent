@@ -38,8 +38,7 @@ const catIcon = (c: string) => (CAT_ICONS.find(([re]) => re.test(c))?.[1]) || Wa
 
 export function EmptyHome() {
   const lang = useLang();
-  const connected = !!useCtl<boolean>("houdiniConnected");
-  const instLabel = useCtl<string>("activeInstanceLabel") || "";
+  const apps = (useCtl<{ id: string; name: string; label: string }[]>("connectedApps") || []).filter(Boolean);
   const [meshy] = useQuery<Tpl[]>("starterMeshy", [], { initial: [], deps: [lang], map: parse });
   const [hou] = useQuery<Tpl[]>("starterHou", [], { initial: [], deps: [lang], map: parse });
   const [cat, setCat] = useState<string | null>(null);
@@ -65,9 +64,11 @@ export function EmptyHome() {
           <span>{greeting(lang)}</span>
         </h1>
         <p className="home-sub">
-          {connected && instLabel
-            ? <>{t(lang, "已连接", "Connected to")} <span className="home-inst">{instLabel}</span> · {t(lang, "想在场景里做点什么？", "what shall we build?")}</>
-            : t(lang, "想在 Houdini 里做点什么？", "What shall we build in Houdini?")}
+          {apps.length
+            ? <>{t(lang, "已连接", "Connected to")}{" "}
+                {apps.map((a, i) => <span key={a.id}>{i > 0 && " · "}<span className="home-inst">{a.label || a.name}</span></span>)}
+                {" · "}{t(lang, "想做点什么？", "what shall we build?")}</>
+            : t(lang, "想在 Houdini 或 Unreal 里做点什么？", "What shall we build in Houdini or Unreal?")}
         </p>
 
         <Composer variant="home" autoFocus />

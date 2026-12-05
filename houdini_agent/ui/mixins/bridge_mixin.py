@@ -32,12 +32,48 @@ class ControllerBridgeMixin:
                 return inst
         return self._houdini_instances[0] if self._houdini_instances else None
 
+    # ---- 已连接的软件（Houdini + 插件：UE…），core/hosts.py ----
+    def _set_connected_apps(self, apps):
+        from ...core import hosts as _hosts
+        ui = [{"id": a["id"], "name": a["name"],
+               "label": (str(self._get_active_instance_label() or "") if a["id"] == "houdini" else "")
+               or _hosts.short_label(a)} for a in apps]
+        if ui != self._connected_apps:
+            self._connected_apps = ui
+            self.appsChanged.emit()
+
+    def _poll_apps(self):
+        """定时（主线程触发，后台线程探测）：插件软件的连接状态可能要几百毫秒的本机探测。"""
+        if self._apps_polling:
+            return
+        self._apps_polling = True
+
+        def work():
+            try:
+                from ...core import hosts as _hosts
+                self._set_connected_apps(_hosts.connected_apps(self))
+            except Exception as e:
+                print("[apps] poll failed:", e)
+            finally:
+                self._apps_polling = False
+
+        threading.Thread(target=work, name="HAgentAppsPoll", daemon=True).start()
+
+    def _apps_turn_start(self):
+        """每轮开始（worker 线程）：连接提醒交给会话，连上的插件软件的常用工具直接可用。"""
+        try:
+            from ...core import hosts as _hosts
+            self._set_connected_apps(_hosts.turn_start(self))
+        except Exception as e:
+            print("[apps] turn start failed:", e)
+
     def update_houdini_instances(self, instances):
         """UI 线程：更新多实例列表（由协调器心跳或扫描线程回传）。"""
         clean = [dict(x) for x in (instances or []) if isinstance(x, dict)]
         if clean != self._houdini_instances:
             self._houdini_instances = clean
             self.houdiniInstancesChanged.emit()
+            self._poll_apps()
         active = self._active_houdini_instance()
         if active:
             new_path = active.get("path") or self._scene_path
