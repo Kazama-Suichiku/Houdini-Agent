@@ -8,9 +8,24 @@ import { TextInput } from "../dialogs/kit";
 
 export interface CommunityQuota {
   plan: "free" | "member"; plan_until: number; unlimited: boolean;
-  storage: { used: number; limit: number; extra: number };
+  storage: { used: number; limit: number; extra: number; timed: { bytes: number; expires_at: number }[] };
   download: { used: number; limit: number; credit: number; resets_at: number };
 }
+/** 空间上限里的加购部分：限时空间（写最早到期日）和永久空间；都没有时返回空串 */
+export function storageExtraText(q: CommunityQuota, L: "zh" | "en"): string {
+  const timed = q.storage.timed || [];
+  const tb = timed.reduce((n, g) => n + g.bytes, 0);
+  const gb = (n: number) => `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
+  const parts: string[] = [];
+  if (tb) {
+    const d = new Date(timed[0].expires_at * 1000).toLocaleDateString();
+    const first = timed.length > 1;
+    parts.push(L === "zh" ? `加购 ${gb(tb)}（${first ? "最早 " : ""}${d} 到期）` : `${gb(tb)} extra (${first ? "first " : ""}expires ${d})`);
+  }
+  if (q.storage.extra) parts.push(L === "zh" ? `永久加空间 ${gb(q.storage.extra)}` : `${gb(q.storage.extra)} permanent extra`);
+  return parts.length ? (L === "zh" ? "含" : "includes ") + parts.join(L === "zh" ? "、" : ", ") : "";
+}
+
 export interface CommunityUser {
   id?: number; name?: string; avatar?: string; github?: string; email?: string; avatar_custom?: boolean;
   quota?: CommunityQuota;

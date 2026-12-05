@@ -6,10 +6,11 @@ import type { Block } from "../../types";
 import { Button, Spinner, cx } from "../ui";
 import { t, useLang } from "../../hooks";
 import { rpc } from "../dialogs/rpc";
-import { CommunityLogin, useCommunityAccount } from "./account";
+import { CommunityLogin, storageExtraText, useCommunityAccount } from "./account";
 import "./community.css";
 
 export function fmtSize(n: number): string {
+  if (n >= 1024 * 1024 * 1024) return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
   if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   if (n >= 1024) return `${Math.round(n / 1024)} KB`;
   return `${n} B`;
@@ -100,7 +101,8 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
                     <ExternalLink size={13} />{t(L, "升级或加购空间", "Upgrade or buy storage")}
                   </Button>
                 </>
-              : t(L, `作品空间：已用 ${fmtSize(quota.storage.used)} / 共 ${fmtSize(quota.storage.limit)}`, `Post storage: ${fmtSize(quota.storage.used)} of ${fmtSize(quota.storage.limit)} used`)}
+              : [t(L, `作品空间：已用 ${fmtSize(quota.storage.used)} / 共 ${fmtSize(quota.storage.limit)}`, `Post storage: ${fmtSize(quota.storage.used)} of ${fmtSize(quota.storage.limit)} used`),
+                 storageExtraText(quota, L)].filter(Boolean).join(t(L, "，", ". "))}
           </div>
         )}
         {block.meta_only && <div className="cm-facts">{t(L, "只更新标题、介绍和标签，不重新上传页面和文件。", "Only the title, summary and tags change; the page and files stay.")}</div>}

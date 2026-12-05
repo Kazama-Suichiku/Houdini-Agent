@@ -88,7 +88,7 @@ let bgHist = [
 
 // 额度接近用满：发布卡会提示空间不够并给出「升级或加购空间」
 const mockQuota = { plan: "free", plan_until: 0, unlimited: false,
-  storage: { used: 2140000000, limit: 2147483648, extra: 0 },
+  storage: { used: 2140000000, limit: 2147483648, extra: 0, timed: [] },
   download: { used: 380000000, limit: 2147483648, credit: 0, resets_at: Math.floor(Date.now() / 1000) + 20 * 86400 } };
 const community = { loggedIn: false, user: { id: 3, name: "kazama", avatar: "", github: "", quota: mockQuota } as any, githubWaiting: false };
 const communityAcct = () => ({ loggedIn: community.loggedIn, user: community.loggedIn ? community.user : {}, site: "https://houdini-agent.com",

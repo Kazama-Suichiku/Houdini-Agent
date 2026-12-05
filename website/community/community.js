@@ -376,6 +376,20 @@
     }, function () {});
   }
 
+  // 空间上限里的加购部分（T）：购买 / 管理员给的限时空间（写最早到期日）+ 永久空间；都没有时返回 null
+  function storageNote(s) {
+    var timed = (s && s.timed) || [], tb = 0;
+    timed.forEach(function (g) { tb += g.bytes; });
+    if (!s || (!s.extra && !tb)) return null;
+    return Tf(function (l) {
+      var parts = [];
+      if (tb) parts.push(pick(l, "加购 " + fmtSize(tb) + "（" + (timed.length > 1 ? "最早 " : "") + fmtDate(timed[0].expires_at) + " 到期）",
+        fmtSize(tb) + " of extra storage (" + (timed.length > 1 ? "first " : "") + "expires " + fmtDate(timed[0].expires_at) + ")"));
+      if (s.extra) parts.push(pick(l, "永久加空间 " + fmtSize(s.extra), fmtSize(s.extra) + " of permanent extra storage"));
+      return pick(l, "含", "Includes ") + parts.join(pick(l, "、", ", "));
+    });
+  }
+
   // 额度进度条：meter(T 标签, 已用, 上限, T 说明?)
   function meter(label, used, limit, note) {
     var pct = limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : 100;
@@ -442,7 +456,7 @@
     api: api, me: me, token: getToken, setToken: setToken, loginUrl: loginUrl, goLogin: goLogin, safeReturn: safeReturn,
     el: el, icon: icon, appBadge: appBadge, agentBadge: agentBadge, statusBadge: statusBadge, cover: cover, avatar: avatar,
     fmtDate: fmtDate, fmtTime: fmtTime, fmtRel: fmtRel, fmtSize: fmtSize, fmtNum: fmtNum, appName: appName,
-    toast: toast, fail: fail, ask: ask, qs: qs, renderUserSlot: renderUserSlot, meter: meter, applyAttrs: applyAttrs,
+    toast: toast, fail: fail, ask: ask, qs: qs, renderUserSlot: renderUserSlot, meter: meter, storageNote: storageNote, applyAttrs: applyAttrs,
     orderBadge: orderBadge, orderStatusText: orderStatusText, money: money, randKey: randKey,
     shop: shop, provName: provName, goPay: goPay, pollOrder: pollOrder,
     lang: lang, t: t, pick: pick, T: T, Tf: Tf, L: L, Lf: Lf, onLang: onLang, errText: errText, errNode: errNode

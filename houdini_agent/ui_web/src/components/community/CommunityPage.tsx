@@ -5,7 +5,7 @@ import { Button, Spinner, pushToast } from "../ui";
 import { t, useLang } from "../../hooks";
 import { rpc } from "../dialogs/rpc";
 import { Row, Section, TextInput } from "../dialogs/kit";
-import { CommunityAvatar, CommunityLogin, useCommunityAccount, useCommunityEvent } from "./account";
+import { CommunityAvatar, CommunityLogin, storageExtraText, useCommunityAccount, useCommunityEvent } from "./account";
 import { fmtSize } from "./PublishCard";
 import type { CommunityQuota } from "./account";
 
@@ -18,7 +18,8 @@ function quotaText(q: CommunityQuota, L: "zh" | "en"): string {
     : t(L, "免费账号", "Free account");
   return [
     plan,
-    t(L, `作品空间 ${fmtSize(q.storage.used)} / ${fmtSize(q.storage.limit)}`, `Post storage ${fmtSize(q.storage.used)} of ${fmtSize(q.storage.limit)}`),
+    t(L, `作品空间 ${fmtSize(q.storage.used)} / ${fmtSize(q.storage.limit)}`, `Post storage ${fmtSize(q.storage.used)} of ${fmtSize(q.storage.limit)}`)
+      + (storageExtraText(q, L) ? (L === "zh" ? `（${storageExtraText(q, L)}）` : ` (${storageExtraText(q, L)})`) : ""),
     t(L, `本月下载 ${fmtSize(q.download.used)} / ${fmtSize(q.download.limit)}（${md} 重置）`, `Downloads this month ${fmtSize(q.download.used)} of ${fmtSize(q.download.limit)} (resets ${md})`),
     q.download.credit ? t(L, `流量包余额 ${fmtSize(q.download.credit)}`, `${fmtSize(q.download.credit)} in download packs`) : "",
   ].filter(Boolean).join("  ·  ");

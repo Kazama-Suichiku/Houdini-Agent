@@ -50,14 +50,14 @@
 <footer class="foot">
   <div class="wrap">
     <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
-      <span>© 2026 Houdini Agent · MIT License</span>
+      <span>© 2026 Houdini Agent · MIT License · <span lang="zh">由 Meng Dong（以 Dylven 名义）运营</span><span lang="en">Operated by Meng Dong, trading as Dylven</span></span>
       <span><a href="/community/terms.html"><span lang="zh">服务条款</span><span lang="en">Terms</span></a> · <a href="/community/privacy.html"><span lang="zh">隐私政策</span><span lang="en">Privacy</span></a> · <a href="/community/refund.html"><span lang="zh">退款政策</span><span lang="en">Refunds</span></a> · <a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=a6c66e0ca8"></script>
+<script src="/community/community.js?v=3b75ffd344"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -242,8 +242,11 @@
             ? H.pick(l, "会员" + (q.plan_until ? "（" + H.fmtDate(q.plan_until) + " 到期）" : ""), "Member" + (q.plan_until ? " (until " + H.fmtDate(q.plan_until) + ")" : ""))
             : H.pick(l, "免费账号", "Free account"));
         }) }),
-        meter(H.T("作品空间", "Post storage"), q.storage.used, q.storage.limit,
-          H.T("你发布的所有作品解压后的总大小，删除作品后释放。", "The unpacked size of all your posts. Deleting a post frees its space.")),
+        meter(H.T("作品空间", "Post storage"), q.storage.used, q.storage.limit, H.Tf(function (l) {
+          var extra = H.storageNote(q.storage);
+          return H.pick(l, "你发布的所有作品解压后的总大小，删除作品后释放。", "The unpacked size of all your posts. Deleting a post frees its space.") +
+            (extra ? (l === "zh" ? "" : " ") + extra[l === "zh" ? "zh" : "en"] + H.pick(l, "。", ".") : "");
+        })),
         meter(H.T("本月下载", "Downloads this month"), q.download.used, q.download.limit, H.Tf(function (l) {
           return H.pick(l, H.fmtDate(q.download.resets_at) + " 重置；同一个文件本月重复下载不再计入。", "Resets " + H.fmtDate(q.download.resets_at) + ". Downloading the same file again this month doesn't count.") +
             (q.download.credit ? H.pick(l, "流量包余额 " + H.fmtSize(q.download.credit) + "，本月额度用完后使用。", " " + H.fmtSize(q.download.credit) + " left in download packs, used after the monthly allowance.") : "");

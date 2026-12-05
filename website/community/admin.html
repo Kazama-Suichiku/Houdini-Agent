@@ -50,14 +50,14 @@
 <footer class="foot">
   <div class="wrap">
     <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
-      <span>© 2026 Houdini Agent · MIT License</span>
+      <span>© 2026 Houdini Agent · MIT License · <span lang="zh">由 Meng Dong（以 Dylven 名义）运营</span><span lang="en">Operated by Meng Dong, trading as Dylven</span></span>
       <span><a href="/community/terms.html"><span lang="zh">服务条款</span><span lang="en">Terms</span></a> · <a href="/community/privacy.html"><span lang="zh">隐私政策</span><span lang="en">Privacy</span></a> · <a href="/community/refund.html"><span lang="zh">退款政策</span><span lang="en">Refunds</span></a> · <a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=a6c66e0ca8"></script>
+<script src="/community/community.js?v=3b75ffd344"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -143,7 +143,8 @@
       var u = r.user, q = r.quota;
       info.textContent = "";
       var days = el("input", { class: "cm-input", inputmode: "numeric", value: "30", "aria-label": H.T("会员天数", "Member days") });
-      var extra = el("input", { class: "cm-input", inputmode: "decimal", value: String(Math.round((q.storage.extra || 0) / 1048576)), "aria-label": H.T("加购空间（MB）", "Extra storage (MB)") });
+      var extra = el("input", { class: "cm-input", inputmode: "decimal", placeholder: "10240", "aria-label": H.T("加空间（MB）", "Add storage (MB)") });
+      var sdays = el("input", { class: "cm-input", inputmode: "numeric", placeholder: H.t("空 = 永久", "empty = permanent"), "aria-label": H.T("空间天数", "Storage days") });
       var credit = el("input", { class: "cm-input", inputmode: "decimal", placeholder: "1024", "aria-label": H.T("加流量包（MB）", "Add download pack (MB)") });
       function plan(body, msg) { return call("POST", "/admin/users/" + v + "/plan", body, msg).then(function (r2) { paintUser(v, { user: u, quota: r2.quota }); }); }
       function num(inp) { var n = Number(inp.value); if (!isFinite(n) || inp.value.trim() === "") { H.toast(H.t("请填写数字", "Enter a number."), true); inp.focus(); return null; } return n; }
@@ -152,15 +153,22 @@
         el("p", { text: H.Tf(function (l) {
           return [H.pick(l, q.plan === "member" ? "会员" + (q.plan_until ? "，" + H.fmtDate(q.plan_until) + " 到期" : "，不过期") : "免费账号", q.plan === "member" ? "Member" + (q.plan_until ? ", until " + H.fmtDate(q.plan_until) : ", no expiry") : "Free account"),
             H.pick(l, "作品 " + (u.posts || 0) + " 个", (u.posts || 0) + " posts"),
-            H.pick(l, "空间 ", "Storage ") + H.fmtSize(q.storage.used) + " / " + H.fmtSize(q.storage.limit),
+            H.pick(l, "空间 ", "Storage ") + H.fmtSize(q.storage.used) + " / " + H.fmtSize(q.storage.limit) +
+              (H.storageNote(q.storage) ? H.pick(l, "（", " (") + H.storageNote(q.storage)[l] + H.pick(l, "）", ")") : ""),
             H.pick(l, "本月下载 ", "Downloads this month ") + H.fmtSize(q.download.used) + " / " + H.fmtSize(q.download.limit),
             H.pick(l, "流量包 ", "Download packs ") + H.fmtSize(q.download.credit)].join(" · ");
         }) }),
         el("div", { class: "cm-ban" }, [days, el("small", { text: H.T("天（0 = 不过期）", "days (0 = no expiry)") }),
           btn(H.T("开通会员", "Make member"), "btn-dark", function () { var d = num(days); if (d === null) return; return plan({ plan: "member", days: Math.round(d) }, H.t("已开通会员", "Membership granted")); }),
           btn(H.T("取消会员", "Remove membership"), "btn-line", function () { return plan({ plan: "free" }, H.t("已取消会员", "Membership removed")); })]),
-        el("div", { class: "cm-ban" }, [extra, el("small", { text: H.T("MB 永久加购空间", "MB extra storage") }),
-          btn(H.T("设置", "Set"), "btn-line", function () { var n = num(extra); if (n === null) return; return plan({ extra_storage_mb: n }, H.t("已更新加购空间", "Extra storage updated")); })]),
+        el("div", { class: "cm-ban" }, [extra, el("small", { text: H.T("MB 空间，有效", "MB of storage for") }), sdays,
+          el("small", { text: H.T("天（永久空间可填负数扣减）", "days (permanent storage can be negative to deduct)") }),
+          btn(H.T("加上", "Add"), "btn-line", function () {
+            var n = num(extra); if (n === null) return;
+            var b = { add_storage_mb: n }, d = sdays.value.trim();
+            if (d) { var dn = Number(d); if (!(dn >= 1) || Math.round(dn) !== dn) { H.toast(H.t("天数需要正整数，永久就空着", "Days must be a whole number; leave empty for permanent."), true); sdays.focus(); return; } b.storage_days = dn; }
+            return plan(b, H.t("已更新空间", "Storage updated"));
+          })]),
         el("div", { class: "cm-ban" }, [credit, el("small", { text: H.T("MB 下载流量包（负数为扣减）", "MB download pack (negative to deduct)") }),
           btn(H.T("加上", "Add"), "btn-line", function () { var n = num(credit); if (n === null) return; return plan({ add_credit_mb: n }, H.t("已更新流量包", "Download packs updated")); })])
       );

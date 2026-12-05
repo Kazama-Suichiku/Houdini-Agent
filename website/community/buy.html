@@ -45,22 +45,22 @@
 <main class="wrap cm-main">
   <div class="cm-buy" id="buy"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
   <p class="cm-legal-links">
-    <span lang="zh">购买即表示你同意<a href="/community/terms.html">服务条款</a>。付款后 14 天内可退款，见<a href="/community/refund.html">退款政策</a>；个人信息见<a href="/community/privacy.html">隐私政策</a>。订单由我们的经销商 Paddle.com 处理，Paddle 是这些订单的记录商户。</span>
-    <span lang="en">By buying you agree to the <a href="/community/terms.html">Terms of Service</a>. Refunds are available within 14 days; see the <a href="/community/refund.html">refund policy</a> and <a href="/community/privacy.html">privacy policy</a>. Orders are processed by our reseller Paddle.com, the Merchant of Record for these orders.</span>
+    <span lang="zh">购买即表示你同意<a href="/community/terms.html">服务条款</a>。付款后 14 天内可退款，见<a href="/community/refund.html">退款政策</a>；个人信息见<a href="/community/privacy.html">隐私政策</a>。订单由我们的经销商 Paddle.com 处理，Paddle 是这些订单的记录商户。信用卡或账单上的扣款名称显示为 “DYLVEN”（经 Paddle）。</span>
+    <span lang="en">By buying you agree to the <a href="/community/terms.html">Terms of Service</a>. Refunds are available within 14 days; see the <a href="/community/refund.html">refund policy</a> and <a href="/community/privacy.html">privacy policy</a>. Orders are processed by our reseller Paddle.com, the Merchant of Record for these orders. The charge on your card or statement appears as “DYLVEN” (via Paddle).</span>
   </p>
 </main>
 
 <footer class="foot">
   <div class="wrap">
     <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
-      <span>© 2026 Houdini Agent · MIT License</span>
+      <span>© 2026 Houdini Agent · MIT License · <span lang="zh">由 Meng Dong（以 Dylven 名义）运营</span><span lang="en">Operated by Meng Dong, trading as Dylven</span></span>
       <span><a href="/community/terms.html"><span lang="zh">服务条款</span><span lang="en">Terms</span></a> · <a href="/community/privacy.html"><span lang="zh">隐私政策</span><span lang="en">Privacy</span></a> · <a href="/community/refund.html"><span lang="zh">退款政策</span><span lang="en">Refunds</span></a> · <a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=a6c66e0ca8"></script>
+<script src="/community/community.js?v=3b75ffd344"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -97,27 +97,13 @@
       el("h2", { text: head }),
       q.unlimited ? null : el("div", { class: "cm-meters" }, [
         H.meter(H.T("作品空间", "Post storage"), q.storage.used, q.storage.limit,
-          extraNote(q.storage)),
+          H.storageNote(q.storage)),
         H.meter(H.T("本月下载", "Downloads this month"), q.download.used, q.download.limit, H.Tf(function (l) {
           return H.pick(l, H.fmtDate(q.download.resets_at) + " 重置", "Resets " + H.fmtDate(q.download.resets_at)) +
             (q.download.credit ? H.pick(l, "；流量包余额 " + H.fmtSize(q.download.credit), ". " + H.fmtSize(q.download.credit) + " left in download packs") : "");
         }))
       ])
     ]));
-  }
-
-  // 空间上限里含的加购部分：管理员给的永久空间 + 按订单购买、还没到期的空间（最早到期的那笔写日期）
-  function extraNote(s) {
-    var timed = s.timed || [], tb = 0;
-    timed.forEach(function (g) { tb += g.bytes; });
-    if (!s.extra && !tb) return null;
-    return H.Tf(function (l) {
-      var parts = [];
-      if (tb) parts.push(H.pick(l, "加购 " + H.fmtSize(tb) + "（最早 " + H.fmtDate(timed[0].expires_at) + " 到期）",
-        H.fmtSize(tb) + " of extra storage (first expires " + H.fmtDate(timed[0].expires_at) + ")"));
-      if (s.extra) parts.push(H.pick(l, "永久加空间 " + H.fmtSize(s.extra), H.fmtSize(s.extra) + " of permanent extra storage"));
-      return H.pick(l, "含", "Includes ") + parts.join(H.pick(l, "、", ", "));
-    });
   }
 
   // 每个商品的内容说明（列表项 T(zh, en)）
@@ -239,7 +225,7 @@
     setBanner("pending", "正在确认付款…", "Confirming your payment…", [idLine]);
     H.pollOrder(orderId, { every: 3000, until: Date.now() + 120000, onTick: function (r) { if (r.quota) { user.quota = r.quota; paintPlan(r.quota); } } }).then(function (r) {
       var s = r && r.order ? r.order.status : "pending";
-      if (s === "paid") { setBanner("ok", "付款成功，已到账", "Payment received. You're all set.", [idLine]); H.me(true); paintBody(); }
+      if (s === "paid") { setBanner("ok", "付款成功，已到账", "Payment received. You're all set.", [idLine, el("div", { class: "cm-link", text: H.T("信用卡或账单上的扣款名称显示为 “DYLVEN”（经 Paddle）。", "The charge on your card or statement appears as “DYLVEN” (via Paddle).") })]); H.me(true); paintBody(); }
       else if (s === "refunded") setBanner("info", "这笔订单已退款", "This order has been refunded", [idLine]);
       else if (s === "closed") setBanner("rejected", "这笔订单已关闭（超时未支付）。如果没有扣款，请重新购买", "This order was closed (not paid in time). If you weren't charged, please buy again.", [idLine]);
       else setBanner("pending", "还没收到付款结果，稍后可在账号页的订单里查看", "No payment result yet. Check the orders on your account page later.",
