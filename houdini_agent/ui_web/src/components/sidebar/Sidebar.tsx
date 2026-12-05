@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity, Blocks, BookOpen, Box, Brain, ChevronDown, ChevronLeft, CircleHelp, ClipboardCopy, Clock, Code2, FileText,
-  FolderOpen, Globe, Keyboard, MessageSquareWarning, RotateCw, ScrollText, Wrench, SlidersHorizontal, Download, FolderKanban, GitFork, Info, MoreHorizontal,
+  ExternalLink, FolderOpen, Globe, Keyboard, LogOut, MessageSquareWarning, RotateCw, ScrollText, Wrench, SlidersHorizontal, Download, FolderKanban, GitFork, Info, MoreHorizontal,
   PanelLeftClose, Pencil, Pin, PinOff, Plus, Puzzle, RefreshCw, Search, Settings, Trash2, Type, UserRound, X, Zap,
 } from "lucide-react";
 import { callWindow } from "../../bridge";
@@ -13,6 +13,7 @@ import { BrandMark, Button, Dialog, IconButton, Menu, Popover, Spinner, Tooltip,
 import { HELP_URLS, act, openDialog, openHelp, openPanel, query, sendFeedback, useSessions, type SessionItem } from "./rpc";
 import "./sidebar.css";
 import { UpdateCard } from "../update/Update";
+import { CommunityAvatar, useCommunityAccount } from "../community/account";
 
 type Lang = "zh" | "en";
 
@@ -313,12 +314,12 @@ function DeleteDialog({ lang, item, onClose }: { lang: Lang; item: SessionItem |
   );
 }
 
-/* ---------- 底部账号行 ---------- */
+/* ---------- 底部账号行：社区账号的登录状态；点开是设置 / 帮助等菜单 ---------- */
 
 function AccountRow({ lang }: { lang: Lang }) {
+  const acct = useCommunityAccount();
   const providerLabel = useCtl<string>("providerLabel") || "";
   const provider = useCtl<string>("provider") || "";
-  const model = useCtl<string>("model") || "";
   const version = useCtl<string>("appVersion") || "";
   const theme = useCtl<string>("appTheme") || "graphite";
   const hasWindow = useApp((s) => !!s.win);
@@ -340,14 +341,26 @@ function AccountRow({ lang }: { lang: Lang }) {
   useEffect(loadSub, [provider, providerLabel]);
   useSignal("subscriptionChanged", loadSub);
 
-  const subLine = sub
-    ? (sub.email ? `${sub.plan ? sub.plan + " · " : ""}${sub.email}` : t(lang, "订阅未登录", "Not signed in"))
-    : model;
   const themes: [string, string][] = [
     ["day", t(lang, "日光", "Day")], ["graphite", t(lang, "石墨", "Graphite")],
     ["noir", t(lang, "墨黑", "Noir")], ["midnight", t(lang, "午夜", "Midnight")],
   ];
+  const cu = acct.user || {};
+  const community: MenuItem[] = acct.loggedIn ? [
+    { key: "cm-acc", label: t(lang, "社区账号", "Community account"), icon: <UserRound />,
+      onSelect: () => openDialog("settings", { page: "community" }) },
+    { key: "cm-posts", label: t(lang, "账号页与我的作品", "Account page & my posts"), icon: <ExternalLink />,
+      onSelect: () => act("communityOpenMyPosts") },
+    { key: "cm-out", label: t(lang, "退出社区登录", "Sign out of the community"), icon: <LogOut />,
+      onSelect: () => act("communityLogout") },
+    { key: "sep0", label: "", separator: true },
+  ] : [
+    { key: "cm-in", label: t(lang, "登录 / 注册社区账号…", "Sign in / sign up…"), icon: <UserRound />,
+      onSelect: () => openDialog("settings", { page: "community" }) },
+    { key: "sep0", label: "", separator: true },
+  ];
   const top: MenuItem[] = [
+    ...community,
     { key: "settings", label: t(lang, "设置", "Settings"), icon: <Settings />, shortcut: "Ctrl+,", onSelect: () => openDialog("settings") },
     { key: "prov", label: t(lang, "模型与供应商", "Models & providers"), icon: <Blocks />, onSelect: () => openDialog("providers") },
     ...(sub ? [{ key: "subacc", label: t(lang, "订阅账号", "Subscription account"), icon: <UserRound />, onSelect: () => openDialog("subscription") }] : []),
@@ -404,10 +417,16 @@ function AccountRow({ lang }: { lang: Lang }) {
   return (
     <div className="sb-account">
       <button ref={btnRef} className={cx("sb-account-btn", open && "is-open")} onClick={() => setOpen((o) => !o)}>
-        <span className="sb-avatar">{(providerLabel || "H").trim().charAt(0).toUpperCase()}</span>
+        {acct.loggedIn
+          ? <CommunityAvatar user={cu} className="sb-avatar" />
+          : <span className="sb-avatar is-guest"><UserRound /></span>}
         <span className="sb-account-text">
-          <span className="sb-account-name">{providerLabel || "Houdini Agent"}</span>
-          <span className="sb-account-sub">{subLine}</span>
+          <span className="sb-account-name">{acct.loggedIn ? (cu.name || "?") : t(lang, "登录 / 注册", "Sign in / sign up")}</span>
+          <span className="sb-account-sub">
+            {acct.loggedIn
+              ? (cu.email || (cu.github ? "GitHub · " + cu.github : t(lang, "社区账号", "Community account")))
+              : t(lang, "社区账号 · 发布你的工具", "Community · share your tools")}
+          </span>
         </span>
         <Settings className="sb-account-gear" />
       </button>
@@ -420,7 +439,7 @@ function AccountRow({ lang }: { lang: Lang }) {
           <div className="ui-menu-sep" />
           <Menu items={sub2.items} onClose={close} />
         </>) : (<>
-        {sub?.email && <div className="sb-acc-email">{sub.email}</div>}
+        {sub?.email && <div className="sb-acc-email">{t(lang, "模型订阅：", "Model subscription: ") + sub.email}</div>}
         <Menu items={top} onClose={close} />
         <div className="ui-menu-sep" />
         <div className="sb-seg-grid">

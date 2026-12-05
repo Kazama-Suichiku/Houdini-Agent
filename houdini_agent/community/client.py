@@ -56,8 +56,16 @@ def post_url(post_id: str) -> str:
     return "%s/community/post.html?id=%s" % (site_base(), post_id)
 
 
+def absolute_avatar(user: Dict[str, Any]) -> Dict[str, Any]:
+    """服务器给的头像是本站相对地址（/api/community/avatars/…），App 里显示要补上站点地址。"""
+    av = str((user or {}).get("avatar") or "")
+    if av.startswith("/"):
+        return dict(user, avatar=site_base() + av)
+    return dict(user or {})
+
+
 def my_posts_url(with_login: bool = False) -> str:
-    """官网账号页（含「我发布的作品」）。with_login：把 App 的登录带过去（#token=，不发给服务器），网页上不用再登录一次。"""
+    """官网账号页（头像、绑定 GitHub、我的作品、注销）。with_login：把 App 的登录带过去（#token=，不发给服务器），网页上不用再登录一次。"""
     url = "%s/community/login.html" % site_base()
     tok = saved_token() if with_login else ""
     return url + ("#token=" + tok if tok else "")
@@ -84,7 +92,7 @@ def saved_user() -> Dict[str, Any]:
     raw = _load().get("user") or ""
     try:
         u = json.loads(raw) if raw else {}
-        return u if isinstance(u, dict) else {}
+        return absolute_avatar(u) if isinstance(u, dict) else {}
     except ValueError:
         return {}
 
@@ -178,6 +186,7 @@ def email_start(email: str) -> Dict[str, Any]:
 
 
 def email_verify(email: str, code: str) -> Dict[str, Any]:
+    """校验验证码并保存登录；没有账号时服务器会新建（第一次登录即注册）。返回 {user, created}。"""
     code = (code or "").strip()
     if not code:
         raise CommunityError("请输入邮件里的 6 位验证码", "invalid")
@@ -186,7 +195,7 @@ def email_verify(email: str, code: str) -> Dict[str, Any]:
     if not d.get("token"):
         raise CommunityError("登录失败：服务器没有返回 token", "bad_response")
     store_login(d["token"], d.get("user") or {})
-    return d.get("user") or {}
+    return {"user": saved_user(), "created": bool(d.get("created"))}
 
 
 def new_github_state() -> str:
@@ -198,11 +207,11 @@ def github_start_url(state: str) -> str:
 
 
 def github_poll(state: str) -> Optional[Dict[str, Any]]:
-    """一次轮询：登录完成返回 user（已保存 token），还在等返回 None。"""
+    """一次轮询：登录完成返回 {user, created}（已保存 token），还在等返回 None。"""
     d = _request("GET", "/auth/poll", auth=False, params={"state": state})
     if d.get("token"):
         store_login(d["token"], d.get("user") or {})
-        return d.get("user") or {}
+        return {"user": saved_user(), "created": bool(d.get("created"))}
     return None
 
 
@@ -229,7 +238,7 @@ def me() -> Dict[str, Any]:
     d = _request("GET", "/me")
     u = d.get("user") if isinstance(d.get("user"), dict) else d
     store_user(u)
-    return u
+    return saved_user()
 
 
 def rename(name: str) -> Dict[str, Any]:
@@ -241,7 +250,7 @@ def rename(name: str) -> Dict[str, Any]:
     if not u.get("name"):
         u = dict(saved_user(), name=name)
     store_user(u)
-    return u
+    return saved_user()
 
 
 def logout() -> None:

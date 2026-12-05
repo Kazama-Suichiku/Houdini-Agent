@@ -487,6 +487,7 @@ def _mock_github(monkeypatch, gid=42, login_="octo", email="octo@example.com"):
         raise AssertionError(url)
 
     monkeypatch.setattr(community, "_http_json", fake)
+    monkeypatch.setattr(community, "_http_bytes", lambda url: PNG)     # GitHub 头像
     monkeypatch.setenv("HA_GITHUB_CLIENT_ID", "cid")
     monkeypatch.setenv("HA_GITHUB_CLIENT_SECRET", "secret")
     return calls
@@ -512,7 +513,11 @@ def test_github_app_poll_flow(client, monkeypatch):
     assert len(calls) == 3
     d = client.get("/api/community/auth/poll?state=" + state).json()
     assert d["user"]["id"] == existing["id"] and d["user"]["github"] == "octo"   # 同邮箱合并
-    assert client.get("/api/community/me", headers=H(d["token"])).json()["avatar"]
+    assert d["created"] is False
+    av = client.get("/api/community/me", headers=H(d["token"])).json()["avatar"]
+    assert av.startswith("/api/community/avatars/%d?v=" % existing["id"])         # 头像存在本站
+    r = client.get(av)
+    assert r.status_code == 200 and r.content == PNG and r.headers["content-type"] == "image/png"
     assert client.get("/api/community/auth/poll?state=" + state).json() == {"pending": True}  # 只能取一次
     # 过期 / 未知 state 的回调
     r = client.get("/api/community/auth/github/callback?code=good&state=unknownstate")
@@ -532,8 +537,8 @@ def test_github_web_return_flow(client, monkeypatch):
     r = client.get("/api/community/auth/github/callback?code=good&state=webstate_1234")
     assert r.status_code == 302
     loc = r.headers["location"]
-    assert loc.startswith(ret + "#token=")
-    tok = loc.split("#token=", 1)[1]
+    assert loc.startswith(ret + "#token=") and loc.endswith("&created=1")     # 第一次登录即注册
+    tok = loc.split("#token=", 1)[1].split("&")[0]
     me = client.get("/api/community/me", headers=H(tok)).json()
     assert me["name"] == "newbie" and me["github"] == "newbie"
     # 本地开发地址允许
@@ -543,3 +548,79 @@ def test_github_web_return_flow(client, monkeypatch):
     # 拒绝授权
     r = client.get("/api/community/auth/github/callback?state=webstate_5678&error=access_denied")
     assert r.status_code == 302 and r.headers["location"].endswith("#error=denied")
+
+
+
+def relogin(c, email):
+    """同一邮箱再登录一次（跳过 60 秒重发限制）。"""
+    with community.db() as conn:
+        conn.execute("DELETE FROM email_codes WHERE email=?", (email,))
+    c.caplog.clear()
+    return login(c, email)
+
+
+def test_account_register_avatar_link_delete(client, monkeypatch):
+    first = login(client, "eve@example.com")
+    assert first["created"] is True and relogin(client, "eve@example.com")["created"] is False
+    tok = first["token"]
+    uid = first["user"]["id"]
+    # 头像：上传 / 拒绝非图片 / 取用 / 去掉
+    r = client.post("/api/community/me/avatar", headers=H(tok), files={"file": ("a.png", PNG, "image/png")})
+    assert r.status_code == 200 and r.json()["avatar_custom"] is True
+    av = r.json()["avatar"]
+    assert client.get(av).content == PNG
+    r = client.post("/api/community/me/avatar", headers=H(tok), files={"file": ("a.txt", b"hello", "text/plain")})
+    assert r.status_code == 400
+    r = client.post("/api/community/me/avatar", headers=H(tok),
+                    files={"file": ("big.png", PNG + bytes(community.AVATAR_MAX), "image/png")})
+    assert r.status_code == 413
+    r = client.delete("/api/community/me/avatar", headers=H(tok))
+    assert r.json()["avatar"] == "" and client.get(av).status_code == 404
+    # 绑定 GitHub（已登录用户拿一次性地址，回调绑到当前账号，头像换成 GitHub 的）
+    _mock_github(monkeypatch, gid=99, login_="eve-gh", email="eve-gh@example.com")
+    ret = "https://houdini-agent.com/community/login.html"
+    r = client.post("/api/community/auth/github/link", headers=H(tok), json={"return": ret})
+    url = r.json()["url"]
+    state = parse_qs(urlsplit(url).query)["state"][0]
+    assert client.get(url).status_code == 302
+    r = client.get("/api/community/auth/github/callback?code=good&state=" + state)
+    assert r.headers["location"] == ret + "#linked=github"
+    me = client.get("/api/community/me", headers=H(tok)).json()
+    assert me["github"] == "eve-gh" and me["email"] == "eve@example.com" and me["avatar"].startswith("/api/")
+    # 同一个 GitHub 不能再绑到别的账号
+    other = login(client, "zed@example.com")["token"]
+    r = client.post("/api/community/auth/github/link", headers=H(other), json={"return": ret})
+    st2 = parse_qs(urlsplit(r.json()["url"]).query)["state"][0]
+    r = client.get("/api/community/auth/github/callback?code=good&state=" + st2)
+    assert r.headers["location"].endswith("#error=github_taken")
+    # 解绑
+    me = client.post("/api/community/me/unlink_github", headers=H(tok)).json()
+    assert me["github"] is None and me["avatar"] == ""
+    # 退出所有设备
+    tok2 = relogin(client, "eve@example.com")["token"]
+    assert client.post("/api/community/auth/logout_all", headers=H(tok)).json() == {"ok": True}
+    assert client.get("/api/community/me", headers=H(tok2)).status_code == 401
+    # 注销：需要输入昵称；作品下架、评论隐藏、同邮箱再登录是新账号
+    tok = relogin(client, "eve@example.com")["token"]
+    admin = login(client, ADMIN)["token"]
+    pid = publish(client, tok).json()["post"]["id"]
+    client.post("/api/community/admin/posts/%s/approve" % pid, headers=H(admin))
+    cid = client.post("/api/community/posts/%s/comments" % pid, headers=H(tok), json={"body": "hi"}).json()["comment"]["id"]
+    assert client.post("/api/community/me/delete", headers=H(tok), json={"confirm": "nope"}).status_code == 400
+    assert client.post("/api/community/me/delete", headers=H(tok), json={"confirm": "eve"}).json() == {"ok": True}
+    assert client.get("/api/community/me", headers=H(tok)).status_code == 401
+    assert client.get("/api/community/posts/" + pid).status_code == 404
+    items = client.get("/api/community/posts/%s/comments" % pid, headers=H(admin)).json()["items"]
+    assert [c for c in items if c["id"] == cid][0]["author"] is None
+    again = relogin(client, "eve@example.com")
+    assert again["created"] is True and again["user"]["id"] != uid
+
+
+def test_legacy_github_avatar_mirrored(client, monkeypatch):
+    uid = login(client, "old@example.com")["user"]["id"]
+    with community.db() as conn:
+        conn.execute("UPDATE users SET avatar='https://avatars.githubusercontent.com/u/5?v=4', github_id=5 WHERE id=?", (uid,))
+    monkeypatch.setattr(community, "_http_bytes", lambda url: PNG)
+    community.mirror_legacy_avatars()
+    tok = relogin(client, "old@example.com")["token"]
+    assert client.get("/api/community/me", headers=H(tok)).json()["avatar"].startswith("/api/community/avatars/")

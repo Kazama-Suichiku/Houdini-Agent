@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-title-en="Community · Houdini Agent">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=ba63d3e650">
+<link rel="stylesheet" href="/community/community.css?v=0c0cd3c151">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -24,67 +24,69 @@
       Houdini Agent
     </a>
     <nav class="nav" id="nav">
-      <a href="/">首页</a>
-      <a class="is-on" href="/community/">社区</a>
-      <a href="/help/">帮助中心</a>
-      <a href="/help/release-notes/">更新日志</a>
-      <a href="/downloads/">历史版本</a>
+      <a href="/"><span lang="zh">首页</span><span lang="en">Home</span></a>
+      <a class="is-on" href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a>
+      <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
+      <a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a>
+      <a href="/downloads/"><span lang="zh">历史版本</span><span lang="en">All versions</span></a>
     </nav>
     <div class="top-right">
       <span data-cm-user></span>
-      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色">
+      <button class="lang-btn" data-toggle-lang><span lang="zh">English</span><span lang="en">中文</span></button>
+      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色" data-aria-en="Toggle dark / light">
         <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
         <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
       </button>
-      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe">下载</a>
-      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单" data-aria-en="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
   </div>
 </header>
 
 <main class="wrap cm-main">
   <section class="cm-hero">
-    <h1 class="serif">社区</h1>
-    <p>大家用 Houdini Agent 做出来的工具、HDA 和工程文件。打开看效果，下载就能用，用过了告诉作者能不能用。</p>
-    <p class="cm-howto">想发布自己的作品？在 Houdini Agent 里对 Agent 说 <q>把这个工具发布到社区</q>。</p>
+    <h1 class="serif"><span lang="zh">社区</span><span lang="en">Community</span></h1>
+    <p><span lang="zh">大家用 Houdini Agent 做出来的工具、HDA 和工程文件。打开看效果，下载就能用，用过了告诉作者能不能用。</span><span lang="en">Tools, HDAs and project files people made with Houdini Agent. Open one to see it in action, download it and use it, then tell the author whether it worked.</span></p>
+    <p class="cm-howto"><span lang="zh">想发布自己的作品？在 Houdini Agent 里对 Agent 说 <q>把这个工具发布到社区</q>。</span><span lang="en">Want to share your own? In Houdini Agent, tell the Agent <q>publish this tool to the community</q>.</span></p>
   </section>
 
   <div class="cm-ctrl">
-    <div class="cm-pills" id="apps" role="group" aria-label="按软件筛选">
-      <button data-app="" class="is-on">全部</button>
+    <div class="cm-pills" id="apps" role="group" aria-label="按软件筛选" data-i18n="aria-label" data-aria-label-en="Filter by app">
+      <button data-app="" class="is-on"><span lang="zh">全部</span><span lang="en">All</span></button>
       <button data-app="houdini">Houdini</button>
       <button data-app="unreal">Unreal</button>
-      <button data-app="other">其他</button>
+      <button data-app="other"><span lang="zh">其他</span><span lang="en">Other</span></button>
     </div>
     <div class="cm-ctrl-r">
       <form id="search-form" role="search" onsubmit="return false" style="display:contents">
-        <input class="cm-input cm-search" id="q" type="search" placeholder="搜索作品…" aria-label="搜索作品" maxlength="80">
+        <input class="cm-input cm-search" id="q" type="search" placeholder="搜索作品…" aria-label="搜索作品" maxlength="80"
+          data-i18n="placeholder aria-label" data-placeholder-en="Search posts…" data-aria-label-en="Search posts">
       </form>
-      <select class="cm-select" id="sort" aria-label="排序">
-        <option value="new">最新</option>
-        <option value="top">最多点赞</option>
-        <option value="works">最多"能用"</option>
+      <select class="cm-select" id="sort" aria-label="排序" data-i18n="aria-label" data-aria-label-en="Sort">
+        <option value="new" data-i18n="text" data-text-en="Newest">最新</option>
+        <option value="top" data-i18n="text" data-text-en="Most liked">最多点赞</option>
+        <option value="works" data-i18n="text" data-text-en="Most &quot;works&quot;">最多"能用"</option>
       </select>
     </div>
   </div>
-  <div class="cm-tags" id="tags" aria-label="标签"></div>
+  <div class="cm-tags" id="tags" aria-label="标签" data-i18n="aria-label" data-aria-label-en="Tags"></div>
   <div class="cm-count" id="count" aria-live="polite"></div>
   <div class="cm-grid" id="grid"></div>
   <div id="empty" hidden></div>
-  <div class="cm-more" id="more" hidden><button class="btn btn-line" id="more-btn">加载更多</button></div>
+  <div class="cm-more" id="more" hidden><button class="btn btn-line" id="more-btn"><span lang="zh">加载更多</span><span lang="en">Load more</span></button></div>
 </main>
 
 <footer class="foot">
   <div class="wrap">
     <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
       <span>© 2026 Houdini Agent · MIT License</span>
-      <span><a href="/community/">社区</a> · <a href="/help/">帮助中心</a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
+      <span><a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>
 
-<script src="/assets/site.js?v=72e6b88e11"></script>
-<script src="/community/community.js?v=03af9d5c16"></script>
+<script src="/assets/site.js?v=ad7acd9bbe"></script>
+<script src="/community/community.js?v=966e6c6262"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -97,6 +99,7 @@
   var qIn = document.getElementById("q"), sortSel = document.getElementById("sort");
   var tagSeen = {}; // 标签 → 出现次数（从已加载的作品里收集）
   var seq = 0, seen = {};
+  function setMore(label) { label = label || H.T("加载更多", "Load more"); moreBtn.textContent = ""; moreBtn.appendChild(H.L(label.zh, label.en)); }
 
   qIn.value = st.q; sortSel.value = st.sort;
   function syncPills() {
@@ -121,7 +124,7 @@
     });
   }
   function stat(iconName, n, label) {
-    return el("span", { class: "cm-stat", title: label + " " + (n || 0) }, [H.icon(iconName), H.fmtNum(n)]);
+    return el("span", { class: "cm-stat", title: H.T(label[0] + " " + (n || 0), label[1] + ": " + (n || 0)) }, [H.icon(iconName), H.Lf(function (l) { return H.fmtNum(n, l); })]);
   }
   function card(p) {
     var cv = H.cover(p);
@@ -133,10 +136,10 @@
         el("h3", { text: p.title }),
         p.summary ? el("p", { text: p.summary }) : null,
         el("div", { class: "cm-card-meta" }, [
-          el("span", { class: "cm-author" }, [H.avatar(p.author), el("span", { text: (p.author && p.author.name) || "匿名" })]),
+          el("span", { class: "cm-author" }, [H.avatar(p.author), el("span", { text: (p.author && p.author.name) || H.T("匿名", "Anonymous") })]),
           el("span", { class: "cm-stats" }, [
-            stat("heart", p.likes, "点赞"), stat("comment", p.comments, "评论"),
-            stat("download", p.downloads, "下载"), stat("check", p.works, "能用")
+            stat("heart", p.likes, ["点赞", "Likes"]), stat("comment", p.comments, ["评论", "Comments"]),
+            stat("download", p.downloads, ["下载", "Downloads"]), stat("check", p.works, ["能用", "Works"])
           ])
         ])
       ])
@@ -147,20 +150,20 @@
     var filtered = st.app || st.tag || st.q;
     var box = el("div", { class: "cm-empty" });
     if (filtered) {
-      box.appendChild(el("h2", { text: "没有符合条件的作品" }));
-      box.appendChild(el("p", { text: "换个关键词或标签试试。" }));
-      box.appendChild(el("button", { class: "btn btn-line", text: "清除筛选", onclick: function () {
+      box.appendChild(el("h2", { text: H.T("没有符合条件的作品", "No posts match your filters") }));
+      box.appendChild(el("p", { text: H.T("换个关键词或标签试试。", "Try a different keyword or tag.") }));
+      box.appendChild(el("button", { class: "btn btn-line", text: H.T("清除筛选", "Clear filters"), onclick: function () {
         st.app = ""; st.tag = ""; st.q = ""; qIn.value = ""; reload();
       } }));
     } else {
-      box.appendChild(el("h2", { text: "还没有作品" }));
-      box.appendChild(el("p", { text: "第一个发布的就是你。" }));
+      box.appendChild(el("h2", { text: H.T("还没有作品", "No posts yet") }));
+      box.appendChild(el("p", { text: H.T("第一个发布的就是你。", "Yours could be the first.") }));
       box.appendChild(el("ol", null, [
-        el("li", { text: "在 Houdini Agent 里做好一个工具（HDA、节点网络、脚本都行）。" }),
-        el("li", null, ["对 Agent 说 ", el("q", { text: "把这个工具发布到社区" }), "。"]),
-        el("li", { text: "Agent 会写好介绍页、打包工程文件，确认后就发布到这里。" })
+        el("li", { text: H.T("在 Houdini Agent 里做好一个工具（HDA、节点网络、脚本都行）。", "Build a tool in Houdini Agent (an HDA, a node network or a script).") }),
+        el("li", null, [H.T("对 Agent 说 ", "Tell the Agent "), el("q", { text: H.T("把这个工具发布到社区", "publish this tool to the community") }), H.T("。", ".")]),
+        el("li", { text: H.T("Agent 会写好介绍页、打包工程文件，确认后就发布到这里。", "The Agent writes the page and packs the project files. Once you confirm, it shows up here.") })
       ]));
-      box.appendChild(el("a", { class: "btn btn-dark", href: "/downloads/", text: "下载 Houdini Agent" }));
+      box.appendChild(el("a", { class: "btn btn-dark", href: "/downloads/", text: H.T("下载 Houdini Agent", "Download Houdini Agent") }));
     }
     empty.appendChild(box);
     empty.hidden = false;
@@ -171,7 +174,7 @@
     if (st.page === 1) {
       grid.textContent = "";
       for (var i = 0; i < 6; i++) grid.appendChild(el("div", { class: "cm-skel" }));
-    } else moreBtn.textContent = "加载中…";
+    } else setMore(H.T("加载中…", "Loading…"));
     H.api("GET", "/posts", null, { query: { app: st.app, tag: st.tag, q: st.q, sort: st.sort, page: st.page, per: PER } }).then(function (r) {
       if (my !== seq) return;
       var items = r.items || [];
@@ -184,19 +187,19 @@
       });
       renderTags();
       var total = r.total || 0, shown = grid.children.length;
-      count.textContent = total ? "共 " + total + " 个作品" : "";
+      count.textContent = ""; if (total) count.appendChild(H.L("共 " + total + " 个作品", total + (total === 1 ? " post" : " posts")));
       empty.hidden = true;
       if (!total) showEmpty();
       more.hidden = shown >= total || !items.length;
-      moreBtn.disabled = false; moreBtn.textContent = "加载更多";
+      moreBtn.disabled = false; setMore();
     }, function (e) {
       if (my !== seq) return;
-      if (st.page > 1) { st.page--; moreBtn.disabled = false; moreBtn.textContent = "加载更多"; H.fail(e); return; }
+      if (st.page > 1) { st.page--; moreBtn.disabled = false; setMore(); H.fail(e); return; }
       grid.textContent = "";
-      moreBtn.disabled = false; moreBtn.textContent = "加载更多";
+      moreBtn.disabled = false; setMore();
       empty.textContent = "";
-      empty.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: "加载失败" }), el("p", { text: e.message }),
-        el("button", { class: "btn btn-line", text: "重试", onclick: function () { load(); } })]));
+      empty.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: H.T("加载失败", "Couldn't load posts") }), el("p", null, [H.errNode(e)]),
+        el("button", { class: "btn btn-line", text: H.T("重试", "Retry"), onclick: function () { load(); } })]));
       empty.hidden = false;
     });
   }

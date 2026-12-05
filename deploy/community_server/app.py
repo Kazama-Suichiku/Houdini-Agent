@@ -225,7 +225,9 @@ CREATE TABLE IF NOT EXISTS users (
     created_at INTEGER NOT NULL,
     is_admin INTEGER NOT NULL DEFAULT 0,
     banned INTEGER NOT NULL DEFAULT 0,
-    approved_posts INTEGER NOT NULL DEFAULT 0
+    approved_posts INTEGER NOT NULL DEFAULT 0,
+    avatar_custom INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tokens (
     hash TEXT PRIMARY KEY,
@@ -246,7 +248,9 @@ CREATE TABLE IF NOT EXISTS oauth_states (
     return_url TEXT,
     created_at INTEGER NOT NULL,
     token TEXT,
-    user_id INTEGER
+    user_id INTEGER,
+    link_user INTEGER,
+    created INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS posts (
     id TEXT PRIMARY KEY,
@@ -312,6 +316,13 @@ CREATE TABLE IF NOT EXISTS dl_hits (
 );
 """
 
+MIGRATIONS = (
+    ("users", "avatar_custom", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "deleted", "INTEGER NOT NULL DEFAULT 0"),
+    ("oauth_states", "link_user", "INTEGER"),
+    ("oauth_states", "created", "INTEGER NOT NULL DEFAULT 0"),
+)
+
 _init_lock = threading.Lock()
 _initialized = set()
 
@@ -324,13 +335,17 @@ def init_storage():
     with _init_lock:
         if path in _initialized:
             return
-        for sub in ("posts", "tmp"):
+        for sub in ("posts", "tmp", "avatars"):
             (data_root() / sub).mkdir(parents=True, exist_ok=True)
         db_path().parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(path, timeout=30)
         try:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
+            for table, col, decl in MIGRATIONS:
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(%s)" % table)}
+                if col not in cols:
+                    conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, decl))
             conn.commit()
         finally:
             conn.close()
@@ -413,8 +428,9 @@ def user_json(u, include_email=False):
         "created_at": u["created_at"], "is_admin": bool(u["is_admin"]), "banned": bool(u["banned"]),
         "approved_posts": u["approved_posts"],
     }
-    if include_email:
+    if include_email:      # 只给本人：账号页要显示登录方式
         d["email"] = u["email"]
+        d["avatar_custom"] = bool(u["avatar_custom"])
     return d
 
 
@@ -479,8 +495,8 @@ def require_admin(conn, request: Request):
     return u
 
 
-def login_user(conn, email=None, github=None, github_id=None, avatar=None, default_name=None):
-    """按 GitHub id / 邮箱找账号，没有就建；同一邮箱合并。返回用户行。"""
+def login_user(conn, email=None, github=None, github_id=None, default_name=None):
+    """按 GitHub id / 邮箱找账号，没有就建（第一次登录即注册）；同一邮箱合并。返回 (用户行, 是否新建)。"""
     row = None
     if github_id is not None:
         row = conn.execute("SELECT * FROM users WHERE github_id=?", (github_id,)).fetchone()
@@ -489,14 +505,13 @@ def login_user(conn, email=None, github=None, github_id=None, avatar=None, defau
     t = now()
     if row is None:
         name = (default_name or (email or "user").split("@")[0])[:32] or "user"
-        cur = conn.execute("INSERT INTO users(email, name, avatar, github, github_id, created_at) "
-                           "VALUES (?,?,?,?,?,?)", (email, name, avatar or "", github, github_id, t))
+        cur = conn.execute("INSERT INTO users(email, name, github, github_id, created_at) "
+                           "VALUES (?,?,?,?,?)", (email, name, github, github_id, t))
         uid = cur.lastrowid
     else:
         uid = row["id"]
         if github_id is not None:
-            conn.execute("UPDATE users SET github=?, github_id=?, avatar=CASE WHEN avatar='' THEN ? ELSE avatar END "
-                         "WHERE id=?", (github, github_id, avatar or "", uid))
+            conn.execute("UPDATE users SET github=?, github_id=? WHERE id=?", (github, github_id, uid))
             if email and not row["email"]:
                 taken = conn.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone()
                 if not taken:
@@ -505,7 +520,80 @@ def login_user(conn, email=None, github=None, github_id=None, avatar=None, defau
     if u["email"] and u["email"].lower() in admin_emails() and not u["is_admin"]:
         conn.execute("UPDATE users SET is_admin=1 WHERE id=?", (uid,))
         u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-    return u
+    return u, row is None
+
+
+# ============================================================
+# 头像：存在本站（GitHub 的头像地址在国内经常打不开），/api/community/avatars/<uid>?v=<内容哈希>
+# ============================================================
+
+AVATAR_MAX = 1 * MB
+AVATAR_TYPES = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"), (b"GIF87a", ".gif"), (b"GIF89a", ".gif"))
+
+
+def avatar_ext(data: bytes):
+    for magic, ext in AVATAR_TYPES:
+        if data.startswith(magic):
+            return ext
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def avatar_files(uid):
+    d = data_root() / "avatars"
+    return [d / ("%d%s" % (uid, ext)) for ext in (".png", ".jpg", ".gif", ".webp")]
+
+
+def store_avatar(conn, uid, data: bytes, custom: bool):
+    ext = avatar_ext(data)
+    if not ext:
+        raise err_invalid("头像只支持 PNG / JPG / GIF / WebP 图片")
+    if len(data) > AVATAR_MAX:
+        raise err_too_large("头像不能超过 1 MB")
+    for f in avatar_files(uid):
+        f.unlink(missing_ok=True)
+    path = data_root() / "avatars" / ("%d%s" % (uid, ext))
+    tmp = path.with_suffix(ext + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+    url = "/api/community/avatars/%d?v=%s" % (uid, hashlib.sha256(data).hexdigest()[:10])
+    conn.execute("UPDATE users SET avatar=?, avatar_custom=? WHERE id=?", (url, int(custom), uid))
+    return url
+
+
+def clear_avatar(conn, uid):
+    for f in avatar_files(uid):
+        f.unlink(missing_ok=True)
+    conn.execute("UPDATE users SET avatar='', avatar_custom=0 WHERE id=?", (uid,))
+
+
+def _http_bytes(url):
+    """下载头像（测试里 monkeypatch 这个函数）。"""
+    req = urllib.request.Request(url, headers={"User-Agent": "houdini-agent-community"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return r.read(AVATAR_MAX + 1)
+
+
+def mirror_github_avatar(conn, uid, github_id):
+    """用户没自己传头像时，把 GitHub 头像拷一份到本站。失败不影响登录（显示首字母）。"""
+    u = conn.execute("SELECT avatar_custom FROM users WHERE id=?", (uid,)).fetchone()
+    if not u or u["avatar_custom"] or not github_id:
+        return
+    try:
+        data = _http_bytes("https://avatars.githubusercontent.com/u/%d?s=160&v=4" % int(github_id))
+        store_avatar(conn, uid, data, custom=False)
+    except Exception as e:                       # noqa: BLE001
+        log.warning("mirror github avatar for user %s failed: %s", uid, e)
+
+
+def mirror_legacy_avatars():
+    """早期版本把 GitHub 头像地址直接存进库；启动时改成本站的副本。"""
+    with db() as conn:
+        rows = conn.execute("SELECT id, github_id FROM users WHERE avatar LIKE 'http%' AND deleted=0").fetchall()
+        for r in rows:
+            mirror_github_avatar(conn, r["id"], r["github_id"])
+            conn.execute("UPDATE users SET avatar='' WHERE id=? AND avatar LIKE 'http%'", (r["id"],))
 
 
 # ============================================================
@@ -953,6 +1041,7 @@ def resolve_reports(conn, kind, target_id):
 async def lifespan(_app):
     init_storage()
     log.info("community server %s, data=%s", VERSION, data_root())
+    threading.Thread(target=mirror_legacy_avatars, daemon=True, name="avatars").start()
     yield
 
 
@@ -1066,9 +1155,11 @@ def email_verify(request: Request, body: Optional[dict] = Body(None)):
             conn.commit()
             raise err_invalid("验证码不正确")
         conn.execute("UPDATE email_codes SET code_hash='' WHERE email=?", (email,))
-        u = login_user(conn, email=email)
+        u, created = login_user(conn, email=email)
+        if u["banned"] and u["deleted"]:
+            raise err_invalid("这个账号已注销")
         token = issue_token(conn, u["id"])
-        return {"token": token, "user": user_json(u, include_email=True)}
+        return {"token": token, "user": user_json(u, include_email=True), "created": created}
 
 
 @app.get("/api/community/auth/github/start")
@@ -1090,9 +1181,39 @@ def github_start(request: Request):
             raise err_invalid("state 已被使用")
         conn.execute("INSERT OR REPLACE INTO oauth_states(state, return_url, created_at) VALUES (?,?,?)",
                      (state, ret, t))
+    return _github_redirect(request, state)
+
+
+def _github_redirect(request, state):
     q = urllib.parse.urlencode({"client_id": _env("HA_GITHUB_CLIENT_ID"), "redirect_uri": github_redirect_uri(request),
                                 "state": state, "allow_signup": "true"})
     return RedirectResponse("https://github.com/login/oauth/authorize?" + q, status_code=302)
+
+
+@app.post("/api/community/auth/github/link")
+def github_link(request: Request, body: Optional[dict] = Body(None)):
+    """已登录用户绑定 GitHub：返回一个一次性的授权地址（登录 token 不进地址栏）。"""
+    if not github_configured():
+        raise ApiError(503, "github_not_configured", "GitHub 登录未开启")
+    b = body_dict(body)
+    ret = b.get("return") or None
+    if ret is not None and not valid_return_url(str(ret)):
+        raise err_invalid("return 地址不合法")
+    with db() as conn:
+        u = require_user(conn, request, active=True)
+        state = secrets.token_urlsafe(16)
+        conn.execute("INSERT INTO oauth_states(state, return_url, created_at, link_user) VALUES (?,?,?,?)",
+                     (state, ret, now(), u["id"]))
+    return {"url": "/api/community/auth/github/go?state=" + state}
+
+
+@app.get("/api/community/auth/github/go")
+def github_go(request: Request, state: str = ""):
+    with db() as conn:
+        st = conn.execute("SELECT * FROM oauth_states WHERE state=?", (state,)).fetchone()
+    if not st or st["created_at"] < now() - OAUTH_TTL or not st["link_user"]:
+        return simple_page("链接已失效 / Link expired", "请回到原页面重新点击绑定 GitHub。/ Go back and try again.", 400)
+    return _github_redirect(request, state)
 
 
 def _github_fail(ret, code, text):
@@ -1136,17 +1257,32 @@ def github_callback(request: Request):
     gid, login = gu.get("id"), str(gu.get("login") or "")
     if not isinstance(gid, int) or not login:
         return _github_fail(ret, "github_failed", "读取 GitHub 账号信息失败。")
+    if st["link_user"]:
+        with db() as conn:
+            other = conn.execute("SELECT id FROM users WHERE github_id=? AND id<>?", (gid, st["link_user"])).fetchone()
+            conn.execute("DELETE FROM oauth_states WHERE state=?", (state,))
+            if other:
+                return _github_fail(ret, "github_taken", "这个 GitHub 账号已经绑定了另一个社区账号。")
+            conn.execute("UPDATE users SET github=?, github_id=? WHERE id=?", (login, gid, st["link_user"]))
+            mirror_github_avatar(conn, st["link_user"], gid)
+        if ret:
+            return RedirectResponse(ret.split("#")[0] + "#linked=github", status_code=302)
+        return simple_page("已绑定 GitHub / GitHub linked", "可以回到 Houdini Agent 了。/ You can go back to Houdini Agent.")
     with db() as conn:
-        u = login_user(conn, email=email, github=login, github_id=gid,
-                       avatar=str(gu.get("avatar_url") or ""), default_name=login)
+        u, created = login_user(conn, email=email, github=login, github_id=gid, default_name=login)
+        if u["banned"] and u["deleted"]:
+            return _github_fail(ret, "account_deleted", "这个账号已注销。")
+        mirror_github_avatar(conn, u["id"], gid)
         token = issue_token(conn, u["id"])
         if ret:
             conn.execute("DELETE FROM oauth_states WHERE state=?", (state,))
         else:
-            conn.execute("UPDATE oauth_states SET token=?, user_id=? WHERE state=?", (token, u["id"], state))
+            conn.execute("UPDATE oauth_states SET token=?, user_id=?, created=? WHERE state=?",
+                         (token, u["id"], int(created), state))
     if ret:
-        return RedirectResponse(ret.split("#")[0] + "#token=" + token, status_code=302)
-    return simple_page("登录成功", "登录成功，可以回到 Houdini Agent 了。")
+        return RedirectResponse(ret.split("#")[0] + "#token=" + token + ("&created=1" if created else ""),
+                                status_code=302)
+    return simple_page("登录成功 / Signed in", "可以回到 Houdini Agent 了。/ You can go back to Houdini Agent.")
 
 
 @app.get("/api/community/auth/poll")
@@ -1158,7 +1294,7 @@ def auth_poll(state: str = ""):
             return {"pending": True}
         conn.execute("DELETE FROM oauth_states WHERE state=?", (state,))
         u = conn.execute("SELECT * FROM users WHERE id=?", (st["user_id"],)).fetchone()
-        return {"token": st["token"], "user": user_json(u, include_email=True)}
+        return {"token": st["token"], "user": user_json(u, include_email=True), "created": bool(st["created"])}
 
 
 @app.get("/api/community/me")
@@ -1186,6 +1322,86 @@ def logout(request: Request):
         if token:
             conn.execute("DELETE FROM tokens WHERE hash=?", (sha256(token),))
     return {"ok": True}
+
+
+@app.post("/api/community/auth/logout_all")
+def logout_all(request: Request):
+    """退出所有设备（网页、各台电脑上的 App）。"""
+    with db() as conn:
+        u = require_user(conn, request)
+        conn.execute("DELETE FROM tokens WHERE user_id=?", (u["id"],))
+    return {"ok": True}
+
+
+@app.post("/api/community/me/avatar")
+async def avatar_upload(request: Request):
+    """上传头像：multipart 字段 file，PNG / JPG / GIF / WebP，≤ 1 MB。"""
+    form = await request.form(max_files=1, max_fields=2)
+    f = form.get("file")
+    if f is None or not hasattr(f, "read"):
+        raise err_invalid("缺少图片（字段 file）")
+    data = await f.read(AVATAR_MAX + 1)
+    with db() as conn:
+        u = require_user(conn, request, active=True)
+        store_avatar(conn, u["id"], data, custom=True)
+        return user_json(conn.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone(), include_email=True)
+
+
+@app.delete("/api/community/me/avatar")
+def avatar_delete(request: Request):
+    """去掉自己传的头像：绑定了 GitHub 就换回 GitHub 头像，否则显示首字母。"""
+    with db() as conn:
+        u = require_user(conn, request)
+        clear_avatar(conn, u["id"])
+        mirror_github_avatar(conn, u["id"], u["github_id"])
+        return user_json(conn.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone(), include_email=True)
+
+
+@app.post("/api/community/me/unlink_github")
+def unlink_github(request: Request):
+    with db() as conn:
+        u = require_user(conn, request)
+        if not u["github_id"]:
+            raise err_invalid("没有绑定 GitHub")
+        if not u["email"]:
+            raise err_invalid("这个账号只能用 GitHub 登录，解绑后将无法登录")
+        conn.execute("UPDATE users SET github=NULL, github_id=NULL WHERE id=?", (u["id"],))
+        if not u["avatar_custom"]:
+            clear_avatar(conn, u["id"])
+        return user_json(conn.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone(), include_email=True)
+
+
+@app.post("/api/community/me/delete")
+def account_delete(request: Request, body: Optional[dict] = Body(None)):
+    """注销账号：作品下架并删除文件，评论显示"已删除"，点赞 / 反馈 / 举报 / 登录全部清掉，
+    邮箱和 GitHub 解除关联（以后用同一邮箱登录会建新账号）。需要 {confirm: 当前昵称}。"""
+    b = body_dict(body)
+    with db() as conn:
+        u = require_user(conn, request)
+        if str(b.get("confirm") or "").strip() != u["name"]:
+            raise err_invalid("请输入你的昵称确认注销")
+        uid = u["id"]
+        posts = [r["id"] for r in conn.execute("SELECT id FROM posts WHERE user_id=?", (uid,))]
+        t = now()
+        conn.execute("UPDATE posts SET status='removed', updated_at=? WHERE user_id=?", (t, uid))
+        conn.execute("UPDATE comments SET deleted=1 WHERE user_id=?", (uid,))
+        for table in ("likes", "feedback", "reports", "tokens"):
+            conn.execute("DELETE FROM %s WHERE user_id=?" % table, (uid,))
+        clear_avatar(conn, uid)
+        conn.execute("UPDATE users SET email=NULL, github=NULL, github_id=NULL, name=?, banned=1, deleted=1, "
+                     "is_admin=0 WHERE id=?", ("已注销用户", uid))
+    for pid in posts:
+        shutil.rmtree(post_dir(pid), ignore_errors=True)
+    return {"ok": True}
+
+
+@app.get("/api/community/avatars/{uid}")
+def avatar_get(uid: int):
+    for f in avatar_files(uid):
+        if f.is_file():
+            return FileResponse(str(f), media_type=CONTENT_TYPES[f.suffix],
+                                headers={"Cache-Control": "public, max-age=2592000, immutable"})
+    raise err_not_found("头像")
 
 
 # ---------- 作品 ----------

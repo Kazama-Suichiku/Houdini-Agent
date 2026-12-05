@@ -363,17 +363,21 @@ def test_upload_requires_login_and_reports_server_errors(http):
 
 def test_email_login_persists_token(http, isolated_paths):
     fake = http({("POST", "/auth/email/start"): Resp(200, {"ok": True, "dev": True}),
-                 ("POST", "/auth/email/verify"): Resp(200, {"token": "T0K", "user": {"id": 7, "name": "ann"}}),
-                 ("GET", "/me"): Resp(200, {"id": 7, "name": "ann", "approved_posts": 1}),
+                 ("POST", "/auth/email/verify"): Resp(200, {"token": "T0K", "user": {"id": 7, "name": "ann"}, "created": True}),
+                 ("GET", "/me"): Resp(200, {"id": 7, "name": "ann", "approved_posts": 1,
+                                            "avatar": "/api/community/avatars/7?v=ab"}),
                  ("POST", "/me"): Resp(200, {"id": 7, "name": "Annie"}),
                  ("POST", "/auth/logout"): Resp(200, {"ok": True})})
     client.email_start("ann@example.com")
     assert fake.calls[0]["json"] == {"email": "ann@example.com"} and "Authorization" not in fake.calls[0]["headers"]
-    user = client.email_verify("ann@example.com", "123456")
-    assert user["name"] == "ann" and client.saved_token() == "T0K"
+    res = client.email_verify("ann@example.com", "123456")
+    assert res["user"]["name"] == "ann" and res["created"] is True and client.saved_token() == "T0K"
     ini = isolated_paths / "config" / "community.ini"
     assert ini.is_file() and "token:T0K" in ini.read_text(encoding="utf-8")
-    assert client.me()["approved_posts"] == 1
+    u = client.me()
+    assert u["approved_posts"] == 1
+    assert u["avatar"] == "http://127.0.0.1:8001/api/community/avatars/7?v=ab"      # 本站相对地址补全
+    assert client.saved_user()["avatar"] == u["avatar"]
     assert fake.calls[-1]["headers"]["Authorization"] == "Bearer T0K"
     assert client.rename("Annie")["name"] == "Annie" and client.saved_user()["name"] == "Annie"
     with pytest.raises(client.CommunityError, match="2–32"):
@@ -393,8 +397,8 @@ def test_github_poll_flow(http):
     fake = http({("GET", "/auth/poll"): poll})
     state = client.new_github_state()
     assert client.github_start_url(state) == "http://127.0.0.1:8001/api/community/auth/github/start?state=" + state
-    u = client.github_wait(state, sleep=lambda s: None)
-    assert u == {"name": "octo"} and client.saved_token() == "GH"
+    res = client.github_wait(state, sleep=lambda s: None)
+    assert res == {"user": {"name": "octo"}, "created": False} and client.saved_token() == "GH"
     assert fake.calls[0]["params"] == {"state": state}
     assert client.github_wait("x", should_stop=lambda: True) is None
 

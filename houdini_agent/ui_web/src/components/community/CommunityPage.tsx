@@ -5,7 +5,7 @@ import { Button, Spinner, pushToast } from "../ui";
 import { t, useLang } from "../../hooks";
 import { rpc } from "../dialogs/rpc";
 import { Badge, Row, Section, TextInput } from "../dialogs/kit";
-import { CommunityLogin, useCommunityAccount, useCommunityEvent } from "./account";
+import { CommunityAvatar, CommunityLogin, useCommunityAccount, useCommunityEvent } from "./account";
 import "./community.css";
 
 export function CommunityPage() {
@@ -47,9 +47,10 @@ export function CommunityPage() {
         </p>
         {acct.loggedIn ? (
           <>
-            <Row label={t(L, "已登录", "Signed in")} desc={acct.user?.github ? `GitHub · ${acct.user.github}` : undefined}>
+            <Row label={t(L, "已登录", "Signed in")}
+              desc={[acct.user?.email, acct.user?.github ? `GitHub · ${acct.user.github}` : ""].filter(Boolean).join("  ·  ") || undefined}>
               <span className="cm-user">
-                {acct.user?.avatar ? <img src={acct.user.avatar} alt="" /> : <span className="cm-avatar">{(acct.user?.name || "?").slice(0, 1).toUpperCase()}</span>}
+                <CommunityAvatar user={acct.user} className={acct.user?.avatar ? "" : "cm-avatar"} />
                 <b>{acct.user?.name || "?"}</b>
                 {Number(acct.user?.approved_posts) > 0 && <Badge tone="ok">{t(L, `已通过 ${acct.user?.approved_posts} 个作品`, `${acct.user?.approved_posts} approved`)}</Badge>}
               </span>
@@ -66,8 +67,9 @@ export function CommunityPage() {
                 <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={13} />{t(L, "修改", "Edit")}</Button>
               )}
             </Row>
-            <Row label={t(L, "我的作品", "My posts")} desc={t(L, "在网站上查看你发布的作品、审核状态和反馈。", "See your posts, review status and feedback on the website.")}>
-              <Button size="sm" variant="secondary" onClick={() => rpc("communityOpenMyPosts").catch(() => undefined)}><ExternalLink size={13} />{t(L, "打开网站", "Open website")}</Button>
+            <Row label={t(L, "账号与作品", "Account and posts")}
+              desc={t(L, "在网站上换头像、绑定 GitHub、查看你发布的作品和审核状态，或注销账号。", "Change your avatar, link GitHub, see your posts and their review status, or delete your account on the website.")}>
+              <Button size="sm" variant="secondary" onClick={() => rpc("communityOpenMyPosts").catch(() => undefined)}><ExternalLink size={13} />{t(L, "打开账号页", "Open account page")}</Button>
             </Row>
             <Row label={t(L, "退出登录", "Sign out")} desc={t(L, "这台电脑上的社区登录会被清除。", "Removes the community sign-in from this computer.")}>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setBusy(true); rpc("communityLogout").catch(() => setBusy(false)); }}>
@@ -76,7 +78,9 @@ export function CommunityPage() {
             </Row>
           </>
         ) : (
-          <Row stack label={t(L, "登录", "Sign in")} desc={t(L, "用邮箱验证码或 GitHub 登录；同一邮箱的两种登录是同一个账号。", "Use an email code or GitHub; both sign-ins with the same email are one account.")}>
+          <Row stack label={t(L, "登录 / 注册", "Sign in / sign up")}
+            desc={t(L, "不需要单独注册：第一次用邮箱验证码或 GitHub 登录就会创建账号。同一邮箱的两种登录是同一个账号。",
+              "No separate sign-up: your account is created the first time you sign in with an email code or GitHub. Both sign-ins with the same email are one account.")}>
             <CommunityLogin account={acct} />
           </Row>
         )}

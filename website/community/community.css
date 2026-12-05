@@ -14,6 +14,7 @@
 .cm-hero p{max-width:640px;margin:18px auto 0;font-size:18px;color:var(--ink-2)}
 .cm-hero .cm-howto{margin-top:14px;font-size:14.5px;color:var(--mute)}
 .cm-howto q{color:var(--ink);quotes:"「" "」"}
+html[data-lang="en"] .cm-howto q{quotes:"\201C" "\201D"}
 
 .cm-ctrl{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
 .cm-ctrl-r{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -104,7 +105,7 @@ html[data-theme="dark"] .cm-banner.is-rejected,html[data-theme="dark"] .cm-banne
 .cm-layout>.cm-comments{grid-area:talk}
 .cm-viewer{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--card);box-shadow:var(--shadow)}
 .cm-viewer-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mute);background:var(--bg-2)}
-.cm-viewer-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px}
+.cm-viewer-bar > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px}
 .cm-viewer iframe{display:block;width:100%;height:min(76vh,880px);min-height:460px;border:0;background:#fff}
 
 .cm-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:88px}
@@ -246,7 +247,15 @@ html[data-theme="dark"] .cm-banner.is-rejected,html[data-theme="dark"] .cm-banne
   .cm-viewer iframe{height:68vh;min-height:380px}
   .cm-auth{margin-top:40px}
   .cm-panel{padding:22px 18px}
-  .cm-user span:not(.cm-av){display:none}
+  .cm-user > span:not(.cm-av){display:none}
   .cm-user{padding:0 7px}
   .cm-ban .cm-input{flex:1;width:auto;min-width:0}
 }
+/* 账号页：头像按钮、登录方式、账号安全 */
+.cm-av-btns{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px}
+.cm-methods{margin-top:22px}
+.cm-methods h2,.cm-danger h2{font-size:13px;font-weight:600;margin-bottom:8px}
+.cm-method{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.cm-method>span{flex:0 0 auto;min-width:96px}
+.cm-method small{flex:1;min-width:0;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-danger{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}

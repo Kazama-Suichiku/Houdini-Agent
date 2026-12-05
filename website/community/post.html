@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-title-en="Post · Houdini Agent Community">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=ba63d3e650">
+<link rel="stylesheet" href="/community/community.css?v=0c0cd3c151">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -24,40 +24,41 @@
       Houdini Agent
     </a>
     <nav class="nav" id="nav">
-      <a href="/">首页</a>
-      <a class="is-on" href="/community/">社区</a>
-      <a href="/help/">帮助中心</a>
-      <a href="/help/release-notes/">更新日志</a>
-      <a href="/downloads/">历史版本</a>
+      <a href="/"><span lang="zh">首页</span><span lang="en">Home</span></a>
+      <a class="is-on" href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a>
+      <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
+      <a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a>
+      <a href="/downloads/"><span lang="zh">历史版本</span><span lang="en">All versions</span></a>
     </nav>
     <div class="top-right">
       <span data-cm-user></span>
-      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色">
+      <button class="lang-btn" data-toggle-lang><span lang="zh">English</span><span lang="en">中文</span></button>
+      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色" data-aria-en="Toggle dark / light">
         <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
         <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
       </button>
-      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe">下载</a>
-      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单" data-aria-en="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
   </div>
 </header>
 
 <main class="wrap cm-main">
-  <a class="cm-back" href="/community/">← 返回社区</a>
-  <div id="post"><div class="cm-loading">加载中…</div></div>
+  <a class="cm-back" href="/community/">← <span lang="zh">返回社区</span><span lang="en">Back to Community</span></a>
+  <div id="post"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
 </main>
 
 <footer class="foot">
   <div class="wrap">
     <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
       <span>© 2026 Houdini Agent · MIT License</span>
-      <span><a href="/community/">社区</a> · <a href="/help/">帮助中心</a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
+      <span><a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>
 
-<script src="/assets/site.js?v=72e6b88e11"></script>
-<script src="/community/community.js?v=03af9d5c16"></script>
+<script src="/assets/site.js?v=ad7acd9bbe"></script>
+<script src="/community/community.js?v=966e6c6262"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -65,11 +66,14 @@
   var id = H.qs("id").trim().toLowerCase();
   var post = null, me = null, isAuthor = false, isAdmin = false;
   var ui = {};
+  function num(n) { return H.Lf(function (l) { return H.fmtNum(n, l); }); }
+  function times(n) { return H.Lf(function (l) { return H.pick(l, H.fmtNum(n, l) + " 次", H.fmtNum(n, l)); }); }
 
   function notFound(msg, login) {
     root.textContent = "";
-    root.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: "找不到这个作品" }), el("p", { text: msg || "它可能已被删除，或者地址不对。" }),
-      !login ? el("a", { class: "btn btn-line", href: "/community/", text: "返回社区" }) : el("a", { class: "btn btn-line", href: H.loginUrl(), text: "我是作者，去登录" })]));
+    root.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: H.T("找不到这个作品", "Post not found") }),
+      el("p", null, [msg || H.T("它可能已被删除，或者地址不对。", "It may have been deleted, or the link is wrong.")]),
+      !login ? el("a", { class: "btn btn-line", href: "/community/", text: H.T("返回社区", "Back to Community") }) : el("a", { class: "btn btn-line", href: H.loginUrl(), text: H.T("我是作者，去登录", "I'm the author, sign in") })]));
   }
   if (!/^[a-z0-9]{4,32}$/.test(id)) { notFound(); return; }
 
@@ -85,17 +89,18 @@
     var s = post.status;
     if (s === "published") return null;
     var reason = post.reject_reason || post.status_reason || post.reason || "";
-    var t = { pending: ["正在审核", "你的第一个作品需要管理员审核，通过后会公开显示，以后发布的作品不再需要审核。现在只有你和管理员能看到这个页面。"],
-              rejected: ["没有通过审核", reason ? "原因：" + reason : "可以修改后在 Houdini Agent 里重新发布。"],
-              removed: ["已下架", "这个作品已被删除或下架，其他人看不到。"] }[s] || ["未公开", ""];
+    var t = { pending: [H.T("正在审核", "In review"), H.T("你的第一个作品需要管理员审核，通过后会公开显示，以后发布的作品不再需要审核。现在只有你和管理员能看到这个页面。",
+                "Your first post needs an admin's approval before it goes public. Later posts won't need review. For now, only you and the admins can see this page.")],
+              rejected: [H.T("没有通过审核", "Not approved"), reason ? H.T("原因：" + reason, "Reason: " + reason) : H.T("可以修改后在 Houdini Agent 里重新发布。", "You can make changes and publish it again from Houdini Agent.")],
+              removed: [H.T("已下架", "Removed"), H.T("这个作品已被删除或下架，其他人看不到。", "This post was deleted or taken down. Other people can't see it.")] }[s] || [H.T("未公开", "Not public"), ""];
     return el("div", { class: "cm-banner is-" + s, role: "status" }, [el("div", null, [el("b", { text: t[0] }), t[1]])]);
   }
   function head() {
     var p = post, prov = p.provenance || {};
     var byline = el("div", { class: "cm-byline" }, [
-      el("span", { class: "cm-author" }, [H.avatar(p.author), el("span", { text: (p.author && p.author.name) || "匿名" })]),
-      el("span", { title: H.fmtTime(p.created_at), text: "发布于 " + H.fmtDate(p.created_at) }),
-      p.updated_at && p.updated_at - p.created_at > 60 ? el("span", { title: H.fmtTime(p.updated_at), text: "更新于 " + H.fmtDate(p.updated_at) }) : null
+      el("span", { class: "cm-author" }, [H.avatar(p.author), el("span", { text: (p.author && p.author.name) || H.T("匿名", "Anonymous") })]),
+      el("span", { title: H.fmtTime(p.created_at), text: H.T("发布于 " + H.fmtDate(p.created_at), "Published " + H.fmtDate(p.created_at)) }),
+      p.updated_at && p.updated_at - p.created_at > 60 ? el("span", { title: H.fmtTime(p.updated_at), text: H.T("更新于 " + H.fmtDate(p.updated_at), "Updated " + H.fmtDate(p.updated_at)) }) : null
     ]);
     var tags = (p.tags || []).length ? el("div", { class: "cm-tagrow" }, p.tags.map(function (t) {
       return el("a", { class: "cm-chip", href: "/community/?tag=" + encodeURIComponent(t), text: "#" + t });
@@ -113,8 +118,8 @@
     var url = contentUrl();
     return el("div", { class: "cm-viewer" }, [
       el("div", { class: "cm-viewer-bar" }, [
-        el("span", { text: "作品页面 · 在隔离环境中运行" }),
-        el("a", { class: "btn btn-line btn-sm", href: url, target: "_blank", rel: "noopener" }, [H.icon("external"), "全屏打开"])
+        el("span", { text: H.T("作品页面 · 在隔离环境中运行", "Post page · runs in a sandbox") }),
+        el("a", { class: "btn btn-line btn-sm", href: url, target: "_blank", rel: "noopener" }, [H.icon("external"), H.T("全屏打开", "Open full screen")])
       ]),
       el("iframe", { src: url, title: post.title, referrerpolicy: "no-referrer",
         sandbox: "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals",
@@ -125,27 +130,31 @@
   // ---------- 侧栏 ----------
   function actsBox() {
     ui.like = el("button", { class: "cm-act cm-act-like", onclick: like });
-    ui.yes = el("button", { class: "cm-act is-yes", title: "下载试过，能用", onclick: function () { feedback(true); } });
-    ui.no = el("button", { class: "cm-act is-no", title: "下载试过，不能用", onclick: function () { feedback(false); } });
+    ui.yes = el("button", { class: "cm-act is-yes", title: H.T("下载试过，能用", "I tried it and it works"), onclick: function () { feedback(true); } });
+    ui.no = el("button", { class: "cm-act is-no", title: H.T("下载试过，不能用", "I tried it and it doesn't work"), onclick: function () { feedback(false); } });
     ui.ratio = el("div", { class: "cm-ratio" });
     paintActs();
-    return el("section", { class: "cm-box cm-box-acts" }, [el("h2", { text: "喜欢就点个赞，用过告诉作者能不能用" }),
+    return el("section", { class: "cm-box cm-box-acts" }, [el("h2", { text: H.T("喜欢就点个赞，用过告诉作者能不能用", "Like it if you enjoy it, and tell the author if it works") }),
       el("div", { class: "cm-acts" }, [ui.like, ui.yes, ui.no]), ui.ratio]);
   }
   function paintActs() {
     var p = post;
     ui.like.textContent = "";
-    ui.like.append(H.icon(p.liked ? "heartFill" : "heart"), p.liked ? "已点赞" : "点赞", el("em", { text: H.fmtNum(p.likes) }));
+    ui.like.append(H.icon(p.liked ? "heartFill" : "heart"), p.liked ? H.L("已点赞", "Liked") : H.L("点赞", "Like"), el("em", null, [num(p.likes)]));
     ui.like.classList.toggle("is-on", !!p.liked);
     ui.like.setAttribute("aria-pressed", p.liked ? "true" : "false");
-    ui.yes.textContent = ""; ui.yes.append(H.icon("check"), "能用", el("em", { text: H.fmtNum(p.works) }));
-    ui.no.textContent = ""; ui.no.append(H.icon("cross"), "不能用", el("em", { text: H.fmtNum(p.not_works) }));
+    ui.yes.textContent = ""; ui.yes.append(H.icon("check"), H.L("能用", "Works"), el("em", null, [num(p.works)]));
+    ui.no.textContent = ""; ui.no.append(H.icon("cross"), H.L("不能用", "Doesn't work"), el("em", null, [num(p.not_works)]));
     ui.yes.classList.toggle("is-on", p.my_feedback === true);
     ui.no.classList.toggle("is-on", p.my_feedback === false);
     ui.yes.setAttribute("aria-pressed", p.my_feedback === true ? "true" : "false");
     ui.no.setAttribute("aria-pressed", p.my_feedback === false ? "true" : "false");
     var n = (p.works || 0) + (p.not_works || 0);
-    ui.ratio.textContent = n ? n + " 人反馈，" + Math.round((p.works || 0) * 100 / n) + "% 说能用" + (p.my_feedback != null ? "（再点一次可撤销你的反馈）" : "") : "还没有人反馈过能不能用。";
+    var pct = n ? Math.round((p.works || 0) * 100 / n) : 0, undo = p.my_feedback != null;
+    ui.ratio.textContent = "";
+    ui.ratio.appendChild(n ? H.L(n + " 人反馈，" + pct + "% 说能用" + (undo ? "（再点一次可撤销你的反馈）" : ""),
+        n + (n === 1 ? " person" : " people") + " responded, " + pct + "% say it works" + (undo ? " (click again to undo yours)" : ""))
+      : H.L("还没有人反馈过能不能用。", "No one has said whether it works yet."));
   }
   function like() {
     if (needLogin()) return;
@@ -160,7 +169,7 @@
     ui.yes.disabled = ui.no.disabled = true;
     H.api("POST", "/posts/" + id + "/feedback", { works: val }).then(function (r) {
       post.works = r.works; post.not_works = r.not_works; post.my_feedback = r.my_feedback === undefined ? val : r.my_feedback; paintActs();
-      H.toast(val === null ? "已撤销反馈" : "谢谢反馈");
+      H.toast(val === null ? H.t("已撤销反馈", "Feedback removed") : H.t("谢谢反馈", "Thanks for the feedback"));
     }, H.fail).then(function () { ui.yes.disabled = ui.no.disabled = false; });
   }
   function filesBox() {
@@ -173,14 +182,15 @@
       return el("div", { class: "cm-file" }, [
         el("div", null, [el("b", { text: f.name }), cnt]),
         el("a", { class: "cm-dl", href: "/api/community/posts/" + encodeURIComponent(id) + "/files/" + encodeURIComponent(f.name),
-          download: f.name, onclick: afterDownload, "aria-label": "下载 " + f.name }, [H.icon("download"), "下载"])
+          download: f.name, onclick: afterDownload, "aria-label": H.T("下载 " + f.name, "Download " + f.name) }, [H.icon("download"), H.T("下载", "Download")])
       ]);
-    })) : el("p", { class: "cm-link", text: "这个作品没有附带工程文件。" });
-    return el("section", { class: "cm-box" }, [el("h2", { text: "工程文件" }), list]);
+    })) : el("p", { class: "cm-link", text: H.T("这个作品没有附带工程文件。", "This post has no project files.") });
+    return el("section", { class: "cm-box" }, [el("h2", { text: H.T("工程文件", "Project files") }), list]);
   }
   function paintFile(f) {
     var c = ui.fileCounts[f.name]; if (!c) return;
-    c.el.textContent = H.fmtSize(f.size) + " · 下载 " + H.fmtNum(f.downloads) + " 次";
+    c.el.textContent = "";
+    c.el.appendChild(H.Lf(function (l) { return H.fmtSize(f.size) + " · " + H.pick(l, "下载 " + H.fmtNum(f.downloads, l) + " 次", H.fmtNum(f.downloads, l) + ((+f.downloads || 0) === 1 ? " download" : " downloads")); }));
   }
   // 下载计数在服务器上加：稍等一下重新取一次数字
   function afterDownload() {
@@ -189,59 +199,61 @@
         var p = r.post || r;
         post.downloads = p.downloads;
         (p.files || []).forEach(paintFile);
-        if (ui.dlTotal) ui.dlTotal.textContent = H.fmtNum(p.downloads) + " 次";
+        if (ui.dlTotal) { ui.dlTotal.textContent = ""; ui.dlTotal.appendChild(times(p.downloads)); }
       }, function () {});
     }, 1500);
   }
   function infoBox() {
     var p = post;
-    ui.dlTotal = el("dd", { text: H.fmtNum(p.downloads) + " 次" });
+    ui.dlTotal = el("dd", null, [times(p.downloads)]);
+    var ver = p.app_version ? " " + p.app_version : "";
     var rows = [
-      ["软件", (H.APP[p.app] || "其他") + (p.app_version ? " " + p.app_version : "")],
-      p.agent_version ? ["Agent 版本", p.agent_version] : null,
-      ["发布", H.fmtDate(p.created_at)],
-      p.updated_at && p.updated_at - p.created_at > 60 ? ["更新", H.fmtDate(p.updated_at)] : null
+      [H.T("软件", "App"), H.T(H.appName(p.app, "zh") + ver, H.appName(p.app, "en") + ver)],
+      p.agent_version ? [H.T("Agent 版本", "Agent version"), p.agent_version] : null,
+      [H.T("发布", "Published"), H.fmtDate(p.created_at)],
+      p.updated_at && p.updated_at - p.created_at > 60 ? [H.T("更新", "Updated"), H.fmtDate(p.updated_at)] : null
     ].filter(Boolean);
     var dl = el("dl", { class: "cm-kv" });
     rows.forEach(function (r) { dl.append(el("dt", { text: r[0] }), el("dd", { text: r[1] })); });
-    dl.append(el("dt", { text: "下载" }), ui.dlTotal);
-    return el("section", { class: "cm-box" }, [el("h2", { text: "信息" }), dl]);
+    dl.append(el("dt", { text: H.T("下载", "Downloads") }), ui.dlTotal);
+    return el("section", { class: "cm-box" }, [el("h2", { text: H.T("信息", "Details") }), dl]);
   }
   function provBox() {
     var pv = post.provenance || {};
     var dl = el("dl", { class: "cm-kv" });
-    function row(k, v) { if (v === null || v === undefined || v === "" || (v.length === 0)) return; dl.append(el("dt", { text: k }), typeof v === "string" ? el("dd", { text: v }) : el("dd", null, [v])); }
-    row("生成方式", pv.generated_by_agent ? "由 Houdini Agent 生成" : "作者自己做的");
-    row("宿主软件", pv.host);
-    row("场景文件", pv.scene);
+    function row(k, v) { if (v === null || v === undefined || v === "" || (v.length === 0)) return; dl.append(el("dt", { text: k }), typeof v === "string" || v.__bi ? el("dd", { text: v }) : el("dd", null, [v])); }
+    row(H.T("生成方式", "Made with"), pv.generated_by_agent ? H.T("由 Houdini Agent 生成", "Made by Houdini Agent") : H.T("作者自己做的", "Made by the author"));
+    row(H.T("宿主软件", "Host app"), pv.host);
+    row(H.T("场景文件", "Scene file"), pv.scene);
     if (pv.tools_used && pv.tools_used.length) {
       var box = el("span"); pv.tools_used.forEach(function (t) { box.appendChild(el("code", { text: t })); });
-      row("用到的工具", box);
+      row(H.T("用到的工具", "Tools used"), box);
     }
-    row("发布自", { app: "Houdini Agent 应用", web: "网页" }[pv.published_from] || pv.published_from);
-    return el("section", { class: "cm-box" }, [el("h2", { text: "来源" }), dl,
-      el("p", { class: "cm-prov-note", text: "来源信息由 Houdini Agent 发布时自动填写，作者不能修改。" })]);
+    row(H.T("发布自", "Published from"), { app: H.T("Houdini Agent 应用", "Houdini Agent app"), web: H.T("网页", "Website") }[pv.published_from] || pv.published_from);
+    return el("section", { class: "cm-box" }, [el("h2", { text: H.T("来源", "Provenance") }), dl,
+      el("p", { class: "cm-prov-note", text: H.T("来源信息由 Houdini Agent 发布时自动填写，作者不能修改。", "Houdini Agent fills this in when publishing. Authors can't edit it.") })]);
   }
   function linksBox() {
     var links = [];
-    if (!isAuthor && post.status === "published") links.push(el("button", { class: "cm-link", text: "举报这个作品", onclick: report }));
-    if (isAuthor || isAdmin) links.push(el("button", { class: "cm-link is-danger", text: isAuthor ? "删除我的作品" : "删除作品（管理员）", onclick: delPost }));
-    if (isAdmin) links.push(el("a", { class: "cm-link", href: "/community/admin.html", text: "管理后台" }));
+    if (!isAuthor && post.status === "published") links.push(el("button", { class: "cm-link", text: H.T("举报这个作品", "Report this post"), onclick: report }));
+    if (isAuthor || isAdmin) links.push(el("button", { class: "cm-link is-danger", text: isAuthor ? H.T("删除我的作品", "Delete my post") : H.T("删除作品（管理员）", "Delete post (admin)"), onclick: delPost }));
+    if (isAdmin) links.push(el("a", { class: "cm-link", href: "/community/admin.html", text: H.T("管理后台", "Admin") }));
     return links.length ? el("div", { class: "cm-links" }, links) : null;
   }
   function report() {
     if (needLogin()) return;
-    H.ask({ title: "举报这个作品", text: "说明一下问题（比如侵权、恶意代码、垃圾内容），管理员会尽快处理。", label: "举报原因", multiline: true, required: true, ok: "提交举报", max: 500 })
+    H.ask({ title: H.t("举报这个作品", "Report this post"), text: H.t("说明一下问题（比如侵权、恶意代码、垃圾内容），管理员会尽快处理。", "Describe the problem (for example copyright, malicious code or spam). An admin will look at it soon."),
+      label: H.t("举报原因", "Reason"), multiline: true, required: true, ok: H.t("提交举报", "Send report"), max: 500 })
       .then(function (reason) {
         if (reason === null) return;
-        H.api("POST", "/posts/" + id + "/report", { reason: reason }).then(function () { H.toast("已提交举报，谢谢"); }, H.fail);
+        H.api("POST", "/posts/" + id + "/report", { reason: reason }).then(function () { H.toast(H.t("已提交举报，谢谢", "Report sent. Thank you.")); }, H.fail);
       });
   }
   function delPost() {
-    H.ask({ title: "删除这个作品？", text: "作品页面和工程文件会一起删除，不能恢复。", ok: "删除", danger: true }).then(function (v) {
+    H.ask({ title: H.t("删除这个作品？", "Delete this post?"), text: H.t("作品页面和工程文件会一起删除，不能恢复。", "The post page and its project files will be deleted. This can't be undone."), ok: H.t("删除", "Delete"), danger: true }).then(function (v) {
       if (v === null) return;
       H.api("DELETE", "/posts/" + id).then(function () {
-        H.toast("作品已删除");
+        H.toast(H.t("作品已删除", "Post deleted"));
         setTimeout(function () { location.href = "/community/"; }, 800);
       }, H.fail);
     });
@@ -250,25 +262,25 @@
   // ---------- 评论 ----------
   function commentsSection() {
     ui.clist = el("div", { class: "cm-clist" });
-    ui.ctitle = el("h2", { text: "评论" });
+    ui.ctitle = el("h2", { text: H.T("评论", "Comments") });
     var form;
     if (!me) {
-      form = el("div", { class: "cm-login-hint" }, [el("a", { href: H.loginUrl(), text: "登录" }), " 后可以评论。"]);
+      form = el("div", { class: "cm-login-hint" }, [el("a", { href: H.loginUrl(), text: H.T("登录", "Sign in") }), H.T(" 后可以评论。", " to comment.")]);
     } else if (me.banned) {
-      form = el("div", { class: "cm-login-hint", text: "你的账号已被封禁，不能评论。" });
+      form = el("div", { class: "cm-login-hint", text: H.T("你的账号已被封禁，不能评论。", "Your account has been banned, so you can't comment.") });
     } else {
-      form = commentForm(null, "说说你的使用体验，或者问问作者…", function () {});
+      form = commentForm(null, H.T("说说你的使用体验，或者问问作者…", "Share how it went, or ask the author…"), function () {});
     }
     var sec = el("section", { class: "cm-comments", id: "comments" }, [ui.ctitle, form, ui.clist]);
     loadComments();
     return sec;
   }
   function commentForm(parentId, placeholder, onCancel, prefill) {
-    var ta = el("textarea", { class: "cm-textarea", maxlength: 2000, placeholder: placeholder, rows: parentId ? 2 : 3, "aria-label": "评论内容" });
+    var ta = el("textarea", { class: "cm-textarea", maxlength: 2000, placeholder: placeholder, rows: parentId ? 2 : 3, "aria-label": H.T("评论内容", "Comment") });
     if (prefill) ta.value = prefill;
     var left = el("span", { text: "0 / 2000" });
-    var send = el("button", { class: "btn btn-dark btn-sm", type: "submit", text: parentId ? "回复" : "发表评论" });
-    var btns = el("div", { class: "cm-form-btns" }, [parentId ? el("button", { class: "btn btn-line btn-sm", type: "button", text: "取消", onclick: onCancel }) : null, send]);
+    var send = el("button", { class: "btn btn-dark btn-sm", type: "submit", text: parentId ? H.T("回复", "Reply") : H.T("发表评论", "Post comment") });
+    var btns = el("div", { class: "cm-form-btns" }, [parentId ? el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("取消", "Cancel"), onclick: onCancel }) : null, send]);
     function count() { left.textContent = ta.value.length + " / 2000"; }
     ta.addEventListener("input", count); count();
     var f = el("form", { class: "cm-form" + (parentId ? " cm-reply-form" : "") }, [ta, el("div", { class: "cm-form-row" }, [left, btns])]);
@@ -298,9 +310,9 @@
         else { var t = topOf(c); if (t === c) tops.push(c); else (kids[t.id] = kids[t.id] || []).push(c); }
       });
       var live = all.filter(function (c) { return !c.deleted; }).length;
-      ui.ctitle.textContent = live ? "评论 · " + live : "评论";
+      ui.ctitle.textContent = ""; ui.ctitle.appendChild(live ? H.L("评论 · " + live, "Comments · " + live) : H.L("评论", "Comments"));
       ui.clist.textContent = "";
-      if (!tops.length) { ui.clist.appendChild(el("p", { class: "cm-link", style: { padding: "8px 0" }, text: "还没有评论。" })); return; }
+      if (!tops.length) { ui.clist.appendChild(el("p", { class: "cm-link", style: { padding: "8px 0" }, text: H.T("还没有评论。", "No comments yet.") })); return; }
       tops.forEach(function (t) {
         var replies = el("div", { class: "cm-replies" });
         (kids[t.id] || []).forEach(function (c) { replies.appendChild(commentNode(c, t, replies)); });
@@ -308,38 +320,38 @@
       });
     }, function (e) {
       ui.clist.textContent = "";
-      ui.clist.appendChild(el("p", { class: "cm-link", text: "评论加载失败：" + e.message }));
+      ui.clist.appendChild(el("p", { class: "cm-link", text: H.T("评论加载失败：" + H.errText(e, "zh"), "Couldn't load comments: " + H.errText(e, "en")) }));
     });
   }
   function commentNode(c, top, repliesBox, isTop) {
     var a = c.author || {};
     var mine = me && a.id === me.id;
     var acts = el("div", { class: "cm-c-acts" });
-    if (!c.deleted && me && !me.banned) acts.appendChild(el("button", { text: "回复", onclick: function () {
+    if (!c.deleted && me && !me.banned) acts.appendChild(el("button", { text: H.T("回复", "Reply"), onclick: function () {
       var old = repliesBox.querySelector(".cm-reply-form");
       if (old) old.remove();
-      var f = commentForm(top.id, "回复 " + (a.name || ""), function () { f.remove(); }, isTop ? "" : "@" + (a.name || "") + " ");
+      var f = commentForm(top.id, H.T("回复 " + (a.name || ""), "Reply to " + (a.name || "")), function () { f.remove(); }, isTop ? "" : "@" + (a.name || "") + " ");
       repliesBox.appendChild(f);
     } }));
-    if (!c.deleted && me && (mine || isAuthor || isAdmin)) acts.appendChild(el("button", { text: "删除", onclick: function () {
-      H.ask({ title: "删除这条评论？", text: "删除后显示为「该评论已删除」。", ok: "删除", danger: true }).then(function (v) {
+    if (!c.deleted && me && (mine || isAuthor || isAdmin)) acts.appendChild(el("button", { text: H.T("删除", "Delete"), onclick: function () {
+      H.ask({ title: H.t("删除这条评论？", "Delete this comment?"), text: H.t("删除后显示为「该评论已删除」。", "It will show as \u201cComment deleted\u201d."), ok: H.t("删除", "Delete"), danger: true }).then(function (v) {
         if (v === null) return;
-        H.api("DELETE", "/comments/" + c.id).then(function () { H.toast("评论已删除"); loadComments(); }, H.fail);
+        H.api("DELETE", "/comments/" + c.id).then(function () { H.toast(H.t("评论已删除", "Comment deleted")); loadComments(); }, H.fail);
       });
     } }));
-    if (!c.deleted && me && !mine) acts.appendChild(el("button", { text: "举报", onclick: function () {
-      H.ask({ title: "举报这条评论", label: "举报原因", multiline: true, required: true, ok: "提交举报", max: 500 }).then(function (reason) {
+    if (!c.deleted && me && !mine) acts.appendChild(el("button", { text: H.T("举报", "Report"), onclick: function () {
+      H.ask({ title: H.t("举报这条评论", "Report this comment"), label: H.t("举报原因", "Reason"), multiline: true, required: true, ok: H.t("提交举报", "Send report"), max: 500 }).then(function (reason) {
         if (reason === null) return;
-        H.api("POST", "/comments/" + c.id + "/report", { reason: reason }).then(function () { H.toast("已提交举报，谢谢"); }, H.fail);
+        H.api("POST", "/comments/" + c.id + "/report", { reason: reason }).then(function () { H.toast(H.t("已提交举报，谢谢", "Report sent. Thank you.")); }, H.fail);
       });
     } }));
     var isPostAuthor = post.author && a.id === post.author.id;
-    var body = c.deleted ? el("div", { class: "cm-c-body is-del", text: "该评论已删除" }) : el("div", { class: "cm-c-body", text: c.body || "" });
+    var body = c.deleted ? el("div", { class: "cm-c-body is-del", text: H.T("该评论已删除", "Comment deleted") }) : el("div", { class: "cm-c-body", text: c.body || "" });
     return el("div", { class: "cm-c", id: "c" + c.id }, [
       H.avatar(a),
       el("div", null, [
-        el("div", { class: "cm-c-h" }, [el("b", { text: a.name || "匿名" }), isPostAuthor ? el("span", { class: "cm-tagme", text: "作者" }) : null,
-          el("time", { title: H.fmtTime(c.created_at), text: H.fmtRel(c.created_at) })]),
+        el("div", { class: "cm-c-h" }, [el("b", { text: a.name || H.T("匿名", "Anonymous") }), isPostAuthor ? el("span", { class: "cm-tagme", text: H.T("作者", "Author") }) : null,
+          el("time", { title: H.fmtTime(c.created_at), text: H.Tf(function (l) { return H.fmtRel(c.created_at, l); }) })]),
         body,
         acts.children.length ? acts : null,
         isTop ? repliesBox : null
@@ -349,7 +361,9 @@
 
   // ---------- 装配 ----------
   function render() {
-    document.title = post.title + " · Houdini Agent 社区";
+    var dd = document.documentElement;
+    dd.dataset.titleZh = post.title + " · Houdini Agent 社区"; dd.dataset.titleEn = post.title + " · Houdini Agent Community";
+    document.title = H.lang() === "en" ? dd.dataset.titleEn : dd.dataset.titleZh;
     var md = document.querySelector('meta[name="description"]'); if (md && post.summary) md.content = post.summary;
     isAuthor = !!(me && post.author && me.id === post.author.id);
     isAdmin = !!(me && me.is_admin);
@@ -368,8 +382,9 @@
     if (location.hash && location.hash.indexOf("#c") === 0) setTimeout(function () { var n = document.querySelector(location.hash); if (n) n.scrollIntoView(); }, 600);
   }, function (e) {
     if (e.status === 404) notFound();
-    else if (e.status === 401 || e.status === 403) notFound(H.token() ? "这个作品还没公开，只有作者和管理员能看。" : "这个作品还没公开。如果你是作者，请先登录。", !H.token());
-    else notFound("加载失败：" + e.message);
+    else if (e.status === 401 || e.status === 403) notFound(H.token() ? H.T("这个作品还没公开，只有作者和管理员能看。", "This post isn't public yet. Only the author and admins can see it.")
+      : H.T("这个作品还没公开。如果你是作者，请先登录。", "This post isn't public yet. If you're the author, please sign in."), !H.token());
+    else notFound(H.T("加载失败：" + H.errText(e, "zh"), "Couldn't load: " + H.errText(e, "en")));
   });
 })();
 </script>

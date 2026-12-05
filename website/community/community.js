@@ -1,23 +1,125 @@
-/* 社区页面共用：接口调用、登录状态、顶栏用户入口、DOM / 格式化 / 对话框小工具。约定见 deploy/community_server/API.md。
-   用户写的内容（标题、简介、评论、昵称……）一律用 textContent 放进页面，不拼 HTML。 */
+/* 社区页面共用：接口调用、登录状态、顶栏用户入口、中英文切换、DOM / 格式化 / 对话框小工具。约定见 deploy/community_server/API.md。
+   用户写的内容（标题、简介、评论、昵称……）一律用 textContent 放进页面，不拼 HTML。
+   中英文：页面跟随全站语言（html[data-lang]，site.js 负责切换）。
+   - 长期留在页面上的文字用 L(zh, en) / el(..., {text: T(zh, en)})：同时放两种语言的 <span lang>，由 site.css 按语言显示，切换时不用重画；
+   - title / placeholder / aria-label 用 T(zh, en) 传给 el()，或在 HTML 里写 data-i18n="placeholder" data-placeholder-en="…"，切换时统一改写；
+   - 弹窗、提示这类一次性的文字用 t(zh, en) 取当前语言；其余需要切换时重算的用 onLang(fn)。 */
 (function () {
   var d = document.documentElement;
-  // 社区页面只有中文：不管 ha_lang 是什么都按中文显示顶栏
-  d.dataset.lang = "zh"; d.lang = "zh-CN";
+
+  function lang() { return d.dataset.lang === "en" ? "en" : "zh"; }
+  function t(zh, en) { return lang() === "en" ? en : zh; }
+  function pick(l, zh, en) { return l === "en" ? en : zh; }
+  function T(zh, en) { return { __bi: 1, zh: zh, en: en }; }
+  function Tf(fn) { return T(fn("zh"), fn("en")); }
+  function L(zh, en) {
+    var f = document.createDocumentFragment();
+    if (zh === en) { f.appendChild(document.createTextNode(zh)); return f; }
+    var a = document.createElement("span"); a.lang = "zh"; a.textContent = zh;
+    var b = document.createElement("span"); b.lang = "en"; b.textContent = en;
+    f.append(a, b);
+    return f;
+  }
+  function Lf(fn) { return L(fn("zh"), fn("en")); }
+  function isBi(v) { return v && typeof v === "object" && v.__bi === 1; }
+
+  // 带 data-i18n="placeholder title text …" 的元素：按当前语言改写这些属性（text = 元素文字，只用于 <option> 这类不能放 span 的地方）
+  function attrKey(a) { return a.replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); }); }
+  function applyAttrs(root) {
+    var l = lang();
+    (root || document).querySelectorAll("[data-i18n]").forEach(function (n) {
+      n.dataset.i18n.split(/\s+/).forEach(function (a) {
+        if (!a) return;
+        var k = attrKey(a);
+        if (n.dataset[k + "Zh"] === undefined) n.dataset[k + "Zh"] = a === "text" ? n.textContent : (n.getAttribute(a) || "");
+        var v = n.dataset[k + (l === "en" ? "En" : "Zh")];
+        if (v === undefined) return;
+        if (a === "text") n.textContent = v; else n.setAttribute(a, v);
+      });
+    });
+  }
+  var langFns = [];
+  function onLang(fn) { langFns.push(fn); }
+  var lastLang = lang();
+  new MutationObserver(function () {
+    if (lang() === lastLang) return;
+    lastLang = lang();
+    applyAttrs();
+    langFns.forEach(function (fn) { try { fn(lastLang); } catch (e) { setTimeout(function () { throw e; }); } });
+  }).observe(d, { attributes: true, attributeFilter: ["data-lang"] });
 
   var API = "/api/community";
   var TOKEN_KEY = "ha_community_token";
 
   function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
-  function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+  function setToken(v) { try { if (v) localStorage.setItem(TOKEN_KEY, v); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
 
-  var ERR_TEXT = {
+  // 服务器返回 {error: code, message: 中文}。中文直接用服务器的说明；英文按 code（和常见的具体说明）给英文
+  var ERR_ZH = {
     unauthorized: "请先登录", forbidden: "没有权限", banned: "账号已被封禁", not_found: "内容不存在或已删除",
     invalid: "填写的内容不对", too_large: "文件太大", rate_limited: "操作太频繁，请稍后再试",
-    github_not_configured: "GitHub 登录暂不可用"
+    github_not_configured: "GitHub 登录暂不可用", mail_failed: "验证码邮件发送失败，请稍后再试",
+    method_not_allowed: "不支持的请求方法", network: "网络连接失败，请检查网络后重试",
+    github_taken: "这个 GitHub 账号已经绑定了另一个社区账号。", account_deleted: "这个账号已注销。"
   };
+  var ERR_EN = {
+    unauthorized: "Please sign in first.", forbidden: "You don't have permission to do that.",
+    banned: "Your account has been banned.", not_found: "This content doesn't exist or has been deleted.",
+    invalid: "Some of what you entered isn't valid.", too_large: "The file is too large.",
+    rate_limited: "Too many requests. Please try again later.", github_not_configured: "GitHub sign-in isn't available right now.",
+    mail_failed: "Couldn't send the verification email. Please try again later.", method_not_allowed: "This request isn't supported.",
+    network: "Couldn't connect. Check your network and try again.",
+    github_taken: "This GitHub account is already linked to another community account.", account_deleted: "This account has been deleted."
+  };
+  var NOT_FOUND_EN = { "作品": "This post", "评论": "This comment", "文件": "This file", "用户": "This user", "举报": "This report", "要回复的评论": "The comment you're replying to" };
+  // 服务器的具体说明 → 英文（只收用户常见的；没收的退回按 code 的通用说明）
+  var MSG_EN = [
+    [/^验证码不正确/, function () { return "The code is incorrect."; }],
+    [/^验证码已过期/, function () { return "The code has expired. Please request a new one."; }],
+    [/^验证码错误次数过多/, function () { return "Too many wrong attempts. Please request a new code."; }],
+    [/^验证码已发送，请 (\d+) 秒后再试/, function (m) { return "A code was just sent. Try again in " + m[1] + " s."; }],
+    [/^邮箱格式不正确/, function () { return "Enter a valid email address."; }],
+    [/^昵称需要/, function () { return "Nickname must be 2–32 characters."; }],
+    [/^评论内容不能为空/, function () { return "Comment can't be empty."; }],
+    [/^评论不能超过/, function () { return "Comments can be up to 2,000 characters."; }],
+    [/^举报理由不能超过/, function () { return "The reason can be up to 500 characters."; }],
+    [/^不能封禁自己/, function () { return "You can't ban yourself."; }],
+    [/^需要管理员权限/, function () { return "Admins only."; }],
+    [/^只有作者可以修改作品/, function () { return "Only the author can change this post."; }],
+    [/^作品文件已删除/, function () { return "This post's files were deleted, so it can't be published again."; }],
+    [/^账号已被封禁/, function () { return "Your account has been banned and can't do this."; }],
+    [/^头像只支持/, function () { return "Avatars must be PNG, JPG, GIF or WebP images."; }],
+    [/^头像不能超过/, function () { return "Avatars can be up to 1 MB."; }],
+    [/^缺少图片/, function () { return "Choose an image first."; }],
+    [/^请输入你的昵称确认注销/, function () { return "Type your nickname to confirm."; }],
+    [/^没有绑定 GitHub/, function () { return "No GitHub account is linked."; }],
+    [/^这个账号只能用 GitHub 登录/, function () { return "This account can only sign in with GitHub, so it can't be unlinked."; }],
+    [/^这个账号已注销/, function () { return "This account has been deleted."; }],
+    [/^GitHub 登录未开启/, function () { return ERR_EN.github_not_configured; }],
+    [/^(.+?)不存在或已被删除$/, function (m) { return NOT_FOUND_EN[m[1]] ? NOT_FOUND_EN[m[1]] + " doesn't exist or has been deleted." : null; }]
+  ];
+  function errText(e, l) {
+    l = l || lang();
+    var code = e && e.code || "", status = e && e.status || 0, server = e && e.data && typeof e.data.message === "string" ? e.data.message : "";
+    if (!code) return pick(l, "操作失败", "Something went wrong."); // 不是接口错误
+    var unavailable = status >= 500 || (status === 0 && code !== "network");
+    if (l === "zh") return server || ERR_ZH[code] || (unavailable ? "服务器暂时不可用，请稍后再试" : "请求失败（" + status + "）");
+    for (var i = 0; i < MSG_EN.length && server; i++) {
+      var m = server.match(MSG_EN[i][0]);
+      if (m) { var s = MSG_EN[i][1](m); if (s) return s; }
+    }
+    return ERR_EN[code] || (unavailable ? "The server is unavailable right now. Please try again later." : "Request failed (" + status + ").");
+  }
+  function apiError(status, code, data) {
+    var err = new Error();
+    err.status = status; err.code = code; err.data = data;
+    // message 每次按当前语言取
+    Object.defineProperty(err, "message", { get: function () { return errText(err); }, configurable: true });
+    return err;
+  }
+  function errNode(e) { return L(errText(e, "zh"), errText(e, "en")); }
 
-  // api("GET", "/posts", null, {query:{page:1}}) → JSON；失败抛 Error（.status .code .message 是给用户看的中文）
+  // api("GET", "/posts", null, {query:{page:1}}) → JSON；失败抛 Error（.status .code；.message 是按当前语言给用户看的说明）
   function api(method, path, body, opts) {
     opts = opts || {};
     var url = API + path;
@@ -27,23 +129,22 @@
       if (qs) url += (url.indexOf("?") < 0 ? "?" : "&") + qs;
     }
     var headers = { "Accept": "application/json" };
-    var t = getToken();
-    if (t) headers["Authorization"] = "Bearer " + t;
+    var tok = getToken();
+    if (tok) headers["Authorization"] = "Bearer " + tok;
     var init = { method: method, headers: headers };
-    if (body !== null && body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
+    if (typeof FormData !== "undefined" && body instanceof FormData) init.body = body;   // 上传文件：浏览器自己写 multipart 边界
+    else if (body !== null && body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
     return fetch(url, init).then(function (r) {
       return r.text().then(function (txt) {
         var data = null;
         try { data = txt ? JSON.parse(txt) : {}; } catch (e) { data = null; }
         if (r.ok && data !== null) return data;
-        var code = (data && data.error) || (r.ok ? "bad_response" : "http_" + r.status);
-        var msg = (data && data.message) || ERR_TEXT[code] || (r.status >= 500 || r.status === 0 ? "服务器暂时不可用，请稍后再试" : "请求失败（" + r.status + "）");
-        if (r.status === 401 && t) { setToken(""); mePromise = null; }
-        var err = new Error(msg); err.status = r.status; err.code = code; err.data = data;
-        throw err;
+        var code = (data && typeof data.error === "string" && data.error) || (r.ok ? "bad_response" : "http_" + r.status);
+        if (r.status === 401 && tok) { setToken(""); mePromise = null; }
+        throw apiError(r.status, code, data);
       });
     }, function () {
-      var err = new Error("网络连接失败，请检查网络后重试"); err.status = 0; err.code = "network"; throw err;
+      throw apiError(0, "network", null);
     });
   }
 
@@ -73,12 +174,21 @@
   function loginUrl(ret) { return "/community/login.html?return=" + encodeURIComponent(safeReturn(ret || here()) || "/community/"); }
   function goLogin(ret) { location.href = loginUrl(ret); }
 
-  // el("a", {href:"/", class:"x", text:"用户内容", onclick:fn}, [子节点 / 字符串]) —— 字符串按文本放
+  // el("a", {href:"/", class:"x", text:"用户内容", onclick:fn}, [子节点 / 字符串 / T(zh, en)]) —— 字符串按文本放；
+  // text / 属性也可以是 T(zh, en)：text 放两种语言的 span，属性随语言切换改写
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) {
       var v = attrs[k];
       if (v === null || v === undefined || v === false) return;
+      if (isBi(v)) {
+        if (k === "text") { n.appendChild(L(v.zh, v.en)); return; }
+        var key = attrKey(k);
+        n.dataset[key + "Zh"] = v.zh; n.dataset[key + "En"] = v.en;
+        n.dataset.i18n = ((n.dataset.i18n || "") + " " + k).trim();
+        n.setAttribute(k, lang() === "en" ? v.en : v.zh);
+        return;
+      }
       if (k === "text") n.textContent = v;
       else if (k === "html") n.innerHTML = v; // 只用于本文件里的固定图标
       else if (k === "class") n.className = v;
@@ -89,7 +199,8 @@
     });
     (kids || []).forEach(function (c) {
       if (c === null || c === undefined || c === false) return;
-      n.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+      if (isBi(c)) n.appendChild(L(c.zh, c.en));
+      else n.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
     });
     return n;
   }
@@ -107,11 +218,16 @@
   };
   function icon(name) { var s = document.createElement("span"); s.style.display = "contents"; s.innerHTML = ICON[name]; return s.firstChild; }
 
-  var APP = { houdini: "Houdini", unreal: "Unreal", other: "其他" };
-  function appBadge(app) { var a = APP[app] ? app : "other"; return el("span", { class: "cm-badge is-" + a, text: APP[a] }); }
-  function agentBadge() { return el("span", { class: "cm-badge is-agent", title: "这个作品由 Houdini Agent 生成" }, [icon("spark"), "由 Agent 生成"]); }
-  var STATUS = { pending: ["审核中", "is-warn"], rejected: ["未通过", "is-bad"], removed: ["已下架", "is-bad"] };
-  function statusBadge(s) { return STATUS[s] ? el("span", { class: "cm-badge " + STATUS[s][1], text: STATUS[s][0] }) : null; }
+  var APP = { houdini: ["Houdini", "Houdini"], unreal: ["Unreal", "Unreal"], other: ["其他", "Other"] };
+  // 软件名：appName("unreal", "en")；不认识的按“其他”
+  function appName(app, l) { var a = APP[app] || APP.other; return pick(l || lang(), a[0], a[1]); }
+  function appBadge(app) { var a = APP[app] ? app : "other"; return el("span", { class: "cm-badge is-" + a, text: T(APP[a][0], APP[a][1]) }); }
+  function agentBadge() {
+    return el("span", { class: "cm-badge is-agent", title: T("这个作品由 Houdini Agent 生成", "This post was made by Houdini Agent") },
+      [icon("spark"), T("由 Agent 生成", "Made by Agent")]);
+  }
+  var STATUS = { pending: ["审核中", "In review", "is-warn"], rejected: ["未通过", "Rejected", "is-bad"], removed: ["已下架", "Removed", "is-bad"] };
+  function statusBadge(s) { return STATUS[s] ? el("span", { class: "cm-badge " + STATUS[s][2], text: T(STATUS[s][0], STATUS[s][1]) }) : null; }
 
   function hue(s) { var h = 0; s = String(s || ""); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return [18, 32, 48, 150, 190, 215, 265, 330][h % 8]; }
   function firstGlyph(s) { var m = String(s || "").trim().match(/[\s\S]/u); return m ? m[0].toUpperCase() : "·"; }
@@ -144,13 +260,14 @@
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
   function fmtDate(ts) { if (!ts) return ""; var t = new Date(ts * 1000); return t.getFullYear() + "-" + pad(t.getMonth() + 1) + "-" + pad(t.getDate()); }
   function fmtTime(ts) { if (!ts) return ""; var t = new Date(ts * 1000); return fmtDate(ts) + " " + pad(t.getHours()) + ":" + pad(t.getMinutes()); }
-  function fmtRel(ts) {
+  function fmtRel(ts, l) {
     if (!ts) return "";
-    var s = Date.now() / 1000 - ts;
-    if (s < 60) return "刚刚";
-    if (s < 3600) return Math.floor(s / 60) + " 分钟前";
-    if (s < 86400) return Math.floor(s / 3600) + " 小时前";
-    if (s < 86400 * 30) return Math.floor(s / 86400) + " 天前";
+    l = l || lang();
+    var s = Date.now() / 1000 - ts, n;
+    if (s < 60) return pick(l, "刚刚", "just now");
+    if (s < 3600) { n = Math.floor(s / 60); return pick(l, n + " 分钟前", n + " min ago"); }
+    if (s < 86400) { n = Math.floor(s / 3600); return pick(l, n + " 小时前", n + " h ago"); }
+    if (s < 86400 * 30) { n = Math.floor(s / 86400); return pick(l, n + " 天前", n + " d ago"); }
     return fmtDate(ts);
   }
   function fmtSize(b) {
@@ -160,7 +277,16 @@
     if (b < 1073741824) return (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + " MB";
     return (b / 1073741824).toFixed(1) + " GB";
   }
-  function fmtNum(n) { n = +n || 0; return n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1) + " 万" : String(n); }
+  // 中文：12345 → 1.2 万；英文：1234 → 1.2k、1234567 → 1.2M
+  function fmtNum(n, l) {
+    n = +n || 0;
+    if ((l || lang()) === "en") {
+      if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
+      if (n >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k";
+      return String(n);
+    }
+    return n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1) + " 万" : String(n);
+  }
 
   var toastTimer = null, toastEl = null;
   function toast(msg, err) {
@@ -171,7 +297,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove("is-show"); }, err ? 4200 : 2600);
   }
-  function fail(e) { toast(e && e.message ? e.message : "操作失败", true); }
+  function fail(e) { toast(errText(e), true); }
 
   // 对话框：ask({title, text, label, placeholder, multiline, ok, danger, required}) → Promise<string|null>；不带 label 时是确认框（确认返回 ""）
   function ask(o) {
@@ -191,13 +317,13 @@
         dlg.remove();
         resolve(v);
       }
-      var okBtn = el("button", { class: "btn btn-sm " + (o.danger ? "btn-danger" : "btn-dark"), type: "submit", text: o.ok || "确定" });
+      var okBtn = el("button", { class: "btn btn-sm " + (o.danger ? "btn-danger" : "btn-dark"), type: "submit", text: o.ok || t("确定", "OK") });
       var dlg = el("dialog", { class: "cm-dialog" }, [
         el("form", null, [
           el("h3", { text: o.title || "" }),
           o.text ? el("p", { text: o.text }) : null,
           input,
-          el("div", { class: "cm-dialog-btns" }, [el("button", { class: "btn btn-line btn-sm", type: "button", onclick: function () { finish(null); }, text: "取消" }), okBtn])
+          el("div", { class: "cm-dialog-btns" }, [el("button", { class: "btn btn-line btn-sm", type: "button", onclick: function () { finish(null); }, text: t("取消", "Cancel") }), okBtn])
         ])
       ]);
       dlg.querySelector("form").addEventListener("submit", function (e) {
@@ -224,7 +350,7 @@
       if (u) {
         slot.appendChild(el("a", { class: "cm-user", href: "/community/login.html", title: u.name }, [avatar(u), el("span", { text: u.name })]));
       } else if (location.pathname !== "/community/login.html") {
-        slot.appendChild(el("a", { class: "cm-user", href: loginUrl() }, [el("span", { text: "登录", style: { display: "inline" } })]));
+        slot.appendChild(el("a", { class: "cm-user", href: loginUrl() }, [el("span", { text: T("登录", "Sign in"), style: { display: "inline" } })]));
       }
     }, function () {});
   }
@@ -232,8 +358,10 @@
   window.HAC = {
     api: api, me: me, token: getToken, setToken: setToken, loginUrl: loginUrl, goLogin: goLogin, safeReturn: safeReturn,
     el: el, icon: icon, appBadge: appBadge, agentBadge: agentBadge, statusBadge: statusBadge, cover: cover, avatar: avatar,
-    fmtDate: fmtDate, fmtTime: fmtTime, fmtRel: fmtRel, fmtSize: fmtSize, fmtNum: fmtNum, APP: APP,
-    toast: toast, fail: fail, ask: ask, qs: qs, renderUserSlot: renderUserSlot
+    fmtDate: fmtDate, fmtTime: fmtTime, fmtRel: fmtRel, fmtSize: fmtSize, fmtNum: fmtNum, appName: appName,
+    toast: toast, fail: fail, ask: ask, qs: qs, renderUserSlot: renderUserSlot,
+    lang: lang, t: t, pick: pick, T: T, Tf: Tf, L: L, Lf: Lf, onLang: onLang, errText: errText, errNode: errNode
   };
-  document.addEventListener("DOMContentLoaded", renderUserSlot);
+  applyAttrs();
+  document.addEventListener("DOMContentLoaded", function () { applyAttrs(); renderUserSlot(); });
 })();

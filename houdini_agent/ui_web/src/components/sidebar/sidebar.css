@@ -130,3 +130,6 @@ body.is-col-resizing { cursor: col-resize; user-select: none; }
 .sb-tip { display: flex; flex-direction: column; gap: 2px; max-width: 280px; }
 .sb-tip-title { white-space: normal; overflow-wrap: anywhere; }
 .sb-tip-time { opacity: 0.75; }
+img.sb-avatar { object-fit: cover; background: var(--surface-2); }
+.sb-avatar.is-guest { background: var(--surface-2); color: var(--text-muted); border: 1px dashed var(--border); }
+.sb-avatar.is-guest svg { width: 15px; height: 15px; }

@@ -6,7 +6,9 @@ import { t, useLang, useSignal } from "../../hooks";
 import { rpc, useRpc } from "../dialogs/rpc";
 import { TextInput } from "../dialogs/kit";
 
-export interface CommunityUser { id?: number; name?: string; avatar?: string; github?: string; approved_posts?: number }
+export interface CommunityUser {
+  id?: number; name?: string; avatar?: string; github?: string; email?: string; approved_posts?: number; avatar_custom?: boolean;
+}
 export interface CommunityAccount {
   loggedIn: boolean; user: CommunityUser; site: string; myPostsUrl: string; github: boolean; githubWaiting: boolean;
 }
@@ -27,7 +29,17 @@ export function useCommunityAccount(): CommunityAccount {
   return data || EMPTY;
 }
 
-type Ev = { kind: string; ok?: boolean; error?: string; email?: string; user?: CommunityUser };
+type Ev = { kind: string; ok?: boolean; error?: string; email?: string; user?: CommunityUser; created?: boolean };
+
+/** 头像：图片加载失败（或没有）时显示昵称首字。 */
+export function CommunityAvatar({ user, className }: { user?: CommunityUser; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [user?.avatar]);
+  const glyph = (Array.from((user?.name || "?").trim())[0] || "?").toUpperCase();
+  return user?.avatar && !broken
+    ? <img className={className} src={user.avatar} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+    : <span className={className}>{glyph}</span>;
+}
 
 /** 社区操作结果事件（JSON 字符串 → 对象）。 */
 export function useCommunityEvent(fn: (ev: Ev) => void) {
@@ -114,7 +126,7 @@ export function CommunityLogin({ compact, account }: { compact?: boolean; accoun
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
             onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && verify()} />
           <Button size="sm" variant="primary" disabled={!!busy} onClick={verify}>
-            {busy === "verify" && <Spinner size={12} />}{t(L, "登录", "Sign in")}
+            {busy === "verify" && <Spinner size={12} />}{t(L, "登录 / 注册", "Sign in / sign up")}
           </Button>
         </div>
       )}
@@ -127,7 +139,7 @@ export function CommunityLogin({ compact, account }: { compact?: boolean; accoun
               <Button size="sm" variant="ghost" onClick={() => rpc("communityGithubCancel").catch(() => undefined)}>{t(L, "取消", "Cancel")}</Button>
             </>
           ) : (
-            <Button size="sm" variant="secondary" onClick={github}><Github size={13} />{t(L, "用 GitHub 登录", "Sign in with GitHub")}</Button>
+            <Button size="sm" variant="secondary" onClick={github}><Github size={13} />{t(L, "用 GitHub 登录 / 注册", "Continue with GitHub")}</Button>
           )}
         </div>
       )}

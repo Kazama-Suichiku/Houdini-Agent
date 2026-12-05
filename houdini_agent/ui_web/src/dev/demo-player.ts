@@ -5,6 +5,7 @@
 import { emitLocal } from "../bridge";
 import { useApp } from "../store";
 import { demoReset } from "./mock-shell";
+import { demoCommunityLogin } from "./mock-panels";
 import type { Row } from "../types";
 import chest1 from "./demo-assets/chest_1.jpg?url";
 import chest2 from "./demo-assets/chest_2.jpg?url";
@@ -266,6 +267,7 @@ export function installDemo(name: string) {
   if ((window as any).__demoReady) return;   // StrictMode 下 effect 会跑两次
   rows = [];
   demoReset(TITLES[name] || L("新对话", "New chat"), EN);
+  demoCommunityLogin(L("林墨", "Alex Lin"), "artist@example.com");
   useApp.setState({ rows: [] });
   setCtl({ running: false, statusPhase: "", promptSuggestion: "", pendingOps: 0, updateState: "", ctxText: "12.4k / 200.0k",
     activeInstanceLabel: "H21.0 · forest_scene_v2.hip", lang: EN ? "en" : "zh",

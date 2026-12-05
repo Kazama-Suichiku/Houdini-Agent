@@ -244,7 +244,7 @@ class ControllerCommunityMixin:
 
     @Slot(str, str)
     def communityEmailVerify(self, email, code):
-        self._community_bg(lambda: {"user": _client.email_verify(email, code)}, "login")
+        self._community_bg(lambda: _client.email_verify(email, code), "login")
 
     @Slot()
     def communityGithubLogin(self):
@@ -254,12 +254,12 @@ class ControllerCommunityMixin:
         self.communityAccountChanged.emit()
 
         def fn():
-            u = _client.github_wait(state, should_stop=lambda: getattr(self, "_community_gh_state", "") != state)
-            if u is None:
+            res = _client.github_wait(state, should_stop=lambda: getattr(self, "_community_gh_state", "") != state)
+            if res is None:
                 if getattr(self, "_community_gh_state", "") != state:
                     return {"kind": "github_cancelled"}
                 raise _client.CommunityError("GitHub 登录超时，请重试", "timeout")
-            return {"user": u}
+            return res
         self._community_bg(fn, "login")
 
     @Slot()
@@ -292,7 +292,8 @@ class ControllerCommunityMixin:
         if kind == "login" or (kind == "logout"):
             self._community_gh_state = ""
         if kind == "login" and d.get("ok"):
-            self.toast.emit(self.tr("已登录社区账号") + "：" + str((d.get("user") or {}).get("name") or ""))
+            who = str((d.get("user") or {}).get("name") or "")
+            self.toast.emit((self.tr("社区账号已创建") if d.get("created") else self.tr("已登录社区账号")) + "：" + who)
         elif kind == "login" and d.get("error"):
             self._community_gh_state = ""
         logged = _client.is_logged_in()

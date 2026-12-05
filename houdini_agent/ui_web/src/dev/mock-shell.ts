@@ -121,6 +121,18 @@ const HOU = [
   { ty: "", cat: "特效", t: "RBD 破碎", body: "把选中的几何体做 RBD 破碎，碎块 {{数量:50}} 个，从 {{高度:2米}} 落下。", note: "" },
   { ty: "", cat: "渲染", t: "Karma 三点布光", body: "给当前资产搭一套 Karma 三点布光并出一张预览。", note: "" },
 ];
+const MESHY_EN = [
+  { ty: "TEXT → 3D", cat: "Meshy", t: "Prop from text", body: "Use Meshy to make a {{object:weathered stone lantern}} in a {{style:realistic}} style and import it into /obj.", note: "" },
+  { ty: "IMAGE → 3D", cat: "Meshy", t: "Reference image to model", body: "Turn the attached reference image into a 3D model under {{faces:30k}} faces.", note: "Attach an image first" },
+  { ty: "CONCEPT", cat: "Meshy", t: "Concepts first, then model", body: "Draw {{count:3}} {{object:sci-fi supply crate}} concepts for me to pick from, then make the model.", note: "" },
+];
+const HOU_EN = [
+  { ty: "", cat: "Modeling", t: "Procedural stairs", body: "Build a procedural staircase, {{steps:12}} steps, {{height:3m}} tall.", note: "" },
+  { ty: "", cat: "Layout", t: "Scatter on ground", body: "Scatter {{count:200}} {{object:rocks}} on the ground, randomize rotation and scale.", note: "" },
+  { ty: "", cat: "Terrain", t: "Eroded mountains", body: "Make a {{size:2km}} mountain terrain with hydraulic erosion.", note: "" },
+  { ty: "", cat: "FX", t: "RBD fracture", body: "Fracture the selected geometry into {{count:50}} RBD pieces and drop them from {{height:2m}}.", note: "" },
+  { ty: "", cat: "Render", t: "Karma three-point light", body: "Set up a Karma three-point light rig for this asset and render a preview.", note: "" },
+];
 const plain = (b: string) => b.replace(/\{\{([^:}]+):?([^}]*)\}\}/g, (_m, n, d) => d || n);
 
 const NODES = ["/obj/terrain", "/obj/terrain/heightfield1", "/obj/terrain/hf_noise1", "/obj/terrain/hf_erode1",
@@ -288,8 +300,8 @@ const handlers: Record<string, (args: any[]) => any> = {
   },
   dismissSuggestion: () => setCtl({ promptSuggestion: "" }),
   nodePaths: () => NODES,
-  starterMeshy: () => JSON.stringify(MESHY),
-  starterHou: () => JSON.stringify(HOU),
+  starterMeshy: () => JSON.stringify(en ? MESHY_EN : MESHY),
+  starterHou: () => JSON.stringify(en ? HOU_EN : HOU),
   insertStarter: ([b]) => sig("prefillComposer", plain(String(b))),
   subscriptionStatus: () => ({ kind: "claude", title: "Claude 订阅", installed: true, accounts: [{ email: "artist@example.com", plan: "Max", file: "x" }] }),
   commandPaletteItems: ([q]) => {

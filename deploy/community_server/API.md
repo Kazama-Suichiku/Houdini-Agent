@@ -42,20 +42,30 @@ X-Content-Type-Options: nosniff
 - 登录成功得到 `token`（随机 32 字节 urlsafe）。请求带 `Authorization: Bearer <token>`。服务器只存 token 的 sha256。
   token 30 天有效，每次使用顺延。
 - 网页登录后把 token 存 `localStorage["ha_community_token"]`。App 存在用户数据目录的配置里。
-- 用户：`{id, name, avatar, github, created_at, is_admin, banned, approved_posts}`。`name` 默认取邮箱 @ 前部分或 GitHub 登录名，可改。
+- 没有单独的注册：第一次用某个邮箱或 GitHub 登录就建好账号，登录接口返回 `created: true`，页面据此显示"账号已创建"并引导改昵称。
+- 用户：`{id, name, avatar, github, created_at, is_admin, banned, approved_posts}`；本人（`/me`、登录返回）另有 `email`、`avatar_custom`。`name` 默认取邮箱 @ 前部分或 GitHub 登录名，可改。
+- 头像存在本站：`avatar` 是 `/api/community/avatars/<uid>?v=<内容哈希>`（相对地址，App 里补上站点地址），没有头像时为空串（显示昵称首字）。
+  用 GitHub 登录 / 绑定 GitHub 时，没自己传过头像就拷一份 GitHub 头像（GitHub 的头像地址在国内经常打不开）；自己传的头像优先。
 
 ### 接口
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/community/auth/email/start` | `{email}` → 发 6 位验证码（10 分钟有效，同邮箱 60 秒内只发一次，每 IP 每小时 10 次）。`{ok:true}` |
-| POST | `/api/community/auth/email/verify` | `{email, code}` → `{token, user}`；错 5 次作废该码 |
+| POST | `/api/community/auth/email/verify` | `{email, code}` → `{token, user, created}`；错 5 次作废该码；没有账号就新建（`created: true`） |
 | GET | `/api/community/auth/github/start?state=<s>&return=<url>` | 302 到 GitHub 授权。`state` 由调用方生成（App 用来轮询）；`return` 只允许本站 `/community/` 下的地址，登录后带 `#token=` 跳回 |
-| GET | `/api/community/auth/github/callback` | GitHub 回调：建 / 合并账号；网页流程跳回 `return#token=...`，App 流程（没有 return）显示"登录成功，可以回到 Houdini Agent 了" |
-| GET | `/api/community/auth/poll?state=<s>` | App 轮询 GitHub 登录结果：`{pending:true}` 或 `{token, user}`（取一次后作废；10 分钟过期） |
+| GET | `/api/community/auth/github/callback` | GitHub 回调：建 / 合并账号；网页流程跳回 `return#token=...`（新账号再带 `&created=1`），App 流程（没有 return）显示"登录成功，可以回到 Houdini Agent 了"。绑定流程跳回 `return#linked=github`；该 GitHub 已属于别的账号时 `#error=github_taken` |
+| GET | `/api/community/auth/poll?state=<s>` | App 轮询 GitHub 登录结果：`{pending:true}` 或 `{token, user, created}`（取一次后作废；10 分钟过期） |
+| POST | `/api/community/auth/github/link` | 已登录用户绑定 GitHub：`{return?}` → `{url}`（一次性地址 `/api/community/auth/github/go?state=…`，打开后去 GitHub 授权；登录 token 不进地址栏） |
 | GET | `/api/community/me` | 当前用户（直接返回用户对象，含 `email`） |
 | POST | `/api/community/me` | `{name}` 改昵称（2–32 字符） |
 | POST | `/api/community/auth/logout` | 作废当前 token |
+| POST | `/api/community/auth/logout_all` | 作废这个账号的所有 token（退出所有设备） |
+| POST | `/api/community/me/avatar` | 上传头像：multipart 字段 `file`，PNG / JPG / GIF / WebP，≤ 1 MB → 用户对象 |
+| DELETE | `/api/community/me/avatar` | 去掉自己传的头像（绑定了 GitHub 就换回 GitHub 头像）→ 用户对象 |
+| POST | `/api/community/me/unlink_github` | 解绑 GitHub（账号没有邮箱时拒绝，否则就登录不了了）→ 用户对象 |
+| POST | `/api/community/me/delete` | 注销账号：`{confirm: 当前昵称}`。作品下架并删除文件、评论显示"已删除"、点赞 / 反馈 / 举报 / 登录清空，邮箱和 GitHub 解除关联（以后同一邮箱登录是新账号）|
+| GET | `/api/community/avatars/<uid>` | 头像图片（长缓存，地址带内容哈希） |
 
 邮件：环境变量 `HA_SMTP_HOST / HA_SMTP_PORT / HA_SMTP_USER / HA_SMTP_PASS / HA_SMTP_FROM`（SSL 465 或 STARTTLS 587）。
 没配置 SMTP 时验证码写进服务日志（开发 / 测试用），接口照常返回 `{ok:true, dev:true}`。
@@ -157,4 +167,5 @@ files/*                  可选：可下载的工程文件（.hip/.hiplc/.hda/.o
 ## 错误
 
 非 2xx 返回 `{"error": "<code>", "message": "<给用户看的中文说明>"}`。常用 code：`unauthorized`、`forbidden`、`banned`、
-`not_found`、`invalid`、`too_large`、`rate_limited`、`github_not_configured`。
+`not_found`、`invalid`、`too_large`、`rate_limited`、`github_not_configured`、`mail_failed`。GitHub 回调跳回页面时用 `#error=<code>`：
+`denied`、`github_failed`、`github_taken`、`account_deleted`。
