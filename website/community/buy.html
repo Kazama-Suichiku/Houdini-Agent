@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
 <link rel="stylesheet" href="/community/community.css?v=a9651b2902">
-<link rel="stylesheet" href="/community/account.css?v=78f60b6993">
+<link rel="stylesheet" href="/community/account.css?v=a1ca16d5b7">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -79,6 +79,13 @@
   function titleOf(o) { var p = (shop.products || []).filter(function (x) { return x.sku === o.sku; })[0]; return { zh: p && p.title.zh || o.title || o.sku, en: p && p.title.en || o.title || o.sku }; }
   function noExpiryMember() { var x = q(); return !!(x && x.plan === "member" && !x.plan_until && !x.unlimited); }
   function isOpen() { return (shop.providers || []).length > 0 && (shop.currencies || []).length > 0; }
+  // 可选币种：开放时用 /shop 的 currencies；未开放时用商品标价里有的币种（只展示价格）
+  function currencies() {
+    if (isOpen()) return shop.currencies || [];
+    var cs = [];
+    (shop.products || []).forEach(function (p) { Object.keys(p.prices || {}).forEach(function (c) { if (cs.indexOf(c) < 0) cs.push(c); }); });
+    return cs.sort();
+  }
   function okProvs() { return (shop.providers || []).filter(function (x) { return (x.currencies || []).indexOf(cur) >= 0; }); }
   function seg(items, on, label, pickFn) {
     return el("div", { class: "ac-seg", role: "group", "aria-label": label }, items.map(function (it) {
@@ -161,10 +168,10 @@
     if (!ms.length) return;
     if (!ms.some(function (p) { return p.sku === plan; })) plan = ms[ms.length - 1].sku;   // 默认选最长的（按年）
     var p = ms.filter(function (x) { return x.sku === plan; })[0], lab = memberLabel(p), open = isOpen();
-    var amt = open && p.prices ? p.prices[cur] : undefined;
+    var amt = p.prices ? p.prices[cur] : undefined;
     // 按年比按月省多少（两种都有当前币种价格时才算）
     var short = ms[0], long = ms[ms.length - 1], save = 0, perMonth = 0;
-    if (open && ms.length > 1 && short.prices && long.prices && short.prices[cur] && long.prices[cur]) {
+    if (ms.length > 1 && short.prices && long.prices && short.prices[cur] && long.prices[cur]) {
       var sd = short.grant.member_days, ld = long.grant.member_days;
       var full = short.prices[cur] / sd * ld;
       save = Math.round((1 - long.prices[cur] / full) * 100);
@@ -174,8 +181,8 @@
     var x = q(), renewing = x && x.plan === "member" && x.plan_until && !x.unlimited;
     var sub, cta, hint = null;
     if (!open) {
-      sub = el("div", { class: "ac-price-sub", text: H.T("在线购买还没开放，开放后可以在这里购买。", "Purchases aren't open yet. You'll be able to buy here once they are.") });
-      cta = el("button", { class: "btn btn-dark", type: "button", disabled: true, text: H.T("暂未开放", "Not available yet") });
+      sub = el("div", { class: "ac-price-sub", text: H.T("在线购买即将开放，价格以开放时为准。", "Online purchases open soon. Prices are final once they open.") });
+      cta = el("button", { class: "btn btn-dark", type: "button", disabled: true, text: H.T("即将开放", "Opening soon") });
     } else if (amt === undefined || !prov) {
       sub = el("div", { class: "ac-price-sub", text: H.T("暂不支持用这个币种购买。", "Not available in this currency.") });
       cta = el("button", { class: "btn btn-dark", type: "button", disabled: true, text: lab.buy });
@@ -198,7 +205,7 @@
       el("h2", { text: H.T("会员", "Membership") }),
       el("p", { text: H.T("更大的作品空间和每月下载额度，适合经常发布和下载工程文件的人。", "More post storage and a bigger monthly download allowance, for people who publish and download project files often.") }),
       ms.length > 1 ? seg(segItems, plan, H.T("会员时长", "Billing period"), function (v) { plan = v; }) : null,
-      el("div", { class: "ac-price" }, open && amt !== undefined ? [el("b", { text: price(amt, cur) }), el("span", { text: lab.per })] : [el("b", { text: "—" })]),
+      el("div", { class: "ac-price" }, amt !== undefined ? [el("b", { text: price(amt, cur) }), el("span", { text: lab.per })] : [el("b", { text: "—" })]),
       sub, cta,
       hint ? el("p", { class: "ac-hint", text: hint }) : null,
       open && ps.length === 1 ? el("p", { class: "ac-hint", style: { display: "flex", gap: "6px", "align-items": "center" } }, [el("span", { style: { width: "14px", height: "14px", display: "inline-flex" } }, [H.icon("lock")]),
@@ -244,8 +251,8 @@
     if (!as.length) return;
     var open = isOpen(), list = el("div", { class: "ac-addons" });
     as.forEach(function (p) {
-      var tx = addonText(p), amt = open && p.prices ? p.prices[cur] : undefined, tail;
-      if (!open) tail = [el("div", { class: "ac-amt", text: "—" }), el("span", { class: "ac-na", text: H.T("暂未开放", "Not available yet") })];
+      var tx = addonText(p), amt = p.prices ? p.prices[cur] : undefined, tail;
+      if (!open) tail = [el("div", { class: "ac-amt", text: amt !== undefined ? price(amt, cur) : "—" }), el("span", { class: "ac-na", text: H.T("即将开放", "Opening soon") })];
       else if (amt === undefined || !prov) tail = [el("div", { class: "ac-amt", text: "—" }), el("span", { class: "ac-na", text: H.T("这个币种暂不支持", "Not in this currency") })];
       else {
         var b = el("button", { class: "btn btn-line btn-sm", type: "button", text: user ? H.T("购买", "Buy") : H.T("登录后购买", "Sign in to buy") });
@@ -265,8 +272,8 @@
 
   function paintCur() {
     curBox.textContent = "";
-    if (!isOpen()) return;
-    var cs = shop.currencies || [];
+    var cs = currencies();
+    if (!cs.length) return;
     if (cs.indexOf(cur) < 0) cur = H.lang() === "en" && cs.indexOf("USD") >= 0 ? "USD" : cs.indexOf("CNY") >= 0 ? "CNY" : cs[0];
     var ps = okProvs();
     if (!ps.some(function (x) { return x.id === prov; })) prov = ps.length ? ps[0].id : "";

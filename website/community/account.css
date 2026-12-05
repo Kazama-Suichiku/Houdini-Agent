@@ -2,6 +2,7 @@
    只用 site.css 的变量，深色模式随 html[data-theme] 切换。 */
 
 .ac{max-width:1080px;margin:0 auto}
+.ac .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 .ac-num{font-family:var(--serif);font-variant-numeric:lining-nums tabular-nums;font-weight:400;letter-spacing:-.01em}
 .ac-muted{color:var(--mute)}
 .ac-card{border:1px solid var(--line);border-radius:22px;background:var(--card);box-shadow:var(--shadow)}
