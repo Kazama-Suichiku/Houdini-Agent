@@ -281,6 +281,7 @@ print(bp_describe(bp, 'ResetPose')[:300])
 - Component templates from `bp_add_component` are class defaults: placed instances that overrode a value keep it.
 - `call_method` runs the graph in the editor world (no Play); events that need gameplay (overlaps, input, Tick)
   only run in PIE / game.
-- Not possible (even with the helper): Animation Blueprint anim graphs / state machines, Widget Blueprint designer
-  layout and timelines. Macros (ForEachLoop, DoOnce, Gate …) are placed with `ue_blueprint_edit` op `macro`.
+- Animation Blueprint AnimGraphs (state machines, states, transitions, anim nodes) are built with the helper's
+  `HoudiniAgentAnimGraphLibrary` — see **ue-animation** recipe 5b.
+- Not possible (even with the helper): Widget Blueprint designer layout and timelines. Macros (ForEachLoop, DoOnce, Gate …) are placed with `ue_blueprint_edit` op `macro`.
   Delete nodes with `remove_node`; `BEL.remove_unused_nodes(bp)` cleans orphans.
