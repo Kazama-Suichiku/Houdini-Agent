@@ -639,7 +639,7 @@ function PendingBar({ lang }: { lang: Lang }) {
   if (n <= 0) return null;
   return (
     <div className="cp-pending">
-      <span>{n} {t(lang, "个场景操作待确认", "scene operations pending")}</span>
+      <span>{n} {t(lang, "个场景操作待确认", n === 1 ? "scene operation pending" : "scene operations pending")}</span>
       <Button size="sm" variant="ghost" onClick={() => act("undoAll")}>{t(lang, "全部撤销", "Undo all")}</Button>
       <Button size="sm" variant="secondary" onClick={() => act("keepAll")}>{t(lang, "全部保留", "Keep all")}</Button>
     </div>

@@ -144,7 +144,7 @@ function PendingOps({ lang }: { lang: Lang }) {
       </Tooltip>
       <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} placement="bottom-end" className="ch-ops-pop">
         <div className="ch-ops-body">
-          <div className="ch-ops-title">{n} {t(lang, "个场景操作待确认", "scene operations pending")}</div>
+          <div className="ch-ops-title">{n} {t(lang, "个场景操作待确认", n === 1 ? "scene operation pending" : "scene operations pending")}</div>
           <div className="ch-ops-hint">
             {t(lang, "保留会写入撤销历史之外；撤销会回滚 Agent 在 Houdini 里做的这些修改。",
               "Keep accepts the changes; Undo rolls back what the agent did in Houdini.")}

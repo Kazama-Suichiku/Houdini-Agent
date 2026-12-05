@@ -30,8 +30,17 @@ let queued: { id: string; text: string }[] = [
 let steers: { id: string; text: string }[] = [{ id: "s1", text: "相机再往东南挪一点" }];
 const mid = () => Math.random().toString(36).slice(2, 10);
 
+let en = false;   // 英文版宣传视频（demoReset(..., true)）
+
 function rel(ts: number) {
   const d = Math.max(0, now() - ts);
+  if (en) {
+    if (d < 60) return "just now";
+    if (d < H) return `${Math.floor(d / 60)}m ago`;
+    if (d < D) return `${Math.floor(d / H)}h ago`;
+    if (d < 7 * D) return `${Math.floor(d / D)}d ago`;
+    return `${Math.floor(d / (7 * D))}w ago`;
+  }
   if (d < 60) return "刚刚";
   if (d < H) return `${Math.floor(d / 60)} 分钟前`;
   if (d < D) return `${Math.floor(d / H)} 小时前`;
@@ -312,7 +321,14 @@ const handlers: Record<string, (args: any[]) => any> = {
 };
 
 /** 宣传视频演示（dev/demo-player.ts）：清掉排队 / 引导消息，新开一个会话放在最前 */
-export function demoReset(title: string) {
+const EN_TITLES: Record<string, string> = {
+  a1: "Mountain terrain with erosion", b2: "Karma render settings", c3: "Pine scatter density",
+  c4: "Pine scatter density (fork)", d5: "RBD fracture + constraints", e6: "Export USD assets to Solaris",
+};
+
+export function demoReset(title: string, english = false) {
+  en = english;
+  if (en) sessions.forEach((s) => { if (EN_TITLES[s.id]) s.title = EN_TITLES[s.id]; });
   queued = [];
   steers = [];
   runs.forEach((h) => clearTimeout(h));

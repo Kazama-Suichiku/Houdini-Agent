@@ -13,6 +13,9 @@ import chest3d from "./demo-assets/chest_3d.jpg?url";
 import vpAll from "./demo-assets/vp_all.jpg?url";
 import vpTerrain from "./demo-assets/vp_terrain.jpg?url";
 
+/** ?lang=en 录英文版：界面语言、对话内容、会话标题都换成英文 */
+const EN = new URLSearchParams(location.search).get("lang") === "en";
+const L = (zh: string, en: string) => (EN ? en : zh);
 const abs = (u: string) => new URL(u, location.origin).href;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
@@ -66,7 +69,7 @@ async function stream(r: ReturnType<typeof ai>, md: string, cps = 90) {
 async function tool(r: ReturnType<typeof ai>, ex: any, name: string, arg: string, ms: number, detail = "ok", state = "ok") {
   const t = { state: "run", name, arg, time: "", detail: "", t0: now() };
   ex.tools.push(t);
-  ex.label = `正在运行 ${ex.tools.length} 个工具…`;
+  ex.label = L(`正在运行 ${ex.tools.length} 个工具…`, `Running ${ex.tools.length} tools…`);
   r.upd();
   await sleep(ms);
   Object.assign(t, { state, time: (ms / 1000).toFixed(1) + "s", detail });
@@ -90,13 +93,13 @@ function end() { setCtl({ running: false, statusPhase: "" }); }
 /* ---------------- 演示 1：从零搭一个森林场景（forest_scene_v2.hip 就是 Houdini Agent 搭出来的） ---------------- */
 // 节点名、阶段内部的连线、check_errors 的数字都取自这个工程的真实结构；对话和时长是压缩过的示意。
 const STAGES = [
-  { todo: "S1 地形与河网", path: "S1_TERRAIN", hda: "forest::stage_terrain",
+  { todo: L("S1 地形与河网", "S1 Terrain and rivers"), path: "S1_TERRAIN", hda: "forest::stage_terrain",
     nodes: ["WORLD_EMPTY", "river_network", "terrain_hf", "water_carve", "WORLD_OUT"] },
-  { todo: "S2 选址、道路与土地利用", path: "S2_PLAN", hda: "forest::stage_plan",
+  { todo: L("S2 选址、道路与土地利用", "S2 Sites, roads and land use"), path: "S2_PLAN", hda: "forest::stage_plan",
     nodes: ["settlement_sites", "road_network", "settlement_layout", "human_imprint", "land_use", "WORLD_OUT"] },
-  { todo: "S3 群落、水系与着色", path: "S3_ECOLOGY", hda: "forest::stage_ecology",
+  { todo: L("S3 群落、水系与着色", "S3 Biomes, water and shading"), path: "S3_ECOLOGY", hda: "forest::stage_ecology",
     nodes: ["biomes", "water_system", "terrain_shade", "WORLD_OUT"] },
-  { todo: "S4 电线、建筑、桥与植被", path: "S4_PLACEMENT", hda: "forest::stage_placement",
+  { todo: L("S4 电线、建筑、桥与植被", "S4 Power lines, buildings, bridges and trees"), path: "S4_PLACEMENT", hda: "forest::stage_placement",
     nodes: ["power_lines", "streetlights", "settlement_build", "buildings", "bridges", "ecosystem", "MERGE_INSTANCE_LAYERS",
             "COLLIDE_FOOTPRINT", "COLLIDE_RESOLVE", "COLLIDE_APPLY", "COLLIDE_CLEAN", "COLLIDE_PUT", "WORLD_OUT"] },
 ];
@@ -107,39 +110,48 @@ async function build(text: string) {
   await sleep(700);
   const r = ai();
   const ex = r.add({ kind: "exec", label: "", tools: [], shells: [] });
-  await think(r, ex, "拆成四个阶段串成流水线，每段读上一段的 WORLD 再写回；每段做成 HDA 方便复用，最后按图层拆输出", 1400);
-  await tool(r, ex, "run_skill", "terrain-heightfield", 500, "已加载 Skill：地形与高度场");
+  await think(r, ex, L("拆成四个阶段串成流水线，每段读上一段的 WORLD 再写回；每段做成 HDA 方便复用，最后按图层拆输出", "Split it into four stages in one pipeline, each reading the previous WORLD and writing it back; make every stage an HDA so it can be reused, then split the output by layer"), 1400);
+  await tool(r, ex, "run_skill", "terrain-heightfield", 500, L("已加载 Skill：地形与高度场", "Loaded skill: Terrain and heightfields"));
   const items = [...STAGES.map((st, i) => ({ id: String(i + 1), text: st.todo, status: "pending" })),
-    { id: "5", text: "拆成图层输出，检查并截图", status: "pending" }];
-  await tool(r, ex, "add_todo", "5 项", 300, "已添加 5 项待办");
+    { id: "5", text: L("拆成图层输出，检查并截图", "Split outputs by layer, check and capture"), status: "pending" }];
+  await tool(r, ex, "add_todo", L("5 项", "5 items"), 300, L("已添加 5 项待办", "Added 5 to-dos"));
   const todo = r.add({ kind: "todo", items });
   for (let i = 0; i < STAGES.length; i++) {
     const st = STAGES[i];
     items[i].status = "in_progress"; r.upd();
     const at = "/obj/forest_scene/" + st.path;
-    await tool(r, ex, "create_nodes_batch", `${at} · ${st.nodes.length} 个节点`, 900, "已创建：" + st.nodes.join("、"));
-    if (i === 0) await tool(r, ex, "create_node", "/obj/forest_scene/TERRAIN_CACHE · filecache", 400, "已创建 /obj/forest_scene/TERRAIN_CACHE");
-    await tool(r, ex, "save_as_hda", `${at} → ${st.hda}`, 600, `已保存为数字资产 ${st.hda}`);
+    await tool(r, ex, "create_nodes_batch", L(`${at} · ${st.nodes.length} 个节点`, `${at} · ${st.nodes.length} nodes`), 900, L("已创建：", "Created: ") + st.nodes.join(L("、", ", ")));
+    if (i === 0) await tool(r, ex, "create_node", "/obj/forest_scene/TERRAIN_CACHE · filecache", 400, L("已创建 ", "Created ") + "/obj/forest_scene/TERRAIN_CACHE");
+    await tool(r, ex, "save_as_hda", `${at} → ${st.hda}`, 600, L(`已保存为数字资产 ${st.hda}`, `Saved as digital asset ${st.hda}`));
     items[i].status = "done";
-    await tool(r, ex, "update_todo", String(i + 1), 200, "已完成：" + st.todo);
+    await tool(r, ex, "update_todo", String(i + 1), 200, L("已完成：", "Done: ") + st.todo);
   }
   items[4].status = "in_progress"; r.upd();
   await tool(r, ex, "create_nodes_batch", "/obj/forest_scene · WORLD、GET_* ×5、OUT_* ×6、PREVIEW_ALL", 900,
-    "已创建 WORLD → GET_TERRAIN / GET_WATER / GET_WATERFALLS / GET_BRIDGES / GET_POWER_WIRES → OUT_* → PREVIEW_ALL");
-  await tool(r, ex, "set_display_flag", "/obj/forest_scene/PREVIEW_ALL", 400, "显示标记：PREVIEW_ALL");
-  await tool(r, ex, "check_errors", "/obj/forest_scene", 1300, "检查了 1244 个节点：0 个错误，12 个警告（merge 输入属性不一致）");
-  await tool(r, ex, "verify_and_summarize", "/obj/forest_scene", 900, "6 个输出图层都有几何体，流水线连接完整");
-  await tool(r, ex, "layout_nodes", "/obj/forest_scene", 300, "已整理 30 个节点的布局");
-  await tool(r, ex, "capture_viewport", "Persp · 1600×1055", 1400, "已截图");
+    L("已创建 ", "Created ") + "WORLD → GET_TERRAIN / GET_WATER / GET_WATERFALLS / GET_BRIDGES / GET_POWER_WIRES → OUT_* → PREVIEW_ALL");
+  await tool(r, ex, "set_display_flag", "/obj/forest_scene/PREVIEW_ALL", 400, L("显示标记：", "Display flag: ") + "PREVIEW_ALL");
+  await tool(r, ex, "check_errors", "/obj/forest_scene", 1300, L("检查了 1244 个节点：0 个错误，12 个警告（merge 输入属性不一致）", "Checked 1244 nodes: 0 errors, 12 warnings (mismatched merge input attributes)"));
+  await tool(r, ex, "verify_and_summarize", "/obj/forest_scene", 900, L("6 个输出图层都有几何体，流水线连接完整", "All 6 output layers have geometry and the pipeline is fully connected"));
+  await tool(r, ex, "layout_nodes", "/obj/forest_scene", 300, L("已整理 30 个节点的布局", "Laid out 30 nodes"));
+  await tool(r, ex, "capture_viewport", "Persp · 1600×1055", 1400, L("已截图", "Captured"));
   items[4].status = "done";
-  ex.label = `已运行 ${ex.tools.length - 1} 个工具`;
+  ex.label = L(`已运行 ${ex.tools.length - 1} 个工具`, `Ran ${ex.tools.length - 1} tools`);
   r.upd();
   void todo;
-  r.add({ kind: "nodeop", opId: "b1", badge: "+30", text: "创建了 30 个节点和 4 个数字资产", paths: "/obj/forest_scene" });
+  r.add({ kind: "nodeop", opId: "b1", badge: "+30", text: L("创建了 30 个节点和 4 个数字资产", "Created 30 nodes and 4 digital assets"), paths: "/obj/forest_scene" });
   await sleep(400);
   r.add({ kind: "image", src: abs(vpAll) });
   await sleep(900);
-  await stream(r, [
+  await stream(r, (EN ? [
+    "The scene is ready. `/obj/forest_scene` is a four-stage pipeline:", "",
+    "| Stage | What it does |", "|---|---|",
+    "| `S1_TERRAIN` | river_network → terrain_hf → water_carve, cached to `TERRAIN_CACHE` |",
+    "| `S2_PLAN` | sites → roads → village layout → human imprint → land use |",
+    "| `S3_ECOLOGY` | biomes → water (lake, waterfalls) → terrain shading |",
+    "| `S4_PLACEMENT` | power lines → streetlights → village → buildings → bridges → trees, then one collision pass |", "",
+    "After `WORLD` the output is split into `OUT_TERRAIN`, `OUT_WATER`, `OUT_WATERFALLS`, `OUT_BRIDGES`, `OUT_POWER_WIRES` and `OUT_INSTANCES`; the display flag is on `PREVIEW_ALL`, which merges them.",
+    "To look at one layer on its own, move the display flag to that `OUT_*` node.",
+  ] : [
     "场景搭好了，`/obj/forest_scene` 是一条四段流水线：", "",
     "| 阶段 | 做什么 |", "|---|---|",
     "| `S1_TERRAIN` | river_network → terrain_hf → water_carve，结果缓存到 `TERRAIN_CACHE` |",
@@ -148,7 +160,7 @@ async function build(text: string) {
     "| `S4_PLACEMENT` | 电线 → 路灯 → 村落 → 建筑 → 桥 → 植被，最后统一碰撞避让 |", "",
     "`WORLD` 之后按图层拆成 `OUT_TERRAIN`、`OUT_WATER`、`OUT_WATERFALLS`、`OUT_BRIDGES`、`OUT_POWER_WIRES`、`OUT_INSTANCES`，显示标记在合并它们的 `PREVIEW_ALL` 上。",
     "想单独看哪一层，把显示标记切到对应的 `OUT_*` 就行。",
-  ].join("\n"));
+  ]).join("\n"));
   r.finish(ex.tools.length - 1, 48200);
   setCtl({ pendingOps: 1 });
   end();
@@ -161,37 +173,37 @@ async function meshy(text: string) {
   await sleep(700);
   const r = ai();
   const ex = r.add({ kind: "exec", label: "", tools: [], shells: [] });
-  await think(r, ex, "先出 3 张概念图让用户挑，选定后再转 3D；Meshy 工具不常驻，先用 tool_search 载入", 1200);
-  await tool(r, ex, "run_skill", "meshy-3d-workflow", 500, "已加载 Skill：Meshy 3D 资产");
-  await tool(r, ex, "tool_search", "meshy", 500, "已载入：meshy_text_to_image、meshy_image_to_3d、meshy_task_status …");
-  ex.label = "已运行 2 个工具";
+  await think(r, ex, L("先出 3 张概念图让用户挑，选定后再转 3D；Meshy 工具不常驻，先用 tool_search 载入", "Make 3 concepts for the user to pick from, then turn the chosen one into 3D; Meshy tools are deferred, so load them with tool_search first"), 1200);
+  await tool(r, ex, "run_skill", "meshy-3d-workflow", 500, L("已加载 Skill：Meshy 3D 资产", "Loaded skill: Meshy 3D assets"));
+  await tool(r, ex, "tool_search", "meshy", 500, L("已载入：", "Loaded: ") + "meshy_text_to_image、meshy_image_to_3d、meshy_task_status …");
+  ex.label = L("已运行 2 个工具", "Ran 2 tools");
   r.upd();
-  const img = r.add({ kind: "meshy", op: "img1", tool: "meshy_text_to_image", stage: "生成图片", progress: 0, status: "IN_PROGRESS", done: false, ok: true, count: 3, images: [] as any[] });
+  const img = r.add({ kind: "meshy", op: "img1", tool: "meshy_text_to_image", stage: L("生成图片", "Generating images"), progress: 0, status: "IN_PROGRESS", done: false, ok: true, count: 3, images: [] as any[] });
   for (const [i, src] of [chest1, chest2, chest3].entries()) {
     await sleep(1300);
-    img.images.push({ index: i, path: abs(src), prompt: "奇幻宝箱 " + (i + 1) });
+    img.images.push({ index: i, path: abs(src), prompt: L("奇幻宝箱 ", "Fantasy chest ") + (i + 1) });
     r.upd();
   }
-  Object.assign(img, { done: true, status: "SUCCEEDED", summary: "已生成 3 张概念图" });
+  Object.assign(img, { done: true, status: "SUCCEEDED", summary: L("已生成 3 张概念图", "Generated 3 concepts") });
   r.upd();
-  await stream(r, "三张概念图在上面。你想用哪一张做 3D？", 70);
+  await stream(r, L("三张概念图在上面。你想用哪一张做 3D？", "Here are three concepts. Which one should I turn into 3D?"), 70);
   r.finish(2, 5200);
   end();
   user(await reply());
   begin();
   await sleep(600);
   const r2 = ai();
-  const m = r2.add({ kind: "meshy", op: "op-3d", tool: "meshy_image_to_3d", stage: "排队中", progress: 0, status: "PENDING", done: false, ok: true, backgroundable: true, thumb: "" });
-  for (const [p, st] of [[8, "生成网格"], [27, "生成网格"], [46, "生成网格"], [63, "纹理烘焙"], [81, "纹理烘焙"], [94, "下载模型"]] as [number, string][]) {
+  const m = r2.add({ kind: "meshy", op: "op-3d", tool: "meshy_image_to_3d", stage: L("排队中", "Queued"), progress: 0, status: "PENDING", done: false, ok: true, backgroundable: true, thumb: "" });
+  for (const [p, st] of [[8, L("生成网格", "Generating mesh")], [27, L("生成网格", "Generating mesh")], [46, L("生成网格", "Generating mesh")], [63, L("纹理烘焙", "Baking textures")], [81, L("纹理烘焙", "Baking textures")], [94, L("下载模型", "Downloading model")]] as [number, string][]) {
     await sleep(800);
     Object.assign(m, { progress: p, stage: st, status: "IN_PROGRESS" });
     r2.upd();
   }
   await sleep(700);
-  Object.assign(m, { progress: 100, stage: "完成", status: "SUCCEEDED", done: true, thumb: abs(chest3d), summary: "已生成带 PBR 贴图的模型，导入到 /obj/treasure_chest" });
+  Object.assign(m, { progress: 100, stage: L("完成", "Done"), status: "SUCCEEDED", done: true, thumb: abs(chest3d), summary: L("已生成带 PBR 贴图的模型，导入到 /obj/treasure_chest", "Generated a model with PBR textures and imported it to /obj/treasure_chest") });
   r2.upd();
-  r2.add({ kind: "nodeop", opId: "m1", badge: "+3", text: "创建了 3 个节点", paths: "/obj/treasure_chest · file1 · matnet" });
-  await stream(r2, "模型已经导入 `/obj/treasure_chest`，贴图和材质都接好了。也可以在 **Meshy 资产库**里随时再导出 FBX / GLB。", 80);
+  r2.add({ kind: "nodeop", opId: "m1", badge: "+3", text: L("创建了 3 个节点", "Created 3 nodes"), paths: "/obj/treasure_chest · file1 · matnet" });
+  await stream(r2, L("模型已经导入 `/obj/treasure_chest`，贴图和材质都接好了。也可以在 **Meshy 资产库**里随时再导出 FBX / GLB。", "The model is in `/obj/treasure_chest` with its textures and material hooked up. You can export it as FBX / GLB from the **Meshy library** any time."), 80);
   r2.finish(3, 4100);
   end();
 }
@@ -202,15 +214,15 @@ async function plan(text: string) {
   setCtl({ running: true, statusPhase: "planning", promptSuggestion: "" });
   await sleep(1800);
   const steps = [
-    { id: "s1", label: "列出输出图层", title: "列出输出图层", state: "pending", risk: "low", detail: "读 /obj/forest_scene，找出 WORLD 之后的 OUT_* 节点", tools: ["get_network_structure"], depends_on: [] },
-    { id: "s2", label: "逐层切显示标记并截图", title: "逐层切显示标记并截图", state: "pending", risk: "low", detail: "OUT_TERRAIN、OUT_WATER、OUT_WATERFALLS、OUT_BRIDGES、OUT_POWER_WIRES、OUT_INSTANCES", tools: ["set_display_flag", "capture_viewport"], depends_on: ["s1"] },
-    { id: "s3", label: "检查 cook 错误", title: "检查 cook 错误", state: "pending", risk: "low", detail: "整个 /obj/forest_scene 跑一遍 check_errors", tools: ["check_errors"], depends_on: ["s1"] },
-    { id: "s4", label: "显示标记回到 PREVIEW_ALL", title: "显示标记回到 PREVIEW_ALL", state: "pending", risk: "low", detail: "恢复成完整场景", tools: ["set_display_flag"], depends_on: ["s2", "s3"] },
+    { id: "s1", label: L("列出输出图层", "List the output layers"), title: L("列出输出图层", "List the output layers"), state: "pending", risk: "low", detail: L("读 /obj/forest_scene，找出 WORLD 之后的 OUT_* 节点", "Read /obj/forest_scene and find the OUT_* nodes after WORLD"), tools: ["get_network_structure"], depends_on: [] },
+    { id: "s2", label: L("逐层切显示标记并截图", "Flag and capture each layer"), title: L("逐层切显示标记并截图", "Flag and capture each layer"), state: "pending", risk: "low", detail: L("OUT_TERRAIN、OUT_WATER、OUT_WATERFALLS、OUT_BRIDGES、OUT_POWER_WIRES、OUT_INSTANCES", "OUT_TERRAIN, OUT_WATER, OUT_WATERFALLS, OUT_BRIDGES, OUT_POWER_WIRES, OUT_INSTANCES"), tools: ["set_display_flag", "capture_viewport"], depends_on: ["s1"] },
+    { id: "s3", label: L("检查 cook 错误", "Check for cook errors"), title: L("检查 cook 错误", "Check for cook errors"), state: "pending", risk: "low", detail: L("整个 /obj/forest_scene 跑一遍 check_errors", "Run check_errors over all of /obj/forest_scene"), tools: ["check_errors"], depends_on: ["s1"] },
+    { id: "s4", label: L("显示标记回到 PREVIEW_ALL", "Put the display flag back on PREVIEW_ALL"), title: L("显示标记回到 PREVIEW_ALL", "Put the display flag back on PREVIEW_ALL"), state: "pending", risk: "low", detail: L("恢复成完整场景", "Back to the full scene"), tools: ["set_display_flag"], depends_on: ["s2", "s3"] },
   ];
   const row = {
     index: rows.length, type: "plan", blocks: [],
-    payload: { title: "逐层检查输出图层", overview: "只读检查：切换显示标记、截图、查错，最后把显示标记恢复原样。", complexity: "low",
-      estimated_total_operations: 16, status: "draft", badge: "4 步 · 简单", revision: 1, steps, architecture: { nodes: [], connections: [], groups: [] } },
+    payload: { title: L("逐层检查输出图层", "Check each output layer"), overview: L("只读检查：切换显示标记、截图、查错，最后把显示标记恢复原样。", "Read-only check: switch display flags, capture, look for errors, then restore the display flag."), complexity: "low",
+      estimated_total_operations: 16, status: "draft", badge: L("4 步 · 简单", "4 steps · simple"), revision: 1, steps, architecture: { nodes: [], connections: [], groups: [] } },
   } as any;
   put(row);
   end();
@@ -231,26 +243,33 @@ async function plan(text: string) {
   await sleep(500);
   r.add({ kind: "image", src: abs(vpAll) });
   await sleep(700);
-  await stream(r, [
+  await stream(r, (EN ? [
+    "All 6 output layers display on their own. Above are `OUT_TERRAIN` and the restored `PREVIEW_ALL`.", "",
+    "`check_errors` looked at 1244 nodes: **0 errors, 12 warnings**, mostly mismatched merge input attributes (e.g. `/obj/forest_scene/PREVIEW_ALL`). They don't affect the display.",
+    "The display flag is back on `PREVIEW_ALL`.",
+  ] : [
     "6 个输出图层都能单独显示，上面是 `OUT_TERRAIN` 和恢复后的 `PREVIEW_ALL`。", "",
     "`check_errors` 检查了 1244 个节点：**0 个错误，12 个警告**，大多是 merge 的输入属性不一致（比如 `/obj/forest_scene/PREVIEW_ALL`），不影响显示。",
     "显示标记已经回到 `PREVIEW_ALL`。",
-  ].join("\n"), 85);
+  ]).join("\n"), 85);
   r.finish(14, 9100);
   end();
 }
 
 const DEMOS: Record<string, (t: string) => Promise<void>> = { build, meshy, plan };
 
-const TITLES: Record<string, string> = { build: "河谷森林场景", meshy: "奇幻宝箱资产", plan: "逐层检查输出图层" };
+const TITLES: Record<string, string> = EN
+  ? { build: "Valley forest scene", meshy: "Fantasy chest asset", plan: "Check each output layer" }
+  : { build: "河谷森林场景", meshy: "奇幻宝箱资产", plan: "逐层检查输出图层" };
 
 export function installDemo(name: string) {
   if ((window as any).__demoReady) return;   // StrictMode 下 effect 会跑两次
   rows = [];
-  demoReset(TITLES[name] || "新对话");
+  demoReset(TITLES[name] || L("新对话", "New chat"), EN);
   useApp.setState({ rows: [] });
   setCtl({ running: false, statusPhase: "", promptSuggestion: "", pendingOps: 0, updateState: "", ctxText: "12.4k / 200.0k",
-    activeInstanceLabel: "H21.0 · forest_scene_v2.hip" });
+    activeInstanceLabel: "H21.0 · forest_scene_v2.hip", lang: EN ? "en" : "zh",
+    reasoningEffortLabel: L("思考强度 · 中", "Effort · Medium") });
   const w = window as any;
   w.__demoSend = (t: string) => {
     if (replyWaiter) { const r = replyWaiter; replyWaiter = null; r(t); return true; }

@@ -7,6 +7,9 @@
   var ease = function (t) { return 1 - Math.pow(1 - t, 3); };
   var en = function () { return d.dataset.lang === "en"; };
   function L(o) { return en() ? o.en : o.zh; }
+  // 演示视频每段有中英两版：<名字>.mp4 / <名字>.en.mp4（tools/record_promo.py 录制）
+  function vid(src) { return en() ? src.replace(/(\.en)?\.mp4$/, ".en.mp4") : src.replace(/\.en\.mp4$/, ".mp4"); }
+  function setVid(v, src) { var s = vid(src); v.src = s; v.poster = s.replace(".mp4", ".jpg"); }
   function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function bi(o) { return '<span lang="zh">' + esc(o.zh) + '</span><span lang="en">' + esc(o.en) + "</span>"; }
   function progress(el) {
@@ -32,8 +35,7 @@
   function setClip(i, play) {
     clipIdx = (i + clips.length) % clips.length;
     clipTabs.forEach(function (b, k) { b.classList.toggle("is-on", k === clipIdx); b.querySelector("i").style.width = "0"; });
-    clipV.src = clips[clipIdx];
-    clipV.poster = clips[clipIdx].replace(".mp4", ".jpg");
+    setVid(clipV, clips[clipIdx]);
     if (play) clipV.play().catch(function () {});
   }
   clipTabs.forEach(function (b, k) { b.addEventListener("click", function () { clipV.dataset.user = ""; setClip(k, true); }); });
@@ -42,7 +44,7 @@
     var i = clipTabs[clipIdx].querySelector("i");
     if (clipV.duration) i.style.width = (100 * clipV.currentTime / clipV.duration) + "%";
   });
-  clipV.src = clips[0];
+  setVid(clipV, clips[0]);
   function syncClip(visible) {
     if (visible && !still && clipV.dataset.user !== "paused") { if (clipV.paused) clipV.play().catch(function () {}); }
     else if (!visible && !clipV.paused) clipV.pause();
@@ -389,6 +391,7 @@
   var sVid = story.querySelector("[data-story-video]"), sQuote = story.querySelector("[data-story-quote]");
   var sMeta = story.querySelector("[data-story-meta]"), sDots = story.querySelector("[data-story-dots]");
   var sIdx = 0;
+  setVid(sVid, sVid.getAttribute("src"));
   sDots.innerHTML = STORY.map(function (_, i) { return '<button aria-label="' + (i + 1) + '"></button>'; }).join("");
   var dots = [].slice.call(sDots.children);
   function showStory(i) {
@@ -518,7 +521,17 @@
     }
   }, { threshold: .3 }).observe(graph);
   buildGraph();
-  new MutationObserver(function () { showSkill(skillCur); showVs(vsCur, false); buildGraph(); if (graph.classList.contains("is-drawn")) graph.querySelectorAll("path").forEach(function (p) { p.style.strokeDashoffset = 0; }); })
+  new MutationObserver(function () {
+    // 换语言：两个视频换成对应语言的版本，接着播
+    [clipV, sVid].forEach(function (v) {
+      var want = vid(v.getAttribute("src"));
+      if (v.getAttribute("src") === want) return;
+      var playing = !v.paused, t = v.currentTime;
+      setVid(v, want);
+      if (t) v.addEventListener("loadedmetadata", function () { v.currentTime = Math.min(t, v.duration || t); }, { once: true });
+      if (playing) v.play().catch(function () {});
+    });
+    showSkill(skillCur); showVs(vsCur, false); buildGraph(); if (graph.classList.contains("is-drawn")) graph.querySelectorAll("path").forEach(function (p) { p.style.strokeDashoffset = 0; }); })
     .observe(d, { attributes: true, attributeFilter: ["data-lang"] });
 
   /* ---------------- 显示标记 ---------------- */
