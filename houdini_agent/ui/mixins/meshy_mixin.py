@@ -4,6 +4,7 @@
 import json
 import os
 import threading
+import uuid
 import time
 from PySide6.QtCore import QSettings, QTimer, Slot
 
@@ -126,7 +127,6 @@ class ControllerMeshyMixin:
         actual polling on a sub-thread so the user can hit 转入后台: the tool then
         returns to the agent immediately and the result is delivered as a new
         message when it finishes. Never touches Houdini / the bridge."""
-        import uuid
         op = uuid.uuid4().hex
         label = MESHY_LABELS.get(tool_name, tool_name)
         bg_evt = threading.Event()
@@ -371,8 +371,7 @@ class ControllerMeshyMixin:
                         "error": "meshy_image_to_image 需要参考图：请在对话中附带一张图片，"
                                  "或用 image 参数给出图片的本地路径/URL。"}
 
-        self._int_seq += 1
-        token = "img%d" % self._int_seq
+        token = "img" + uuid.uuid4().hex[:12]      # 同轮多个生成调用并行跑：不能用共享自增计数
         label = MESHY_LABELS.get(tool_name, "图片生成")
         bg_evt = threading.Event()
         self._meshy_bg_requests[token] = bg_evt
@@ -513,8 +512,7 @@ class ControllerMeshyMixin:
         Non-interactive (no pick step).
         可「转入后台」：长时间的 count>1 批量生成不再独占 agent 线程。"""
         count = max(1, min(int(count or 1), getattr(_meshy, "MAX_PARALLEL", 4)))
-        self._int_seq += 1
-        token = "batch%d" % self._int_seq
+        token = "batch" + uuid.uuid4().hex[:12]
         labels = {"meshy_image_to_3d": "图生3D", "meshy_retexture": "重打材质",
                   "meshy_remesh": "重拓扑"}
         label = labels.get(tool_name, tool_name)
@@ -735,6 +733,7 @@ class ControllerMeshyMixin:
     def _library_init(self):
         self._lib_jobs = {}             # id -> 正在进行的操作文字（下载中… / 导入中…）
         self._lib_syncing = False
+        self._lib_sync_again = False
         # 界面用的资产列表缓存：算一次要查每个资产的本地文件（几百个资产约 1 秒），只在后台线程里算
         self._lib_cache = None
         self._lib_rebuilding = False
@@ -793,7 +792,11 @@ class ControllerMeshyMixin:
             self._library_sync(full=False, quiet=True)
 
     def _library_sync(self, full=False, quiet=False):
-        if _meshy is None or self._lib_syncing:
+        if _meshy is None:
+            return
+        if self._lib_syncing:
+            # 并行的生成任务先后完成：正在同步时记一笔，这轮同步完再补一次，后完成的结果不会漏进资产库
+            self._lib_sync_again = True
             return
         if not _meshy.has_api_key():
             if not quiet:
@@ -817,6 +820,9 @@ class ControllerMeshyMixin:
             self._library_rebuild()
             if err and not quiet:
                 self.toast.emit(self.tr("资产库同步失败") + ": " + err[:120])
+            if self._lib_sync_again:
+                self._lib_sync_again = False
+                self._library_sync(full=False, quiet=True)
 
         threading.Thread(target=work, daemon=True).start()
 

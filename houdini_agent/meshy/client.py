@@ -77,9 +77,22 @@ class MeshyClient:
     def _url(self, kind, suffix=""):
         return config.API_BASE + config.ENDPOINTS[kind] + suffix
 
+    # 同时提交多个任务时 Meshy 可能按账号并发上限回 429：按 Retry-After / 指数退避重试，
+    # 总等待约 1 分钟，仍不行再报错
+    _RETRY_429 = (2, 4, 8, 16, 30)
+
     def _post(self, kind, body):
-        r = requests.post(self._url(kind), headers=self._headers(),
-                          json=body, timeout=self.timeout)
+        for wait in self._RETRY_429 + (None,):
+            r = requests.post(self._url(kind), headers=self._headers(),
+                              json=body, timeout=self.timeout)
+            if r.status_code != 429 or wait is None:
+                break
+            try:
+                wait = min(60.0, float(r.headers.get("Retry-After") or wait))
+            except (TypeError, ValueError):
+                pass
+            print("[meshy] %s 返回 429（并发上限），%ss 后重试" % (kind, wait))
+            time.sleep(wait)
         self._raise(r)
         data = r.json()
         return data.get("result") if isinstance(data, dict) else data

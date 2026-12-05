@@ -148,3 +148,28 @@ def test_download_atomic_cleanup_on_failure(tmp_path, monkeypatch):
         c.download("http://x/model.glb", dest)
     assert not os.path.isfile(dest)             # 目标路径不能留下半截文件
     assert not os.path.isfile(dest + ".part")   # 临时文件也要清掉
+
+
+def test_post_retries_on_429(monkeypatch):
+    """多个任务同时提交撞上 Meshy 并发上限（429）时退避重试，而不是直接失败。"""
+    from houdini_agent.meshy import client as mc
+    seq = [429, 429, 200]
+    sleeps = []
+
+    class R:
+        def __init__(self, code):
+            self.status_code = code
+            self.headers = {"Retry-After": "1"} if code == 429 else {}
+            self.text = "busy"
+
+        def json(self):
+            return {"result": "task-1"}
+
+    monkeypatch.setattr(mc.requests, "post", lambda *a, **k: R(seq.pop(0)))
+    monkeypatch.setattr(mc.time, "sleep", sleeps.append)
+    c = mc.MeshyClient.__new__(mc.MeshyClient)
+    c.timeout = 5
+    monkeypatch.setattr(c, "_url", lambda kind, *a: "https://x/" + kind, raising=False)
+    monkeypatch.setattr(c, "_headers", lambda: {}, raising=False)
+    assert c._post("image-to-3d", {}) == "task-1"
+    assert sleeps == [1.0, 1.0]

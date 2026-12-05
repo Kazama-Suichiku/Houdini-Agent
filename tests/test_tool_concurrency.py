@@ -48,7 +48,44 @@ def test_run_parallel_app_side_serial_lanes():
 
 def test_unknown_tools_are_not_parallel():
     assert not tc.is_safe("meshy_text_to_3d") and not tc.is_safe("ue_execute_python")
+    assert not tc.is_safe("import_3d_asset")          # 导入进场景仍然串行
     assert tc.lane("ue_list_actors") == "ue" and tc.lane("capture_viewport") == "houdini"
+
+
+def test_meshy_job_list_matches_schema():
+    from houdini_agent.meshy import schemas
+    assert tc.MESHY_JOBS == schemas.NETWORK_TOOLS
+
+
+def test_separate_meshy_calls_run_in_parallel_with_slot_limit():
+    """同一轮里多次 Meshy 生成调用一起跑，同时最多 MESHY_SLOTS 个；之后的写操作等它们全部结束。"""
+    n = tc.MESHY_SLOTS + 2
+    calls = [(i, "meshy_image_to_3d") for i in range(n)] + [(n, "read_file"), (n + 1, "import_3d_asset")]
+    lock = threading.Lock()
+    st = {"meshy": 0, "max": 0}
+    order = []
+
+    def ex(i):
+        name = dict(calls)[i]
+        with lock:
+            order.append(("start", i))
+            if name.startswith("meshy_"):
+                st["meshy"] += 1
+                st["max"] = max(st["max"], st["meshy"])
+        time.sleep(0.05)
+        with lock:
+            if name.startswith("meshy_"):
+                st["meshy"] -= 1
+            order.append(("end", i))
+        return i
+
+    assert tc.groups([nm for _, nm in calls]) == [list(range(n + 1)), [n + 1]]
+    t0 = time.monotonic()
+    assert tc.run(calls, ex) == {i: i for i in range(n + 2)}
+    assert st["max"] == tc.MESHY_SLOTS
+    assert time.monotonic() - t0 < 0.05 * n * 0.75   # 远快于逐个串行
+    s_imp = order.index(("start", n + 1))
+    assert all(order.index(("end", i)) < s_imp for i in range(n + 1))
 
 
 def test_anthropic_tool_pairing_repaired():
