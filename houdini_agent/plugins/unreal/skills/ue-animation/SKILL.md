@@ -1,6 +1,6 @@
 ---
 name: ue-animation
-description: "UE characters and animation from Python — import rigged characters / animation FBX (new or existing Skeleton, animation-only files), inspect bones / LODs / materials / sockets / sequence length, frame rate, curves and notifies, edit sequences (notifies, float curves, root motion, compression settings), IK Rig + IK Retargeter creation with auto-generated or manual retarget chains and batch retargeting (e.g. Meshy-rigged characters onto UE Mannequin animations), SkeletalMeshActor playing an animation or an Animation Blueprint, AnimBlueprint and Control Rig asset creation and their Python limits; with the helper plugin, AnimGraph authoring: state machines, states playing sequences / blend spaces, transitions with rules (variable compares, bools, automatic), anim nodes, node settings, compile with error messages. Verified on UE 5.7."
+description: "UE characters and animation from Python — import rigged characters / animation FBX (new or existing Skeleton, animation-only files), inspect bones / LODs / materials / sockets / sequence length, frame rate, curves and notifies, edit sequences (notifies, float curves, root motion, compression settings), IK Rig + IK Retargeter creation with auto-generated or manual retarget chains and batch retargeting (e.g. Meshy-rigged characters onto UE Mannequin animations), SkeletalMeshActor playing an animation or an Animation Blueprint, AnimBlueprint and Control Rig asset creation and their Python limits; with the helper plugin, AnimGraph authoring: state machines, states playing sequences / blend spaces, transitions with rules (variable compares, bools, automatic), anim nodes, node settings, compile with error messages; Blend Spaces (1D speed, 2D direction / speed) and Aim Offsets with samples, Mesh Space additive poses, Anim Montages with sections, section links and slot. Verified on UE 5.7."
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -30,6 +30,7 @@ metadata:
 | Animation Blueprint asset | `AnimBlueprintFactory` (`target_skeleton`, `parent_class`, `preview_skeletal_mesh`) + `create_asset` |
 | play in level | `SkeletalMeshActor.skeletal_mesh_component`: `override_animation_data(anim, ...)` or `set_animation_mode(ANIMATION_BLUEPRINT)` + `set_anim_instance_class(abp.generated_class())` |
 | Control Rig | `ControlRigBlueprintFactory.create_control_rig_from_skeletal_mesh_or_skeleton(mesh)`, `crb.get_hierarchy_controller()` |
+| Blend Space / Aim Offset / Montage | `BlendSpaceFactory1D` / `BlendSpaceFactoryNew` / `AimOffsetBlendSpaceFactory(1D / New)` / `AnimMontageFactory`; axes via `blend_parameters`; samples, sections, slot via the helper (`set_blend_space_samples`, `set_montage_sections`, `set_montage_slot`; helper 1.8) |
 | AnimGraph / state machines (helper) | `HoudiniAgentAnimGraphLibrary.get_anim_graph / add_state_machine / add_state / find_state / set_entry_state / add_transition / set_transition_rule / get_sub_graph / get_result_node / add_anim_node / describe_state_machine`; `HoudiniAgentBlueprintLibrary.set_node_property / compile_blueprint` |
 
 ## Recipes
@@ -513,6 +514,146 @@ if getattr(unreal, 'HoudiniAgentAnimGraphLibrary', None):
         assert a.skeletal_mesh_component.get_editor_property("anim_class") == abp.generated_class()
 -->
 
+### 5c. Blend Spaces, Aim Offsets and Montages (helper for samples / sections)
+Python creates the assets and sets the axes (`blend_parameters`), but writing `sample_data` from Python leaves the
+runtime blend data unbuilt: the Blend Space plays nothing until someone opens it in the editor. Montage sections and
+the slot are not reachable from Python at all. The helper does both:
+`set_blend_space_samples(bs, [anims], [Vector(x, y, 0)])` (replaces all samples, grows the axis ranges, rebuilds the
+data), `describe_blend_space`, `evaluate_blend_space(bs, input)` ("Walk 0.50" — what plays at an input),
+`set_montage_sections(montage, names, start_times, link_in_order)`, `set_montage_slot(montage, slot)`,
+`describe_montage`.
+
+```python
+EAL = unreal.EditorAssetLibrary
+_BS_KINDS = {  # (axes, aim offset) -> (asset class, factory)
+    (1, False): (unreal.BlendSpace1D, unreal.BlendSpaceFactory1D),
+    (2, False): (unreal.BlendSpace, unreal.BlendSpaceFactoryNew),
+    (1, True): (unreal.AimOffsetBlendSpace1D, unreal.AimOffsetBlendSpaceFactory1D),
+    (2, True): (unreal.AimOffsetBlendSpace, unreal.AimOffsetBlendSpaceFactoryNew),
+}
+
+
+def create_blend_space(folder, name, skeleton, axes, samples, aim_offset=False):
+    """axes: [(display_name, min, max[, grid_divisions])] — one axis = Blend Space 1D, two = 2D (X axis first, e.g.
+    ('Direction', -180, 180), ('Speed', 0, 600)). samples: [(animation, x[, y])]. aim_offset=True makes an Aim Offset
+    (its samples must be Mesh Space additive poses: make_mesh_space_additive)."""
+    cls, factory = _BS_KINDS[(len(axes), aim_offset)]
+    f = factory()
+    f.set_editor_property("target_skeleton", skeleton)
+    bs = ASSET_TOOLS.create_asset(name, folder, cls, f)
+    params = bs.get_editor_property("blend_parameters")
+    for i, ax in enumerate(axes):
+        p = params[i]
+        p.set_editor_property("display_name", ax[0])
+        p.set_editor_property("min", float(ax[1]))
+        p.set_editor_property("max", float(ax[2]))
+        if len(ax) > 3:
+            p.set_editor_property("grid_num", int(ax[3]))
+        params[i] = p
+    bs.set_editor_property("blend_parameters", params)          # axes first: grid changes snap existing samples
+    set_blend_samples(bs, samples)
+    return bs
+
+
+def set_blend_samples(bs, samples):
+    """Replace the samples: [(animation, x[, y])]. Raises with the reason (wrong skeleton, same position twice ...)."""
+    G = anim_graph_helper()
+    _ag(G.set_blend_space_samples(bs, [s[0] for s in samples],
+                                  [unreal.Vector(float(s[1]), float(s[2]) if len(s) > 2 else 0.0, 0.0) for s in samples]),
+        "samples of " + bs.get_name())
+    EAL.save_loaded_asset(bs)
+
+
+def make_mesh_space_additive(anim, base=None):
+    """Turn a pose sequence into a Mesh Space additive (what Aim Offset samples need), relative to the reference pose
+    or to the first frame of `base`."""
+    anim.set_editor_property("additive_anim_type", unreal.AdditiveAnimationType.AAT_ROTATION_OFFSET_MESH_SPACE)
+    if base is None:
+        anim.set_editor_property("ref_pose_type", unreal.AdditiveBasePoseType.ABPT_REF_POSE)
+    else:
+        anim.set_editor_property("ref_pose_type", unreal.AdditiveBasePoseType.ABPT_ANIM_FRAME)
+        anim.set_editor_property("ref_pose_seq", base)
+    EAL.save_loaded_asset(anim)
+    return anim
+
+
+def create_montage(folder, name, sequence, sections=(), slot="DefaultSlot", link_in_order=True):
+    """Anim Montage playing `sequence` in `slot` (the AnimGraph needs a Slot node of that name, see ue-3c).
+    sections: [(name, start_seconds)], the first at 0 — e.g. [('Windup', 0), ('Hit', 0.4), ('Recover', 0.9)];
+    link_in_order=False makes every section stop at its end (combo windows that jump with Montage Jump To Section)."""
+    f = unreal.AnimMontageFactory()
+    f.set_editor_property("source_animation", sequence)
+    mo = ASSET_TOOLS.create_asset(name, folder, unreal.AnimMontage, f)
+    G = anim_graph_helper()
+    if sections:
+        _ag(G.set_montage_sections(mo, [unreal.Name(n) for n, _ in sections], [float(t) for _, t in sections],
+                                   link_in_order), "sections of " + name)
+    if slot != "DefaultSlot":
+        _ag(G.set_montage_slot(mo, slot), "slot " + slot)                 # also registers the slot on the skeleton
+        if mo.get_skeleton().get_path_name().startswith("/Game/"):
+            EAL.save_loaded_asset(mo.get_skeleton())
+    EAL.save_loaded_asset(mo)
+    return mo
+```
+<!-- ue-check:
+R = "/Game/SkillTest/ue-animation/Blend"
+TUT = "/Engine/Tutorial/SubEditors/TutorialAssets/Character/"
+sk = unreal.load_asset(TUT + "TutorialTPP").get_editor_property("skeleton")
+idle, walk = unreal.load_asset(TUT + "Tutorial_Idle"), unreal.load_asset(TUT + "Tutorial_Walk_Fwd")
+G = unreal.HoudiniAgentAnimGraphLibrary
+bs1 = create_blend_space(R, "BS_Speed", sk, [("Speed", 0, 300, 4)], [(idle, 0), (walk, 300)])
+half, full = list(G.evaluate_blend_space(bs1, unreal.Vector(150, 0, 0))), list(G.evaluate_blend_space(bs1, unreal.Vector(300, 0, 0)))
+print(list(G.describe_blend_space(bs1)), half, full)
+assert half == ["Tutorial_Idle 0.50", "Tutorial_Walk_Fwd 0.50"] or half == ["Tutorial_Walk_Fwd 0.50", "Tutorial_Idle 0.50"]
+assert full == ["Tutorial_Walk_Fwd 1.00"]
+bs2 = create_blend_space(R, "BS_DirSpeed", sk, [("Direction", -180, 180), ("Speed", 0, 300)],
+                         [(idle, 0, 0), (walk, -90, 300), (walk, 0, 300), (walk, 90, 300)])
+d2 = list(G.describe_blend_space(bs2))
+print(d2, list(G.evaluate_blend_space(bs2, unreal.Vector(0, 150, 0))))
+assert d2[:2] == ["axis 0 Direction [-180, 180] grid 4", "axis 1 Speed [0, 300] grid 4"] and sum(l.endswith(" ok") for l in d2) == 4
+assert len(G.evaluate_blend_space(bs2, unreal.Vector(0, 150, 0))) >= 2
+try:
+    set_blend_samples(bs2, [(idle, 0, 0), (walk, 0, 0)])
+    raise AssertionError("accepted two samples at one position")
+except RuntimeError as e:
+    print("error ->", e)
+# writing sample_data from Python is not enough: the runtime data stays empty
+f = unreal.BlendSpaceFactory1D(); f.set_editor_property("target_skeleton", sk)
+raw = ASSET_TOOLS.create_asset("BS_PythonOnly", R, unreal.BlendSpace1D, f)
+s0, s1 = unreal.BlendSample(), unreal.BlendSample()
+s0.set_editor_property("animation", idle); s1.set_editor_property("animation", walk)
+s1.set_editor_property("sample_value", unreal.Vector(100, 0, 0))
+raw.set_editor_property("sample_data", [s0, s1])
+print("python-only:", list(G.evaluate_blend_space(raw, unreal.Vector(50, 0, 0))))
+assert not G.evaluate_blend_space(raw, unreal.Vector(50, 0, 0))
+for n in ("AO_Center", "AO_Up", "AO_Down"):
+    EAL.duplicate_asset(TUT + "Tutorial_Idle", R + "/" + n)
+    make_mesh_space_additive(unreal.load_asset(R + "/" + n))
+ao = create_blend_space(R, "AO_Aim", sk, [("Yaw", -90, 90), ("Pitch", -90, 90)],
+                        [(unreal.load_asset(R + "/AO_Center"), 0, 0), (unreal.load_asset(R + "/AO_Up"), 0, 90),
+                         (unreal.load_asset(R + "/AO_Down"), 0, -90)], aim_offset=True)
+print(list(G.describe_blend_space(ao)))
+assert isinstance(ao, unreal.AimOffsetBlendSpace) and sum(l.endswith(" ok") for l in G.describe_blend_space(ao)) == 3
+try:
+    set_blend_samples(ao, [(idle, 0, 0)])
+    raise AssertionError("aim offset accepted a non-additive sequence")
+except RuntimeError as e:
+    print("error ->", e)
+L = idle.get_play_length()
+mo = create_montage(R, "AM_Attack", idle, [("Windup", 0), ("Hit", L * 0.4), ("Recover", L * 0.7)], slot="UpperBody")
+dm = list(G.describe_montage(mo))
+print(dm)
+assert dm[0] == "slot UpperBody" and dm[1].startswith("section Windup at 0.00s -> Hit") and dm[3].endswith("-> (end)")
+assert mo.get_num_sections() == 3 and str(mo.get_section_name(1)) == "Hit"
+mo2 = create_montage(R, "AM_Combo", walk, [("A", 0), ("B", walk.get_play_length() / 2)], link_in_order=False)
+assert list(G.describe_montage(mo2))[1:] == ["section A at 0.00s -> (end)", "section B at %.2fs -> (end)" % (walk.get_play_length() / 2)]
+try:
+    create_montage(R, "AM_Bad", idle, [("X", 0.1)])
+    raise AssertionError("accepted a first section after 0")
+except RuntimeError as e:
+    print("error ->", e)
+-->
+
 ### 6. Control Rig (limited)
 ```python
 def create_control_rig(mesh):
@@ -552,6 +693,6 @@ Python can create the asset, import bones, and add / remove / reparent bones, nu
 - `duplicate_and_retarget` writes next to the source asset (`/Engine` sources land in `/Game` root); `retarget_anims` moves the results. The source is not changed.
 - `SkeletalMeshSocket.socket_name` is read-only: add the socket, then `SkeletalMeshEditorSubsystem.rename_socket`.
 - `SkeletalMeshComponent.set_animation` only lasts for the session; `override_animation_data` is saved with the level. `set_anim_class` / `set_skeletal_mesh` are deprecated: use `set_anim_instance_class` / `set_skinned_asset_and_update`.
-- Plain Python cannot edit AnimGraphs / state machines (use the helper, recipe 5b). Control Rig solve graphs are possible only node by node.
+- Plain Python cannot edit AnimGraphs / state machines (use the helper, recipe 5b). `sample_data` written from Python is stored but the Blend Space's runtime data is not rebuilt (it plays nothing until opened in the editor); montage sections and slot tracks are not exposed at all: recipe 5c (helper). Control Rig solve graphs are possible only node by node.
 - Transition rules read Blueprint variables: add them (`abp_add_variables`) and compile before `add_transition`, or the rule fails ("has no variable"). The variables still need to be driven (Event Blueprint Update Animation, or a parent AnimInstance class) — the helper builds the graph, not the gameplay logic.
 - Headless (`-nullrhi`) editors (5.7): FBX **export** of skeletal meshes / animations and spawning a `SkeletalMeshActor` (with mesh / animation) crash the editor — run those in a normal editor (`rendering_available()` tells them apart). FBX import, inspection, sequence editing, IK Rig / Retargeter / batch retarget, Anim Blueprint and Control Rig asset creation work headless.

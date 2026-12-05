@@ -12,6 +12,11 @@
 #include "AnimStateTransitionNode.h"
 #include "Animation/AnimBlueprint.h"
 #include "Animation/AnimationAsset.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/BlendSpace.h"
+#include "Animation/BlendSpace1D.h"
+#include "Animation/Skeleton.h"
 #include "Animation/AnimNodeBase.h"
 #include "AnimationGraphSchema.h"
 #include "AnimationStateMachineGraph.h"
@@ -561,6 +566,196 @@ TArray<FString> UHoudiniAgentAnimGraphLibrary::DescribeStateMachine(UEdGraphNode
 			Out.Add(FString::Printf(TEXT("%s -> %s [%s] %.2fs"), A ? *A->GetStateName() : TEXT("?"), B ? *B->GetStateName() : TEXT("?"),
 				*RuleText(Transition), Transition->CrossfadeDuration));
 		}
+	}
+	return Out;
+}
+
+bool UHoudiniAgentAnimGraphLibrary::SetBlendSpaceSamples(UBlendSpace* BlendSpace, const TArray<UAnimSequence*>& Animations, const TArray<FVector>& Values)
+{
+	GLastError.Reset();
+	if (!BlendSpace || Animations.Num() != Values.Num() || Animations.Num() == 0)
+	{
+		GLastError = TEXT("need a Blend Space and as many animations as values (at least one)");
+		return false;
+	}
+	const USkeleton* Skeleton = BlendSpace->GetSkeleton();
+	for (int32 i = 0; i < Animations.Num(); ++i)
+	{
+		if (!Animations[i])
+		{
+			GLastError = FString::Printf(TEXT("animation %d is None"), i);
+			return false;
+		}
+		if (Skeleton && Animations[i]->GetSkeleton() != Skeleton)
+		{
+			GLastError = FString::Printf(TEXT("%s uses another skeleton than the Blend Space"), *Animations[i]->GetName());
+			return false;
+		}
+		for (int32 j = 0; j < i; ++j)
+		{
+			if (Values[j].Equals(Values[i], 1e-3))
+			{
+				GLastError = FString::Printf(TEXT("samples %d and %d share the position %s"), j, i, *Values[i].ToString());
+				return false;
+			}
+		}
+	}
+	FScopedTransaction Transaction(LOCTEXT("SetBlendSpaceSamples", "Houdini Agent: Set Blend Space Samples"));
+	BlendSpace->Modify();
+	for (int32 i = BlendSpace->GetBlendSamples().Num() - 1; i >= 0; --i)
+	{
+		BlendSpace->DeleteSample(i);
+	}
+	TArray<FString> Rejected;
+	for (int32 i = 0; i < Animations.Num(); ++i)
+	{
+		if (BlendSpace->AddSample(Animations[i], Values[i]) == INDEX_NONE)
+		{
+			Rejected.Add(FString::Printf(TEXT("%s at %s"), *Animations[i]->GetName(), *Values[i].ToString()));
+		}
+	}
+	BlendSpace->ResampleData();
+	BlendSpace->PostEditChange();
+	BlendSpace->MarkPackageDirty();
+	if (Rejected.Num())
+	{
+		GLastError = TEXT("the Blend Space rejected: ") + FString::Join(Rejected, TEXT("; "));
+		return false;
+	}
+	return true;
+}
+
+TArray<FString> UHoudiniAgentAnimGraphLibrary::DescribeBlendSpace(UBlendSpace* BlendSpace)
+{
+	GLastError.Reset();
+	TArray<FString> Out;
+	if (!BlendSpace)
+	{
+		GLastError = TEXT("no Blend Space given");
+		return Out;
+	}
+	const int32 Axes = BlendSpace->IsA<UBlendSpace1D>() ? 1 : 2;
+	for (int32 a = 0; a < Axes; ++a)
+	{
+		const FBlendParameter& P = BlendSpace->GetBlendParameter(a);
+		Out.Add(FString::Printf(TEXT("axis %d %s [%g, %g] grid %d"), a, *P.DisplayName, P.Min, P.Max, P.GridNum));
+	}
+	for (const FBlendSample& S : BlendSpace->GetBlendSamples())
+	{
+		Out.Add(FString::Printf(TEXT("sample %s at (%g, %g) %s"), S.Animation ? *S.Animation->GetName() : TEXT("(none)"),
+			S.SampleValue.X, S.SampleValue.Y, S.bIsValid ? TEXT("ok") : TEXT("invalid")));
+	}
+	return Out;
+}
+
+TArray<FString> UHoudiniAgentAnimGraphLibrary::EvaluateBlendSpace(UBlendSpace* BlendSpace, FVector Input)
+{
+	GLastError.Reset();
+	TArray<FString> Out;
+	if (!BlendSpace)
+	{
+		GLastError = TEXT("no Blend Space given");
+		return Out;
+	}
+	TArray<FBlendSampleData> Samples;
+	int32 Cached = INDEX_NONE;
+	if (!BlendSpace->GetSamplesFromBlendInput(Input, Samples, Cached, true))
+	{
+		GLastError = TEXT("the Blend Space has no runtime data (no valid samples?)");
+		return Out;
+	}
+	Samples.Sort([](const FBlendSampleData& A, const FBlendSampleData& B) { return A.TotalWeight > B.TotalWeight; });
+	const TArray<FBlendSample>& All = BlendSpace->GetBlendSamples();
+	for (const FBlendSampleData& D : Samples)
+	{
+		const UAnimSequence* Anim = All.IsValidIndex(D.SampleDataIndex) ? All[D.SampleDataIndex].Animation.Get() : nullptr;
+		Out.Add(FString::Printf(TEXT("%s %.2f"), Anim ? *Anim->GetName() : TEXT("(none)"), D.TotalWeight));
+	}
+	return Out;
+}
+
+bool UHoudiniAgentAnimGraphLibrary::SetMontageSections(UAnimMontage* Montage, const TArray<FName>& Names, const TArray<float>& StartTimes, bool bLinkInOrder)
+{
+	GLastError.Reset();
+	if (!Montage || Names.Num() == 0 || Names.Num() != StartTimes.Num())
+	{
+		GLastError = TEXT("need a montage and as many section names as start times (at least one)");
+		return false;
+	}
+	const float Length = Montage->GetPlayLength();
+	for (int32 i = 0; i < Names.Num(); ++i)
+	{
+		if (Names[i].IsNone() || Names.IndexOfByKey(Names[i]) != i)
+		{
+			GLastError = FString::Printf(TEXT("section %d: names must be set and unique"), i);
+			return false;
+		}
+		if (StartTimes[i] < 0.f || StartTimes[i] >= Length || (i == 0 && StartTimes[i] != 0.f) || (i && StartTimes[i] <= StartTimes[i - 1]))
+		{
+			GLastError = FString::Printf(TEXT("section %s: start times must begin at 0, increase, and stay inside the montage (%.3fs)"),
+				*Names[i].ToString(), Length);
+			return false;
+		}
+	}
+	FScopedTransaction Transaction(LOCTEXT("SetMontageSections", "Houdini Agent: Set Montage Sections"));
+	Montage->Modify();
+	Montage->CompositeSections.Reset();
+	for (int32 i = 0; i < Names.Num(); ++i)
+	{
+		Montage->AddAnimCompositeSection(Names[i], StartTimes[i]);
+	}
+	for (FCompositeSection& Section : Montage->CompositeSections)
+	{
+		const int32 i = Names.IndexOfByKey(Section.SectionName);
+		Section.NextSectionName = bLinkInOrder && i + 1 < Names.Num() ? Names[i + 1] : FName(NAME_None);
+	}
+	Montage->PostEditChange();
+	Montage->MarkPackageDirty();
+	return true;
+}
+
+bool UHoudiniAgentAnimGraphLibrary::SetMontageSlot(UAnimMontage* Montage, FName SlotName)
+{
+	GLastError.Reset();
+	if (!Montage || SlotName.IsNone() || Montage->SlotAnimTracks.Num() == 0)
+	{
+		GLastError = TEXT("need a montage with a slot track and a slot name");
+		return false;
+	}
+	FScopedTransaction Transaction(LOCTEXT("SetMontageSlot", "Houdini Agent: Set Montage Slot"));
+	if (USkeleton* Skeleton = Montage->GetSkeleton())
+	{
+		if (!Skeleton->ContainsSlotName(SlotName))
+		{
+			Skeleton->Modify();
+			Skeleton->RegisterSlotNode(SlotName);
+			Skeleton->MarkPackageDirty();
+		}
+	}
+	Montage->Modify();
+	Montage->SlotAnimTracks[0].SlotName = SlotName;
+	Montage->PostEditChange();
+	Montage->MarkPackageDirty();
+	return true;
+}
+
+TArray<FString> UHoudiniAgentAnimGraphLibrary::DescribeMontage(UAnimMontage* Montage)
+{
+	GLastError.Reset();
+	TArray<FString> Out;
+	if (!Montage)
+	{
+		GLastError = TEXT("no montage given");
+		return Out;
+	}
+	for (const FSlotAnimationTrack& Track : Montage->SlotAnimTracks)
+	{
+		Out.Add(TEXT("slot ") + Track.SlotName.ToString());
+	}
+	for (const FCompositeSection& S : Montage->CompositeSections)
+	{
+		Out.Add(FString::Printf(TEXT("section %s at %.2fs -> %s"), *S.SectionName.ToString(), S.GetTime(),
+			S.NextSectionName.IsNone() ? TEXT("(end)") : *S.NextSectionName.ToString()));
 	}
 	return Out;
 }
