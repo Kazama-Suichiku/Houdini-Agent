@@ -1,5 +1,5 @@
 // 用户消息（右侧气泡）与助手消息（无气泡正文 + 过程段 + 卡片 + 悬停操作条）。
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Copy, GitFork, History, Pencil, RotateCcw, StepForward, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { Block, Row } from "../../types";
 import { call } from "../../bridge";
@@ -18,6 +18,34 @@ import { CommunityPublishCard } from "../community/PublishCard";
 import { SteerBubble } from "./Steer";
 import { openLightbox } from "./Lightbox";
 import { absTime, fmtTokens, relTime, sameJson, segmentBlocks } from "./util";
+
+/* ---------------- 相对时间 ---------------- */
+
+// 消息行是 memo 的，内容不变就不重渲染；「多久之前」走一个全局分钟时钟单独刷新，避免一直停在「刚刚」
+const clockSubs = new Set<() => void>();
+let clockNow = Date.now();
+let clockTimer: number | undefined;
+function subscribeClock(cb: () => void) {
+  clockSubs.add(cb);
+  if (clockTimer === undefined) {
+    clockTimer = window.setInterval(() => {
+      clockNow = Date.now();
+      clockSubs.forEach((f) => f());
+    }, 30_000);
+  }
+  return () => {
+    clockSubs.delete(cb);
+    if (!clockSubs.size && clockTimer !== undefined) {
+      window.clearInterval(clockTimer);
+      clockTimer = undefined;
+    }
+  };
+}
+
+function RelTime({ ts, lang }: { ts: number; lang: "zh" | "en" }) {
+  const now = useSyncExternalStore(subscribeClock, () => clockNow);
+  return <>{relTime(ts, lang, now)}</>;
+}
 
 /* ---------------- 用户消息 ---------------- */
 
@@ -92,7 +120,7 @@ export const UserMessage = memo(function UserMessage({ row, running }: { row: Ro
       {!editing && (
         <div className="msg-actions is-user">
           {p.ts ? (
-            <Tooltip label={absTime(p.ts, L)}><span className="msg-meta">{relTime(p.ts, L)}</span></Tooltip>
+            <Tooltip label={absTime(p.ts, L)}><span className="msg-meta"><RelTime ts={p.ts} lang={L} /></span></Tooltip>
           ) : null}
           <IconButton size="sm" icon={<Copy />} label={t(L, "复制", "Copy")} onClick={() => call("copyMessageMarkdown", row.index).catch(() => copyText(text))} />
           <IconButton size="sm" icon={<Pencil />} label={t(L, "编辑并重发", "Edit & resend")} disabled={running}
@@ -204,7 +232,7 @@ export const AiMessage = memo(function AiMessage({ row, live, running }: { row: 
           {/* 对齐 Claude：操作条上显示「多久之前」；完整时间与本轮统计放在悬停提示里 */}
           {(p.done_ts || p.ts) ? (
             <Tooltip label={[absTime(p.done_ts || p.ts, L), ...meta].join(" · ")}>
-              <span className="msg-meta">{relTime(p.done_ts || p.ts, L)}</span>
+              <span className="msg-meta"><RelTime ts={p.done_ts || p.ts} lang={L} /></span>
             </Tooltip>
           ) : meta.length > 0 && <span className="msg-meta">{meta.join(" · ")}</span>}
         </div>

@@ -10,9 +10,9 @@ export function sameJson(a: unknown, b: unknown): boolean {
   }
 }
 
-export function relTime(ts: number, lang: "zh" | "en"): string {
+export function relTime(ts: number, lang: "zh" | "en", nowMs: number = Date.now()): string {
   if (!ts) return "";
-  const diff = Math.max(0, Date.now() / 1000 - ts);
+  const diff = Math.max(0, Math.max(nowMs, Date.now()) / 1000 - ts);
   if (diff < 60) return lang === "en" ? "just now" : "刚刚";
   if (diff < 3600) return lang === "en" ? `${Math.round(diff / 60)}m ago` : `${Math.round(diff / 60)} 分钟前`;
   if (diff < 86400) return lang === "en" ? `${Math.round(diff / 3600)}h ago` : `${Math.round(diff / 3600)} 小时前`;
