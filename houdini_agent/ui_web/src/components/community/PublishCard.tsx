@@ -93,8 +93,13 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
         {loggedIn && quota && !quota.unlimited && !block.meta_only && !done && (
           <div className={cx("cm-facts", noRoom && "cm-err")}>
             {noRoom
-              ? t(L, `作品空间不够：这个作品 ${fmtSize(total)}，账号剩余 ${fmtSize(Math.max(0, room || 0))}（共 ${fmtSize(quota.storage.limit)}）。删掉不需要的作品或精简工程文件后再发布。`,
-                  `Not enough storage: this post is ${fmtSize(total)} and your account has ${fmtSize(Math.max(0, room || 0))} left (of ${fmtSize(quota.storage.limit)}). Delete posts you don't need or trim the project files, then publish.`)
+              ? <>
+                  {t(L, `作品空间不够：这个作品 ${fmtSize(total)}，账号剩余 ${fmtSize(Math.max(0, room || 0))}（共 ${fmtSize(quota.storage.limit)}）。删掉不需要的作品、精简工程文件，或升级会员 / 加购空间后再发布。`,
+                    `Not enough storage: this post is ${fmtSize(total)} and your account has ${fmtSize(Math.max(0, room || 0))} left (of ${fmtSize(quota.storage.limit)}). Delete posts you don't need, trim the project files, or upgrade / buy more storage, then publish.`)}
+                  <Button size="sm" variant="secondary" onClick={() => rpc("communityOpenBuy").catch(() => undefined)}>
+                    <ExternalLink size={13} />{t(L, "升级或加购空间", "Upgrade or buy storage")}
+                  </Button>
+                </>
               : t(L, `作品空间：已用 ${fmtSize(quota.storage.used)} / 共 ${fmtSize(quota.storage.limit)}`, `Post storage: ${fmtSize(quota.storage.used)} of ${fmtSize(quota.storage.limit)} used`)}
           </div>
         )}

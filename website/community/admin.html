@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=4d8179e882">
+<link rel="stylesheet" href="/community/community.css?v=692fdca4b6">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -57,7 +57,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=97cb54ff4a"></script>
+<script src="/community/community.js?v=a6c66e0ca8"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -171,11 +171,155 @@
       el("p", { class: "cm-link", style: { "margin-top": "12px" }, text: H.T("用户 ID 在举报列表里的作者名后面（#数字）。", "You'll find user IDs after author names in the report list (#number).") })
     ]);
   }
+  // ---------- 订单：筛选、对账汇总、退款、导出 CSV ----------
+  var ordersEl = null;
+  function ordersPane() {
+    if (ordersEl) return ordersEl;
+    var res = { orders: [], summary: [], providers: [] }, shopData = {}, seenProv = {};
+    function sel(label, opts) {
+      return el("select", { class: "cm-select", "aria-label": label }, opts.map(function (o) {
+        return el("option", { value: o[0], text: o[1], "data-i18n": "text", "data-text-en": o[2] });
+      }));
+    }
+    var fStatus = sel(H.T("状态", "Status"), [["", "全部状态", "All statuses"], ["pending", "待支付", "Pending"], ["paid", "已支付", "Paid"], ["refunded", "已退款", "Refunded"], ["closed", "已关闭", "Closed"]]);
+    var fProv = sel(H.T("渠道", "Provider"), [["", "全部渠道", "All providers"]]);
+    // 渠道选项 = 已启用的渠道 + 查到过的订单里出现的渠道；名字取 /shop 的 name.zh / en
+    function fillProv() {
+      (res.providers || []).concat((res.orders || []).map(function (o) { return o.provider; })).forEach(function (id) { if (id) seenProv[id] = 1; });
+      var v = fProv.value;
+      fProv.textContent = "";
+      [["", "全部渠道", "All providers"]].concat(Object.keys(seenProv).sort().map(function (id) { var pn = H.provName(shopData, id); return [id, pn.zh, pn.en]; })).forEach(function (o) {
+        fProv.appendChild(el("option", { value: o[0], text: o[1], "data-i18n": "text", "data-text-en": o[2] }));
+      });
+      fProv.value = v;
+      H.applyAttrs(fProv);
+    }
+    var fCur = sel(H.T("币种", "Currency"), [["", "全部币种", "All currencies"], ["CNY", "CNY", "CNY"], ["USD", "USD", "USD"]]);
+    var fQ = el("input", { class: "cm-input", placeholder: H.T("订单号 / 渠道单号 / 用户 ID / 邮箱", "Order / provider ref / user ID / email"), "aria-label": H.T("搜索", "Search") });
+    var fSince = el("input", { class: "cm-input", type: "date", "aria-label": H.T("开始日期", "From date") });
+    var fUntil = el("input", { class: "cm-input", type: "date", "aria-label": H.T("结束日期", "To date") });
+    fQ.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); load().catch(H.fail); } });
+    var sumBox = el("div"), tableBox = el("div");
+    // 日期按浏览器本地时区：开始日 00:00 起，到结束日当天结束
+    function dayStart(v, plus) { if (!v) return ""; var p = v.split("-"); return Math.floor(new Date(+p[0], +p[1] - 1, +p[2] + (plus || 0)).getTime() / 1000); }
+    function load() {
+      return H.api("GET", "/admin/orders", null, { query: { status: fStatus.value, provider: fProv.value, currency: fCur.value, q: fQ.value.trim(),
+        since: dayStart(fSince.value), until: dayStart(fUntil.value, 1), limit: 1000 } }).then(function (r) {
+        res = r;
+        return H.shop().catch(function () { return {}; }).then(function (sd) { shopData = sd || {}; fillProv(); draw(); });
+      });
+    }
+    function th(zh, en, cls) { return el("th", { class: cls || null, text: H.T(zh, en) }); }
+    function draw() {
+      sumBox.textContent = ""; tableBox.textContent = "";
+      var sum = res.summary || [];
+      sumBox.appendChild(el("h3", { class: "cm-sub", text: H.T("对账汇总（按筛选条件，不受条数上限影响）", "Reconciliation (matches the filters; not limited by row count)") }));
+      sumBox.appendChild(el("div", { class: "cm-table-wrap" }, [el("table", { class: "cm-table" }, [
+        el("thead", null, [el("tr", null, [th("币种", "Currency"), th("状态", "Status"), th("笔数", "Orders", "is-num"), th("金额", "Amount", "is-num")])]),
+        el("tbody", null, sum.length ? sum.map(function (s) {
+          return el("tr", null, [el("td", { text: s.currency }), el("td", null, [H.orderBadge(s.status)]), el("td", { class: "is-num", text: String(s.count) }), el("td", { class: "is-num", text: H.money(s.amount, s.currency) })]);
+        }) : [el("tr", null, [el("td", { colspan: 4, text: H.T("没有订单", "No orders") })])])
+      ])]));
+      var os = res.orders || [];
+      tableBox.appendChild(el("h3", { class: "cm-sub", text: H.Tf(function (l) { return H.pick(l, "订单（" + os.length + " 笔" + (os.length >= 1000 ? "，只显示最近 1000 笔" : "") + "）", "Orders (" + os.length + (os.length >= 1000 ? ", latest 1,000 only" : "") + ")"); }) }));
+      if (!os.length) return;
+      tableBox.appendChild(el("div", { class: "cm-table-wrap" }, [el("table", { class: "cm-table" }, [
+        el("thead", null, [el("tr", null, [th("订单号", "Order"), th("用户", "User"), th("商品", "Product"), th("金额", "Amount", "is-num"), th("渠道", "Provider"),
+          th("渠道单号", "Provider ref"), th("状态", "Status"), th("时间", "Time"), th("备注", "Note"), th("", "")])]),
+        el("tbody", null, os.map(orderRow))
+      ])]));
+    }
+    function orderRow(o) {
+      var u = o.user || { id: o.user_id }, pn = H.provName(shopData, o.provider);
+      var times = [["下单 ", "Created ", o.created_at], ["支付 ", "Paid ", o.paid_at], ["退款 ", "Refunded ", o.refunded_at], ["关闭 ", "Closed ", o.closed_at]].filter(function (x) { return x[2]; });
+      return el("tr", null, [
+        el("td", { class: "is-mono", text: o.id }),
+        el("td", null, [el("span", { text: u.name || "?" }), el("small", { text: u.email || "" }), el("small", { text: "#" + o.user_id })]),
+        el("td", { text: o.title }),
+        el("td", { class: "is-num" }, [H.money(o.amount, o.currency), o.paid_amount != null && o.paid_amount !== o.amount && o.paid_at ? el("small", { text: H.Tf(function (l) { return H.pick(l, "实付 ", "Paid ") + H.money(o.paid_amount, o.currency); }) }) : null]),
+        el("td", { text: H.T(pn.zh, pn.en) }),
+        el("td", { class: "is-mono" }, [o.provider_ref || "", o.refund_ref ? el("small", { text: H.Tf(function (l) { return H.pick(l, "退款单 ", "Refund ") + o.refund_ref; }) }) : null]),
+        el("td", null, [H.orderBadge(o.status), o.refund_via ? el("small", { text: o.refund_via === "manual" ? H.T("只撤销权益", "Revoked only") : H.T("原路退款", "Refunded to payment") }) : null]),
+        el("td", { style: { "white-space": "nowrap" } }, times.map(function (x) { return el("small", { text: H.Tf(function (l) { return H.pick(l, x[0], x[1]) + H.fmtTime(x[2]); }) }); })),
+        el("td", { class: "is-note", text: o.note || "" }),
+        el("td", null, [o.status === "paid" ? btn(H.T("退款", "Refund"), "btn-danger", function () { return refund(o); }) : null])
+      ]);
+    }
+    function refund(o) {
+      var provOn = (res.providers || []).indexOf(o.provider) >= 0, pn = H.provName(shopData, o.provider);
+      return new Promise(function (resolve) {
+        var settled = false;
+        function choice(value, title, desc, disabled) {
+          var r = el("input", { type: "radio", name: "via", value: value, disabled: disabled });
+          return el("label", { class: "cm-choice" + (disabled ? " is-off" : "") }, [r, el("div", null, [el("b", { text: title })].concat(desc))]);
+        }
+        var reason = el("textarea", { class: "cm-textarea", rows: 2, maxlength: 200, placeholder: H.T("退款原因（会写进订单备注）", "Reason (saved in the order note)"), "aria-label": H.T("退款原因", "Reason") });
+        var msg = el("div", { class: "cm-msg", role: "status" });
+        var ok = el("button", { class: "btn btn-sm btn-danger", type: "submit", text: H.T("确认退款", "Refund") });
+        var dlg = el("dialog", { class: "cm-dialog cm-refund" }, [el("form", null, [
+          el("h3", { text: H.Tf(function (l) { return H.pick(l, "退款 ", "Refund ") + o.id; }) }),
+          el("p", { text: H.Tf(function (l) { return [o.title, H.money(o.amount, o.currency), H.pick(l, pn.zh, pn.en), (o.user && (o.user.email || o.user.name)) || "#" + o.user_id].join(" · "); }) }),
+          choice("provider", H.T("原路退款（调用支付渠道）", "Refund to the original payment (via the provider)"),
+            [el("small", { text: provOn ? H.T("钱按原支付方式退回给用户，同时撤销权益。", "The money goes back to the original payment method, and what was bought is revoked.")
+              : H.Tf(function (l) { return H.pick(l, pn.zh + "现在没有启用，不能原路退款。", pn.en + " isn't enabled right now, so this isn't available."); }) })], !provOn),
+          choice("manual", H.T("只撤销权益（不退钱）", "Revoke only (no money back)"),
+            [el("small", { class: "cm-warn", text: H.T("不会退钱！只把订单记为已退款并收回会员 / 空间 / 流量包，钱需要你到商户后台手动退给用户。", "This does NOT refund any money. It only marks the order refunded and revokes the membership / storage / download pack. You must refund the money yourself in the merchant dashboard.") })]),
+          reason, msg,
+          el("div", { class: "cm-dialog-btns" }, [el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("取消", "Cancel"), onclick: function () { finish(); } }), ok])
+        ])]);
+        function finish() { if (settled) return; settled = true; if (dlg.open) dlg.close(); dlg.remove(); resolve(); }
+        dlg.addEventListener("close", finish);
+        dlg.querySelector("form").addEventListener("submit", function (e) {
+          e.preventDefault();
+          var via = (dlg.querySelector("input[name=via]:checked") || {}).value;
+          if (!via) { msg.textContent = ""; msg.appendChild(H.L("请选择退款方式", "Choose a refund method.")); msg.className = "cm-msg is-err"; return; }
+          ok.disabled = true;
+          H.api("POST", "/admin/orders/" + encodeURIComponent(o.id) + "/refund", { via: via, reason: reason.value.trim() }).then(function () {
+            H.toast(via === "manual" ? H.t("已撤销权益。记得到商户后台把钱退给用户", "Revoked. Remember to refund the money in the merchant dashboard.") : H.t("已原路退款", "Refunded"));
+            finish(); return load();
+          }).catch(function (e2) { msg.textContent = ""; msg.appendChild(H.errNode(e2)); msg.className = "cm-msg is-err"; ok.disabled = false; });
+        });
+        document.body.appendChild(dlg);
+        dlg.showModal();
+      });
+    }
+    function csvCell(v) {
+      v = v == null ? "" : String(v);
+      if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;   // 防止表格软件把内容当公式
+      return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    }
+    function exportCsv() {
+      var os = res.orders || [];
+      if (!os.length) { H.toast(H.t("没有可导出的订单", "No orders to export."), true); return; }
+      var l = H.lang();
+      var head = l === "en"
+        ? ["Order", "User ID", "User name", "Email", "SKU", "Product", "Currency", "Amount", "Paid amount", "Provider", "Provider ref", "Status", "Created", "Paid", "Refunded", "Closed", "Refund method", "Refund ref", "Note"]
+        : ["订单号", "用户 ID", "用户名", "邮箱", "SKU", "商品", "币种", "金额", "实付金额", "渠道", "渠道单号", "状态", "下单时间", "支付时间", "退款时间", "关闭时间", "退款方式", "退款单号", "备注"];
+      var rows = [head].concat(os.map(function (o) {
+        var u = o.user || {};
+        return [o.id, o.user_id, u.name || "", u.email || "", o.sku, o.title, o.currency, (o.amount / 100).toFixed(2),
+          o.paid_amount != null && o.paid_at ? (o.paid_amount / 100).toFixed(2) : "", o.provider, o.provider_ref || "", H.orderStatusText(o.status, l),
+          H.fmtTime(o.created_at), H.fmtTime(o.paid_at), H.fmtTime(o.refunded_at), H.fmtTime(o.closed_at), o.refund_via || "", o.refund_ref || "", o.note || ""];
+      }));
+      var blob = new Blob(["﻿" + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n")], { type: "text/csv;charset=utf-8" });
+      var a = el("a", { href: URL.createObjectURL(blob), download: "orders-" + H.fmtDate(Date.now() / 1000) + ".csv" });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    }
+    ordersEl = el("div", null, [
+      el("div", { class: "cm-filters" }, [fStatus, fProv, fCur, fQ, fSince, el("small", { text: "–" }), fUntil,
+        btn(H.T("查询", "Search"), "btn-dark", load), btn(H.T("导出 CSV", "Export CSV"), "btn-line", exportCsv)]),
+      sumBox, tableBox
+    ]);
+    load().catch(function (e) { tableBox.textContent = ""; tableBox.appendChild(el("div", { class: "cm-empty", style: { "margin-top": "16px" } }, [el("h2", { text: H.T("加载失败", "Couldn't load") }), el("p", null, [H.errNode(e)])])); });
+    return ordersEl;
+  }
   function paint() {
     tabBtns.reports.lastChild.textContent = data.reports.length;
     Object.keys(tabBtns).forEach(function (k) { tabBtns[k].classList.toggle("is-on", k === tab); });
     list.textContent = "";
     if (tab === "users") { list.appendChild(usersPane()); return; }
+    if (tab === "orders") { list.appendChild(ordersPane()); H.applyAttrs(ordersEl); return; }
     var items = data[tab];
     if (!items.length) { list.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: H.T("没有待处理的举报", "No open reports") })])); return; }
     var rows = el("div", { class: "cm-rows" });
@@ -196,8 +340,8 @@
     list = el("div");
     root.append(
       el("h1", { class: "serif", text: H.T("社区管理", "Community admin") }),
-      el("p", { text: H.T("处理举报，封禁违规用户，给用户开通会员或加空间、流量包。", "Handle reports, ban users who break the rules, and grant memberships, extra storage or download packs.") }),
-      el("div", { class: "cm-pills cm-tabs" }, [tb("reports", H.T("举报", "Reports")), tb("users", H.T("用户", "Users"))]),
+      el("p", { text: H.T("处理举报，封禁违规用户，给用户开通会员或加空间、流量包，查看订单、对账和退款。", "Handle reports, ban users who break the rules, grant memberships, extra storage or download packs, and review, reconcile and refund orders.") }),
+      el("div", { class: "cm-pills cm-tabs" }, [tb("reports", H.T("举报", "Reports")), tb("users", H.T("用户", "Users")), tb("orders", H.T("订单", "Orders"))]),
       list
     );
   }

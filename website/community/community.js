@@ -61,7 +61,8 @@
     github_not_configured: "GitHub 登录暂不可用", mail_failed: "验证码邮件发送失败，请稍后再试",
     method_not_allowed: "不支持的请求方法", network: "网络连接失败，请检查网络后重试",
     github_taken: "这个 GitHub 账号已经绑定了另一个社区账号。", account_deleted: "这个账号已注销。",
-    quota_storage: "作品空间不够", quota_download: "本月下载额度不够", expired: "下载链接已失效，请重新下载"
+    quota_storage: "作品空间不够", quota_download: "本月下载额度不够", expired: "下载链接已失效，请重新下载",
+    pay_unavailable: "这个支付方式暂未开放", pay_failed: "支付渠道暂时出错，请稍后再试或换一种支付方式"
   };
   var ERR_EN = {
     unauthorized: "Please sign in first.", forbidden: "You don't have permission to do that.",
@@ -72,10 +73,11 @@
     network: "Couldn't connect. Check your network and try again.",
     github_taken: "This GitHub account is already linked to another community account.", account_deleted: "This account has been deleted.",
     quota_storage: "Not enough storage left on your account.", quota_download: "Not enough download allowance left this month.",
-    expired: "This download link has expired. Download it again from the post page."
+    expired: "This download link has expired. Download it again from the post page.",
+    pay_unavailable: "This payment method isn't available.", pay_failed: "The payment provider returned an error. Try again later or use another payment method."
   };
   var MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var NOT_FOUND_EN = { "作品": "This post", "评论": "This comment", "文件": "This file", "用户": "This user", "举报": "This report", "要回复的评论": "The comment you're replying to" };
+  var NOT_FOUND_EN = { "作品": "This post", "评论": "This comment", "文件": "This file", "用户": "This user", "举报": "This report", "要回复的评论": "The comment you're replying to", "订单": "This order", "支付渠道": "This payment method" };
   // 服务器的具体说明 → 英文（只收用户常见的；没收的退回按 code 的通用说明）
   var MSG_EN = [
     [/^验证码不正确/, function () { return "The code is incorrect."; }],
@@ -104,6 +106,17 @@
     [/^本月下载额度不够：这个文件 (.+?)，本月还剩 (.+?)(?:（流量包余额 (.+?)）)?，(\d+) 月 (\d+) 日 重置$/, function (m) {
       return "Not enough download allowance: this file is " + m[1] + " and you have " + m[2] + " left this month" +
         (m[3] ? " (plus " + m[3] + " in download packs)" : "") + ". It resets on " + MONTHS_EN[+m[4] - 1] + " " + m[5] + "."; }],
+    [/^没有这个商品/, function () { return "This product doesn't exist."; }],
+    [/^idem_key 需要/, function () { return "Checkout failed. Refresh the page and try again."; }],
+    [/^.+ 不支持用 (\w+) 付款$/, function (m) { return "This payment method doesn't accept " + m[1] + "."; }],
+    [/^你的会员没有到期时间，不需要购买/, function () { return "Your membership doesn't expire, so there's no need to buy one."; }],
+    [/^下单太频繁/, function () { return "Too many orders. Please try again later."; }],
+    [/下单失败，请稍后再试或换一种支付方式$/, function () { return ERR_EN.pay_failed; }],
+    [/^这个支付方式暂未开放/, function () { return ERR_EN.pay_unavailable; }],
+    [/^只有已支付的订单可以退款/, function () { return "Only paid orders can be refunded."; }],
+    [/^via 只能是/, function () { return "Choose a refund method."; }],
+    [/^这个订单的支付渠道没有启用/, function () { return "This order's payment method isn't enabled, so it can't be refunded to the original payment."; }],
+    [/^订单状态已变化/, function () { return "The order's status has changed. Refresh and try again."; }],
     [/^(.+?)不存在或已被删除$/, function (m) { return NOT_FOUND_EN[m[1]] ? NOT_FOUND_EN[m[1]] + " doesn't exist or has been deleted." : null; }]
   ];
   function errText(e, l) {
@@ -363,11 +376,75 @@
     }, function () {});
   }
 
+  // 额度进度条：meter(T 标签, 已用, 上限, T 说明?)
+  function meter(label, used, limit, note) {
+    var pct = limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : 100;
+    return el("div", { class: "cm-meter" }, [
+      el("div", { class: "cm-meter-head" }, [el("span", { text: label }), el("small", { text: Tf(function (l) { return pick(l, "已用 ", "") + fmtSize(used) + " / " + fmtSize(limit) + pick(l, "", " used"); }) })]),
+      el("div", { class: "cm-meter-bar" + (pct >= 90 ? " is-full" : "") }, [el("span", { style: { width: pct + "%" } })]),
+      note ? el("small", { class: "cm-meter-note", text: note }) : null
+    ]);
+  }
+
+  // ---------- 购买：订单状态、金额、渠道名、去收银台、轮询 ----------
+  // 付款是否成功只看服务器的订单状态（服务器只在验签通过的支付回调里履约）
+  var ORDER_STATUS = { pending: ["待支付", "Pending", "is-warn"], paid: ["已支付", "Paid", "is-ok"], refunded: ["已退款", "Refunded", ""], closed: ["已关闭", "Closed", ""] };
+  function orderBadge(s) { var x = ORDER_STATUS[s] || [s, s, ""]; return el("span", { class: "cm-badge" + (x[2] ? " " + x[2] : ""), text: T(x[0], x[1]) }); }
+  function orderStatusText(s, l) { var x = ORDER_STATUS[s]; return x ? pick(l || lang(), x[0], x[1]) : s; }
+  // 金额单位是分 / 美分：money(2900, "CNY") → ¥29.00
+  function money(amount, cur) { return (cur === "CNY" ? "¥" : cur === "USD" ? "$" : (cur || "") + " ") + ((+amount || 0) / 100).toFixed(2); }
+  function randKey() {
+    var a = new Uint8Array(16); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+  // GET /shop（同一页面只取一次）；渠道名只用它返回的 name.zh / en
+  var shopPromise = null;
+  function shop() {
+    if (!shopPromise) shopPromise = api("GET", "/shop").catch(function (e) { shopPromise = null; throw e; });
+    return shopPromise;
+  }
+  // 渠道名 {zh, en}：没启用（不在 /shop 里）的渠道显示 id
+  function provName(shopData, id) {
+    var p = (shopData && shopData.providers || []).filter(function (x) { return x.id === id; })[0];
+    return { zh: p && p.name && p.name.zh || id, en: p && p.name && p.name.en || id };
+  }
+  // 待支付订单去渠道收银台（所有渠道都是跳转，付完回到 /community/buy.html?order=<id>）。地址不对时返回 false
+  function goPay(order) {
+    var u = order && order.pay && order.pay.type === "redirect" ? order.pay.url : "";
+    if (typeof u !== "string" || !(/^https:\/\//i.test(u) || /^\/(?!\/)/.test(u))) return false;
+    location.href = u;
+    return true;
+  }
+
+  // 轮询订单直到 paid / refunded / closed 或到 until（毫秒时间戳）→ 最后一次的 {order, quota}。登录失效 / 订单不存在时抛错
+  function pollOrder(id, o) {
+    o = o || {};
+    var every = o.every || 3000, until = o.until || Date.now() + 120000;
+    return new Promise(function (resolve, reject) {
+      var last = null;
+      function tick() {
+        api("GET", "/orders/" + encodeURIComponent(id)).then(function (r) {
+          last = r;
+          if (o.onTick) o.onTick(r);
+          if (r.order && r.order.status !== "pending") resolve(r);
+          else if (Date.now() >= until) resolve(last);
+          else setTimeout(tick, every);
+        }, function (e) {
+          if (e.status === 401 || e.status === 403 || e.status === 404) { reject(e); return; }
+          if (Date.now() >= until) resolve(last); else setTimeout(tick, every); // 网络抖动继续等
+        });
+      }
+      tick();
+    });
+  }
+
   window.HAC = {
     api: api, me: me, token: getToken, setToken: setToken, loginUrl: loginUrl, goLogin: goLogin, safeReturn: safeReturn,
     el: el, icon: icon, appBadge: appBadge, agentBadge: agentBadge, statusBadge: statusBadge, cover: cover, avatar: avatar,
     fmtDate: fmtDate, fmtTime: fmtTime, fmtRel: fmtRel, fmtSize: fmtSize, fmtNum: fmtNum, appName: appName,
-    toast: toast, fail: fail, ask: ask, qs: qs, renderUserSlot: renderUserSlot,
+    toast: toast, fail: fail, ask: ask, qs: qs, renderUserSlot: renderUserSlot, meter: meter, applyAttrs: applyAttrs,
+    orderBadge: orderBadge, orderStatusText: orderStatusText, money: money, randKey: randKey,
+    shop: shop, provName: provName, goPay: goPay, pollOrder: pollOrder,
     lang: lang, t: t, pick: pick, T: T, Tf: Tf, L: L, Lf: Lf, onLang: onLang, errText: errText, errNode: errNode
   };
   applyAttrs();

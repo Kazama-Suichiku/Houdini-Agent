@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=4d8179e882">
+<link rel="stylesheet" href="/community/community.css?v=692fdca4b6">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -57,7 +57,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=97cb54ff4a"></script>
+<script src="/community/community.js?v=a6c66e0ca8"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -231,18 +231,11 @@
         H.api("POST", "/me/unlink_github").then(function (r) { H.toast(H.t("已解绑 GitHub", "GitHub unlinked")); refreshUser(r.user || r); }, H.fail);
       });
     }
-    // 空间与下载额度（会员 / 加购目前由管理员开通）
-    var q = u.quota;
-    function meter(label, used, limit, note) {
-      var pct = limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : 100;
-      return el("div", { class: "cm-meter" }, [
-        el("div", { class: "cm-meter-head" }, [el("span", { text: label }), el("small", { text: H.Tf(function (l) { return H.pick(l, "已用 ", "") + H.fmtSize(used) + " / " + H.fmtSize(limit) + H.pick(l, "", " used"); }) })]),
-        el("div", { class: "cm-meter-bar" + (pct >= 90 ? " is-full" : "") }, [el("span", { style: { width: pct + "%" } })]),
-        note ? el("small", { class: "cm-meter-note", text: note }) : null
-      ]);
-    }
+    // 空间与下载额度（会员 / 加购可在购买页购买，管理员也可以手动开通）
+    var q = u.quota, meter = H.meter;
+    var upgrade = el("a", { class: "cm-upgrade", href: "/community/buy.html", text: H.T("升级 / 购买 →", "Upgrade / buy →") });
     var quota = !q ? null : el("div", { class: "cm-methods" }, q.unlimited
-      ? [el("h2", { text: H.T("空间与下载", "Storage and downloads") }), el("p", { class: "cm-link", text: H.T("管理员账号不受空间和下载额度限制。", "Admin accounts have no storage or download limits.") })]
+      ? [el("h2", { text: H.T("空间与下载", "Storage and downloads") }), el("p", { class: "cm-link", text: H.T("管理员账号不受空间和下载额度限制。", "Admin accounts have no storage or download limits.") }), upgrade]
       : [
         el("h2", { text: H.Tf(function (l) {
           return H.pick(l, "空间与下载", "Storage and downloads") + " · " + (q.plan === "member"
@@ -254,8 +247,36 @@
         meter(H.T("本月下载", "Downloads this month"), q.download.used, q.download.limit, H.Tf(function (l) {
           return H.pick(l, H.fmtDate(q.download.resets_at) + " 重置；同一个文件本月重复下载不再计入。", "Resets " + H.fmtDate(q.download.resets_at) + ". Downloading the same file again this month doesn't count.") +
             (q.download.credit ? H.pick(l, "流量包余额 " + H.fmtSize(q.download.credit) + "，本月额度用完后使用。", " " + H.fmtSize(q.download.credit) + " left in download packs, used after the monthly allowance.") : "");
-        }))
+        })),
+        upgrade
       ]);
+    // 我的订单：没有订单时不显示
+    var orders = el("div", { class: "cm-orders", hidden: true });
+    function loadOrders() {
+      Promise.all([H.api("GET", "/orders"), H.shop().catch(function () { return {}; })]).then(function (rs) {
+        var items = rs[0].orders || [], shopData = rs[1], titles = {};
+        (rs[1].products || []).forEach(function (p) { titles[p.sku] = p.title; });
+        orders.textContent = "";
+        orders.hidden = !items.length;
+        if (!items.length) return;
+        orders.appendChild(el("h2", { text: H.T("我的订单", "My orders") }));
+        items.forEach(function (o) {
+          var tt = titles[o.sku] || {};
+          var payBtn = o.status === "pending" && o.pay ? el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now") }) : null;
+          if (payBtn) payBtn.addEventListener("click", function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); });
+          var pn = H.provName(shopData, o.provider);
+          orders.appendChild(el("div", { class: "cm-order" }, [
+            el("div", null, [
+              el("b", null, [H.T(tt.zh || o.title, tt.en || o.title), " ", H.orderBadge(o.status)]),
+              el("small", { text: H.Tf(function (l) { return [H.money(o.amount, o.currency), H.pick(l, pn.zh, pn.en), H.fmtTime(o.created_at)].join(" · "); }) }),
+              el("small", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + o.id; }) })
+            ]),
+            payBtn
+          ]));
+        });
+      }, function () {});
+    }
+    loadOrders();
     var methods = el("div", { class: "cm-methods" }, [
       el("h2", { text: H.T("登录方式", "Sign-in methods") }),
       el("div", { class: "cm-method" }, [el("span", { text: H.T("邮箱验证码", "Email code") }),
@@ -302,7 +323,7 @@
         welcome,
         el("div", { class: "cm-me", style: { "margin-bottom": "12px" } }, [avatarBox, el("div", { style: { "min-width": "0" } }, [nameEl, sub ? el("small", { text: sub }) : null, badges])]),
         avatarBtns,
-        form, quota, methods, mine,
+        form, quota, orders, methods, mine,
         el("div", { style: { display: "flex", "flex-direction": "column", gap: "8px", "margin-top": "22px" } }, [
           u.is_admin ? el("a", { class: "btn btn-line btn-wide", href: "/community/admin.html", text: H.T("管理后台", "Admin") }) : null,
           el("a", { class: "btn btn-dark btn-wide", href: ret || "/community/", text: ret ? H.T("返回刚才的页面", "Back to where you were") : H.T("去社区看看", "Browse the community") }),

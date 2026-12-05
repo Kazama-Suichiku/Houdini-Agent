@@ -72,7 +72,13 @@ export function CommunityPage() {
               </span>
             </Row>
             {acct.user?.quota && (
-              <Row label={t(L, "空间与下载", "Storage and downloads")} desc={quotaText(acct.user.quota, L)} />
+              <Row label={t(L, "空间与下载", "Storage and downloads")} desc={quotaText(acct.user.quota, L)}>
+                {!acct.user.quota.unlimited && (
+                  <Button size="sm" variant="secondary" onClick={() => rpc("communityOpenBuy").catch(() => undefined)}>
+                    <ExternalLink size={13} />{t(L, "升级 / 加购", "Upgrade / buy more")}
+                  </Button>
+                )}
+              </Row>
             )}
             <Row label={t(L, "昵称", "Nickname")} desc={t(L, "显示在你的作品和评论上，2–32 个字符。", "Shown on your posts and comments, 2–32 characters.")}>
               {editing ? (

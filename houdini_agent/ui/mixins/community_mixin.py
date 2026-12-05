@@ -12,7 +12,6 @@
 
 import json
 import threading
-import time
 import uuid
 
 from PySide6.QtCore import Slot
@@ -290,6 +289,11 @@ class ControllerCommunityMixin:
     @Slot()
     def communityOpenMyPosts(self):
         self._open_browser(_client.my_posts_url(with_login=True))
+
+    @Slot()
+    def communityOpenBuy(self):
+        """额度不够时去官网购买页（会员 / 加购空间 / 下载流量包）。"""
+        self._open_browser(_client.buy_url(with_login=True))
 
     @Slot(str)
     def _ui_community_event(self, js):

@@ -86,7 +86,11 @@ let bgHist = [
   { op: "b77e01aa90", label: "图生3D", tool: "meshy_image_to_3d", stage: "完成", ok: true, summary: "模型已生成：rock_cluster.glb", started: _now - 86400, ended: _now - 86100 },
 ];
 
-const community = { loggedIn: false, user: { id: 3, name: "kazama", avatar: "", github: "", approved_posts: 0 } as any, githubWaiting: false };
+// 额度接近用满：发布卡会提示空间不够并给出「升级或加购空间」
+const mockQuota = { plan: "free", plan_until: 0, unlimited: false,
+  storage: { used: 2140000000, limit: 2147483648, extra: 0 },
+  download: { used: 380000000, limit: 2147483648, credit: 0, resets_at: Math.floor(Date.now() / 1000) + 20 * 86400 } };
+const community = { loggedIn: false, user: { id: 3, name: "kazama", avatar: "", github: "", quota: mockQuota } as any, githubWaiting: false };
 const communityAcct = () => ({ loggedIn: community.loggedIn, user: community.loggedIn ? community.user : {}, site: "https://houdini-agent.com",
   myPostsUrl: "https://houdini-agent.com/community/login.html", github: true, githubWaiting: community.githubWaiting });
 const communityEv = (d: Record<string, unknown>) => {
@@ -97,7 +101,7 @@ const communityEv = (d: Record<string, unknown>) => {
 /** 宣传视频（dev/demo-player.ts）：左下角显示一个已登录的社区账号（虚构） */
 export function demoCommunityLogin(name: string, email: string) {
   community.loggedIn = true;
-  community.user = { ...community.user, name, email, approved_posts: 3 };
+  community.user = { ...community.user, name, email };
   signal("communityAccountChanged");
 }
 
@@ -116,6 +120,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   communityRename: (name: string) => setTimeout(() => { community.user = { ...community.user, name }; communityEv({ kind: "renamed", ok: true, user: community.user }); }, 400),
   communityLogout: () => { community.loggedIn = false; communityEv({ kind: "logout", ok: true }); },
   communityOpenMyPosts: () => toast("打开 houdini-agent.com/community/login.html"),
+  communityOpenBuy: () => toast("打开 houdini-agent.com/community/buy.html"),
   communityPublish: () => toast("（mock）开始上传"),
   communityCancel: () => toast("（mock）已取消"),
   communityPreviewUrl: (u: string) => String(u || ""),

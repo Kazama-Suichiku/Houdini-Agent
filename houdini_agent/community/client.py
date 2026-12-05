@@ -71,6 +71,13 @@ def my_posts_url(with_login: bool = False) -> str:
     return url + ("#token=" + tok if tok else "")
 
 
+def buy_url(with_login: bool = False) -> str:
+    """官网购买页（会员、加购空间、下载流量包）。with_login 时先经账号页带上 App 的登录再跳过去。"""
+    if not with_login or not saved_token():
+        return "%s/community/buy.html" % site_base()
+    return "%s/community/login.html?return=%%2Fcommunity%%2Fbuy.html#token=%s" % (site_base(), saved_token())
+
+
 # ---------------- token 持久化 ----------------
 
 def _load() -> Dict[str, str]:
