@@ -18,7 +18,7 @@ function Thumbs({ srcs }: { srcs: string[] }) {
   if (!srcs.length) return null;
   return (
     <div className="msg-user-images">
-      {srcs.map((s, i) => <img key={i} src={s} alt="" loading="lazy" decoding="async" onClick={() => openLightbox(srcs, i)} />)}
+      {srcs.map((s, i) => <img key={i} src={s} alt="" loading="lazy" decoding="async" data-lightbox="" onClick={() => openLightbox(srcs, i)} />)}
     </div>
   );
 }

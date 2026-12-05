@@ -242,7 +242,7 @@ export const ImageCard = memo(function ImageCard({ block }: { block: Block }) {
       {err ? (
         <div className="tr-image-missing"><ImageIcon size={18} /><span>{String(block.src).split(/[\\/]/).pop()}</span></div>
       ) : (
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setErr(true)} onClick={() => openLightbox([src])} />
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setErr(true)} data-lightbox="" onClick={() => openLightbox([src])} />
       )}
     </figure>
   );
@@ -272,7 +272,7 @@ export const ConceptCard = memo(function ConceptCard({ block }: { block: Block }
         {block.prompt && <div className="tr-concept-prompt">{block.prompt}</div>}
         {imgs.length > 0 && (
           <div className="tr-thumbs">
-            {imgs.map((s, i) => <img key={i} src={s} alt="" loading="lazy" decoding="async" onClick={() => openLightbox(imgs, i)} />)}
+            {imgs.map((s, i) => <img key={i} src={s} alt="" loading="lazy" decoding="async" data-lightbox="" onClick={() => openLightbox(imgs, i)} />)}
           </div>
         )}
         {block.note && <div className="tr-card-note">{block.note}</div>}
@@ -315,7 +315,7 @@ export const MeshyCard = memo(function MeshyCard({ block }: { block: Block }) {
             <div className={cx("tr-meshy-grid", slots === 1 && "is-one")}>
               {Array.from({ length: slots }, (_, k) => (k < srcs.length ? (
                 <img key={k} src={srcs[k]} alt="" loading="lazy" title={imgs[k]?.prompt || ""}
-                  onClick={() => openLightbox(srcs, k)} />
+                  data-lightbox="" onClick={() => openLightbox(srcs, k)} />
               ) : (
                 <div key={k} className="tr-meshy-slot" />
               )))}
@@ -362,7 +362,7 @@ export const MeshyCard = memo(function MeshyCard({ block }: { block: Block }) {
       )}
       {done && (thumb || block.summary) && (
         <div className="tr-card-body">
-          {ok && thumb && <img className="tr-meshy-thumb" src={thumb} alt="" loading="lazy" onClick={() => openLightbox([thumb])} />}
+          {ok && thumb && <img className="tr-meshy-thumb" src={thumb} alt="" loading="lazy" data-lightbox="" onClick={() => openLightbox([thumb])} />}
           {block.summary && <div className={cx("tr-meshy-summary", !ok && "is-warn")}>{block.summary}</div>}
         </div>
       )}

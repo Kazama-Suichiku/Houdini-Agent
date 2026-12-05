@@ -107,6 +107,15 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   showToast: (s) => toast(String(s)),
   copyToClipboard: () => toast("已复制"),
 
+  /* ---- 图片查看器 ---- */
+  imageInfo: (src) => String(src).startsWith("data:")
+    ? { name: "附件图片.svg", path: "", bytes: Math.round(String(src).length * 0.75), exists: true }
+    : { name: String(src).split("/").pop(), path: String(src).replace(/^file:\/+/, ""), bytes: 482133, exists: true },
+  copyImage: () => (toast("已复制图片"), true),
+  saveImageAs: () => (toast("已保存到 C:/Users/demo/Pictures/image.png"), "C:/Users/demo/Pictures/image.png"),
+  openImageExternal: () => toast("openImageExternal"),
+  revealImage: () => toast("revealImage"),
+
   /* ---- providers ---- */
   effortItems: () => ["low", "medium", "high"].map((v) => ({ label: { low: "低", medium: "中（默认）", high: "高" }[v], val: v, checked: useApp.getState().ctl.reasoningEffort === v })),
   providerItems: () => [

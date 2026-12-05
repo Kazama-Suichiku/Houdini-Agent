@@ -58,7 +58,7 @@ export const UserMessage = memo(function UserMessage({ row, running }: { row: Ro
       {images.length > 0 && (
         <div className="msg-user-images">
           {images.map((s, i) => (
-            <img key={i} src={s} alt="" loading="lazy" decoding="async" onClick={() => openLightbox(images, i)} />
+            <img key={i} src={s} alt="" loading="lazy" decoding="async" data-lightbox="" onClick={() => openLightbox(images, i)} />
           ))}
         </div>
       )}

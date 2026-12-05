@@ -5,6 +5,7 @@ from .bridge_mixin import ControllerBridgeMixin
 from .context_mixin import ControllerContextMixin
 from .dev_mixin import ControllerDevMixin
 from .file_tools_mixin import ControllerFileToolsMixin
+from .image_mixin import ControllerImageMixin
 from .management_mixin import ControllerManagementMixin
 from .markdown_mixin import ControllerMarkdownMixin
 from .meshy_mixin import ControllerMeshyMixin
