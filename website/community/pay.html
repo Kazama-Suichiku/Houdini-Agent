@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-title-en="Checkout · Houdini Agent">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>结账 · Houdini Agent</title>
+<meta name="description" content="Houdini Agent 社区结账。">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
+<link rel="stylesheet" href="/community/community.css?v=68c848237d">
+<script src="/assets/boot.js?v=e85fb8c3ce"></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Houdini Agent">
+      <svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>
+      Houdini Agent
+    </a>
+    <nav class="nav" id="nav">
+      <a href="/"><span lang="zh">首页</span><span lang="en">Home</span></a>
+      <a class="is-on" href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a>
+      <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
+      <a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a>
+      <a href="/downloads/"><span lang="zh">历史版本</span><span lang="en">All versions</span></a>
+    </nav>
+    <div class="top-right">
+      <span data-cm-user></span>
+      <button class="lang-btn" data-toggle-lang><span lang="zh">English</span><span lang="en">中文</span></button>
+      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色" data-aria-en="Toggle dark / light">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      </button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单" data-aria-en="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap cm-main">
+  <div class="cm-pay" id="pay"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
+      <span>© 2026 Houdini Agent · MIT License</span>
+      <span><a href="/community/terms.html"><span lang="zh">服务条款</span><span lang="en">Terms</span></a> · <a href="/community/privacy.html"><span lang="zh">隐私政策</span><span lang="en">Privacy</span></a> · <a href="/community/refund.html"><span lang="zh">退款政策</span><span lang="en">Refunds</span></a> · <a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js?v=ad7acd9bbe"></script>
+<script src="/community/community.js?v=a6c66e0ca8"></script>
+<script>
+/* Paddle 结账页：Paddle 下单返回的 checkout.url 就是本页 + ?_ptxn=<交易号>（本站另带 &order=<订单号>）。
+   Paddle.js 的环境和 client token 由 /config 下发；没配置时如实提示。付款结果只以服务器收到的回调为准：付完跳到 buy.html?order= 去确认。 */
+(function () {
+  var H = window.HAC, el = H.el;
+  var root = document.getElementById("pay");
+  var txn = H.qs("_ptxn").trim(), order = H.qs("order").trim();
+  if (!/^txn_[A-Za-z0-9]+$/.test(txn)) txn = "";
+  if (!/^[A-Za-z0-9]{6,40}$/.test(order)) order = "";
+  var back = order ? "/community/buy.html?order=" + encodeURIComponent(order) : "/community/buy.html";
+
+  function say(zh, en, buttons) {
+    root.textContent = "";
+    root.appendChild(el("div", { class: "cm-pay-box" }, [
+      el("h1", { text: H.T("结账", "Checkout") }),
+      el("p", { text: H.T(zh, en) }),
+      el("div", { class: "cm-pay-actions" }, buttons || [el("a", { class: "btn btn-line btn-sm", href: back, text: H.T("返回购买页", "Back to purchase page") })])
+    ]));
+  }
+  function load(src) {
+    return new Promise(function (ok, fail) {
+      var s = document.createElement("script");
+      s.src = src; s.onload = ok; s.onerror = fail;
+      document.head.appendChild(s);
+    });
+  }
+  function open() {
+    window.Paddle.Checkout.open({ transactionId: txn, settings: {
+      displayMode: "overlay", locale: H.lang() === "en" ? "en" : "zh-Hans",
+      successUrl: location.origin + back } });
+  }
+
+  if (!txn) { say("这个结账链接不完整。请回到购买页重新下单。", "This checkout link is incomplete. Go back to the purchase page and order again."); return; }
+  // 去掉地址里的交易号再初始化 Paddle.js，由下面显式打开结账，避免重复弹出
+  history.replaceState(null, "", location.pathname + (order ? "?order=" + encodeURIComponent(order) : ""));
+  H.api("GET", "/config").then(function (cfg) {
+    var p = cfg && cfg.pay && cfg.pay.paddle;
+    if (!p) { say("在线结账暂未开放。", "Online checkout isn't available yet."); return; }
+    say("正在打开 Paddle 安全结账…", "Opening Paddle secure checkout…", []);
+    return load("https://cdn.paddle.com/paddle/v2/paddle.js").then(function () {
+      if (p.environment === "sandbox") window.Paddle.Environment.set("sandbox");
+      window.Paddle.Initialize({ token: p.token, eventCallback: function (e) {
+        if (e && e.name === "checkout.completed") {
+          say("付款已提交，正在确认到账…", "Payment submitted. Confirming…", []);
+          setTimeout(function () { location.href = back; }, 1500);
+        } else if (e && e.name === "checkout.closed") {
+          say("结账窗口已关闭，订单还没有付款。", "The checkout was closed. The order hasn't been paid.", [
+            el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("重新打开结账", "Reopen checkout"), onclick: open }),
+            el("a", { class: "btn btn-line btn-sm", href: back, text: H.T("返回购买页", "Back to purchase page") })]);
+        }
+      } });
+      open();
+    });
+  }).catch(function () {
+    say("结账组件加载失败，请检查网络后刷新重试。", "Couldn't load the checkout. Check your connection and refresh.", [
+      el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("刷新", "Refresh"), onclick: function () { location.reload(); } })]);
+  });
+})();
+</script>
+</body>
+</html>

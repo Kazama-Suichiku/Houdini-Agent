@@ -11,7 +11,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=692fdca4b6">
+<link rel="stylesheet" href="/community/community.css?v=68c848237d">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -44,13 +44,17 @@
 
 <main class="wrap cm-main">
   <div class="cm-buy" id="buy"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
+  <p class="cm-legal-links">
+    <span lang="zh">购买即表示你同意<a href="/community/terms.html">服务条款</a>。付款后 14 天内可退款，见<a href="/community/refund.html">退款政策</a>；个人信息见<a href="/community/privacy.html">隐私政策</a>。订单由我们的经销商 Paddle.com 处理，Paddle 是这些订单的记录商户。</span>
+    <span lang="en">By buying you agree to the <a href="/community/terms.html">Terms of Service</a>. Refunds are available within 14 days; see the <a href="/community/refund.html">refund policy</a> and <a href="/community/privacy.html">privacy policy</a>. Orders are processed by our reseller Paddle.com, the Merchant of Record for these orders.</span>
+  </p>
 </main>
 
 <footer class="foot">
   <div class="wrap">
     <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
       <span>© 2026 Houdini Agent · MIT License</span>
-      <span><a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
+      <span><a href="/community/terms.html"><span lang="zh">服务条款</span><span lang="en">Terms</span></a> · <a href="/community/privacy.html"><span lang="zh">隐私政策</span><span lang="en">Privacy</span></a> · <a href="/community/refund.html"><span lang="zh">退款政策</span><span lang="en">Refunds</span></a> · <a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>
@@ -93,13 +97,27 @@
       el("h2", { text: head }),
       q.unlimited ? null : el("div", { class: "cm-meters" }, [
         H.meter(H.T("作品空间", "Post storage"), q.storage.used, q.storage.limit,
-          q.storage.extra ? H.Tf(function (l) { return H.pick(l, "含永久加购 ", "Includes ") + H.fmtSize(q.storage.extra) + H.pick(l, "", " of extra storage"); }) : null),
+          extraNote(q.storage)),
         H.meter(H.T("本月下载", "Downloads this month"), q.download.used, q.download.limit, H.Tf(function (l) {
           return H.pick(l, H.fmtDate(q.download.resets_at) + " 重置", "Resets " + H.fmtDate(q.download.resets_at)) +
             (q.download.credit ? H.pick(l, "；流量包余额 " + H.fmtSize(q.download.credit), ". " + H.fmtSize(q.download.credit) + " left in download packs") : "");
         }))
       ])
     ]));
+  }
+
+  // 空间上限里含的加购部分：管理员给的永久空间 + 按订单购买、还没到期的空间（最早到期的那笔写日期）
+  function extraNote(s) {
+    var timed = s.timed || [], tb = 0;
+    timed.forEach(function (g) { tb += g.bytes; });
+    if (!s.extra && !tb) return null;
+    return H.Tf(function (l) {
+      var parts = [];
+      if (tb) parts.push(H.pick(l, "加购 " + H.fmtSize(tb) + "（最早 " + H.fmtDate(timed[0].expires_at) + " 到期）",
+        H.fmtSize(tb) + " of extra storage (first expires " + H.fmtDate(timed[0].expires_at) + ")"));
+      if (s.extra) parts.push(H.pick(l, "永久加空间 " + H.fmtSize(s.extra), H.fmtSize(s.extra) + " of permanent extra storage"));
+      return H.pick(l, "含", "Includes ") + parts.join(H.pick(l, "、", ", "));
+    });
   }
 
   // 每个商品的内容说明（列表项 T(zh, en)）
@@ -113,8 +131,9 @@
       return items;
     }
     if (p.kind === "storage") return [
-      H.Tf(function (l) { return H.pick(l, "作品空间上限永久增加 " + H.fmtSize(g.storage), "Permanently adds " + H.fmtSize(g.storage) + " to your storage limit"); }),
-      H.T("一次购买，永久有效，会员到期也不会收回", "Pay once, keep it forever, even after a membership ends")
+      H.Tf(function (l) { return H.pick(l, "作品空间上限增加 " + H.fmtSize(g.storage) + "，从付款起 " + g.storage_days + " 天有效", "Adds " + H.fmtSize(g.storage) + " to your storage limit for " + g.storage_days + " days from payment"); }),
+      H.T("和会员分开计算，会员到期也不影响；可以叠加购买", "Separate from membership, so it stays if a membership ends. You can stack several"),
+      H.T("到期后已发布的作品不会被删除，但超出上限时不能再发布新作品", "When it expires your published posts stay, but you can't publish more while you're over the limit")
     ];
     if (p.kind === "download") return [
       H.Tf(function (l) { return H.pick(l, "下载流量 " + H.fmtSize(g.credit), H.fmtSize(g.credit) + " of downloads"); }),
@@ -254,7 +273,7 @@
       root.textContent = "";
       root.append(
         el("h1", { class: "serif", text: H.T("会员与空间", "Membership & storage") }),
-        el("p", { text: H.T("会员有更大的作品空间和每月下载额度；也可以单独加购永久空间或下载流量包。", "Members get more post storage and a bigger monthly download allowance. You can also buy permanent extra storage or download packs on their own.") }),
+        el("p", { text: H.T("会员有更大的作品空间和每月下载额度；也可以单独加购空间或下载流量包。", "Members get more post storage and a bigger monthly download allowance. You can also buy extra storage or download packs on their own.") }),
         banner, planBox, body
       );
       paintPlan(user && user.quota);

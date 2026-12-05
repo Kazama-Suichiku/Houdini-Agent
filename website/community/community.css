@@ -347,3 +347,17 @@ html[data-theme="dark"] .cm-refund .cm-warn{color:#f19a9a}
   .cm-buy-grid{grid-template-columns:minmax(0,1fr)}
   .cm-filters .cm-input,.cm-filters input[type="date"]{flex:1;width:auto;min-width:0}
 }
+
+/* 政策页（服务条款 / 隐私 / 退款）与 Paddle 结账页 */
+.cm-legal { max-width: 760px; margin: 0 auto; padding: 8px 0 48px; line-height: 1.75; }
+.cm-legal h1 { font-family: var(--serif); font-size: 34px; margin: 0 0 6px; }
+.cm-legal h2 { font-size: 18px; margin: 30px 0 8px; }
+.cm-legal p, .cm-legal li { color: var(--ink-2); }
+.cm-legal ul { padding-left: 1.3em; margin: 6px 0; }
+.cm-legal li { margin: 4px 0; }
+.cm-legal a, .cm-legal-links a { color: var(--accent); }
+.cm-legal-meta { color: var(--mute); font-size: 13px; margin: 0 0 20px; }
+.cm-legal-links { max-width: 760px; margin: 18px auto 0; font-size: 13px; color: var(--mute); line-height: 1.7; text-align: center; }
+.cm-pay-box { max-width: 520px; margin: 48px auto; text-align: center; }
+.cm-pay-box h1 { font-family: var(--serif); font-size: 30px; margin: 0 0 10px; }
+.cm-pay-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
