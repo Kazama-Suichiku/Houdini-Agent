@@ -570,6 +570,15 @@ def _staged_meta_file() -> Path:
     return _updates_dir() / "staged.json"
 
 
+def _staged_roots(writable: bool = True):
+    """补丁 / 全量包解压到哪：安装目录可写时放在安装目录里（_update_staged），和安装目录同一个盘，
+    重启换入时只是改名；放用户目录的话装在别的盘上要先跨盘拷几百 MB，重启要多等几十秒。"""
+    roots = [_updates_dir() / "staged"]
+    if writable and getattr(sys, "frozen", False):
+        roots.insert(0, app_install_dir() / "_update_staged")
+    return roots
+
+
 def app_install_dir() -> Path:
     """返回当前应用安装根目录（打包版 = exe 所在目录；源码模式 = 仓库根）。"""
     if getattr(sys, "frozen", False):
@@ -596,26 +605,28 @@ def is_dir_writable(path) -> bool:
         return False
 
 
-# 轻量化业务差异包（HoudiniAgent-Patch-<ver>.zip）覆盖范围：
-# 仅打包频繁变动的 Python/Web 前端/bridge_payload/VERSION（~1.5 MB），
-# 其余 ~108 MB 的 PySide6/Python/exe 冻结运行时通过 RUNTIME_HASH 校验一致性。
+# 增量补丁（HoudiniAgent-Patch-<ver>.zip）覆盖范围：应用代码（_internal/houdini_agent、shared，
+# 以源文件 + .pyc 存放，不在 exe 里）、bridge_payload、更新日志、VERSION。
+# 其余冻结运行时（exe、Python、PySide6…）用 RUNTIME_HASH 校验：两版一致才能只下补丁。
 PATCH_LAYER_ITEMS = (
     "_internal/VERSION",
     "_internal/RUNTIME_HASH",
     "_internal/houdini_agent",
     "_internal/bridge_payload",
     "_internal/shared",
-    "_internal/rules",
-    "_internal/plugins",
+    "_internal/docs",
 )
 
 _PATCH_SKIP_PREFIXES = (
     "_internal/houdini_agent/",
     "_internal/bridge_payload/",
     "_internal/shared/",
+    "_internal/docs/",
     "_internal/config/",
+    "_internal/cache/",
     "_update_bak/",
     "_update_new/",
+    "_update_staged/",
 )
 _PATCH_SKIP_EXACT = frozenset({
     "_internal/VERSION",
@@ -750,25 +761,30 @@ def _rollback_dir() -> Path:
 
 
 def _cleanup_old_staged(keep_ver=None):
-    """清理 updates/staged 下不再需要的旧版本暂存文件。"""
-    sdir = _updates_dir() / "staged"
-    if not sdir.is_dir():
-        return
+    """清理暂存目录（用户目录 updates/staged、安装目录 _update_staged）里不再需要的旧版本。"""
     keep_names = set()
     if keep_ver:
         keep_names.add(str(keep_ver))
         keep_names.add(f"{keep_ver}-patch")
         keep_names.add("HoudiniAgent-Setup-%s.exe" % keep_ver)
-    for item in sdir.iterdir():
-        if item.name in keep_names:
+    for sdir in _staged_roots():
+        if not sdir.is_dir():
             continue
-        try:
-            if item.is_dir():
-                shutil.rmtree(item, ignore_errors=True)
-            else:
-                item.unlink()
-        except OSError:
-            pass
+        for item in sdir.iterdir():
+            if item.name in keep_names:
+                continue
+            try:
+                if item.is_dir():
+                    shutil.rmtree(item, ignore_errors=True)
+                else:
+                    item.unlink()
+            except OSError:
+                pass
+        if sdir.name == "_update_staged":
+            try:
+                sdir.rmdir()        # 空了就删，不在安装目录里留空文件夹
+            except OSError:
+                pass
 
 
 def clear_staged_update():
@@ -950,8 +966,10 @@ def _stage_update_impl(_p, cache=None) -> dict:
     notes = _first_line((m or {}).get("notes", "") or (rel or {}).get("body", ""))
     rel_name = (m or {}).get("name") or (rel or {}).get("name") or ("v" + target_ver)
     writable = is_dir_writable(app_install_dir())
-    staged_root = _updates_dir() / "staged"
+    staged_root = _staged_roots(writable)[0]
     staged_root.mkdir(parents=True, exist_ok=True)
+    inst_root = _updates_dir() / "staged"          # 安装包（installer 模式）不用和安装目录同盘
+    inst_root.mkdir(parents=True, exist_ok=True)
     tmp_dir = _updates_dir() / "tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     # 每个没用上的来源记一条原因：全部失败时一起报出来，不只剩最后一个来源的错误
@@ -1064,8 +1082,8 @@ def _stage_update_impl(_p, cache=None) -> dict:
 
     # 3) 回退：静默预下载并校验安装包到 staged 目录（点击重启无需再等下载）
     sources = installer_sources(cache)
-    inst_target = staged_root / ("HoudiniAgent-Setup-%s.exe" % target_ver)
-    part_target = staged_root / ("HoudiniAgent-Setup-%s.exe.part" % target_ver)
+    inst_target = inst_root / ("HoudiniAgent-Setup-%s.exe" % target_ver)
+    part_target = inst_root / ("HoudiniAgent-Setup-%s.exe.part" % target_ver)
     skipped = list(errors)
     for src in sources:
         _p(0)
@@ -1134,7 +1152,7 @@ function Log($m) {
 }
 
 function ShouldPreserve($name) {
-    $keep = @("config", "cache", "trainData", "_update_bak", "_update_new", "_update_failed")
+    $keep = @("config", "cache", "trainData", "_update_bak", "_update_new", "_update_staged", "_update_failed")
     if ($keep -contains $name) { return $true }
     if ($name -match '^unins\d+\.(exe|dat|msg)$') { return $true }
     return $false

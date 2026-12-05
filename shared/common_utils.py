@@ -3,12 +3,12 @@ Shared Utilities for Houdini Agent
 """
 
 import os
+import sys
 
 def get_repo_root(start_dir=None):
-    """获取仓库根目录（包含 README.md 的目录作为仓库根）"""
+    """源码仓库根目录（向上找 README.md）；安装版里找不到，返回 None。"""
     try:
         current = start_dir or os.path.dirname(os.path.abspath(__file__))
-        # 向上查找直到找到 README.md 或到达磁盘根
         while True:
             if os.path.exists(os.path.join(current, "README.md")):
                 return current
@@ -18,22 +18,62 @@ def get_repo_root(start_dir=None):
             current = parent
     except Exception:
         pass
-    # 退化：使用本文件的上级两级
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return None
+
+
+_migrated = False
+
+
+def _migrate_from_install_dir(root):
+    """旧版把 config/、cache/ 放在安装目录的 _internal 下，全量更新换掉 _internal 时会一起丢。
+    第一次启动新版时把还在的（_internal 或刚换下来的 _update_bak/_internal）搬到用户数据目录。"""
+    global _migrated
+    if _migrated or not getattr(sys, "frozen", False):
+        return
+    _migrated = True
+    import shutil
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    for name in ("config", "cache"):
+        dst = os.path.join(root, name)
+        for src in (os.path.join(exe_dir, "_internal", name),
+                    os.path.join(exe_dir, "_update_bak", "_internal", name)):
+            if not os.path.isdir(src):
+                continue
+            os.makedirs(dst, exist_ok=True)
+            for entry in os.listdir(src):
+                target = os.path.join(dst, entry)
+                if not os.path.exists(target):
+                    try:
+                        shutil.move(os.path.join(src, entry), target)
+                    except Exception as e:
+                        print("迁移 %s 失败: %s" % (entry, e))
+
+
+def get_data_root():
+    """config/ 和 cache/ 的上级目录：源码仓库里是仓库根；安装版是用户数据目录
+    （%LOCALAPPDATA%/HoudiniAgent）。安装目录会被更新整体替换，不能放用户数据。"""
+    repo = get_repo_root()
+    if repo:
+        return repo
+    from houdini_agent.utils.app_dirs import data_root
+    root = str(data_root())
+    _migrate_from_install_dir(root)
+    return root
+
 
 def get_config_dir():
-    """获取统一配置目录: <repo_root>/config"""
-    repo_root = get_repo_root()
-    config_dir = os.path.join(repo_root, "config")
+    """统一配置目录: <data_root>/config"""
+    config_dir = os.path.join(get_data_root(), "config")
     os.makedirs(config_dir, exist_ok=True)
     return config_dir
 
+
 def get_cache_dir():
-    """获取统一缓存目录: <repo_root>/cache"""
-    repo_root = get_repo_root()
-    cache_dir = os.path.join(repo_root, "cache")
+    """统一缓存目录: <data_root>/cache"""
+    cache_dir = os.path.join(get_data_root(), "cache")
     os.makedirs(cache_dir, exist_ok=True)
     return cache_dir
+
 
 def load_config(config_name, dcc_type=None):
     """加载配置文件

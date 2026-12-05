@@ -94,8 +94,9 @@ class HoudiniDocIndex:
         self._corpus_cache: Optional[list] = None        # 检索语料（懒构建）
 
         # 缓存
+        from shared.common_utils import get_cache_dir
         project_root = Path(__file__).parent.parent.parent
-        self._cache_dir = project_root / "cache" / "doc_index"
+        self._cache_dir = Path(get_cache_dir()) / "doc_index"
         self._cache_dir.mkdir(parents=True, exist_ok=True)
         self._doc_dir = project_root / "Doc"
 

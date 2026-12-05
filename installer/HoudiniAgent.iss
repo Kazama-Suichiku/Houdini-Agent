@@ -91,6 +91,13 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; 若由“退出时静默更新”传入 /NORELAUNCH=1，则装完不重开窗口，等用户下次打开即是新版。
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall; Check: ShouldRelaunch
 
+[UninstallDelete]
+; 自动更新留在安装目录里的暂存 / 备份，以及运行时生成的文件（__pycache__ 等）。用户数据在 %LOCALAPPDATA%\HoudiniAgent，不受影响。
+Type: filesandordirs; Name: "{app}\_update_staged"
+Type: filesandordirs; Name: "{app}\_update_bak"
+Type: filesandordirs; Name: "{app}\_update_new"
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Code]
 function ShouldRelaunch: Boolean;
 begin

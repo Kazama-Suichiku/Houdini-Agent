@@ -265,7 +265,9 @@ class TestSilentBackgroundUpdate:
         assert r1["success"] and not r1["cached"]
         st = r1["staged"]
         assert st["mode"] == "swap" and st["version"] == "2.1.5"
-        assert (tmp_path / "state" / "updates" / "staged" / "2.1.5" / "Houdini Agent.exe").is_file()
+        # 解压到安装目录里（同一个盘）：重启换入只是改名，不用跨盘拷贝
+        assert (app_dir / "_update_staged" / "2.1.5" / "Houdini Agent.exe").is_file()
+        assert st["staged_dir"] == str(app_dir / "_update_staged" / "2.1.5")
         assert not (tmp_path / "state" / "updates" / "tmp" / "HoudiniAgent-Full-2.1.5.zip").exists()
         assert updater.can_apply_silently_on_exit(st) is True
 
@@ -278,6 +280,7 @@ class TestSilentBackgroundUpdate:
         monkeypatch.setattr(updater, "get_local_version", lambda: "2.1.5")
         assert updater.get_staged_update() is None
         assert not (state_dir / "updates" / "staged.json").exists()
+        assert not (app_dir / "_update_staged").exists()
 
     def test_stage_falls_back_to_installer_when_app_dir_readonly(self, env, tmp_path, monkeypatch):
         app_dir = tmp_path / "progfiles"
@@ -368,11 +371,13 @@ class TestSilentBackgroundUpdate:
         assert (state_dir / "updates" / "apply_update.ps1").is_file()
 
     @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell swap test")
-    def test_swap_helper_actually_executes_and_swaps_on_windows(self, tmp_path, monkeypatch):
-        """真机端到端验证：隐藏拉起 powershell.exe 能真正执行替换、保留 unins000/config 并写日志。"""
+    @pytest.mark.parametrize("in_app_dir", [False, True])
+    def test_swap_helper_actually_executes_and_swaps_on_windows(self, tmp_path, monkeypatch, in_app_dir):
+        """真机端到端验证：隐藏拉起 powershell.exe 能真正执行替换、保留 unins000/config 并写日志。
+        暂存在安装目录里（_update_staged）时它自己不被当成旧版本挪走。"""
         state_dir = tmp_path / "state"
         app_dir = tmp_path / "app"
-        staged_dir = state_dir / "updates" / "staged" / "2.1.7"
+        staged_dir = (app_dir / "_update_staged" if in_app_dir else state_dir / "updates" / "staged") / "2.1.7"
         meta = state_dir / "updates" / "staged.json"
         (app_dir / "_internal").mkdir(parents=True)
         (app_dir / "config").mkdir()
@@ -385,6 +390,7 @@ class TestSilentBackgroundUpdate:
         (staged_dir / "_internal").mkdir(parents=True)
         (staged_dir / "Houdini Agent.exe").write_bytes(b"NEW_EXE")
         (staged_dir / "_internal" / "VERSION").write_text("2.1.7\n", encoding="utf-8")
+        meta.parent.mkdir(parents=True, exist_ok=True)
         meta.write_text('{"version":"2.1.7"}', encoding="utf-8")
 
         monkeypatch.setattr(updater, "_user_state_dir", lambda: state_dir)
@@ -405,6 +411,7 @@ class TestSilentBackgroundUpdate:
         assert (app_dir / "unins000.dat").read_bytes() == b"DAT"
         assert not meta.exists()
         assert not staged_dir.exists()
+        assert not (app_dir / "_update_bak" / "_update_staged").exists()
 
     def test_single_flight_stage_update_deduplicates_concurrent_downloads(self, env, tmp_path, monkeypatch):
         """后台静默下载进行中时，手动点击立即更新应挂载到同一任务，只发一次 HTTP 请求。"""

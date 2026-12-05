@@ -15,7 +15,12 @@ def datas_for(path, dest=None):
     return [(str(src), dest or path.replace("\\", "/"))]
 
 
-def app_datas(with_web_ui=True):
+# 应用自己的包：以源文件 + .pyc 放在 _internal/ 下，不进 exe 里的 PYZ。这样 exe 只含启动脚本和第三方库，
+# 改代码发版时 exe 不变、RUNTIME_HASH 不变，自动更新只下几 MB 的增量补丁（_internal/houdini_agent 等）。
+OWN_PACKAGES = ("houdini_agent", "shared")
+
+
+def app_datas():
     datas = []
     datas += datas_for("lib", "lib")
     # config/（API key、遥测 ID）和 trainData/（本机导出的对话）都是开发机本地数据，绝不打包。
@@ -26,22 +31,31 @@ def app_datas(with_web_ui=True):
     datas += datas_for("houdini_agent", "bridge_payload/houdini_agent")
     # meshy 依赖顶层 shared 包，Houdini 侧必须一并放进去，否则 import meshy 会 No module named 'shared'。
     datas += datas_for("shared", "bridge_payload/shared")
-    if with_web_ui:
-        # 界面：Web 前端的单文件构建（QtWebEngine 加载；源码与 node_modules 不进安装包，见 keep()）
-        datas += datas_for("houdini_agent/ui_web/dist", "houdini_agent/ui_web/dist")
-    datas += datas_for("houdini_agent/houdini_package", "houdini_agent/houdini_package")
-    # skills 的 SKILL.md 是运行时按 __file__ 读的纯数据，不会随模块进 PYZ。
-    datas += datas_for("houdini_agent/skills", "houdini_agent/skills")
-    # 插件（Unreal 等）：加载器按 __file__ 扫描目录里的 plugin.json，插件自带的 skills、UE 插件源码和
-    # 预编译二进制也都按路径读取，整个目录必须以文件形式存在。
-    datas += datas_for("houdini_agent/plugins", "houdini_agent/plugins")
+    # 应用代码与它按 __file__ 读的数据（skills、plugins、网页界面 dist、动作库…）整目录放进 _internal；
+    # 前端源码、node_modules、__pycache__ 由 keep() 剔除，命令行版再剔除网页界面。
+    for pkg in OWN_PACKAGES:
+        datas += datas_for(pkg, pkg)
     # 帮助 › 更新日志读这份；运行时在 _MEIPASS/docs。
     datas += datas_for("docs/release_notes.json", "docs")
-    datas += datas_for("houdini_agent/utils/mcp/node_inputs.json", "houdini_agent/utils/mcp")
-    # meshy 动作库目录：冻结模块按 __file__ 相对路径加载，必须放到顶层 meshy 包路径下。
-    datas += datas_for("houdini_agent/meshy/animation_library.json", "houdini_agent/meshy")
     datas += collect_data_files("PySide6", includes=["Qt/plugins/**", "Qt/translations/**", "Qt/resources/**"])
     return datas
+
+
+def drop_own_code(analysis):
+    """PyInstaller 仍分析应用代码（据此收集第三方依赖），但不把它编进 PYZ：运行时从 _internal 下的文件导入。"""
+    analysis.pure = [e for e in analysis.pure if e[0].split(".")[0] not in OWN_PACKAGES]
+
+
+def compile_own_code(dist_dir):
+    """给 _internal 下的应用代码预编译 .pyc（checked-hash：按源码哈希校验，补丁只换 .py 也不会用到旧字节码），
+    安装目录不可写时也不用每次启动重新编译。"""
+    import compileall
+    import py_compile
+    for pkg in OWN_PACKAGES:
+        d = Path(dist_dir) / "_internal" / pkg
+        if not compileall.compile_dir(str(d), quiet=1, workers=0,
+                                      invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH):
+            raise SystemExit("预编译失败：%s" % d)
 
 
 # 运行时用不到的 Qt 模块（Multimedia/FFmpeg、Pdf、Quick3D、Designer 等），排除给安装包瘦身。
