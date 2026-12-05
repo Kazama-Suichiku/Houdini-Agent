@@ -28,6 +28,14 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
   const tags: string[] = block.tags || [];
   const prov = block.provenance || {};
   const loggedIn = acct.loggedIn;
+  // 发布前按账号剩余作品空间检查（服务器同样会检查）；登录状态变化或卡片出现时刷新一次额度
+  useEffect(() => {
+    if (loggedIn && state === "pending") rpc("communityRefresh").catch(() => undefined);
+  }, [loggedIn, state]);
+  const quota = acct.user?.quota;
+  const total = Number(block.total_bytes) || 0;
+  const room = quota && !quota.unlimited ? quota.storage.limit - quota.storage.used : null;
+  const noRoom = !isUpdate && !block.meta_only && room !== null && total > room;
   const cid = String(block.cid || "");
   const preview = String(block.preview || "");
   // iframe 不能直接加载 file://（sandbox 页面引用的本地图片会被拦），由 Python 换成本机预览服务器地址
@@ -80,6 +88,14 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
           <div className="cm-facts">
             <span>{t(L, `介绍页 ${block.site_files} 个文件 · ${fmtSize(Number(block.site_bytes) || 0)}`, `Page: ${block.site_files} files · ${fmtSize(Number(block.site_bytes) || 0)}`)}</span>
             <span>{t(L, `合计 ${fmtSize(Number(block.total_bytes) || 0)}`, `Total ${fmtSize(Number(block.total_bytes) || 0)}`)}</span>
+          </div>
+        )}
+        {loggedIn && quota && !quota.unlimited && !block.meta_only && !done && (
+          <div className={cx("cm-facts", noRoom && "cm-err")}>
+            {noRoom
+              ? t(L, `作品空间不够：这个作品 ${fmtSize(total)}，账号剩余 ${fmtSize(Math.max(0, room || 0))}（共 ${fmtSize(quota.storage.limit)}）。删掉不需要的作品或精简工程文件后再发布。`,
+                  `Not enough storage: this post is ${fmtSize(total)} and your account has ${fmtSize(Math.max(0, room || 0))} left (of ${fmtSize(quota.storage.limit)}). Delete posts you don't need or trim the project files, then publish.`)
+              : t(L, `作品空间：已用 ${fmtSize(quota.storage.used)} / 共 ${fmtSize(quota.storage.limit)}`, `Post storage: ${fmtSize(quota.storage.used)} of ${fmtSize(quota.storage.limit)} used`)}
           </div>
         )}
         {block.meta_only && <div className="cm-facts">{t(L, "只更新标题、介绍和标签，不重新上传页面和文件。", "Only the title, summary and tags change; the page and files stay.")}</div>}
@@ -160,7 +176,7 @@ export const CommunityPublishCard = memo(function CommunityPublishCard({ block }
               {uploading ? t(L, "停止上传", "Stop upload") : t(L, "取消", "Cancel")}
             </Button>
             {!uploading && (
-              <Button size="sm" variant="primary" disabled={!loggedIn} onClick={() => rpc("communityPublish", cid).catch(() => undefined)}>
+              <Button size="sm" variant="primary" disabled={!loggedIn || noRoom} onClick={() => rpc("communityPublish", cid).catch(() => undefined)}>
                 <CloudUpload size={13} />{verb}
               </Button>
             )}

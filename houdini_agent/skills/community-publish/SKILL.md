@@ -37,7 +37,9 @@ Only publish when the user asks to. Load the tools with `tool_search("select:com
      `unreal.AutomationLibrary.take_high_res_screenshot(1920, 1080, "<path>.png")` through the UE Python tool, then copy it in.
    - Cover for the list page: `site/cover.jpg` (or .png / .webp), 16:9, about 1280×720, the most telling image.
    - Look at what you captured (`read_image`) and redo shots that are dark, empty or badly framed.
-4. **Export the project files into `files/`** (≤10 files, ≤200 MB each):
+4. **Export the project files into `files/`** (≤10 files, ≤200 MB each). Every account has a storage quota
+   for all its posts together (2 GB on a free account) and downloaders spend their monthly allowance, so keep
+   files lean: no caches that can be re-cooked, no unused textures. The confirmation card shows the space left.
    - HDA: `save_as_hda(..., hda_path="<draft>/files/<name>.hda", install=false)` writes the asset without
      changing the user's network (see `run_skill('hda-authoring')` for a clean interface first: labels,
      ranges, help). Prefer an HDA over a .hip when the tool is one node.

@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
-<link rel="stylesheet" href="/community/community.css?v=0c0cd3c151">
+<link rel="stylesheet" href="/community/community.css?v=4d8179e882">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -58,7 +58,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=8eaa085600"></script>
+<script src="/community/community.js?v=97cb54ff4a"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -175,11 +175,36 @@
       paintFile(f);
       return el("div", { class: "cm-file" }, [
         el("div", null, [el("b", { text: f.name }), cnt]),
-        el("a", { class: "cm-dl", href: "/api/community/posts/" + encodeURIComponent(id) + "/files/" + encodeURIComponent(f.name),
-          download: f.name, onclick: afterDownload, "aria-label": H.T("下载 " + f.name, "Download " + f.name) }, [H.icon("download"), H.T("下载", "Download")])
+        el("button", { class: "cm-dl", type: "button", onclick: function (e) { download(f, e.currentTarget); },
+          "aria-label": H.T("下载 " + f.name, "Download " + f.name) }, [H.icon("download"), H.T("下载", "Download")])
       ]);
     })) : el("p", { class: "cm-link", text: H.T("这个作品没有附带工程文件。", "This post has no project files.") });
-    return el("section", { class: "cm-box" }, [el("h2", { text: H.T("工程文件", "Project files") }), list]);
+    ui.dlNote = el("p", { class: "cm-link cm-dl-note" });
+    paintDlNote();
+    return el("section", { class: "cm-box" }, [el("h2", { text: H.T("工程文件", "Project files") }), list, files.length ? ui.dlNote : null]);
+  }
+  // 下载需要登录；登录后显示本月额度
+  function paintDlNote() {
+    var n = ui.dlNote; if (!n) return;
+    n.textContent = "";
+    var q = me && me.quota;
+    if (!me) { n.appendChild(H.L("下载需要登录社区账号（免费），每个账号每月有下载额度。", "Sign in (free) to download. Each account has a monthly download allowance.")); return; }
+    if (!q || q.unlimited) return;
+    var d = q.download;
+    n.appendChild(H.Lf(function (l) {
+      var left = Math.max(0, d.limit - d.used);
+      return H.pick(l, "本月还能下载 " + H.fmtSize(left) + "（共 " + H.fmtSize(d.limit) + "，" + H.fmtDate(d.resets_at) + " 重置）" + (d.credit ? "，流量包余额 " + H.fmtSize(d.credit) : "") + "。同一个文件本月重复下载不再计入。",
+        H.fmtSize(left) + " of your " + H.fmtSize(d.limit) + " monthly download allowance left (resets " + H.fmtDate(d.resets_at) + ")" + (d.credit ? ", plus " + H.fmtSize(d.credit) + " in download packs" : "") + ". Downloading the same file again this month doesn't count.");
+    }));
+  }
+  function download(f, btn) {
+    if (needLogin()) return;
+    btn.disabled = true;
+    H.api("POST", "/posts/" + encodeURIComponent(id) + "/files/" + encodeURIComponent(f.name) + "/download").then(function (r) {
+      location.href = r.url;      // 附件下载，页面不跳走
+      if (r.quota && me) { me.quota = r.quota; paintDlNote(); }
+      afterDownload();
+    }, H.fail).then(function () { btn.disabled = false; });
   }
   function paintFile(f) {
     var c = ui.fileCounts[f.name]; if (!c) return;

@@ -6,8 +6,14 @@ import { t, useLang, useSignal } from "../../hooks";
 import { rpc, useRpc } from "../dialogs/rpc";
 import { TextInput } from "../dialogs/kit";
 
+export interface CommunityQuota {
+  plan: "free" | "member"; plan_until: number; unlimited: boolean;
+  storage: { used: number; limit: number; extra: number };
+  download: { used: number; limit: number; credit: number; resets_at: number };
+}
 export interface CommunityUser {
   id?: number; name?: string; avatar?: string; github?: string; email?: string; avatar_custom?: boolean;
+  quota?: CommunityQuota;
 }
 export interface CommunityAccount {
   loggedIn: boolean; user: CommunityUser; site: string; myPostsUrl: string; github: boolean; githubWaiting: boolean;

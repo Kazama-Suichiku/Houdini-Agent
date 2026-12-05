@@ -114,6 +114,17 @@ def publish(c, token, meta=None, data=None, method="post", post_id=None):
     return getattr(c, method)(url, files=files, headers=H(token))
 
 
+MB = 1024 * 1024
+
+
+def dl(c, token, pid, name="tool.hda"):
+    """登录用户下载：先拿取件链接，再 GET。返回 (ticket 响应, 下载响应或 None)。"""
+    r = c.post("/api/community/posts/%s/files/%s/download" % (pid, name), headers=H(token) if token else {})
+    if r.status_code != 200:
+        return r, None
+    return r, c.get(r.json()["url"])
+
+
 def published_user(c, email="alice@example.com"):
     """登录并发布一篇作品；返回 (token, user, post_id, admin_token)。"""
     admin = login(c, ADMIN)["token"]
@@ -127,7 +138,8 @@ def published_user(c, email="alice@example.com"):
 def test_config_health_errors(client):
     assert client.get("/api/community/health").json()["ok"] is True
     cfg = client.get("/api/community/config").json()
-    assert cfg == {"github": False, "max_bundle_mb": 300, "max_file_mb": 200}
+    assert cfg["github"] is False and cfg["max_bundle_mb"] == 300 and cfg["max_file_mb"] == 200
+    assert cfg["quota"]["free_storage"] == 2048 * MB and cfg["quota"]["free_download"] == 2048 * MB
     r = client.get("/api/community/nope")
     assert r.status_code == 404 and r.json()["error"] == "not_found"
     r = client.get("/api/community/me")
@@ -247,7 +259,8 @@ def test_list_filter_search_sort(client):
 
 def test_update_keeps_download_counts(client):
     tok, _, pid, _ = published_user(client)
-    assert client.get("/api/community/posts/%s/files/tool.hda" % pid).status_code == 200
+    bob = login(client, "bob@example.com")["token"]
+    assert dl(client, bob, pid)[1].status_code == 200
     assert client.get("/api/community/posts/" + pid).json()["downloads"] == 1
     data = bundle("v2", {"files/extra.hip": b"HIP", "site/index.html": "<h1>v2</h1>"})
     r = publish(client, tok, meta={"title": "v2"}, data=data, method="put", post_id=pid)
@@ -309,24 +322,122 @@ def test_comments(client):
     assert r.status_code == 429 and r.json()["error"] == "rate_limited"
 
 
-def test_download_counting(client):
+def test_download_requires_login_and_counts(client):
     tok, _, pid, _ = published_user(client)
-    url = "/api/community/posts/%s/files/tool.hda" % pid
-    r = client.get(url, headers={"X-Real-IP": "1.1.1.1"})
-    assert r.status_code == 200 and r.content == b"HDA" * 100
-    assert r.headers["content-disposition"].startswith("attachment")
-    client.get(url, headers={"X-Real-IP": "1.1.1.1"})
+    # 匿名不能下载；旧的直链也没有了
+    r, _ = dl(client, None, pid)
+    assert r.status_code == 401
+    assert client.get("/api/community/posts/%s/files/tool.hda" % pid).status_code in (404, 405)
+    bob = login(client, "bob@example.com")["token"]
+    r, f = dl(client, bob, pid)
+    assert f.status_code == 200 and f.content == b"HDA" * 100
+    assert f.headers["content-disposition"].startswith("attachment")
+    assert r.json()["quota"]["download"]["used"] == 300
+    # 同一小时内重复下载只计一次下载数，同月不重复扣额度
+    r, _ = dl(client, bob, pid)
+    assert r.json()["quota"]["download"]["used"] == 300
     assert client.get("/api/community/posts/" + pid).json()["files"][0]["downloads"] == 1
-    client.get(url, headers={"X-Real-IP": "2.2.2.2"})
-    post = client.get("/api/community/posts/" + pid).json()
-    assert post["files"][0]["downloads"] == 2 and post["downloads"] == 2
-    # 一小时后同 IP 再计
+    eve = login(client, "eve@example.com")["token"]
+    dl(client, eve, pid)
+    assert client.get("/api/community/posts/" + pid).json()["downloads"] == 2
     with community.db() as conn:
         conn.execute("UPDATE dl_hits SET ts=ts-3601")
-    client.get(url, headers={"X-Real-IP": "1.1.1.1"})
+    dl(client, bob, pid)
     assert client.get("/api/community/posts/" + pid).json()["downloads"] == 3
-    assert client.get("/api/community/posts/%s/files/nope.hda" % pid).status_code == 404
-    assert client.get("/api/community/posts/%s/files/..%%2Fsite" % pid).status_code == 404
+    # 作者下载自己的作品不计额度
+    r, _ = dl(client, tok, pid)
+    assert r.json()["quota"]["download"]["used"] == 0
+    # 取件链接过期 / 乱写
+    with community.db() as conn:
+        conn.execute("UPDATE dl_tickets SET expires_at=0")
+    url = r.json()["url"]
+    assert client.get(url).status_code == 410
+    assert client.get("/api/community/dl/garbage").status_code == 410
+    assert dl(client, bob, pid, "nope.hda")[0].status_code == 404
+    assert dl(client, bob, pid, "..%2Fsite")[0].status_code == 404
+
+
+def test_download_quota_and_credit(client, monkeypatch):
+    monkeypatch.setenv("HA_COMMUNITY_FREE_DOWNLOAD_MB", str(500 / MB))      # 500 字节
+    tok, _, p1, admin = published_user(client)
+    p2 = publish(client, tok, meta={"title": "二"}).json()["post"]["id"]
+    bob = login(client, "bob@example.com")
+    assert dl(client, bob["token"], p1)[1].status_code == 200            # 300
+    r, _ = dl(client, bob["token"], p2)                                   # 再 300 > 剩 200
+    assert r.status_code == 402 and r.json()["error"] == "quota_download" and "重置" in r.json()["message"]
+    # 管理员给 1 KB 流量包：超出部分从流量包扣
+    uid = bob["user"]["id"]
+    r = client.post("/api/community/admin/users/%d/plan" % uid, json={"add_credit_mb": 1024 / MB}, headers=H(admin))
+    assert r.status_code == 200 and r.json()["quota"]["download"]["credit"] == 1024
+    r, f = dl(client, bob["token"], p2)
+    assert f.status_code == 200
+    q = r.json()["quota"]["download"]
+    assert q["used"] == 500 and q["credit"] == 1024 - 100
+    # 下个月重新计（模拟：把记录挪到上个月）
+    with community.db() as conn:
+        conn.execute("UPDATE dl_usage SET month='2000-01'")
+    me = client.get("/api/community/me", headers=H(bob["token"])).json()
+    assert me["quota"]["download"]["used"] == 0 and me["quota"]["download"]["resets_at"] > community.now()
+    # 会员额度更大
+    monkeypatch.setenv("HA_COMMUNITY_MEMBER_DOWNLOAD_MB", "1")
+    r = client.post("/api/community/admin/users/%d/plan" % uid, json={"plan": "member", "days": 30}, headers=H(admin))
+    q = r.json()["quota"]
+    assert q["plan"] == "member" and q["plan_until"] > community.now() and q["download"]["limit"] == MB
+    # 会员过期自动回到免费
+    with community.db() as conn:
+        conn.execute("UPDATE users SET plan_until=1 WHERE id=?", (uid,))
+    assert client.get("/api/community/me", headers=H(bob["token"])).json()["quota"]["plan"] == "free"
+    # 只有管理员能改
+    assert client.post("/api/community/admin/users/%d/plan" % uid, json={"plan": "member"},
+                       headers=H(bob["token"])).status_code == 403
+    assert client.post("/api/community/admin/users/%d/plan" % uid, json={"plan": "vip"},
+                       headers=H(admin)).status_code == 400
+    info = client.get("/api/community/admin/users/%d" % uid, headers=H(admin)).json()
+    assert info["user"]["email"] == "bob@example.com" and "quota" in info
+
+
+def test_storage_quota(client, monkeypatch):
+    monkeypatch.setenv("HA_COMMUNITY_FREE_STORAGE_MB", str(5000 / MB))      # 5000 字节
+    alice = login(client, "alice@example.com")
+    tok = alice["token"]
+    big = bundle("大", {"files/big.bin": b"x" * 3000})
+    r = publish(client, tok, data=big)
+    assert r.status_code == 200, r.text
+    pid = r.json()["post"]["id"]
+    me = client.get("/api/community/me", headers=H(tok)).json()
+    used = me["quota"]["storage"]["used"]
+    assert 3000 < used < 5000 and me["quota"]["storage"]["limit"] == 5000
+    # 第二个放不下
+    r = publish(client, tok, data=bundle("大2", {"files/big.bin": b"y" * 3000}))
+    assert r.status_code == 402 and r.json()["error"] == "quota_storage"
+    assert client.get("/api/community/posts?author=me", headers=H(tok)).json()["total"] == 1
+    # 更新同一个作品时旧版本不计
+    r = publish(client, tok, meta={"title": "v2"}, data=bundle("v2", {"files/big.bin": b"z" * 3500}),
+                method="put", post_id=pid)
+    assert r.status_code == 200, r.text
+    # 管理员加购空间后能发
+    admin = login(client, ADMIN)["token"]
+    client.post("/api/community/admin/users/%d/plan" % alice["user"]["id"], json={"extra_storage_mb": 10000 / MB},
+                headers=H(admin))
+    assert publish(client, tok, data=bundle("大2", {"files/big.bin": b"y" * 3000})).status_code == 200
+    # 删除作品释放空间
+    assert client.delete("/api/community/posts/" + pid, headers=H(tok)).status_code == 200
+    me2 = client.get("/api/community/me", headers=H(tok)).json()
+    assert me2["quota"]["storage"]["used"] < used + 4000
+    # 管理员不受限
+    monkeypatch.setenv("HA_COMMUNITY_FREE_STORAGE_MB", "0")
+    assert publish(client, admin, data=big).status_code == 200
+
+
+def test_legacy_post_bytes_backfilled(client):
+    tok = login(client, "alice@example.com")["token"]
+    pid = publish(client, tok).json()["post"]["id"]
+    with community.db() as conn:
+        conn.execute("UPDATE posts SET bytes=0 WHERE id=?", (pid,))
+    community._initialized.clear()
+    community.init_storage()
+    with community.db() as conn:
+        assert conn.execute("SELECT bytes FROM posts WHERE id=?", (pid,)).fetchone()[0] > 300
 
 
 def test_content_serving(client):

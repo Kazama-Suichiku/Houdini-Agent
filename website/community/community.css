@@ -259,3 +259,19 @@ html[data-theme="dark"] .cm-banner.is-rejected,html[data-theme="dark"] .cm-banne
 .cm-method>span{flex:0 0 auto;min-width:96px}
 .cm-method small{flex:1;min-width:0;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-danger{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.cm-dl{border:0;cursor:pointer;font:inherit}
+.cm-dl:disabled{opacity:.6;cursor:default;transform:none}
+.cm-dl-note{margin-top:12px;font-size:13px}
+.cm-meter{padding:10px 0;border-top:1px solid var(--line)}
+.cm-meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:14px}
+.cm-meter-head small,.cm-meter-note{color:var(--mute);font-size:13px}
+.cm-meter-note{display:block;margin-top:6px}
+.cm-meter-bar{height:6px;margin-top:8px;border-radius:3px;background:var(--line);overflow:hidden}
+.cm-meter-bar>span{display:block;height:100%;background:var(--ink)}
+.cm-meter-bar.is-full>span{background:#c2410c}
+.cm-user-info{margin-top:18px}
+.cm-user-info h3{font-size:15px;margin-bottom:4px}
+.cm-user-info p{color:var(--mute);font-size:13px;margin-bottom:10px}
+.cm-user-info .cm-ban{margin-top:8px;align-items:center}
+.cm-user-info .cm-ban .cm-input{max-width:120px}
+.cm-user-info .cm-ban small{color:var(--mute);font-size:13px}

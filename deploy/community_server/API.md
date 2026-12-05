@@ -1,7 +1,7 @@
 # Houdini Agent 社区 — 接口与数据约定
 
 社区让用户把自己用 Agent 做的工具发布成一个网页作品：Agent 写的 HTML 介绍页（可带脚本、图片、视频）+
-可下载的工程文件。官网浏览、点赞、评论、"能用 / 不能用"反馈；下载不需要登录但计数。
+可下载的工程文件。官网浏览、点赞、评论、"能用 / 不能用"反馈；下载需要登录，按账号每月额度计。
 
 三部分按这份约定各自实现：
 
@@ -21,7 +21,7 @@
 | `https://houdini-agent.com/community/admin.html` | 管理后台（管理员登录后可用） |
 | `https://houdini-agent.com/api/community/...` | 后端接口（Nginx 反代到 127.0.0.1:8001） |
 | `https://houdini-agent.com/c/<id>/<path>` | 作品内容（index.html 及其资源），后端直接返回文件 |
-| `https://houdini-agent.com/api/community/posts/<id>/files/<name>` | 工程文件下载（计数后返回文件，不需要登录） |
+| `https://houdini-agent.com/api/community/dl/<取件码>` | 工程文件下载（取件码由下载接口发放，1 小时内有效） |
 
 ### 作品 HTML 的隔离
 
@@ -129,7 +129,8 @@ files/*                  可选：可下载的工程文件（.hip/.hiplc/.hda/.o
 | DELETE | `/api/community/posts/<id>` | 作者或管理员删除（状态改 removed，文件删除） |
 | POST | `/api/community/posts/<id>/like` | 切换点赞 → `{liked, likes}` |
 | POST | `/api/community/posts/<id>/feedback` | `{works: true\|false\|null}`（null 撤销）→ `{works, not_works, my_feedback}` |
-| GET | `/api/community/posts/<id>/files/<name>` | 下载：计数（同 IP 同文件 1 小时内只计 1 次）后返回文件，`Content-Disposition: attachment` |
+| POST | `/api/community/posts/<id>/files/<name>/download` | 下载（需登录，被封禁的用户 403）：计入当月下载额度后返回 `{url: "/api/community/dl/<取件码>", quota}`；额度不够 402 `quota_download`。下载次数同一用户同一文件 1 小时内只计 1 次 |
+| GET | `/api/community/dl/<取件码>` | 返回文件（`Content-Disposition: attachment`，支持断点续传）；取件码 1 小时内有效，过期 410 `expired` |
 | POST | `/api/community/posts/<id>/report` | `{reason}`（需登录，每人每作品 1 次）→ `{ok}` |
 | GET | `/c/<id>/<path>` | 作品内容文件（只提供 published 的作品，其余 404） |
 
@@ -154,7 +155,23 @@ files/*                  可选：可下载的工程文件（.hip/.hiplc/.hda/.o
 | POST | `/api/community/admin/posts/<id>/remove` | 下架已发布作品 |
 | POST | `/api/community/admin/comments/<cid>/remove` | 删除评论 |
 | POST | `/api/community/admin/reports/<rid>/dismiss` | 忽略举报 |
+| GET | `/api/community/admin/users/<uid>` | 用户详情（含邮箱、作品数）+ `quota` |
+| POST | `/api/community/admin/users/<uid>/plan` | `{plan: "member"\|"free", days: 会员天数（0 = 不过期）, extra_storage_mb: 永久加购空间（设为该值）, add_credit_mb: 往下载流量包加（可为负，余额不低于 0）}`，字段都可省 → `{user, quota}` |
 | POST | `/api/community/admin/users/<uid>/ban` | `{banned: true\|false}`；封禁后不能发布 / 评论 / 点赞，已有作品下架 |
+
+## 配额
+
+| | 免费账号 | 会员 |
+|---|---|---|
+| 作品空间（已公开作品解压后的总大小） | 2 GB | 20 GB |
+| 每月下载（北京时间自然月） | 2 GB | 50 GB |
+
+- 环境变量：`HA_COMMUNITY_FREE_STORAGE_MB` / `_MEMBER_STORAGE_MB` / `_FREE_DOWNLOAD_MB` / `_MEMBER_DOWNLOAD_MB`。
+- 加购：`extra_storage` 永久加在空间上限上；`dl_credit` 是下载流量包余额，当月额度用完后扣，不随月份清零。
+  会员、加购目前由管理员在管理页（或 `/admin/users/<uid>/plan`）开通。管理员账号不受限。
+- 发布 / 更新：解压后总大小超过剩余空间时 402 `quota_storage`（`Content-Length` 已经超过剩余空间时上传前就拒绝）；更新作品时旧版本不计。
+- 下载：每月第一次下载某个文件按文件大小计入；同月重复下载、作者下载自己的作品不计。
+- `GET /me` 返回 `quota`：`{plan, plan_until, unlimited, storage: {used, limit, extra}, download: {used, limit, credit, resets_at}}`。
 
 ## 限流
 
@@ -163,5 +180,5 @@ files/*                  可选：可下载的工程文件（.hip/.hiplc/.hda/.o
 ## 错误
 
 非 2xx 返回 `{"error": "<code>", "message": "<给用户看的中文说明>"}`。常用 code：`unauthorized`、`forbidden`、`banned`、
-`not_found`、`invalid`、`too_large`、`rate_limited`、`github_not_configured`、`mail_failed`。GitHub 回调跳回页面时用 `#error=<code>`：
+`not_found`、`invalid`、`too_large`、`rate_limited`、`github_not_configured`、`mail_failed`、`quota_storage`、`quota_download`、`expired`。GitHub 回调跳回页面时用 `#error=<code>`：
 `denied`、`github_failed`、`github_taken`、`account_deleted`。

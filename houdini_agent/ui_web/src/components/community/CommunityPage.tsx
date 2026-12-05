@@ -6,6 +6,23 @@ import { t, useLang } from "../../hooks";
 import { rpc } from "../dialogs/rpc";
 import { Row, Section, TextInput } from "../dialogs/kit";
 import { CommunityAvatar, CommunityLogin, useCommunityAccount, useCommunityEvent } from "./account";
+import { fmtSize } from "./PublishCard";
+import type { CommunityQuota } from "./account";
+
+function quotaText(q: CommunityQuota, L: "zh" | "en"): string {
+  if (q.unlimited) return t(L, "管理员账号不受空间和下载额度限制。", "Admin accounts have no storage or download limits.");
+  const date = new Date(q.download.resets_at * 1000);
+  const md = `${date.getMonth() + 1}/${date.getDate()}`;
+  const plan = q.plan === "member"
+    ? t(L, "会员" + (q.plan_until ? `（${new Date(q.plan_until * 1000).toLocaleDateString()} 到期）` : ""), "Member" + (q.plan_until ? ` (until ${new Date(q.plan_until * 1000).toLocaleDateString()})` : ""))
+    : t(L, "免费账号", "Free account");
+  return [
+    plan,
+    t(L, `作品空间 ${fmtSize(q.storage.used)} / ${fmtSize(q.storage.limit)}`, `Post storage ${fmtSize(q.storage.used)} of ${fmtSize(q.storage.limit)}`),
+    t(L, `本月下载 ${fmtSize(q.download.used)} / ${fmtSize(q.download.limit)}（${md} 重置）`, `Downloads this month ${fmtSize(q.download.used)} of ${fmtSize(q.download.limit)} (resets ${md})`),
+    q.download.credit ? t(L, `流量包余额 ${fmtSize(q.download.credit)}`, `${fmtSize(q.download.credit)} in download packs`) : "",
+  ].filter(Boolean).join("  ·  ");
+}
 import "./community.css";
 
 export function CommunityPage() {
@@ -54,6 +71,9 @@ export function CommunityPage() {
                 <b>{acct.user?.name || "?"}</b>
               </span>
             </Row>
+            {acct.user?.quota && (
+              <Row label={t(L, "空间与下载", "Storage and downloads")} desc={quotaText(acct.user.quota, L)} />
+            )}
             <Row label={t(L, "昵称", "Nickname")} desc={t(L, "显示在你的作品和评论上，2–32 个字符。", "Shown on your posts and comments, 2–32 characters.")}>
               {editing ? (
                 <span className="cm-login-row">

@@ -60,7 +60,8 @@
     invalid: "填写的内容不对", too_large: "文件太大", rate_limited: "操作太频繁，请稍后再试",
     github_not_configured: "GitHub 登录暂不可用", mail_failed: "验证码邮件发送失败，请稍后再试",
     method_not_allowed: "不支持的请求方法", network: "网络连接失败，请检查网络后重试",
-    github_taken: "这个 GitHub 账号已经绑定了另一个社区账号。", account_deleted: "这个账号已注销。"
+    github_taken: "这个 GitHub 账号已经绑定了另一个社区账号。", account_deleted: "这个账号已注销。",
+    quota_storage: "作品空间不够", quota_download: "本月下载额度不够", expired: "下载链接已失效，请重新下载"
   };
   var ERR_EN = {
     unauthorized: "Please sign in first.", forbidden: "You don't have permission to do that.",
@@ -69,8 +70,11 @@
     rate_limited: "Too many requests. Please try again later.", github_not_configured: "GitHub sign-in isn't available right now.",
     mail_failed: "Couldn't send the verification email. Please try again later.", method_not_allowed: "This request isn't supported.",
     network: "Couldn't connect. Check your network and try again.",
-    github_taken: "This GitHub account is already linked to another community account.", account_deleted: "This account has been deleted."
+    github_taken: "This GitHub account is already linked to another community account.", account_deleted: "This account has been deleted.",
+    quota_storage: "Not enough storage left on your account.", quota_download: "Not enough download allowance left this month.",
+    expired: "This download link has expired. Download it again from the post page."
   };
+  var MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var NOT_FOUND_EN = { "作品": "This post", "评论": "This comment", "文件": "This file", "用户": "This user", "举报": "This report", "要回复的评论": "The comment you're replying to" };
   // 服务器的具体说明 → 英文（只收用户常见的；没收的退回按 code 的通用说明）
   var MSG_EN = [
@@ -96,6 +100,10 @@
     [/^这个账号只能用 GitHub 登录/, function () { return "This account can only sign in with GitHub, so it can't be unlinked."; }],
     [/^这个账号已注销/, function () { return "This account has been deleted."; }],
     [/^GitHub 登录未开启/, function () { return ERR_EN.github_not_configured; }],
+    [/^作品空间不够：(?:这个作品解压后|上传的作品包有) (.+?)，账号剩余 (.+)$/, function (m) { return "Not enough storage: this post needs " + m[1] + " and your account has " + m[2] + " left."; }],
+    [/^本月下载额度不够：这个文件 (.+?)，本月还剩 (.+?)(?:（流量包余额 (.+?)）)?，(\d+) 月 (\d+) 日 重置$/, function (m) {
+      return "Not enough download allowance: this file is " + m[1] + " and you have " + m[2] + " left this month" +
+        (m[3] ? " (plus " + m[3] + " in download packs)" : "") + ". It resets on " + MONTHS_EN[+m[4] - 1] + " " + m[5] + "."; }],
     [/^(.+?)不存在或已被删除$/, function (m) { return NOT_FOUND_EN[m[1]] ? NOT_FOUND_EN[m[1]] + " doesn't exist or has been deleted." : null; }]
   ];
   function errText(e, l) {

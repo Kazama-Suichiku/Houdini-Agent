@@ -21,8 +21,16 @@ Houdini Agent 社区后端（FastAPI + SQLite）。接口约定见同目录 API.
                                                      https://houdini-agent.com/... 与 http://127.0.0.1:8001/... 都已登记）
     HA_COMMUNITY_MAX_BUNDLE_MB(300) / _MAX_SITE_MB(150) / _MAX_SITE_FILES(500) /
     HA_COMMUNITY_MAX_FILE_MB(200) / _MAX_FILES(10)                            作品包限制（MB 可为小数）
+    HA_COMMUNITY_FREE_STORAGE_MB(2048) / _MEMBER_STORAGE_MB(20480)           每个账号的作品总空间
+    HA_COMMUNITY_FREE_DOWNLOAD_MB(2048) / _MEMBER_DOWNLOAD_MB(51200)         每个账号每月（北京时间自然月）可下载量
+
+配额：作品空间按账号已公开作品解压后的总大小算（更新作品时旧版本不计）；下载需要登录，
+每月第一次下载某个文件按文件大小计入当月额度（同月重复下载、作者下载自己的作品、管理员不计），
+当月额度用完后扣「下载流量包」余额（dl_credit，不随月份清零）。会员（plan=member，可带到期时间）
+和加购（extra_storage 永久加空间、dl_credit 流量包）目前由管理员在管理页开通。
 """
 
+import calendar
 import hashlib
 import hmac
 import html
@@ -139,6 +147,22 @@ def max_files():
     return limit_int("HA_COMMUNITY_MAX_FILES", 10)
 
 
+def free_storage():
+    return limit_bytes("HA_COMMUNITY_FREE_STORAGE_MB", 2048)
+
+
+def member_storage():
+    return limit_bytes("HA_COMMUNITY_MEMBER_STORAGE_MB", 20480)
+
+
+def free_download():
+    return limit_bytes("HA_COMMUNITY_FREE_DOWNLOAD_MB", 2048)
+
+
+def member_download():
+    return limit_bytes("HA_COMMUNITY_MEMBER_DOWNLOAD_MB", 51200)
+
+
 def admin_emails():
     return {e.strip().lower() for e in _env("HA_COMMUNITY_ADMINS").split(",") if e.strip()}
 
@@ -185,6 +209,10 @@ def err_too_large(message):
     return ApiError(413, "too_large", message)
 
 
+def err_quota(code, message):
+    return ApiError(402, code, message)
+
+
 # ============================================================
 # 数据库
 # ============================================================
@@ -201,7 +229,11 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin INTEGER NOT NULL DEFAULT 0,
     banned INTEGER NOT NULL DEFAULT 0,
     avatar_custom INTEGER NOT NULL DEFAULT 0,
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    plan TEXT NOT NULL DEFAULT 'free',
+    plan_until INTEGER NOT NULL DEFAULT 0,
+    extra_storage INTEGER NOT NULL DEFAULT 0,
+    dl_credit INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tokens (
     hash TEXT PRIMARY KEY,
@@ -238,6 +270,7 @@ CREATE TABLE IF NOT EXISTS posts (
     provenance TEXT NOT NULL DEFAULT '{}',
     cover TEXT,
     status TEXT NOT NULL,
+    bytes INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 );
@@ -287,6 +320,23 @@ CREATE TABLE IF NOT EXISTS dl_hits (
     key TEXT PRIMARY KEY,
     ts INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS dl_usage (
+    user_id INTEGER NOT NULL,
+    month TEXT NOT NULL,
+    post_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    from_credit INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, month, post_id, name)
+);
+CREATE TABLE IF NOT EXISTS dl_tickets (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    post_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+);
 """
 
 MIGRATIONS = (
@@ -294,6 +344,11 @@ MIGRATIONS = (
     ("users", "deleted", "INTEGER NOT NULL DEFAULT 0"),
     ("oauth_states", "link_user", "INTEGER"),
     ("oauth_states", "created", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "plan", "TEXT NOT NULL DEFAULT 'free'"),
+    ("users", "plan_until", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "extra_storage", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "dl_credit", "INTEGER NOT NULL DEFAULT 0"),
+    ("posts", "bytes", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 _init_lock = threading.Lock()
@@ -322,6 +377,9 @@ def init_storage():
             # 发布不再审核：旧库里待审核的作品直接公开，被驳回的按下架处理
             conn.execute("UPDATE posts SET status='published' WHERE status='pending'")
             conn.execute("UPDATE posts SET status='removed' WHERE status='rejected'")
+            # 配额上线前的作品：按磁盘上的实际大小补上 bytes
+            for (pid,) in conn.execute("SELECT id FROM posts WHERE status='published' AND bytes=0").fetchall():
+                conn.execute("UPDATE posts SET bytes=? WHERE id=?", (dir_bytes(post_dir(pid)), pid))
             conn.commit()
         finally:
             conn.close()
@@ -397,6 +455,74 @@ def client_ip(request: Request) -> str:
 # ============================================================
 # 用户与 token
 # ============================================================
+
+def dir_bytes(d: Path) -> int:
+    if not d.is_dir():
+        return 0
+    return sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+
+
+BJ = 8 * 3600       # 下载额度按北京时间自然月
+
+
+def month_key(t=None):
+    return time.strftime("%Y-%m", time.gmtime((now() if t is None else t) + BJ))
+
+
+def month_reset(t=None):
+    """下个月 1 日 00:00（北京时间）的时间戳。"""
+    y, m = map(int, month_key(t).split("-"))
+    y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return calendar.timegm((y, m, 1, 0, 0, 0, 0, 0, 0)) - BJ
+
+
+def is_member(u):
+    return u["plan"] == "member" and (not u["plan_until"] or u["plan_until"] > now())
+
+
+def storage_limit(u):
+    return (member_storage() if is_member(u) else free_storage()) + (u["extra_storage"] or 0)
+
+
+def storage_used(conn, uid, exclude_post=None):
+    q, args = "SELECT COALESCE(SUM(bytes), 0) FROM posts WHERE user_id=? AND status='published'", [uid]
+    if exclude_post:
+        q += " AND id<>?"
+        args.append(exclude_post)
+    return conn.execute(q, args).fetchone()[0]
+
+
+def download_limit(u):
+    return member_download() if is_member(u) else free_download()
+
+
+def download_used(conn, uid, month=None):
+    return conn.execute("SELECT COALESCE(SUM(bytes - from_credit), 0) FROM dl_usage WHERE user_id=? AND month=?",
+                        (uid, month or month_key())).fetchone()[0]
+
+
+def quota_json(conn, u):
+    member = is_member(u)
+    return {
+        "plan": "member" if member else "free",
+        "plan_until": u["plan_until"] if member else 0,
+        "unlimited": bool(u["is_admin"]),
+        "storage": {"used": storage_used(conn, u["id"]), "limit": storage_limit(u),
+                    "extra": u["extra_storage"] or 0},
+        "download": {"used": download_used(conn, u["id"]), "limit": download_limit(u),
+                     "credit": u["dl_credit"] or 0, "resets_at": month_reset()},
+    }
+
+
+def fmt_mb(n):
+    if n >= 1024 * MB:
+        return "%.1f GB" % (n / 1024 / MB)
+    if n >= MB:
+        return "%d MB" % round(n / MB)
+    if n >= 1024:
+        return "%d KB" % round(n / 1024)
+    return "%d B" % n
+
 
 def user_json(u, include_email=False):
     d = {
@@ -843,8 +969,10 @@ def _copy_member(zf, info, dest: Path, budget):
     return written
 
 
-def extract_bundle(zip_path: Path, out_dir: Path):
-    """校验并解出作品包到 out_dir/{site,files}。返回 (cover, [(name, size)])。"""
+def extract_bundle(zip_path: Path, out_dir: Path, room=None):
+    """校验并解出作品包到 out_dir/{site,files}。返回 (cover, [(name, size)], 解压后总字节)。
+
+    room：账号剩余空间（None 不限）；解压后总大小超过时在写盘前拒绝。"""
     try:
         zf = zipfile.ZipFile(zip_path)
     except (zipfile.BadZipFile, OSError):
@@ -890,6 +1018,10 @@ def extract_bundle(zip_path: Path, out_dir: Path):
             seen.add(name.lower())
             if info.file_size > max_file():
                 raise err_too_large("工程文件 %s 超过 %d MB" % (name, max_file() // MB))
+        total = sum(i.file_size for _, i in site) + sum(i.file_size for _, i in files)
+        if room is not None and total > room:
+            raise err_quota("quota_storage", "作品空间不够：这个作品解压后 %s，账号剩余 %s" % (
+                fmt_mb(total), fmt_mb(max(0, room))))
 
         site_dir, files_dir = out_dir / "site", out_dir / "files"
         site_dir.mkdir(parents=True)
@@ -902,14 +1034,14 @@ def extract_bundle(zip_path: Path, out_dir: Path):
             size = _copy_member(zf, info, files_dir / name, max_file())
             result.append((name, size))
         cover = next((c for c in COVER_NAMES if (site_dir / c).is_file()), None)
-        return cover, result
+        return cover, result, dir_bytes(out_dir)
 
 
-def install_bundle(post_id, zip_path: Path):
-    """解到临时目录，成功后整体替换 posts/<id>/。返回 (cover, files)。"""
+def install_bundle(post_id, zip_path: Path, room=None):
+    """解到临时目录，成功后整体替换 posts/<id>/。返回 (cover, files, bytes)。"""
     tmp = data_root() / "tmp" / ("x_%s_%s" % (post_id, secrets.token_hex(4)))
     try:
-        cover, files = extract_bundle(zip_path, tmp)
+        cover, files, size = extract_bundle(zip_path, tmp, room)
         final = post_dir(post_id)
         old = None
         if final.exists():
@@ -918,7 +1050,7 @@ def install_bundle(post_id, zip_path: Path):
         tmp.rename(final)
         if old is not None:
             shutil.rmtree(old, ignore_errors=True)
-        return cover, files
+        return cover, files, size
     finally:
         if tmp.exists():
             shutil.rmtree(tmp, ignore_errors=True)
@@ -1044,7 +1176,9 @@ def health():
 
 @app.get("/api/community/config")
 def config():
-    return {"github": github_configured(), "max_bundle_mb": max_bundle() // MB, "max_file_mb": max_file() // MB}
+    return {"github": github_configured(), "max_bundle_mb": max_bundle() // MB, "max_file_mb": max_file() // MB,
+            "quota": {"free_storage": free_storage(), "member_storage": member_storage(),
+                      "free_download": free_download(), "member_download": member_download()}}
 
 
 # ---------- 账号 ----------
@@ -1242,7 +1376,8 @@ def auth_poll(state: str = ""):
 @app.get("/api/community/me")
 def me_get(request: Request):
     with db() as conn:
-        return user_json(require_user(conn, request), include_email=True)
+        u = require_user(conn, request)
+        return dict(user_json(u, include_email=True), quota=quota_json(conn, u))
 
 
 @app.post("/api/community/me")
@@ -1327,7 +1462,7 @@ def account_delete(request: Request, body: Optional[dict] = Body(None)):
         t = now()
         conn.execute("UPDATE posts SET status='removed', updated_at=? WHERE user_id=?", (t, uid))
         conn.execute("UPDATE comments SET deleted=1 WHERE user_id=?", (uid,))
-        for table in ("likes", "feedback", "reports", "tokens"):
+        for table in ("likes", "feedback", "reports", "tokens", "dl_usage", "dl_tickets"):
             conn.execute("DELETE FROM %s WHERE user_id=?" % table, (uid,))
         clear_avatar(conn, uid)
         conn.execute("UPDATE users SET email=NULL, github=NULL, github_id=NULL, name=?, banned=1, deleted=1, "
@@ -1413,6 +1548,7 @@ async def create_post(request: Request):
     with db() as conn:
         u = require_user(conn, request, active=True)
     rate("publish:%d" % u["id"], 20, 3600, "发布太频繁，请稍后再试")
+    precheck_room(request, u["id"])
     meta_raw, zip_path = await read_post_form(request)
     try:
         return await run_in_threadpool(_create_post, u["id"], meta_raw, zip_path)
@@ -1421,21 +1557,42 @@ async def create_post(request: Request):
             zip_path.unlink(missing_ok=True)
 
 
+def room_for(conn, uid, exclude_post=None):
+    """账号剩余作品空间（字节）；管理员不限，返回 None。"""
+    u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if u["is_admin"]:
+        return None
+    return storage_limit(u) - storage_used(conn, uid, exclude_post)
+
+
+def precheck_room(request, uid, exclude_post=None):
+    try:
+        clen = int(request.headers.get("content-length", "0") or 0)
+    except ValueError:
+        return
+    with db() as conn:
+        room = room_for(conn, uid, exclude_post)
+    if room is not None and clen > room + 64 * 1024:
+        raise err_quota("quota_storage", "作品空间不够：上传的作品包有 %s，账号剩余 %s" % (
+            fmt_mb(clen), fmt_mb(max(0, room))))
+
+
 def _create_post(uid, meta_raw, zip_path):
     meta = validate_meta(meta_raw)
     if zip_path is None:
         raise err_invalid("缺少作品包（字段 bundle）")
     with db() as conn:
         pid = new_post_id(conn)
-    cover, files = install_bundle(pid, zip_path)
+        room = room_for(conn, uid)
+    cover, files, size = install_bundle(pid, zip_path, room)
     try:
         with db() as conn:
             u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
             t = now()
             conn.execute("INSERT INTO posts(id, user_id, title, summary, tags, app, app_version, agent_version, "
-                         "provenance, cover, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         "provenance, cover, status, bytes, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          (pid, uid, meta["title"], meta["summary"], meta["tags"], meta["app"], meta["app_version"],
-                          meta["agent_version"], meta["provenance"], cover, "published", t, t))
+                          meta["agent_version"], meta["provenance"], cover, "published", size, t, t))
             sync_files(conn, pid, files)
             return {"post": post_json(conn, load_post(conn, pid), u)}
     except BaseException:
@@ -1453,6 +1610,7 @@ async def update_post(post_id: str, request: Request):
         if r["user_id"] != u["id"]:
             raise err_forbidden("只有作者可以修改作品")
     rate("publish:%d" % u["id"], 20, 3600, "更新太频繁，请稍后再试")
+    precheck_room(request, u["id"], post_id)
     meta_raw, zip_path = await read_post_form(request)
     try:
         return await run_in_threadpool(_update_post, u["id"], post_id, meta_raw, zip_path)
@@ -1467,15 +1625,18 @@ def _update_post(uid, post_id, meta_raw, zip_path):
     meta = validate_meta(meta_raw, partial_base=r)
     if zip_path is None:
         meta.pop("provenance", None)             # 出处只随作品包一起更新
-    cover = files = None
+    cover = files = size = None
     if zip_path is not None:
-        cover, files = install_bundle(post_id, zip_path)
+        with db() as conn:
+            room = room_for(conn, uid, post_id)
+        cover, files, size = install_bundle(post_id, zip_path, room)
     with db() as conn:
         u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
         sets = dict(meta)
         sets["updated_at"] = now()
         if zip_path is not None:
             sets["cover"] = cover
+            sets["bytes"] = size
             sync_files(conn, post_id, files)
         conn.execute("UPDATE posts SET %s WHERE id=?" % ", ".join("%s=?" % k for k in sets),
                      list(sets.values()) + [post_id])
@@ -1530,26 +1691,69 @@ def feedback_post(post_id: str, request: Request, body: Optional[dict] = Body(No
         return {"works": c[0] or 0, "not_works": c[1] or 0, "my_feedback": works}
 
 
-@app.api_route("/api/community/posts/{post_id}/files/{name}", methods=["GET", "HEAD"])
-def download_file(post_id: str, name: str, request: Request):
+TICKET_TTL = 3600
+
+
+def charge_download(conn, u, post_row, f):
+    """计入下载额度；不够时抛 quota_download。作者本人、管理员、同月重复下载不计。"""
+    if u["id"] == post_row["user_id"] or u["is_admin"]:
+        return
+    month = month_key()
+    if conn.execute("SELECT 1 FROM dl_usage WHERE user_id=? AND month=? AND post_id=? AND name=?",
+                    (u["id"], month, post_row["id"], f["name"])).fetchone():
+        return
+    size = f["size"]
+    free_left = max(0, download_limit(u) - download_used(conn, u["id"], month))
+    from_credit = max(0, size - free_left)
+    if from_credit > (u["dl_credit"] or 0):
+        raise err_quota("quota_download", "本月下载额度不够：这个文件 %s，本月还剩 %s%s，%s 重置" % (
+            fmt_mb(size), fmt_mb(free_left),
+            "（流量包余额 %s）" % fmt_mb(u["dl_credit"]) if u["dl_credit"] else "",
+            "%d 月 %d 日" % time.gmtime(month_reset() + BJ)[1:3]))
+    conn.execute("INSERT INTO dl_usage(user_id, month, post_id, name, bytes, from_credit, created_at) "
+                 "VALUES (?,?,?,?,?,?,?)", (u["id"], month, post_row["id"], f["name"], size, from_credit, now()))
+    if from_credit:
+        conn.execute("UPDATE users SET dl_credit=dl_credit-? WHERE id=?", (from_credit, u["id"]))
+
+
+@app.post("/api/community/posts/{post_id}/files/{name}/download")
+def download_ticket(post_id: str, name: str, request: Request):
+    """下载需要登录：计入额度后发一个 1 小时内有效的取件链接（浏览器直接打开，支持断点续传）。"""
     with db() as conn:
-        viewer = current_user(conn, request)
-        r = visible_post(conn, post_id, viewer)
+        u = require_user(conn, request, active=True)
+        r = visible_post(conn, post_id, u)
         f = conn.execute("SELECT * FROM post_files WHERE post_id=? AND name=?", (post_id, name)).fetchone()
-        path = post_dir(post_id) / "files" / name
-        if f is None or not path.is_file() or path.resolve().parent != (post_dir(post_id) / "files").resolve():
+        if f is None or not (post_dir(post_id) / "files" / name).is_file():
             raise err_not_found("文件")
-        if request.method == "GET" and r["status"] == "published" and not request.headers.get("range"):
-            key = "%s|%s|%s" % (client_ip(request), post_id, name)
-            t = now()
-            hit = conn.execute("SELECT ts FROM dl_hits WHERE key=?", (key,)).fetchone()
-            if hit is None or hit["ts"] <= t - 3600:
-                conn.execute("INSERT OR REPLACE INTO dl_hits(key, ts) VALUES (?,?)", (key, t))
-                conn.execute("UPDATE post_files SET downloads=downloads+1 WHERE post_id=? AND name=?",
-                             (post_id, name))
-            if random.random() < 0.02:
-                conn.execute("DELETE FROM dl_hits WHERE ts <= ?", (t - 3600,))
-    return FileResponse(path, media_type="application/octet-stream", filename=name,
+        charge_download(conn, u, r, f)
+        t = now()
+        key = "u%d|%s|%s" % (u["id"], post_id, name)
+        hit = conn.execute("SELECT ts FROM dl_hits WHERE key=?", (key,)).fetchone()
+        if hit is None or hit["ts"] <= t - 3600:
+            conn.execute("INSERT OR REPLACE INTO dl_hits(key, ts) VALUES (?,?)", (key, t))
+            conn.execute("UPDATE post_files SET downloads=downloads+1 WHERE post_id=? AND name=?", (post_id, name))
+        token = secrets.token_urlsafe(24)
+        conn.execute("INSERT INTO dl_tickets(token, user_id, post_id, name, expires_at) VALUES (?,?,?,?,?)",
+                     (token, u["id"], post_id, name, t + TICKET_TTL))
+        if random.random() < 0.05:
+            conn.execute("DELETE FROM dl_tickets WHERE expires_at <= ?", (t,))
+            conn.execute("DELETE FROM dl_hits WHERE ts <= ?", (t - 3600,))
+        u2 = conn.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone()
+        return {"url": "/api/community/dl/" + token, "quota": quota_json(conn, u2)}
+
+
+@app.api_route("/api/community/dl/{token}", methods=["GET", "HEAD"])
+def download_file(token: str):
+    with db() as conn:
+        tk = conn.execute("SELECT * FROM dl_tickets WHERE token=? AND expires_at>?", (token, now())).fetchone()
+        r = load_post(conn, tk["post_id"]) if tk else None
+    if tk is None or r is None or r["status"] != "published":
+        raise ApiError(410, "expired", "下载链接已失效，请回到作品页重新下载")
+    base = (post_dir(tk["post_id"]) / "files").resolve()
+    path = base / tk["name"]
+    if not path.is_file() or path.resolve().parent != base:
+        raise err_not_found("文件")
+    return FileResponse(path, media_type="application/octet-stream", filename=tk["name"],
                         content_disposition_type="attachment", headers={"Cache-Control": "no-store"})
 
 
@@ -1743,6 +1947,55 @@ def admin_dismiss(rid: int, request: Request):
         if not conn.execute("UPDATE reports SET status='dismissed' WHERE id=?", (rid,)).rowcount:
             raise err_not_found("举报")
     return {"ok": True}
+
+
+@app.get("/api/community/admin/users/{uid}")
+def admin_user(uid: int, request: Request):
+    with db() as conn:
+        require_admin(conn, request)
+        u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        if u is None:
+            raise err_not_found("用户")
+        n = conn.execute("SELECT COUNT(*) FROM posts WHERE user_id=? AND status='published'", (uid,)).fetchone()[0]
+        return {"user": dict(user_json(u, include_email=True), posts=n), "quota": quota_json(conn, u)}
+
+
+def _mb_arg(b, key, lo, hi):
+    v = b.get(key)
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or not (lo <= v <= hi):
+        raise err_invalid("%s 需要 %s 到 %s 之间的数字（MB）" % (key, lo, hi))
+    return int(v * MB)
+
+
+@app.post("/api/community/admin/users/{uid}/plan")
+def admin_plan(uid: int, request: Request, body: Optional[dict] = Body(None)):
+    """{plan: "member"|"free", days: 会员天数（0 = 不过期）, extra_storage_mb: 永久加购空间（设为该值）,
+    add_credit_mb: 往下载流量包里加（可为负，余额不低于 0）}；字段都可省。"""
+    b = body_dict(body)
+    sets = {}
+    if "plan" in b:
+        if b["plan"] not in ("member", "free"):
+            raise err_invalid("plan 只能是 member / free")
+        days = b.get("days", 0)
+        if not isinstance(days, int) or isinstance(days, bool) or not (0 <= days <= 3650):
+            raise err_invalid("days 需要 0–3650 的整数")
+        sets["plan"] = b["plan"]
+        sets["plan_until"] = (now() + days * DAY) if (b["plan"] == "member" and days) else 0
+    if "extra_storage_mb" in b:
+        sets["extra_storage"] = _mb_arg(b, "extra_storage_mb", 0, 10 * 1024 * 1024)
+    add = _mb_arg(b, "add_credit_mb", -10 * 1024 * 1024, 10 * 1024 * 1024) if "add_credit_mb" in b else 0
+    with db() as conn:
+        require_admin(conn, request)
+        u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        if u is None:
+            raise err_not_found("用户")
+        if sets:
+            conn.execute("UPDATE users SET %s WHERE id=?" % ", ".join("%s=?" % k for k in sets),
+                         list(sets.values()) + [uid])
+        if add:
+            conn.execute("UPDATE users SET dl_credit=MAX(0, dl_credit+?) WHERE id=?", (add, uid))
+        u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        return {"user": user_json(u, include_email=True), "quota": quota_json(conn, u)}
 
 
 @app.post("/api/community/admin/users/{uid}/ban")
