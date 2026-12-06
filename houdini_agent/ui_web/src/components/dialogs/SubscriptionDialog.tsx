@@ -50,11 +50,15 @@ export function SubscriptionDialog({ open, onClose }: { open: boolean; onClose: 
         </>
       )}>
       <div className="sub">
-        {kind === "claude" && (
-          <div className="kit-note is-warn">
-            {t(lang, "Anthropic 不允许第三方工具使用 Claude 订阅，账号可能被限制，风险自负。", "Anthropic does not allow third-party tools to use Claude subscriptions; your account may be restricted. Use at your own risk.")}
-          </div>
-        )}
+        <div className="kit-note is-warn">
+          {kind === "claude"
+            ? t(lang, "Anthropic 明确禁止在第三方工具里使用 Claude 订阅。", "Anthropic explicitly prohibits using Claude subscriptions in third-party tools. ")
+            : kind === "antigravity"
+              ? t(lang, "用 Google 账号通过反重力登录，不是 Google 为第三方工具提供的官方接入方式。", "Signing in through Antigravity with a Google account isn't an official way for third-party tools to use Google's models. ")
+              : t(lang, "用 ChatGPT 订阅登录，不是 OpenAI 为第三方工具提供的官方接入方式。", "Signing in with a ChatGPT subscription isn't an official way for third-party tools to use OpenAI's models. ")}
+          {t(lang, "账号可能被限流、停用或封禁，由此造成的后果和损失（包括已付的订阅费）由你自行承担。需要稳定使用，请改用 API Key。",
+            "Your account may be rate-limited, suspended or banned, and you bear any consequences and losses, including subscription fees already paid. For reliable use, use an API key instead.")}
+        </div>
         {loggedIn && (
           <div className="kit-list">
             {accounts.map((a) => (

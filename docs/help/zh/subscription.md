@@ -12,7 +12,7 @@
 | Google 反重力 | Antigravity 提供的 Gemini 和 Claude 模型 | |
 
 > [!WARNING]
-> Anthropic 不允许第三方工具使用 Claude 订阅，账号可能被拒绝或限制，是否使用请自行决定。登录窗口里也会提示这一点。
+> 用订阅账号登录不是这几家公司为第三方工具提供的官方接入方式，可能违反它们的服务条款：Anthropic 明确禁止在第三方工具里使用 Claude 订阅；用 ChatGPT 订阅或 Google 反重力登录也都不是官方提供的第三方接入方式。账号可能被限流、停用或封禁，由此造成的后果和损失（包括已付的订阅费）由你自行承担，见[服务条款](https://houdini-agent.com/community/terms.html)第 8 条。需要稳定使用，请改用 [API Key](help:api-keys)。登录窗口里也会提示这一点。
 
 ## 登录订阅账号
 

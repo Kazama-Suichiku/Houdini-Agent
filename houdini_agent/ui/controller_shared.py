@@ -293,8 +293,6 @@ UI_EN = {
     "已在浏览器打开登录页，登录并授权后会自动完成。": "The sign-in page is open in your browser. Sign in and authorize to finish.",
     "本机端口被占用，请关闭占用它的程序后重试：": "A local port is in use. Close the program using it and retry: ",
     "将删除这台电脑上保存的登录凭据：": "This removes the sign-in credentials saved on this computer: ",
-    "Anthropic 不允许第三方工具使用 Claude 订阅，账号可能被限制，风险自负。":
-        "Anthropic does not allow third-party tools to use Claude plans. Your account may be restricted; use at your own risk.",
     "订阅账号暂时不可用：通常是额度用完或被限流，等几分钟再试；如果一直这样，退出登录后重新登录。":
         "The subscription account is temporarily unavailable, usually because the quota is used up or rate-limited. "
         "Try again in a few minutes; if it persists, sign out and sign in again.",

@@ -12,7 +12,7 @@ Sign in with a ChatGPT, Claude or Google account to use your subscription direct
 | Google Antigravity | Gemini and Claude models served by Antigravity | |
 
 > [!WARNING]
-> Anthropic doesn't allow third-party tools to use Claude subscriptions, so your account may be refused or restricted. Whether to use it is your decision. The sign-in window points this out as well.
+> Signing in with a subscription isn't an official way for third-party tools to use these companies' models and may break their terms: Anthropic explicitly prohibits using Claude subscriptions in third-party tools, and signing in with a ChatGPT subscription or through Google Antigravity isn't an official third-party option either. Your account may be rate-limited, suspended or banned, and you bear any consequences and losses, including subscription fees already paid. See section 8 of the [Terms of Service](https://houdini-agent.com/community/terms.html). For reliable use, use an [API key](help:api-keys) instead. The sign-in window points this out as well.
 
 ## Sign in to a subscription
 
