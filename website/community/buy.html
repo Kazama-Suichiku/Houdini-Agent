@@ -66,7 +66,7 @@
   var cur = "", prov = "", plan = "";
   var checkout = null;   // {k: sku|币种|渠道, idem}：同一次结账重试时复用 idem_key，避免重复下单
   var statusBox = el("div"), nowBox = el("div"), memberBox = el("div"), addonBox = el("div"), curBox = el("div", { class: "ac-cur" });
-  var orderId = H.qs("order").trim();
+  var orderId = H.qs("order").trim(), justPaid = H.qs("paid") === "1";   // paid=1：结账页付款完成后跳回来
   if (!/^[A-Za-z0-9]{6,40}$/.test(orderId)) orderId = "";
 
   // ¥128 / $19.99：整数金额不带小数
@@ -149,7 +149,8 @@
     var x = q();
     if (!x) return;
     if (x.unlimited) {
-      nowBox.appendChild(el("div", { class: "ac-now is-simple" }, [H.avatar(user), el("span", { style: { "margin-left": "12px", "align-self": "center" }, text: H.T("管理员账号，不受作品空间和下载额度限制。", "Admin account: no storage or download limits.") })]));
+      nowBox.appendChild(el("div", { class: "ac-now is-simple" }, [el("div", { class: "ac-now-who" }, [H.avatar(user), el("div", { style: { "min-width": "0" } }, [
+        el("b", { text: H.T("管理员", "Admin") }), el("small", { text: H.T("不受作品空间和下载额度限制", "No storage or download limits") })])])]));
       return;
     }
     nowBox.appendChild(el("div", { class: "ac-now" }, [
@@ -292,45 +293,60 @@
   function paint() { paintCur(); paintNow(); paintMember(); paintAddons(); }
 
   // ---- 从收银台跳回来：?order=<id>。只以服务器订单状态为准，最多等约 2 分钟 ----
-  function confirmOrder() {
+  // 显示一笔订单的当前状态。fresh=true 表示刚从结账页付完回来、等了一阵还是待支付
+  function showOrder(o, fresh) {
+    var idLine = el("div", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + o.id; }) });
+    var sumLine = el("div", { text: H.Tf(function (l) { return titleOf(o)[l] + " · " + H.money(o.amount, o.currency) + H.pick(l, " · 订单号 ", " · Order ") + o.id; }) });
+    var acct = el("a", { class: "btn btn-line btn-sm", href: "/community/login.html#orders", text: H.T("查看订单", "View orders") });
+    var payBtn = o.pay ? el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } }) : null;
+    var s = o.status;
+    if (s === "paid") {
+      setStatus("ok", H.icon("check"), "付款成功，已经加到你的账号上", "Payment received. It's on your account now.", [sumLine,
+        o.provider === "paddle" ? el("div", { class: "ac-muted", text: H.T("Paddle 会把收据发到你的邮箱。信用卡或账单上的扣款名称显示为 “DYLVEN”。", "Paddle will email you a receipt. The charge appears as “DYLVEN” on your statement.") }) : null
+      ], [acct, el("a", { class: "btn btn-line btn-sm", href: "/community/", text: H.T("去社区看看", "Browse the community") })]);
+    }
+    else if (s === "refunding") setStatus("pending", H.icon("alert"), "这笔订单的退款正在审核", "A refund for this order is being reviewed", [sumLine], [acct]);
+    else if (s === "refunded") setStatus("pending", H.icon("alert"), "这笔订单已退款", "This order has been refunded", [sumLine], [acct]);
+    else if (s === "closed") setStatus("bad", H.icon("cross"), "这笔订单已关闭", "This order was closed", [idLine, el("div", { text: H.T("超时没有付款。如果没有扣款，重新购买就好。", "It wasn't paid in time. If you weren't charged, just buy again.") })]);
+    else if (fresh) setStatus("pending", H.icon("alert"), "还没收到付款结果", "No payment result yet", [idLine, el("div", { text: H.T("付款结果可能稍后才到，到账后会自动加到账号上，可以在账号页的订单里查看。", "The result may take a little longer. It's added to your account automatically once it arrives; check your orders on the account page.") })], [acct]);
+    else setStatus("pending", H.icon("alert"), "这笔订单还没有付款", "This order hasn't been paid", [sumLine,
+      el("div", { class: "ac-muted", text: H.T("未付款的订单 2 小时后自动关闭。", "Unpaid orders close automatically after 2 hours.") })], [payBtn, acct].filter(Boolean));
+  }
+  // 地址里的订单参数用完就去掉，刷新页面不会再把它当成刚付完的订单
+  function dropOrderParams() { history.replaceState(null, "", location.pathname + location.hash); }
+
+  function loadOrder() {
     if (!user) {
       setStatus("pending", H.icon("alert"), "登录后查看这笔订单的付款结果", "Sign in to see this order's payment result", null, [el("a", { class: "btn btn-dark btn-sm", href: H.loginUrl(), text: H.T("登录", "Sign in") })]);
       return;
     }
-    var idLine = el("div", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + orderId; }) });
-    var acct = el("a", { class: "btn btn-line btn-sm", href: "/community/login.html#orders", text: H.T("查看订单", "View orders") });
-    setStatus("pending", H.icon("spin"), "正在确认付款…", "Confirming your payment…", [idLine, el("div", { text: H.T("通常几秒钟就好，请不要关闭页面。", "This usually takes a few seconds. Please keep this page open.") })]);
-    H.pollOrder(orderId, { every: 3000, until: Date.now() + 120000, onTick: function (r) { if (r.quota) { user.quota = r.quota; paintNow(); } } }).then(function (r) {
-      var o = r && r.order, s = o ? o.status : "pending";
-      if (s === "paid") {
-        setStatus("ok", H.icon("check"), "付款成功，已经加到你的账号上", "Payment received. It's on your account now.", [
-          o ? el("div", { text: H.Tf(function (l) { return titleOf(o)[l] + " · " + H.money(o.amount, o.currency) + H.pick(l, " · 订单号 ", " · Order ") + o.id; }) }) : idLine,
-          o && o.provider === "paddle" ? el("div", { class: "ac-muted", text: H.T("Paddle 会把收据发到你的邮箱。信用卡或账单上的扣款名称显示为 “DYLVEN”。", "Paddle will email you a receipt. The charge appears as “DYLVEN” on your statement.") }) : null
-        ], [acct, el("a", { class: "btn btn-line btn-sm", href: "/community/", text: H.T("去社区看看", "Browse the community") })]);
-        H.me(true).then(function (u) { if (u) user = u; paint(); }, function () {});
-      }
-      else if (s === "refunding") setStatus("pending", H.icon("alert"), "这笔订单的退款正在审核", "A refund for this order is being reviewed", [idLine], [acct]);
-      else if (s === "refunded") setStatus("pending", H.icon("alert"), "这笔订单已退款", "This order has been refunded", [idLine], [acct]);
-      else if (s === "closed") setStatus("bad", H.icon("cross"), "这笔订单已关闭", "This order was closed", [idLine, el("div", { text: H.T("超时没有付款。如果没有扣款，重新购买就好。", "It wasn't paid in time. If you weren't charged, just buy again.") })]);
-      else setStatus("pending", H.icon("alert"), "还没收到付款结果", "No payment result yet", [idLine, el("div", { text: H.T("如果你已经付款，结果可能稍后才到，可以在账号页的订单里查看。", "If you've paid, the result may take a little longer. Check your orders on the account page.") })],
-        [o && o.pay ? el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } }) : null, acct].filter(Boolean));
-    }, function (e) {
+    function fail(e) {
+      dropOrderParams();
       setStatus("bad", H.icon("cross"), e.status === 404 ? "找不到这笔订单" : "查询订单失败", e.status === 404 ? "Order not found" : "Couldn't check the order", [el("div", null, [H.errNode(e)])]);
-    });
+    }
+    if (!justPaid) {   // 不是从付款完成跳回来：只查一次，显示当前状态
+      H.api("GET", "/orders/" + encodeURIComponent(orderId)).then(function (r) { dropOrderParams(); showOrder(r.order, false); }, fail);
+      return;
+    }
+    setStatus("pending", H.icon("spin"), "正在确认付款…", "Confirming your payment…", [
+      el("div", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + orderId; }) }),
+      el("div", { text: H.T("通常几秒钟就好，请不要关闭页面。", "This usually takes a few seconds. Please keep this page open.") })]);
+    H.pollOrder(orderId, { every: 3000, until: Date.now() + 120000, onTick: function (r) { if (r.quota) { user.quota = r.quota; paintNow(); } } }).then(function (r) {
+      dropOrderParams();
+      if (!r || !r.order) { fail({ status: 0 }); return; }
+      showOrder(r.order, true);
+      if (r.order.status === "paid") H.me(true).then(function (u) { if (u) user = u; paint(); }, function () {});
+    }, fail);
   }
 
-  // 有的渠道跳回来不带 order 参数：已登录时看最近一笔订单。15 分钟内下单还没到账的当作刚付完、轮询确认；
-  // 更早的待支付订单（2 小时有效）只提示可以继续支付；10 分钟内刚付款的显示已到账
+  // 没带订单参数时看最近一笔：10 分钟内刚付款的显示已到账，待支付的提示可以继续支付
   function recentOrder() {
     if (!user) return;
     H.api("GET", "/orders").then(function (r) {
       var o = (r.orders || [])[0], t = Date.now() / 1000;
       if (!o) return;
-      if ((o.status === "pending" && t - o.created_at < 900) || (o.status === "paid" && t - o.paid_at < 600)) { orderId = o.id; confirmOrder(); return; }
-      if (o.status !== "pending" || !o.pay) return;
-      setStatus("pending", H.icon("alert"), "你有一笔待支付的订单", "You have an unpaid order", [
-        el("div", { text: H.Tf(function (l) { return titleOf(o)[l] + " · " + H.money(o.amount, o.currency) + H.pick(l, " · 订单号 ", " · Order ") + o.id; }) })
-      ], [el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } })]);
+      if (o.status === "paid" && t - o.paid_at < 600) showOrder(o, false);
+      else if (o.status === "pending" && o.pay) showOrder(o, false);
     }, function () {});
   }
 
@@ -354,7 +370,7 @@
           H.L("。个人信息的处理见", ". See the "), el("a", { href: "/community/privacy.html", text: H.T("隐私政策", "Privacy Policy") }), H.L("。结账页会按你所在的地区显示最终金额，包括适用的税费。", " for how we handle personal data. The checkout shows the final amount for your region, including any applicable tax.")])
       );
       paint();
-      if (orderId) confirmOrder(); else recentOrder();
+      if (orderId) loadOrder(); else recentOrder();
     }, function (e) {
       root.textContent = "";
       root.appendChild(el("div", { class: "cm-empty", style: { "margin-top": "48px" } }, [el("h2", { text: H.T("暂时连不上社区服务", "Can't reach the community service") }), el("p", null, [H.errNode(e)]),

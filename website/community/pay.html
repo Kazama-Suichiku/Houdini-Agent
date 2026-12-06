@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
 <link rel="stylesheet" href="/community/community.css?v=a9651b2902">
-<link rel="stylesheet" href="/community/account.css?v=a1ca16d5b7">
+<link rel="stylesheet" href="/community/account.css?v=7e38fc9b77">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -69,6 +69,7 @@
   if (!/^txn_[A-Za-z0-9]+$/.test(txn)) txn = "";
   if (!/^[A-Za-z0-9]{6,40}$/.test(order)) order = "";
   var back = order ? "/community/buy.html?order=" + encodeURIComponent(order) : "/community/buy.html";
+  var paidQ = order ? "&paid=1" : "";   // 付款完成跳回时带上，购买页才会等待确认到账
 
   var sum = el("div"), msg = el("div", { class: "ac-pay-msg", role: "status", "aria-live": "polite" }), acts = el("div", { class: "ac-pay-acts" });
   root.textContent = "";
@@ -101,7 +102,7 @@
     say("spin", "已打开 Paddle 安全结账窗口…", "Paddle secure checkout is open…", []);
     window.Paddle.Checkout.open({ transactionId: txn, settings: {
       displayMode: "overlay", locale: H.lang() === "en" ? "en" : "zh-Hans",
-      successUrl: location.origin + back } });
+      successUrl: location.origin + back + paidQ } });
   }
 
   // 已登录时显示这笔订单的内容和金额（拿不到就不显示）
@@ -131,7 +132,7 @@
       window.Paddle.Initialize({ token: p.token, eventCallback: function (e) {
         if (e && e.name === "checkout.completed") {
           say("spin", "付款已提交，正在确认到账…", "Payment submitted. Confirming…", []);
-          setTimeout(function () { location.href = back; }, 1500);
+          setTimeout(function () { location.href = back + paidQ; }, 1500);
         } else if (e && e.name === "checkout.closed" && !paid) {
           say(null, "结账窗口已关闭，这笔订单还没有付款。", "Checkout was closed. This order hasn't been paid.", [
             el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("重新打开结账", "Reopen checkout"), onclick: open }),
