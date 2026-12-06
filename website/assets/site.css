@@ -91,12 +91,13 @@ section{position:relative}
 
 /* ---------- 页脚 ---------- */
 .foot{border-top:1px solid var(--line);padding:64px 0 48px;font-size:14.5px;color:var(--mute)}
-.foot-grid{display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:40px}
+.foot-grid{display:grid;grid-template-columns:1.4fr repeat(4,1fr);gap:40px}
 .foot h4{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:14px}
 .foot li{list-style:none;margin:8px 0}
 .foot a:hover{color:var(--ink)}
 .foot-brand p{margin-top:14px;max-width:300px}
-.foot-bottom{display:flex;justify-content:space-between;gap:16px;margin-top:56px;padding-top:24px;border-top:1px solid var(--line);font-size:13px}
+.foot-bottom{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin-top:56px;padding-top:24px;border-top:1px solid var(--line);font-size:13px}
+.foot-bottom .foot-tm{flex-basis:100%;color:var(--faint)}
 
 @media (max-width:1080px){
   .nav{display:none;position:absolute;left:0;right:0;top:68px;flex-direction:column;padding:12px 20px 18px;background:var(--bg);border-bottom:1px solid var(--line)}

@@ -326,6 +326,9 @@ def footer(lang):
             f'<div><h4>{u["foot_help"]}</h4><ul><li><a href="{b}">{u["center"]}</a></li><li><a href="{b}start/install-launch/">'
             f'{"安装 Houdini Agent" if lang == "zh" else "Install Houdini Agent"}</a></li><li><a href="{b}trouble/">'
             f'{"故障排查" if lang == "zh" else "Troubleshooting"}</a></li><li><a href="{b}privacy/">{"隐私与数据" if lang == "zh" else "Privacy & data"}</a></li></ul></div>'
+            f'<div><h4>{"法律" if lang == "zh" else "Legal"}</h4><ul><li><a href="/community/terms.html">{"服务条款" if lang == "zh" else "Terms"}</a></li>'
+            f'<li><a href="/community/privacy.html">{"隐私政策" if lang == "zh" else "Privacy policy"}</a></li><li><a href="/community/refund.html">{"退款政策" if lang == "zh" else "Refunds"}</a></li>'
+            f'<li><a href="mailto:support@dylven.com">{"联系我们" if lang == "zh" else "Contact"}</a></li></ul></div>'
             f'<div class="hc-foot-legal"><span>© {datetime.date.today().year} Houdini Agent · MIT License</span><span>{u["foot_trademark"]}</span></div>'
             f'</div></footer>')
 

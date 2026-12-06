@@ -198,7 +198,7 @@ body.hc{font-size:15px;line-height:1.7}
 
 /* ---------- 页脚 ---------- */
 .hc-footer{border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
-.hc-footer-in{max-width:1440px;margin:0 auto;padding:44px 24px 36px;display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:32px}
+.hc-footer-in{max-width:1440px;margin:0 auto;padding:44px 24px 36px;display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:32px}
 .hc-foot-brand .brand{font-size:19px}
 .hc-foot-brand svg{width:24px;height:24px;color:#E85D3A}
 .hc-foot-brand p{margin-top:10px;max-width:300px}
