@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
 <link rel="stylesheet" href="/community/community.css?v=a9651b2902">
-<link rel="stylesheet" href="/community/account.css?v=a1ca16d5b7">
+<link rel="stylesheet" href="/community/account.css?v=7e38fc9b77">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -85,6 +85,14 @@
     var cs = [];
     (shop.products || []).forEach(function (p) { Object.keys(p.prices || {}).forEach(function (c) { if (cs.indexOf(c) < 0) cs.push(c); }); });
     return cs.sort();
+  }
+  // 结账页实际会出现哪些付款方式：Paddle 按币种和买家所在国家筛选（PayPal 不支持人民币；微信支付只给中国大陆的电脑端）
+  function payNote(id, l) {
+    if (id !== "paddle") { var n = H.provName(shop, id); return H.pick(l, "通过 " + n.zh + " 安全结账", "Secure checkout with " + n.en); }
+    if (cur === "CNY") return H.pick(l, "人民币可用银行卡付款，在中国大陆用电脑结账时还能用微信支付。要用 PayPal 请切换到美元。",
+      "In CNY you can pay by card, or with WeChat Pay on a computer in mainland China. Switch to USD to pay with PayPal.");
+    return H.pick(l, "美元可用银行卡或 PayPal 付款，在中国大陆用电脑结账时还能用微信支付。",
+      "In USD you can pay by card or PayPal, or with WeChat Pay on a computer in mainland China.");
   }
   function okProvs() { return (shop.providers || []).filter(function (x) { return (x.currencies || []).indexOf(cur) >= 0; }); }
   function seg(items, on, label, pickFn) {
@@ -209,7 +217,7 @@
       sub, cta,
       hint ? el("p", { class: "ac-hint", text: hint }) : null,
       open && ps.length === 1 ? el("p", { class: "ac-hint", style: { display: "flex", gap: "6px", "align-items": "center" } }, [el("span", { style: { width: "14px", height: "14px", display: "inline-flex" } }, [H.icon("lock")]),
-        H.Tf(function (l) { var n = H.provName(shop, ps[0].id); return H.pick(l, "通过 " + n.zh + " 安全结账", "Secure checkout with " + n.en); })]) : null
+        H.Tf(function (l) { return payNote(ps[0].id, l); })]) : null
     ]);
     var qc = cfg.quota || {};
     function scale(zh, en, noteZh, noteEn, free, member) {
