@@ -58,7 +58,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=3a9576e14b"></script>
+<script src="/community/community.js?v=5f05d170e5"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -248,7 +248,11 @@
         el("td", { class: "is-num" }, [H.money(o.amount, o.currency), o.paid_amount != null && o.paid_amount !== o.amount && o.paid_at ? el("small", { text: H.Tf(function (l) { return H.pick(l, "实付 ", "Paid ") + H.money(o.paid_amount, o.currency); }) }) : null]),
         el("td", { text: H.T(pn.zh, pn.en) }),
         el("td", { class: "is-mono" }, [o.provider_ref || "", o.refund_ref ? el("small", { text: H.Tf(function (l) { return H.pick(l, "退款单 ", "Refund ") + o.refund_ref; }) }) : null]),
-        el("td", null, [H.orderBadge(o.status), o.refund_via ? el("small", { text: o.refund_via === "manual" ? H.T("只撤销权益", "Revoked only") : H.T("原路退款", "Refunded to payment") }) : null]),
+        el("td", null, [H.orderBadge(o.status), o.refund_via ? el("small", { text: o.refund_via === "manual" ? H.T("只撤销权益", "Revoked only") : H.T("原路退款", "Refunded to payment") }) : null,
+          o.status === "closed" ? el("small", { text: o.closed_reason === "cancelled" ? H.T("用户取消", "Cancelled by user") : o.closed_reason === "failed" ? H.T("创建付款失败", "Payment creation failed") : H.T("超时未付款", "Timed out") }) : null,
+          o.refund ? el("small", { text: o.refund.eligible ? H.Tf(function (l) { return H.pick(l, "可自助退款至 " + H.fmtTime(o.refund.until), "Self-refund until " + H.fmtTime(o.refund.until)); })
+            : H.T(o.refund.reason ? "不可自助退款：" + o.refund.reason.zh : "不可自助退款", o.refund.reason ? "No self-refund: " + o.refund.reason.en : "No self-refund") }) : null,
+          o.pay_method ? el("small", { text: H.T({ card: "选择：银行卡", paypal: "选择：PayPal", wechat: "选择：微信支付" }[o.pay_method] || o.pay_method, { card: "Chose: card", paypal: "Chose: PayPal", wechat: "Chose: WeChat Pay" }[o.pay_method] || o.pay_method) }) : null]),
         el("td", { style: { "white-space": "nowrap" } }, times.map(function (x) { return el("small", { text: H.Tf(function (l) { return H.pick(l, x[0], x[1]) + H.fmtTime(x[2]); }) }); })),
         el("td", { class: "is-note", text: o.note || "" }),
         el("td", null, [o.status === "paid" ? btn(H.T("退款", "Refund"), "btn-danger", function () { return refund(o); }) : null])

@@ -2,7 +2,7 @@
    只用 site.css 的变量，深色模式随 html[data-theme] 切换。 */
 
 .ac{max-width:1080px;margin:0 auto}
-.ac .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.ac .btn:disabled,.ac-co .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 .ac-num{font-family:var(--serif);font-variant-numeric:lining-nums tabular-nums;font-weight:400;letter-spacing:-.01em}
 .ac-muted{color:var(--mute)}
 .ac-card{border:1px solid var(--line);border-radius:22px;background:var(--card);box-shadow:var(--shadow)}
@@ -114,7 +114,7 @@ html[data-theme="dark"] .ac-status.is-bad{background:#2e1c1c;border-color:#5a2a2
 .ac-row-main b{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;font-size:15px}
 .ac-row-main small{display:block;margin-top:3px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
 .ac-row-amt{font-family:var(--serif);font-size:20px;font-variant-numeric:lining-nums tabular-nums;text-align:right;white-space:nowrap}
-.ac-row-act{display:flex;justify-content:flex-end;min-width:96px}
+.ac-row-act{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;min-width:96px}
 a.ac-row:hover b span{color:var(--accent)}
 .ac-row-stats{font-size:13px;color:var(--mute);white-space:nowrap}
 .ac-empty{padding:40px 24px;text-align:center;border:1px dashed var(--line-2);border-radius:18px;color:var(--ink-2);font-size:14.5px}
@@ -255,3 +255,24 @@ html[data-theme="dark"] .ac-set.is-danger .ac-set-k b{color:#f19a9a}
   .cm-meter-bar>span{transition:none}
   .ac-spin{animation-duration:3s}
 }
+
+/* 确认订单对话框 */
+.ac-co{width:min(480px,calc(100vw - 32px))}
+.ac-co-item{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg-2);margin:4px 0 16px}
+.ac-co-item b{font-weight:600;font-size:15px;min-width:0}
+.ac-co-item .ac-num{font-family:var(--serif);font-size:22px;white-space:nowrap}
+.ac-co-h{font-size:13px;color:var(--mute);margin-bottom:8px}
+.ac-co-methods{display:grid;gap:8px}
+.ac-co-m{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line-2);border-radius:12px;cursor:pointer;transition:border-color .15s,background .15s}
+.ac-co-m input{margin:3px 0 0;accent-color:var(--accent);flex:none}
+.ac-co-m span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ac-co-m b{font-weight:600;font-size:14.5px}
+.ac-co-m small{font-size:12.5px;color:var(--mute);line-height:1.45}
+.ac-co-m.is-on{border-color:var(--accent);background:var(--accent-soft)}
+.ac-co-m.is-off{opacity:.5;cursor:not-allowed}
+.ac-co-m:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.cm-dialog p.ac-co-note{font-size:12.5px;color:var(--mute);margin:8px 0 14px}
+.ac-co-agree{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.6;color:var(--ink-2);padding:12px 14px;border-radius:12px;background:var(--bg-2);cursor:pointer}
+.ac-co-agree input{margin:4px 0 0;accent-color:var(--accent);flex:none}
+.ac-co-agree a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.ac-pay-tip{font-size:13.5px;color:var(--ink-2);background:var(--accent-soft);border-radius:12px;padding:10px 14px;margin:0 0 12px;line-height:1.6}

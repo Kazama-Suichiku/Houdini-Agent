@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
 <link rel="stylesheet" href="/community/community.css?v=a9651b2902">
-<link rel="stylesheet" href="/community/account.css?v=7e38fc9b77">
+<link rel="stylesheet" href="/community/account.css?v=c3f7fa50a5">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -59,14 +59,16 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=3a9576e14b"></script>
+<script src="/community/community.js?v=5f05d170e5"></script>
 <script>
 /* Paddle 结账页：Paddle 下单返回的 checkout.url 就是本页 + ?_ptxn=<交易号>（本站另带 &order=<订单号>）。
    Paddle.js 的环境和 client token 由 /config 下发；没配置时如实提示。付款结果只以服务器收到的回调为准：付完跳到 buy.html?order= 去确认。 */
 (function () {
   var H = window.HAC, el = H.el;
   var root = document.getElementById("pay");
-  var txn = H.qs("_ptxn").trim(), order = H.qs("order").trim();
+  var txn = H.qs("_ptxn").trim(), order = H.qs("order").trim(), pm = H.qs("pm");
+  // 买家在购买页选的付款方式 → 结账窗口只显示这些。微信支付 Paddle.js 没有对应的筛选值，不限制（由 Paddle 按地区显示）
+  var ALLOWED = { card: ["card", "apple_pay", "google_pay"], paypal: ["paypal"] }[pm];
   if (!/^txn_[A-Za-z0-9]+$/.test(txn)) txn = "";
   if (!/^[A-Za-z0-9]{6,40}$/.test(order)) order = "";
   var back = order ? "/community/buy.html?order=" + encodeURIComponent(order) : "/community/buy.html";
@@ -81,6 +83,9 @@
     el("p", { class: "ac-pay-foot" }, [H.icon("lock"), el("span", { text: H.T("付款由 Paddle.com 安全处理，它是这笔订单的记录商户。我们不会接触你的银行卡信息。账单上显示 “DYLVEN”。",
       "Payment is processed securely by Paddle.com, the Merchant of Record for this order. Your card details never reach us. The charge appears as “DYLVEN”.") })])
   );
+
+  if (pm === "wechat") sum.appendChild(el("p", { class: "ac-pay-tip", text: H.T("用微信支付：请在电脑上结账，并在结账窗口把国家/地区选为“中国”，付款方式里就会出现微信支付。",
+    "To pay with WeChat Pay, check out on a computer and choose China as your country in the checkout. WeChat Pay then appears as a payment option.") }));
 
   // say(图标名 | null, zh, en, [按钮])；不传按钮时给“返回购买页”
   function say(ic, zh, en, buttons) {
@@ -102,7 +107,7 @@
     if (paid) return;
     say("spin", "已打开 Paddle 安全结账窗口…", "Paddle secure checkout is open…", []);
     window.Paddle.Checkout.open({ transactionId: txn, settings: {
-      displayMode: "overlay", locale: H.lang() === "en" ? "en" : "zh-Hans",
+      displayMode: "overlay", locale: H.lang() === "en" ? "en" : "zh-Hans", allowedPaymentMethods: ALLOWED,
       successUrl: location.origin + back + paidQ } });
   }
 
@@ -123,7 +128,7 @@
 
   if (!txn) { say("alert", "这个结账链接不完整。请回到购买页重新下单。", "This checkout link is incomplete. Go back to the purchase page and order again."); return; }
   // 去掉地址里的交易号再初始化 Paddle.js，由下面显式打开结账，避免重复弹出
-  history.replaceState(null, "", location.pathname + (order ? "?order=" + encodeURIComponent(order) : ""));
+  history.replaceState(null, "", location.pathname + (order ? "?order=" + encodeURIComponent(order) + (ALLOWED || pm === "wechat" ? "&pm=" + pm : "") : ""));
   say("spin", "正在打开 Paddle 安全结账…", "Opening Paddle secure checkout…", []);
   H.api("GET", "/config").then(function (cfg) {
     var p = cfg && cfg.pay && cfg.pay.paddle;

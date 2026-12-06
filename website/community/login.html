@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
 <link rel="stylesheet" href="/community/community.css?v=a9651b2902">
-<link rel="stylesheet" href="/community/account.css?v=7e38fc9b77">
+<link rel="stylesheet" href="/community/account.css?v=c3f7fa50a5">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -59,7 +59,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=3a9576e14b"></script>
+<script src="/community/community.js?v=5f05d170e5"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -275,6 +275,8 @@
       (rs[1].products || []).forEach(function (p) { titles[p.sku] = p.title; });
       return { items: rs[0].orders || [], shop: rs[1], titles: titles };
     });
+    // 取消或退款以后：重新取账号（额度、订单）并重画
+    function afterOrderChange(o) { if (o) H.me(true).then(function (nu) { if (nu) refreshUser(nu); }, function () {}); }
     var postsP = H.api("GET", "/posts", null, { query: { author: "me", sort: "new", per: 50 } }).then(function (r) { return { items: r.items || [], total: r.total || (r.items || []).length }; });
     ordersP.then(function (o) { counts.orders = o.items.length || null; paintTabs(); }, function () {});
     postsP.then(function (p) { counts.posts = p.total || null; paintTabs(); }, function () {});
@@ -327,7 +329,7 @@
         var tt = o.titles[p.sku] || {};
         pend.appendChild(status("pending", H.icon("alert"), "你有一笔待支付的订单", "You have an unpaid order", [
           el("div", { text: H.Tf(function (l) { return H.pick(l, tt.zh || p.title, tt.en || p.title) + " · " + H.money(p.amount, p.currency); }) })
-        ], [payBtn(p), el("a", { class: "btn btn-line btn-sm", href: "#orders", text: H.T("查看订单", "View orders") })]));
+        ], orderActs(p).concat([el("a", { class: "btn btn-line btn-sm", href: "#orders", text: H.T("查看订单", "View orders") })])));
       }, function () {});
       return box;
     }
@@ -337,6 +339,33 @@
     }
 
     // ---- 订单 ----
+    // 订单下面的一行说明：关闭原因、退款进度、能不能自助退款
+    function orderNote(x) {
+      var r = x.refund;
+      if (x.status === "closed") return el("small", { text: x.closed_reason === "cancelled" ? H.T("你取消了这笔订单。", "You cancelled this order.")
+        : x.closed_reason === "failed" ? H.T("创建付款失败，没有扣款。", "The payment couldn't be created. You weren't charged.")
+        : H.T("超时没有付款，已自动关闭。", "It wasn't paid in time and closed automatically.") });
+      if (x.status === "refunding") return el("small", { text: H.T("退款申请已提交，处理完成后原路退回。", "Your refund has been requested and will go back to your original payment method once processed.") });
+      if (x.status === "pending") return el("small", { text: H.T("未付款的订单 2 小时后自动关闭。", "Unpaid orders close automatically after 2 hours.") });
+      if (x.status !== "paid" || !r) return null;
+      if (r.eligible) return el("small", { text: H.Tf(function (l) { return H.pick(l, H.fmtTime(r.until) + " 前可申请全额退款。", "Full refund available until " + H.fmtTime(r.until) + "."); }) });
+      return r.reason ? el("small", { class: "ac-muted", text: H.T(r.reason.zh, r.reason.en) }) : null;
+    }
+    function orderActs(x) {
+      var acts = [];
+      if (x.status === "pending") {
+        if (x.pay) acts.push(payBtn(x));
+        var c = el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("取消订单", "Cancel order") });
+        c.addEventListener("click", function () { c.disabled = true; H.cancelOrder(x).then(function (o) { c.disabled = false; afterOrderChange(o); }); });
+        acts.push(c);
+      }
+      if (x.status === "paid" && x.refund && x.refund.eligible) {
+        var b = el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("申请退款", "Request refund") });
+        b.addEventListener("click", function () { b.disabled = true; H.refundOrder(x).then(function (o) { b.disabled = false; afterOrderChange(o); }); });
+        acts.push(b);
+      }
+      return acts;
+    }
     function ordersPanel() {
       var box = el("div", null, [el("div", { class: "cm-loading", text: H.T("加载中…", "Loading…") })]);
       ordersP.then(function (o) {
@@ -354,14 +383,16 @@
               el("b", null, [el("span", { text: H.T(tt.zh || x.title, tt.en || x.title) }), H.orderBadge(x.status)]),
               el("small", { text: H.Tf(function (l) { return H.fmtTime(x.created_at) + H.pick(l, "　", "  ·  ") + H.pick(l, pn.zh, pn.en); }) }),
               el("small", { text: H.Tf(function (l) { return H.pick(l, "订单号 ", "Order ") + x.id; }) }),
-              x.status === "refunding" ? el("small", { text: H.T("退款申请已提交，审核通过后原路退回。", "Your refund has been requested and will go back to your original payment method once approved.") }) : null
+              orderNote(x)
             ]),
             el("div", { class: "ac-row-amt", text: H.money(x.amount, x.currency) }),
-            el("div", { class: "ac-row-act" }, [x.status === "pending" && x.pay ? payBtn(x) : null])
+            el("div", { class: "ac-row-act" }, orderActs(x))
           ]));
         });
         box.appendChild(list);
-        box.appendChild(el("p", { class: "ac-fine", text: H.T("需要退款或发票，请发邮件到 support@dylven.com 并附上订单号。", "For refunds or invoices, email support@dylven.com with your order number.") }));
+        box.appendChild(el("p", { class: "ac-fine" }, [H.L("付款 14 天内、还没用到这笔购买的额度时，可以在这里直接申请全额退款。其他退款问题或发票，请发邮件到 support@dylven.com 并附上订单号。详见",
+          "Within 14 days of payment, and before you start using what it added, you can request a full refund here. For other refund questions or invoices, email support@dylven.com with your order number. See the "),
+          el("a", { href: "/community/refund.html", text: H.T("退款政策", "refund policy") }), H.L("。", ".")]));
       }, function (e) { box.textContent = ""; box.appendChild(el("div", { class: "ac-empty" }, [H.errNode(e)])); });
       return box;
     }

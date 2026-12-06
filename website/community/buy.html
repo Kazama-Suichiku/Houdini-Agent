@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
 <link rel="stylesheet" href="/community/community.css?v=a9651b2902">
-<link rel="stylesheet" href="/community/account.css?v=7e38fc9b77">
+<link rel="stylesheet" href="/community/account.css?v=c3f7fa50a5">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -58,7 +58,7 @@
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/community/community.js?v=3a9576e14b"></script>
+<script src="/community/community.js?v=5f05d170e5"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -87,13 +87,9 @@
     (shop.products || []).forEach(function (p) { Object.keys(p.prices || {}).forEach(function (c) { if (cs.indexOf(c) < 0) cs.push(c); }); });
     return cs.sort();
   }
-  // 结账页实际会出现哪些付款方式：Paddle 按币种和买家所在国家筛选（PayPal 不支持人民币；微信支付只给中国大陆的电脑端）
   function payNote(id, l) {
     if (id !== "paddle") { var n = H.provName(shop, id); return H.pick(l, "通过 " + n.zh + " 安全结账", "Secure checkout with " + n.en); }
-    if (cur === "CNY") return H.pick(l, "人民币可用银行卡付款，在中国大陆用电脑结账时还能用微信支付。要用 PayPal 请切换到美元。",
-      "In CNY you can pay by card, or with WeChat Pay on a computer in mainland China. Switch to USD to pay with PayPal.");
-    return H.pick(l, "美元可用银行卡或 PayPal 付款，在中国大陆用电脑结账时还能用微信支付。",
-      "In USD you can pay by card or PayPal, or with WeChat Pay on a computer in mainland China.");
+    return H.pick(l, "点购买后选择付款方式：银行卡、PayPal（美元）或微信支付。", "After you click Buy, choose card, PayPal (USD) or WeChat Pay.");
   }
   function okProvs() { return (shop.providers || []).filter(function (x) { return (x.currencies || []).indexOf(cur) >= 0; }); }
   function seg(items, on, label, pickFn) {
@@ -113,15 +109,78 @@
     ]));
   }
 
-  function buy(p, btn) {
+  // 购买页可选的付款方式：PayPal 只收美元；微信支付由 Paddle 按地区提供（中国大陆、电脑端）
+  var METHODS = [
+    { id: "card", zh: "银行卡", en: "Card", subZh: "Visa、Mastercard 等，支持的设备上也能用 Apple Pay / Google Pay", subEn: "Visa, Mastercard and more. Apple Pay / Google Pay on supported devices", cur: null },
+    { id: "paypal", zh: "PayPal", en: "PayPal", subZh: "用美元付款", subEn: "Pays in USD", cur: "USD" },
+    { id: "wechat", zh: "微信支付", en: "WeChat Pay", subZh: "需用电脑结账，并在结账窗口把国家/地区选为中国", subEn: "Check out on a computer and choose China as your country in the checkout", cur: null }
+  ];
+  var method = "card";
+  function provHas(id, c) { return (shop.providers || []).some(function (x) { return x.id === id && (x.currencies || []).indexOf(c) >= 0; }); }
+  function methodCur(m) { return m.cur || cur; }
+  function methodOk(p, m) { var c = methodCur(m); return !!(p.prices && p.prices[c] !== undefined && provHas(prov, c)); }
+
+  // 确认订单：商品和金额、选付款方式、勾选同意，再去付款
+  function confirmBuy(p, btn) {
     if (!user) { H.goLogin(); return; }
-    var k = [p.sku, cur, prov].join("|");
+    if (!METHODS.some(function (m) { return m.id === method && methodOk(p, m); })) method = "card";
+    var name = p.kind === "member" ? H.T(p.title.zh, p.title.en) : addonText(p).name;
+    var amtBox = el("span", { class: "ac-num" }), noteBox = el("p", { class: "ac-co-note" });
+    var list = el("div", { class: "ac-co-methods", role: "radiogroup", "aria-label": H.T("付款方式", "Payment method") });
+    var agree = el("input", { type: "checkbox", id: "ac-co-agree" });
+    var okBtn = el("button", { class: "btn btn-dark btn-sm", type: "submit", disabled: true, text: H.T("去付款", "Continue to payment") });
+    var rows = METHODS.map(function (m) {
+      var ok = methodOk(p, m), r = el("input", { type: "radio", name: "ac-co-m", value: m.id });
+      r.checked = m.id === method; r.disabled = !ok;
+      r.addEventListener("change", function () { method = m.id; render(); });
+      var row = el("label", { class: "ac-co-m" + (ok ? "" : " is-off") }, [r,
+        el("span", null, [el("b", { text: H.T(m.zh, m.en) }), el("small", { text: ok ? H.T(m.subZh, m.subEn) : H.T("这个商品暂不支持", "Not available for this item") })])]);
+      list.appendChild(row);
+      return { id: m.id, row: row };
+    });
+    function render() {
+      rows.forEach(function (x) { x.row.classList.toggle("is-on", x.id === method); });
+      var m = METHODS.filter(function (x) { return x.id === method; })[0], c = methodCur(m);
+      amtBox.textContent = price(p.prices[c], c);
+      noteBox.textContent = c !== cur ? H.t("PayPal 只收美元，这笔订单会按美元价格结账。", "PayPal only accepts USD, so this order is charged in USD.")
+        : H.t("结账窗口会按你所在的地区显示最终金额，包括适用的税费。", "The checkout shows the final amount for your region, including any applicable tax.");
+    }
+    var dlg = el("dialog", { class: "cm-dialog ac-co" }, [
+      el("form", null, [
+        el("h3", { text: H.T("确认订单", "Confirm your order") }),
+        el("div", { class: "ac-co-item" }, [el("b", { text: name }), amtBox]),
+        el("div", { class: "ac-co-h", text: H.T("付款方式", "Payment method") }),
+        list, noteBox,
+        el("label", { class: "ac-co-agree" }, [agree, el("span", null, [
+          H.L("我已阅读并同意", "I agree to the "), el("a", { href: "/community/terms.html", target: "_blank", text: H.T("服务条款", "Terms of Service") }),
+          H.L("和", " and the "), el("a", { href: "/community/refund.html", target: "_blank", text: H.T("退款政策", "Refund Policy") }),
+          H.L("。我要求付款后立即开通，并知道这笔购买的额度开始使用后，不再享有 14 天无理由退款。",
+            ". I want it to start right after payment, and I understand that once I start using what I bought, the 14-day no-reason refund no longer applies.")])]),
+        el("div", { class: "cm-dialog-btns" }, [el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("取消", "Cancel"), onclick: function () { dlg.close(); } }), okBtn])
+      ])
+    ]);
+    agree.addEventListener("change", function () { okBtn.disabled = !agree.checked; });
+    dlg.querySelector("form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!agree.checked) return;
+      var c = methodCur(METHODS.filter(function (x) { return x.id === method; })[0]);
+      dlg.close();
+      buy(p, btn, c, method);
+    });
+    dlg.addEventListener("close", function () { dlg.remove(); });
+    render();
+    document.body.appendChild(dlg);
+    dlg.showModal();
+  }
+
+  function buy(p, btn, c, m) {
+    var k = [p.sku, c, prov, m].join("|");
     if (!checkout || checkout.k !== k) checkout = { k: k, idem: H.randKey() };
     btn.disabled = true;
     var label = btn.innerHTML;
     btn.textContent = ""; btn.append(H.icon("spin"), H.L("正在创建订单…", "Creating order…"));
     function reset() { btn.disabled = false; btn.innerHTML = label; }
-    H.api("POST", "/orders", { sku: p.sku, currency: cur, provider: prov, idem_key: checkout.idem }).then(function (r) {
+    H.api("POST", "/orders", { sku: p.sku, currency: c, provider: prov, pay_method: m, consent: true, idem_key: checkout.idem }).then(function (r) {
       var o = r.order;
       if (o.status !== "pending" || !o.pay) {
         checkout = null;
@@ -205,7 +264,7 @@
         cta = el("button", { class: "btn btn-dark", type: "button", disabled: true, text: H.T("你的会员不过期", "Your membership doesn't expire") });
       } else {
         cta = el("button", { class: "btn btn-dark", type: "button", text: !user ? H.T("登录后购买", "Sign in to buy") : renewing ? lab.renew : lab.buy });
-        cta.addEventListener("click", function () { buy(p, cta); });
+        cta.addEventListener("click", function () { confirmBuy(p, cta); });
       }
       hint = renewing ? H.Tf(function (l) { return H.pick(l, "会从你当前的到期日 " + H.fmtDate(x.plan_until) + " 往后顺延。", "Added after your current end date, " + H.fmtDate(x.plan_until) + "."); })
         : H.T("已经是会员时，会从到期日往后顺延。", "If you're already a member, the time is added after your end date.");
@@ -266,7 +325,7 @@
       else if (amt === undefined || !prov) tail = [el("div", { class: "ac-amt", text: "—" }), el("span", { class: "ac-na", text: H.T("这个币种暂不支持", "Not in this currency") })];
       else {
         var b = el("button", { class: "btn btn-line btn-sm", type: "button", text: user ? H.T("购买", "Buy") : H.T("登录后购买", "Sign in to buy") });
-        b.addEventListener("click", function () { buy(p, b); });
+        b.addEventListener("click", function () { confirmBuy(p, b); });
         tail = [el("div", { class: "ac-amt", text: price(amt, cur) }), b];
       }
       list.appendChild(el("div", { class: "ac-addon" }, [
@@ -300,6 +359,8 @@
     var sumLine = el("div", { text: H.Tf(function (l) { return titleOf(o)[l] + " · " + H.money(o.amount, o.currency) + H.pick(l, " · 订单号 ", " · Order ") + o.id; }) });
     var acct = el("a", { class: "btn btn-line btn-sm", href: "/community/login.html#orders", text: H.T("查看订单", "View orders") });
     var payBtn = o.pay ? el("button", { class: "btn btn-dark btn-sm", type: "button", text: H.T("继续支付", "Pay now"), onclick: function () { if (!H.goPay(o)) H.toast(H.errText({ code: "pay_failed", status: 502 }), true); } }) : null;
+    var cancelBtn = el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("取消订单", "Cancel order") });
+    cancelBtn.addEventListener("click", function () { cancelBtn.disabled = true; H.cancelOrder(o).then(function (n) { cancelBtn.disabled = false; if (n) showOrder(n, false); }); });
     var s = o.status;
     if (s === "paid") {
       setStatus("ok", H.icon("check"), "付款成功，已经加到你的账号上", "Payment received. It's on your account now.", [sumLine,
@@ -308,10 +369,11 @@
     }
     else if (s === "refunding") setStatus("pending", H.icon("alert"), "这笔订单的退款正在审核", "A refund for this order is being reviewed", [sumLine], [acct]);
     else if (s === "refunded") setStatus("pending", H.icon("alert"), "这笔订单已退款", "This order has been refunded", [sumLine], [acct]);
-    else if (s === "closed") setStatus("bad", H.icon("cross"), "这笔订单已关闭", "This order was closed", [idLine, el("div", { text: H.T("超时没有付款。如果没有扣款，重新购买就好。", "It wasn't paid in time. If you weren't charged, just buy again.") })]);
+    else if (s === "closed") setStatus("bad", H.icon("cross"), o.closed_reason === "cancelled" ? "订单已取消" : "这笔订单已关闭", o.closed_reason === "cancelled" ? "Order cancelled" : "This order was closed", [idLine,
+      el("div", { text: o.closed_reason === "cancelled" ? H.T("没有扣款。需要时可以重新购买。", "You weren't charged. You can buy again any time.") : H.T("超时没有付款。如果没有扣款，重新购买就好。", "It wasn't paid in time. If you weren't charged, just buy again.") })]);
     else if (fresh) setStatus("pending", H.icon("alert"), "还没收到付款结果", "No payment result yet", [idLine, el("div", { text: H.T("付款结果可能稍后才到，到账后会自动加到账号上，可以在账号页的订单里查看。", "The result may take a little longer. It's added to your account automatically once it arrives; check your orders on the account page.") })], [acct]);
     else setStatus("pending", H.icon("alert"), "这笔订单还没有付款", "This order hasn't been paid", [sumLine,
-      el("div", { class: "ac-muted", text: H.T("未付款的订单 2 小时后自动关闭。", "Unpaid orders close automatically after 2 hours.") })], [payBtn, acct].filter(Boolean));
+      el("div", { class: "ac-muted", text: H.T("未付款的订单 2 小时后自动关闭。", "Unpaid orders close automatically after 2 hours.") })], [payBtn, cancelBtn, acct].filter(Boolean));
   }
   // 地址里的订单参数用完就去掉，刷新页面不会再把它当成刚付完的订单
   function dropOrderParams() { history.replaceState(null, "", location.pathname + location.hash); }
@@ -364,10 +426,11 @@
         statusBox, nowBox, memberBox, addonBox,
         el("div", { class: "ac-facts" }, [
           el("div", { class: "ac-fact" }, [el("b", { text: H.T("一次性付款", "One-time payments") }), el("p", { text: H.T("会员和加购都按次购买，不会自动续费，也不需要取消订阅。", "Memberships and add-ons are bought once. Nothing renews automatically and there's nothing to cancel.") })]),
-          el("div", { class: "ac-fact" }, [el("b", { text: H.T("14 天内可退款", "Refunds within 14 days") }), el("p", null, [H.L("付款后 14 天内可以申请全额退款，不需要说明理由。详见", "Get a full refund within 14 days of payment, no reason needed. See the "), el("a", { href: "/community/refund.html", text: H.T("退款政策", "refund policy") }), H.L("。", ".")])]),
+          el("div", { class: "ac-fact" }, [el("b", { text: H.T("没用过 14 天内可退", "Unused? Refund within 14 days") }), el("p", null, [H.L("付款后 14 天内，还没开始使用买到的额度时，可以在账号页直接申请全额退款。详见", "Within 14 days of payment, before you start using what you bought, request a full refund from your account page. See the "), el("a", { href: "/community/refund.html", text: H.T("退款政策", "refund policy") }), H.L("。", ".")])]),
           el("div", { class: "ac-fact" }, [el("b", { text: H.T("由 Paddle 安全结账", "Secure checkout by Paddle") }), el("p", { text: H.T("付款由 Paddle.com 处理，它是这些订单的记录商户，负责开具收据和处理退款。账单上显示 “DYLVEN”。", "Payments are handled by Paddle.com, the Merchant of Record for these orders, which issues receipts and handles refunds. Charges appear as “DYLVEN”.") })])
         ]),
-        el("p", { class: "ac-legal" }, [H.L("购买即表示你同意", "By buying you agree to the "), el("a", { href: "/community/terms.html", text: H.T("服务条款", "Terms of Service") }),
+        el("p", { class: "ac-legal" }, [H.L("购买前需要确认同意", "Before buying you confirm that you agree to the "), el("a", { href: "/community/terms.html", text: H.T("服务条款", "Terms of Service") }),
+          H.L("和", " and the "), el("a", { href: "/community/refund.html", text: H.T("退款政策", "Refund Policy") }),
           H.L("。个人信息的处理见", ". See the "), el("a", { href: "/community/privacy.html", text: H.T("隐私政策", "Privacy Policy") }), H.L("。结账页会按你所在的地区显示最终金额，包括适用的税费。", " for how we handle personal data. The checkout shows the final amount for your region, including any applicable tax.")])
       );
       paint();

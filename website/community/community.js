@@ -113,6 +113,13 @@
     [/^下单太频繁/, function () { return "Too many orders. Please try again later."; }],
     [/下单失败，请稍后再试或换一种支付方式$/, function () { return ERR_EN.pay_failed; }],
     [/^这个支付方式暂未开放/, function () { return ERR_EN.pay_unavailable; }],
+    [/^没有这种付款方式/, function () { return "Choose a payment method."; }],
+    [/^请先勾选同意购买条款/, function () { return "Tick the box to agree to the purchase terms first."; }],
+    [/^只有待支付的订单可以取消/, function () { return "Only unpaid orders can be cancelled."; }],
+    [/^取消失败，请稍后再试/, function () { return "Couldn't cancel the order. Please try again later."; }],
+    [/^只有已支付的订单可以申请退款/, function () { return "Only paid orders can be refunded."; }],
+    [/^已超过付款后 14 天/, function () { return "The 14-day refund window has passed."; }],
+    [/^这笔购买带来的额度已经开始使用/, function () { return "You've started using what this purchase added, so it no longer qualifies for a no-reason refund."; }],
     [/^只有已支付的订单可以退款/, function () { return "Only paid orders can be refunded."; }],
     [/^via 只能是/, function () { return "Choose a refund method."; }],
     [/^这个订单的支付渠道没有启用/, function () { return "This order's payment method isn't enabled, so it can't be refunded to the original payment."; }],
@@ -327,7 +334,7 @@
   }
   function fail(e) { toast(errText(e), true); }
 
-  // 对话框：ask({title, text, label, placeholder, multiline, ok, danger, required}) → Promise<string|null>；不带 label 时是确认框（确认返回 ""）
+  // 对话框：ask({title, text, label, placeholder, multiline, ok, cancel, danger, required}) → Promise<string|null>；不带 label 时是确认框（确认返回 ""）
   function ask(o) {
     return new Promise(function (resolve) {
       var input = null;
@@ -351,7 +358,7 @@
           el("h3", { text: o.title || "" }),
           o.text ? el("p", { text: o.text }) : null,
           input,
-          el("div", { class: "cm-dialog-btns" }, [el("button", { class: "btn btn-line btn-sm", type: "button", onclick: function () { finish(null); }, text: t("取消", "Cancel") }), okBtn])
+          el("div", { class: "cm-dialog-btns" }, [el("button", { class: "btn btn-line btn-sm", type: "button", onclick: function () { finish(null); }, text: o.cancel || t("取消", "Cancel") }), okBtn])
         ])
       ]);
       dlg.querySelector("form").addEventListener("submit", function (e) {
@@ -438,6 +445,29 @@
     return true;
   }
 
+  // 取消待支付订单 / 自助退款：先确认，成功返回服务器的新订单，用户放弃或失败返回 null（失败已提示）
+  function cancelOrder(o) {
+    return ask({ title: t("取消这笔订单？", "Cancel this order?"), text: t("取消后结账链接失效，不能再用它付款。需要时可以重新购买。", "The checkout link stops working and can't be used to pay. You can buy again any time."),
+      ok: t("取消订单", "Cancel order"), cancel: t("不取消", "Keep order"), danger: true }).then(function (v) {
+      if (v === null) return null;
+      return api("POST", "/orders/" + encodeURIComponent(o.id) + "/cancel").then(function (r) {
+        toast(r.order.status === "closed" ? t("订单已取消", "Order cancelled") : t("这笔订单已经付款，不能取消", "This order has already been paid, so it can't be cancelled"), r.order.status !== "closed");
+        return r.order;
+      }, function (e) { fail(e); return null; });
+    });
+  }
+  function refundOrder(o) {
+    return ask({ title: t("申请全额退款？", "Request a full refund?"),
+      text: t("退款会原路退回你付款的账户，同时收回这笔购买带来的会员时长或额度。退款一般 5–10 个工作日到账。", "The money goes back to your original payment method, and the membership time or allowance from this purchase is removed. Refunds usually arrive in 5–10 business days."),
+      ok: t("申请退款", "Request refund"), cancel: t("不退款", "Keep purchase"), danger: true }).then(function (v) {
+      if (v === null) return null;
+      return api("POST", "/orders/" + encodeURIComponent(o.id) + "/refund").then(function (r) {
+        toast(r.order.status === "refunded" ? t("已退款", "Refunded") : t("退款已提交", "Refund requested"));
+        return r.order;
+      }, function (e) { fail(e); return null; });
+    });
+  }
+
   // 轮询订单直到 paid / refunded / closed 或到 until（毫秒时间戳）→ 最后一次的 {order, quota}。登录失效 / 订单不存在时抛错
   function pollOrder(id, o) {
     o = o || {};
@@ -466,7 +496,7 @@
     fmtDate: fmtDate, fmtTime: fmtTime, fmtRel: fmtRel, fmtSize: fmtSize, fmtNum: fmtNum, appName: appName,
     toast: toast, fail: fail, ask: ask, qs: qs, renderUserSlot: renderUserSlot, meter: meter, storageNote: storageNote, applyAttrs: applyAttrs,
     orderBadge: orderBadge, orderStatusText: orderStatusText, money: money, randKey: randKey,
-    shop: shop, provName: provName, goPay: goPay, pollOrder: pollOrder,
+    shop: shop, provName: provName, goPay: goPay, pollOrder: pollOrder, cancelOrder: cancelOrder, refundOrder: refundOrder,
     lang: lang, t: t, pick: pick, T: T, Tf: Tf, L: L, Lf: Lf, onLang: onLang, errText: errText, errNode: errNode
   };
   applyAttrs();
