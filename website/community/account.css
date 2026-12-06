@@ -102,7 +102,11 @@ html[data-theme="dark"] .ac-status.is-bad{background:#2e1c1c;border-color:#5a2a2
 .ac-plan-l .btn{margin-top:auto;align-self:flex-start}
 .ac-plan-l .ac-plan-gap{flex:1;min-height:14px}
 .ac-plan-r{padding:28px;display:grid;grid-template-columns:1fr 1fr;gap:28px}
-.ac-plan.is-unlimited .ac-plan-r{display:flex;align-items:center;color:var(--ink-2);font-size:14.5px}
+.ac-plan-l .ac-plan-note{font-size:13px;color:var(--mute);padding:10px 12px;border-radius:12px;background:var(--bg-2);margin-top:6px}
+.ac-stat{display:flex;flex-direction:column;gap:4px}
+.ac-stat span{font-size:13px;color:var(--mute)}
+.ac-stat b{font-family:var(--serif);font-weight:400;font-size:30px;line-height:1.15;color:var(--ink)}
+.ac-stat small{font-size:13px;color:var(--ink-2)}
 
 .ac-list{border-top:1px solid var(--line)}
 .ac-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 24px;align-items:center;padding:16px 4px;border-bottom:1px solid var(--line)}

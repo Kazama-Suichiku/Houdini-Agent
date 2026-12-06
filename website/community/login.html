@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=813bb6e831">
 <link rel="stylesheet" href="/community/community.css?v=a9651b2902">
-<link rel="stylesheet" href="/community/account.css?v=a1ca16d5b7">
+<link rel="stylesheet" href="/community/account.css?v=7e38fc9b77">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -286,7 +286,10 @@
       var left;
       if (q.unlimited) {
         left = [el("span", { class: "ac-k", text: H.T("当前套餐", "Current plan") }), el("h2", { text: H.T("管理员", "Admin") }),
-          el("p", { text: H.T("管理员账号不受作品空间和下载额度限制。", "Admin accounts have no storage or download limits.") })];
+          el("p", { text: H.T("管理员账号不受作品空间和下载额度限制。", "Admin accounts have no storage or download limits.") }),
+          ((serverCfg.pay || {}).paddle || {}).environment === "sandbox" ? el("p", { class: "ac-plan-note", text: H.T("结账现在是 Paddle 沙盒模式：只有管理员能下单，用 Paddle 测试卡付款，不会真实扣款。", "Checkout is in Paddle sandbox mode: only admins can order, using Paddle test cards. No real charges.") }) : null,
+          el("span", { class: "ac-plan-gap" }),
+          el("a", { class: "btn btn-dark btn-sm", href: "/community/buy.html", text: H.T("打开购买页", "Open the purchase page") })];
       } else if (q.plan === "member") {
         left = [el("span", { class: "ac-k", text: H.T("当前套餐", "Current plan") }), el("h2", { text: H.T("会员", "Member") }),
           el("p", { text: q.plan_until ? H.Tf(function (l) { return H.pick(l, "有效期到 " + H.fmtDate(q.plan_until) + "。到期前续费会从到期日往后顺延。", "Active until " + H.fmtDate(q.plan_until) + ". Renewing early adds time after that date."); })
@@ -300,9 +303,10 @@
           el("span", { class: "ac-plan-gap" }),
           el("a", { class: "btn btn-dark btn-sm", href: "/community/buy.html", text: H.T("升级会员", "Become a member") })];
       }
-      var right = q.unlimited ? [el("span", { text: H.Tf(function (l) {
-        return H.pick(l, "已发布作品共 " + H.fmtSize(q.storage.used) + "，本月下载 " + H.fmtSize(q.download.used) + "。", "Your posts use " + H.fmtSize(q.storage.used) + "; you've downloaded " + H.fmtSize(q.download.used) + " this month.");
-      }) })] : [
+      var right = q.unlimited ? [
+        el("div", { class: "ac-stat" }, [el("span", { text: H.T("已发布作品", "Published posts") }), el("b", { class: "ac-num", text: H.fmtSize(q.storage.used) }), el("small", { text: H.T("不限空间", "No storage limit") })]),
+        el("div", { class: "ac-stat" }, [el("span", { text: H.T("本月下载", "Downloads this month") }), el("b", { class: "ac-num", text: H.fmtSize(q.download.used) }), el("small", { text: H.T("不限流量", "No download limit") })])
+      ] : [
         H.meter(H.T("作品空间", "Post storage"), q.storage.used, q.storage.limit, H.Tf(function (l) {
           var extra = H.storageNote(q.storage);
           return H.pick(l, "已发布作品解压后的总大小，删除作品会释放空间。", "Unpacked size of your published posts. Deleting a post frees its space.") +
