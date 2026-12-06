@@ -67,7 +67,7 @@
   var H = window.HAC, el = H.el;
   var root = document.getElementById("pay");
   var txn = H.qs("_ptxn").trim(), order = H.qs("order").trim(), pm = H.qs("pm");
-  // 买家在购买页选的付款方式 → 结账窗口只显示这些。微信支付 Paddle.js 没有对应的筛选值，不限制（由 Paddle 按地区显示）
+  // 买家在购买页选的付款方式 → 结账窗口只显示这些。微信支付 Paddle.js 没有对应的筛选值，不限制；服务器已给交易带上中国地址，窗口会显示微信支付
   var ALLOWED = { card: ["card", "apple_pay", "google_pay"], paypal: ["paypal"] }[pm];
   if (!/^txn_[A-Za-z0-9]+$/.test(txn)) txn = "";
   if (!/^[A-Za-z0-9]{6,40}$/.test(order)) order = "";
@@ -84,8 +84,8 @@
       "Payment is processed securely by Paddle.com, the Merchant of Record for this order. Your card details never reach us. The charge appears as “DYLVEN”.") })])
   );
 
-  if (pm === "wechat") sum.appendChild(el("p", { class: "ac-pay-tip", text: H.T("用微信支付：请在电脑上结账，并在结账窗口把国家/地区选为“中国”，付款方式里就会出现微信支付。",
-    "To pay with WeChat Pay, check out on a computer and choose China as your country in the checkout. WeChat Pay then appears as a payment option.") }));
+  if (pm === "wechat") sum.appendChild(el("p", { class: "ac-pay-tip", text: H.T("在结账窗口顶部点“微信支付”，用微信扫码付款。如果没看到这个按钮，点窗口顶部的“你的详细信息”，把国家/地区改成中国。",
+    "Click WeChat Pay at the top of the checkout and scan the code with WeChat. If you don't see it, click “Your details” at the top of the checkout and change the country to China.") }));
 
   // say(图标名 | null, zh, en, [按钮])；不传按钮时给“返回购买页”
   function say(ic, zh, en, buttons) {

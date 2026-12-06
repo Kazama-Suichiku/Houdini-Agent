@@ -109,11 +109,11 @@
     ]));
   }
 
-  // 购买页可选的付款方式：PayPal 只收美元；微信支付由 Paddle 按地区提供（中国大陆、电脑端）
+  // 购买页可选的付款方式：PayPal 只收美元；微信支付只给地址在中国的买家，服务器下单时会给交易带上中国地址
   var METHODS = [
     { id: "card", zh: "银行卡", en: "Card", subZh: "Visa、Mastercard 等，支持的设备上也能用 Apple Pay / Google Pay", subEn: "Visa, Mastercard and more. Apple Pay / Google Pay on supported devices", cur: null },
     { id: "paypal", zh: "PayPal", en: "PayPal", subZh: "用美元付款", subEn: "Pays in USD", cur: "USD" },
-    { id: "wechat", zh: "微信支付", en: "WeChat Pay", subZh: "需用电脑结账，并在结账窗口把国家/地区选为中国", subEn: "Check out on a computer and choose China as your country in the checkout", cur: null }
+    { id: "wechat", zh: "微信支付", en: "WeChat Pay", subZh: "请在电脑上结账，结账窗口顶部会有微信支付按钮", subEn: "Check out on a computer; the WeChat Pay button is at the top of the checkout", cur: null }
   ];
   var method = "card";
   function provHas(id, c) { return (shop.providers || []).some(function (x) { return x.id === id && (x.currencies || []).indexOf(c) >= 0; }); }
