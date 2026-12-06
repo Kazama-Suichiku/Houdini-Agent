@@ -249,6 +249,11 @@ html[data-theme="dark"] .day-panel{filter:brightness(.88)}
 .flag-view .s2{top:12px;background:#c9c2d8;left:7%;right:7%}
 .flag-view figure{position:relative;margin:0;border-radius:16px;overflow:hidden;background:#1d1e21;box-shadow:0 30px 60px -30px rgba(0,0,0,.45)}
 .flag-view img{width:100%;aspect-ratio:16/10;object-fit:cover;transition:opacity .25s}
+.flag-view img:not([src]){visibility:hidden}
+.flag-view figure.is-loading img{opacity:.35}
+.flag-view figure.is-loading::after{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:flag-spin .8s linear infinite}
+@keyframes flag-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.flag-view figure.is-loading::after{animation-duration:2.4s}}
 .mini-net text{font-family:var(--mono);font-size:10.5px;fill:var(--ink-2)}
 .mini-net rect{fill:var(--card);stroke:var(--line-2)}
 .mini-net path{fill:none;stroke:var(--line-2);stroke-width:1.2}

@@ -9,6 +9,9 @@
   function L(o) { return en() ? o.en : o.zh; }
   // 演示视频每段有中英两版：<名字>.mp4 / <名字>.en.mp4（tools/record_promo.py 录制）
   function vid(src) { return en() ? src.replace(/(\.en)?\.mp4$/, ".en.mp4") : src.replace(/\.en\.mp4$/, ".mp4"); }
+  // 场景截图各有两档 WebP：<名字>.webp（1400 宽）和 <名字>.760.webp；窄屏或省流量时用小图
+  var smallPics = innerWidth <= 760 || !!(navigator.connection && navigator.connection.saveData);
+  function pic(name) { return "/assets/img/" + name + (smallPics ? ".760.webp" : ".webp"); }
   function setVid(v, src) { var s = vid(src); v.src = s; v.poster = s.replace(".mp4", ".jpg"); }
   function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function bi(o) { return '<span lang="zh">' + esc(o.zh) + '</span><span lang="en">' + esc(o.en) + "</span>"; }
@@ -234,7 +237,7 @@
     { ask: ["河道看起来对吗？", "Does the river look right?"],
       gen: [["say", "我看不到你的视口，麻烦你自己检查一下。", "I can't see your viewport. Please check it yourself."]],
       ha: [["tool", "capture_viewport|截取当前视口", "capture_viewport|captures the viewport"],
-           ["shot", "/assets/img/layer_all.jpg", "/assets/img/layer_all.jpg"],
+           ["shot", pic("layer_all"), pic("layer_all")],
            ["say", "河道是连通的。北边那段水面偏宽，要收窄一些吗？", "The river is continuous. The northern stretch looks wide; narrow it?"]] },
     { ask: ["刚才第 3 步改坏了，退回去", "Step 3 broke things, roll it back"],
       gen: [["say", "没法只撤销那一步，只能一路按撤销。", "There's no way to undo just that step, so it's undo all the way back."],
@@ -285,13 +288,13 @@
 
   /* ---------------- 一天的活 ---------------- */
   var DAY = [
-    { panel: "#ecd8c8", dock: ["sop", "hda", "skill", "flag", "vp"], img: "/assets/img/layer_all.jpg", cap: "PREVIEW_ALL",
+    { panel: "#ecd8c8", dock: ["sop", "hda", "skill", "flag", "vp"], img: pic("layer_all"), cap: "PREVIEW_ALL",
       prompt: { zh: "沿河谷搭一个森林场景：地形和河网、村落和道路、植被和水系，再摆上建筑、桥、电线和树。每个阶段做成能复用的资产，每个图层都要能单独看", en: "Build a forest along a river valley: terrain and rivers, villages and roads, vegetation and water, then buildings, bridges, power lines and trees. Make each stage a reusable asset and let me view every layer on its own" },
       steps: [{ zh: "载入地形 Skill，列好五项待办", en: "Loaded the terrain skill, wrote a five-item to-do list" },
               { zh: "地形与河网 → 村落与道路 → 群落与水系 → 建筑、桥、电线与植被", en: "Terrain & rivers → villages & roads → biomes & water → buildings, bridges, wires & trees" },
               { zh: "每段存成数字资产，拆出 6 个输出图层", en: "Saved each stage as a digital asset, split out 6 output layers" },
               { zh: "检查 1244 个节点：0 个错误", en: "Checked 1,244 nodes: 0 errors" }] },
-    { panel: "#d6d3e6", dock: ["sop", "flag", "vp"], img: "/assets/img/layer_water.jpg", cap: "OUT_WATER",
+    { panel: "#d6d3e6", dock: ["sop", "flag", "vp"], img: pic("layer_water"), cap: "OUT_WATER",
       prompt: { zh: "把每个输出图层都单独显示检查一遍，再查查有没有报错", en: "Show each output layer on its own, then check for errors" },
       steps: [{ zh: "计划：4 步，只读检查，等你确认", en: "Plan: 4 read-only steps, waiting for approval" },
               { zh: "列出 6 个输出图层", en: "Listed 6 output layers" },
@@ -367,19 +370,19 @@
 
   /* ---------------- 真实工程轮播 ---------------- */
   var STORY = [
-    { img: "/assets/img/layer_all.jpg", inset: "/assets/img/net_forest.jpg",
+    { img: pic("layer_all"), inset: "/assets/img/net_forest.jpg",
       q: { zh: "这个河谷森林场景，从地形到电线杆，是 Houdini Agent 一段一段搭出来的。", en: "This forest valley, from the terrain to the power poles, was built stage by stage by Houdini Agent." },
       m: { zh: "forest_scene_v2.hip · 4 个阶段 · 1244 个节点 · 0 个错误", en: "forest_scene_v2.hip · 4 stages · 1,244 nodes · 0 errors" } },
-    { img: "/assets/img/layer_terrain.jpg", inset: "/assets/img/net_s1.jpg",
+    { img: pic("layer_terrain"), inset: "/assets/img/net_s1.jpg",
       q: { zh: "先定河网，再生成地形，沿着河道往下切。", en: "Rivers first, then the terrain, carved along the river beds." },
       m: { zh: "S1_TERRAIN · river_network → terrain_hf → water_carve", en: "S1_TERRAIN · river_network → terrain_hf → water_carve" } },
-    { img: "/assets/img/cam_village.jpg", inset: "/assets/img/net_s2.jpg",
+    { img: pic("cam_village"), inset: "/assets/img/net_s2.jpg",
       q: { zh: "在地形上选村址、修路、排布村落，再把土地利用写回地形。", en: "It picks village sites, lays roads and plots, then writes land use back into the terrain." },
       m: { zh: "S2_PLAN · settlement_sites → road_network → settlement_layout → land_use", en: "S2_PLAN · settlement_sites → road_network → settlement_layout → land_use" } },
-    { img: "/assets/img/layer_waterfalls.jpg", inset: "/assets/img/net_s3.jpg",
+    { img: pic("layer_waterfalls"), inset: "/assets/img/net_s3.jpg",
       q: { zh: "按海拔和坡度分出植被群落，再做湖面和瀑布。", en: "Biomes by altitude and slope, then lakes and waterfalls." },
       m: { zh: "S3_ECOLOGY · biomes → water_system → terrain_shade", en: "S3_ECOLOGY · biomes → water_system → terrain_shade" } },
-    { img: "/assets/img/cam_power.jpg", inset: "/assets/img/net_s4.jpg",
+    { img: pic("cam_power"), inset: "/assets/img/net_s4.jpg",
       q: { zh: "最后摆上建筑、桥、电线和树，统一做一次碰撞避让。", en: "Finally buildings, bridges, power lines and trees, with one collision pass at the end." },
       m: { zh: "S4_PLACEMENT · power_lines → buildings → bridges → ecosystem → COLLIDE_*", en: "S4_PLACEMENT · power_lines → buildings → bridges → ecosystem → COLLIDE_*" } },
     { video: true,
@@ -567,10 +570,13 @@
     document.querySelectorAll("[data-flag-name]").forEach(function (b) { b.textContent = f[0]; });
     document.querySelector("[data-flag-what]").textContent = f[2];
     document.querySelector("[data-flag-what-en]").textContent = f[3];
-    flagImg.style.opacity = .3;
-    var im = new Image();
-    im.onload = function () { flagImg.src = im.src; flagImg.alt = f[0]; flagImg.style.opacity = ""; };
-    im.src = "/assets/img/layer_" + f[1] + ".jpg";
+    var fig = flagImg.parentNode, im = new Image(), want = pic("layer_" + f[1]);
+    if (flagImg.getAttribute("src") === want && flagImg.complete && flagImg.naturalWidth) { fig.classList.remove("is-loading"); drawMini(i); return; }
+    fig.classList.add("is-loading");
+    im.onload = function () { if (fig.dataset.want !== want) return; flagImg.src = want; flagImg.alt = f[0]; fig.classList.remove("is-loading"); };
+    im.onerror = function () { if (fig.dataset.want === want) fig.classList.remove("is-loading"); };
+    fig.dataset.want = want;
+    im.src = want;
     drawMini(i);
   }
   flagList.addEventListener("click", function (e) { var li = e.target.closest("li"); if (li) setFlag(+li.dataset.i); });
@@ -588,7 +594,10 @@
   addEventListener("scroll", req, { passive: true });
   addEventListener("resize", function () { layoutGraph(); req(); });
   frame();
+  // 网络快、没开省流量时，空闲后预载其余显示标记图，切换时不用等
   addEventListener("load", function () {
-    ["terrain", "water", "waterfalls", "bridges", "wires", "instances", "all"].forEach(function (n) { new Image().src = "/assets/img/layer_" + n + ".jpg"; });
+    var c = navigator.connection;
+    if (c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ""))) return;
+    ["terrain", "water", "waterfalls", "bridges", "wires", "instances", "all"].forEach(function (n) { new Image().src = pic("layer_" + n); });
   });
 })();
