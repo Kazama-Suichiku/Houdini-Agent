@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
-<link rel="stylesheet" href="/community/community.css?v=a9651b2902">
+<link rel="stylesheet" href="/community/community.css?v=8b38f946a5">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -45,9 +45,20 @@
 
 <main class="wrap cm-main">
   <section class="cm-hero">
-    <h1 class="serif"><span lang="zh">社区</span><span lang="en">Community</span></h1>
-    <p><span lang="zh">大家用 Houdini Agent 做出来的工具、HDA 和工程文件。打开看效果，下载就能用，用过了告诉作者能不能用。</span><span lang="en">Tools, HDAs and project files people made with Houdini Agent. Open one to see it in action, download it and use it, then tell the author whether it worked.</span></p>
-    <p class="cm-howto"><span lang="zh">想发布自己的作品？在 Houdini Agent 里对 Agent 说 <q>把这个工具发布到社区</q>。</span><span lang="en">Want to share your own? In Houdini Agent, tell the Agent <q>publish this tool to the community</q>.</span> · <a class="cm-link" href="/community/buy.html"><span lang="zh">会员与空间</span><span lang="en">Membership &amp; storage</span></a></p>
+    <div class="cm-hero-l">
+      <h1 class="serif"><span lang="zh">社区</span><span lang="en">Community</span></h1>
+      <p class="cm-lead"><span lang="zh">大家用 Houdini Agent 做出来的工具、HDA 和工程文件。打开看效果，下载就能用，用过了告诉作者能不能用。</span><span lang="en">Tools, HDAs and project files people made with Houdini Agent. Open one to see it in action, download it and use it, then tell the author whether it worked.</span></p>
+      <p class="cm-hero-meta"><span id="total-hero"></span><a class="cm-link" href="/community/buy.html"><span lang="zh">会员与空间</span><span lang="en">Membership &amp; storage</span></a></p>
+    </div>
+    <figure class="cm-howto" aria-label="怎样发布作品" data-i18n="aria-label" data-aria-label-en="How to publish">
+      <figcaption><span lang="zh">发布自己的作品</span><span lang="en">Share your own</span></figcaption>
+      <div class="cm-say"><span lang="zh">把这个工具发布到社区</span><span lang="en">Publish this tool to the community</span></div>
+      <ol class="cm-steps">
+        <li><span lang="zh">Agent 写好介绍页</span><span lang="en">The Agent writes the page</span></li>
+        <li><span lang="zh">打包 HDA 和工程文件</span><span lang="en">It packs the HDAs and project files</span></li>
+        <li><span lang="zh">你确认后，作品出现在这里</span><span lang="en">Once you confirm, it shows up here</span></li>
+      </ol>
+    </figure>
   </section>
 
   <div class="cm-ctrl">
@@ -58,7 +69,8 @@
       <button data-app="other"><span lang="zh">其他</span><span lang="en">Other</span></button>
     </div>
     <div class="cm-ctrl-r">
-      <form id="search-form" role="search" onsubmit="return false" style="display:contents">
+      <form id="search-form" class="cm-search-box" role="search" onsubmit="return false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
         <input class="cm-input cm-search" id="q" type="search" placeholder="搜索作品…" aria-label="搜索作品" maxlength="80"
           data-i18n="placeholder aria-label" data-placeholder-en="Search posts…" data-aria-label-en="Search posts">
       </form>
@@ -97,7 +109,7 @@
   if (!/^(new|top|works)$/.test(st.sort)) st.sort = "new";
   var grid = document.getElementById("grid"), more = document.getElementById("more"), moreBtn = document.getElementById("more-btn");
   var empty = document.getElementById("empty"), count = document.getElementById("count"), tagsBox = document.getElementById("tags");
-  var qIn = document.getElementById("q"), sortSel = document.getElementById("sort");
+  var qIn = document.getElementById("q"), sortSel = document.getElementById("sort"), heroTotal = document.getElementById("total-hero");
   var tagSeen = {}; // 标签 → 出现次数（从已加载的作品里收集）
   var seq = 0, seen = {};
   function setMore(label) { label = label || H.T("加载更多", "Load more"); moreBtn.textContent = ""; moreBtn.appendChild(H.L(label.zh, label.en)); }
@@ -127,15 +139,17 @@
   function stat(iconName, n, label) {
     return el("span", { class: "cm-stat", title: H.T(label[0] + " " + (n || 0), label[1] + ": " + (n || 0)) }, [H.icon(iconName), H.Lf(function (l) { return H.fmtNum(n, l); })]);
   }
-  function card(p) {
+  function card(p, lead) {
     var cv = H.cover(p);
     var badges = el("div", { class: "cm-badges" }, [H.appBadge(p.app), p.provenance && p.provenance.generated_by_agent ? H.agentBadge() : null]);
     cv.appendChild(badges);
-    return el("a", { class: "cm-card", href: "/community/post.html?id=" + encodeURIComponent(p.id) }, [
+    return el("a", { class: "cm-card" + (lead ? " is-lead" : ""), href: "/community/post.html?id=" + encodeURIComponent(p.id) }, [
       cv,
       el("div", { class: "cm-card-b" }, [
+        lead ? el("span", { class: "cm-lead-tag", text: st.sort === "new" ? H.T("最新发布", "Latest") : H.T("排在最前", "Top pick") }) : null,
         el("h3", { text: p.title }),
         p.summary ? el("p", { text: p.summary }) : null,
+        lead && p.tags && p.tags.length ? el("div", { class: "cm-card-tags" }, p.tags.slice(0, 6).map(function (t) { return el("span", { text: "#" + t }); })) : null,
         el("div", { class: "cm-card-meta" }, [
           el("span", { class: "cm-author" }, [H.avatar(p.author), el("span", { text: (p.author && p.author.name) || H.T("匿名", "Anonymous") })]),
           el("span", { class: "cm-stats" }, [
@@ -144,6 +158,14 @@
           ])
         ])
       ])
+    ]);
+  }
+  function pubTile() {
+    return el("div", { class: "cm-pub" }, [
+      el("h3", { text: H.T("下一个作品可以是你的", "The next one could be yours") }),
+      el("p", null, [H.T("在 Houdini Agent 里做好工具后，对 Agent 说 ", "Build a tool in Houdini Agent, then tell the Agent "),
+        el("q", { text: H.T("把这个工具发布到社区", "publish this tool to the community") }), H.T("。", ".")]),
+      el("a", { class: "btn btn-dark btn-sm", href: "/downloads/", text: H.T("下载 Houdini Agent", "Download Houdini Agent") })
     ]);
   }
   function showEmpty() {
@@ -180,18 +202,23 @@
       if (my !== seq) return;
       var items = r.items || [];
       if (st.page === 1) { grid.textContent = ""; seen = {}; }
+      var plain = !st.app && !st.tag && !st.q;
+      grid.querySelectorAll(".cm-pub").forEach(function (n) { n.remove(); });
       items.forEach(function (p) {
         if (seen[p.id]) return; // 翻页时同一秒发布的作品可能重复出现
         seen[p.id] = true;
-        grid.appendChild(card(p));
+        grid.appendChild(card(p, plain && st.page === 1 && !grid.children.length));
         (p.tags || []).forEach(function (t) { tagSeen[t] = (tagSeen[t] || 0) + 1; });
       });
       renderTags();
       var total = r.total || 0, shown = grid.children.length;
-      count.textContent = ""; if (total) count.appendChild(H.L("共 " + total + " 个作品", total + (total === 1 ? " post" : " posts")));
+      if (plain) { heroTotal.textContent = ""; if (total) heroTotal.appendChild(H.L(total + " 个作品", total + (total === 1 ? " post" : " posts"))); }
+      count.textContent = ""; if (total && !plain) count.appendChild(H.L("找到 " + total + " 个作品", total + (total === 1 ? " match" : " matches")));
       empty.hidden = true;
       if (!total) showEmpty();
       more.hidden = shown >= total || !items.length;
+      // 作品还少时，在网格末尾放一张"发布你的作品"，别让页面空着
+      if (plain && total && more.hidden && total < 6) grid.appendChild(pubTile());
       moreBtn.disabled = false; setMore();
     }, function (e) {
       if (my !== seq) return;
