@@ -58,11 +58,11 @@ if (-not $SkipBuild) {
     Check "构建"
 }
 
-# 2) 生成跟版本有关的文件（下载页、首页版本号、README 版本历史、渠道清单、帮助站、GitHub Release 正文），提交并推送
+# 2) 生成跟版本有关的文件（下载页、首页版本号、渠道清单、帮助站、GitHub Release 正文），提交并推送
 Step "生成版本文件"
 python (Join-Path $Root "tools\release_prep.py")
 Check "生成版本文件"
-git add -A website packaging docs README.md README_CN.md houdini_agent/ui_web/src/dev/fixture.ts
+git add -A website packaging docs houdini_agent/ui_web/src/dev/fixture.ts
 git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) {
     git commit -q -m "Release $ver"
