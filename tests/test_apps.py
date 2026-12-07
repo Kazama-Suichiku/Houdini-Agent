@@ -165,3 +165,24 @@ def test_unreal_host_open_targets(monkeypatch):
     assert t[0] == {"id": "D:/F/Forest.uproject", "label": "Forest", "detail": "UE 5.7 · 2026-12-06 21:14"}
     assert t[-1]["id"] == ""
     assert plugins.host_call("unreal", "no_such_fn", default=7) == 7
+
+
+def test_app_items_rpc(monkeypatch):
+    """设置「软件」页的数据：状态、工具/skill 数；探测出错不能悄悄吞成「未打开」以外的东西。"""
+    from houdini_agent.launcher import houdini_discovery
+    from houdini_agent.ui.mixins.management_mixin import ControllerManagementMixin as M
+    monkeypatch.setattr(houdini_discovery, "is_houdini_running", lambda: True)
+    monkeypatch.setattr(plugins, "host_call", lambda pid, fn, *a, default=None: False if fn == "running" else default)
+    monkeypatch.setattr(plugins, "host_status", lambda pid: [])
+    ctl = types.SimpleNamespace(_lang="zh", _connected_apps=[], _houdini_instances=[])
+    items = {a["id"]: a for a in M.appItems(ctl)}
+    assert items["houdini"]["status"] == "running" and items["houdini"]["tools"] > 30 and items["houdini"]["skills"] > 20
+    assert items["unreal"]["status"] == "stopped" and items["unreal"]["skills"] > 10
+    ctl._connected_apps = [{"id": "houdini"}]
+    assert M.appItems(ctl)[0]["status"] == "connected"
+    try:
+        apps.set_enabled("houdini", False)
+        h = M.appItems(ctl)[0]
+        assert h["enabled"] is False and h["status"] == "stopped"
+    finally:
+        apps.set_enabled("houdini", True)

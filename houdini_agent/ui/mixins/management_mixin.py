@@ -101,7 +101,7 @@ class ControllerManagementMixin:
                     "tools": 0, "skills": 0}
             try:
                 if a["id"] == apps.HOUDINI:
-                    from launcher.houdini_discovery import is_houdini_running
+                    from houdini_agent.launcher.houdini_discovery import is_houdini_running
                     item["tools"] = len(apps.houdini_tool_names())
                     from houdini_agent.skills import list_skills
                     item["skills"] = sum(1 for s in list_skills()
