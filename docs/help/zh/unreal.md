@@ -1,14 +1,14 @@
 # 让 Agent 连接 Unreal 编辑器
 <!-- related: unreal-tasks, unreal-safety, plugins -->
 
-开启 Unreal Engine 插件后，Agent 可以像操作 Houdini 一样操作正在运行的 Unreal 编辑器。不用手动装任何东西：告诉 Agent 你要做什么，它会自己检查 UE 的状态并接入。
+打开 Unreal Engine 开关后，Agent 可以像操作 Houdini 一样操作正在运行的 Unreal 编辑器。不用手动装任何东西：告诉 Agent 你要做什么，它会自己检查 UE 的状态并接入。
 
 ## 开始之前
 
 | 项目 | 要求 |
 |------|------|
 | Unreal Engine | 5.5 或更高版本，已在 5.5 和 5.7 上验证；源码编译版引擎也能识别 |
-| 插件开关 | 设置 › 插件 里的 **Unreal Engine** 已打开（默认开启） |
+| 软件开关 | 设置 › 软件 里的 **Unreal Engine** 已打开 |
 
 ## 连接 Unreal 编辑器
 
@@ -22,7 +22,10 @@
 | 开着多个编辑器 | 让你选择要操作哪一个 |
 | 需要新工程 | 用引擎自带的蓝图模板（空白、第三人称等）新建并打开 |
 
-3. 连上后就可以直接提要求，见 [Agent 能在 Unreal 里做什么](help:unreal-tasks)。
+3. Agent 要打开 UE 或新建工程时，会先在对话里出一张卡片，例如「用 Unreal 打开工程 Forest？」或「新建并打开 UE 工程 X？」，点「打开」才会执行。
+4. 连上后就可以直接提要求，见 [Agent 能在 Unreal 里做什么](help:unreal-tasks)。
+
+也可以自己打开：没有连接时，首页输入框下方会显示「Unreal Engine 未打开」，点旁边的「打开 Unreal Engine」，从最近的工程里选一个，或选「只打开编辑器（工程浏览器）」。设置 › 软件 里也有同样的按钮。
 
 > [!NOTE]
 > 新建工程不支持需要编译的 C++ 模板。打开一个已经在 UE 里开着的工程时，Agent 会切到那个编辑器，不会再开第二份。
@@ -38,6 +41,6 @@
 
 UE 在编译着色器或导入资产时会显示为「忙」，这不是断开，等它完成即可。
 
-## 关闭 Unreal 插件
+## 关闭 Unreal Engine
 
-只做 Houdini 的话可以关掉：设置 › 插件 › **Unreal Engine**。关闭后 Agent 不再看到任何 UE 工具，从下一条消息起生效。插件开着时工具也是用到才加载，不会明显占用上下文，见 [开启或停用插件](help:plugins)。
+不用 UE 的话可以关掉：设置 › 软件 › **Unreal Engine**。关闭后 Agent 不再看到任何 UE 工具和 Skill，也不会去连接 UE，从下一条消息起生效，见 [开关软件](help:plugins)。
