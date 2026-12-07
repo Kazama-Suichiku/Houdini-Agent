@@ -6,11 +6,11 @@ Describe in plain words what you want in the scene. The agent calls its tools to
 ## Before you start
 
 - A model is set up: see [Set up a model API key](help:api-keys) or [Sign in with a ChatGPT, Claude or Google account](help:subscription).
-- For the agent to work in a scene, Houdini must be connected: see [Connect to Houdini](help:connect-houdini). Chatting and asking questions work without it.
+- For the agent to work in a scene, Houdini must be connected: see [Connect to Houdini](help:connect-houdini). You don't have to open it first; when a task needs it, the agent asks you before opening it. Chatting and asking questions work without it.
 
 ## Send your first message
 
-1. A new chat opens on a home page with a greeting and a row of starter topics (including **Meshy 3D**). Click a topic to see a few example prompts; click one to put it in the composer.
+1. A new chat opens on a home page with a greeting and a row of starter topics (including **Meshy 3D**; Houdini topics appear only when Houdini is turned on). Click a topic to see a few example prompts; click one to put it in the composer. When no app is connected, each app that's turned on is listed below the composer with an open button.
 2. Or write your own, for example: "Make a box, scatter 500 points on it and copy small spheres onto them."
 3. Press `Enter` to send. `Shift+Enter` adds a new line.
 
@@ -24,6 +24,7 @@ The mode at the bottom left of the composer starts as Agent, which acts directly
 | Scene change cards | Which nodes were created, deleted or changed, and parameters from old to new values; each item has **Undo** and **Keep** |
 | Node paths | Node paths in replies and cards are clickable and select that node in Houdini |
 | To-dos | Multi-step work shows a **To-dos** list that gets checked off as it goes |
+| Open-app card | When a task needs an app that isn't open, the agent asks first, for example **Open Houdini?**; click **Open** or **Don't open** |
 
 When a reply finishes, the buttons under it let you rate it, copy it as Markdown, regenerate it or continue it.
 

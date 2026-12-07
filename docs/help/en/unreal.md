@@ -1,14 +1,14 @@
 # Connect the agent to Unreal Editor
 <!-- related: unreal-tasks, unreal-safety, plugins -->
 
-With the Unreal Engine plugin on, the agent can work in a running Unreal Editor the same way it works in Houdini. There's nothing to install by hand: tell the agent what you want, and it checks UE's state and connects on its own.
+With Unreal Engine turned on, the agent can work in a running Unreal Editor the same way it works in Houdini. There's nothing to install by hand: tell the agent what you want, and it checks UE's state and connects on its own.
 
 ## Before you start
 
 | Item | Requirement |
 |------|-------------|
 | Unreal Engine | 5.5 or later, verified on 5.5 and 5.7; source-built engines are recognized too |
-| Plugin switch | **Unreal Engine** is on in **Settings › Plugins** (on by default) |
+| App switch | **Unreal Engine** is on in **Settings › Apps** |
 
 ## Connect to Unreal Editor
 
@@ -22,7 +22,10 @@ With the Unreal Engine plugin on, the agent can work in a running Unreal Editor 
 | Several editors are open | Asks you which one to work in |
 | You need a new project | Creates and opens one from the engine's Blueprint templates (Blank, Third Person and so on) |
 
-3. Once connected, just ask for what you want; see [What the agent can do in Unreal](help:unreal-tasks).
+3. Before the agent opens UE or creates a project, it shows a card in the chat, such as **Open Forest in Unreal?** or **Create and open UE project X?**. Nothing happens until you click **Open**.
+4. Once connected, just ask for what you want; see [What the agent can do in Unreal](help:unreal-tasks).
+
+You can also open it yourself: when nothing is connected, the home page shows "Unreal Engine not open" below the composer. Click **Open Unreal Engine** next to it and pick a recent project, or choose **Editor only (project browser)**. **Settings › Apps** has the same button.
 
 > [!NOTE]
 > C++ templates, which need compiling, can't be used for new projects. If the project you ask for is already open in UE, the agent switches to that editor instead of opening a second copy.
@@ -38,6 +41,6 @@ Some operations need a small C++ helper plugin, for example landscapes, Level In
 
 While UE compiles shaders or imports assets, it shows as busy, not disconnected. Wait for it to finish.
 
-## Turn off the Unreal plugin
+## Turn off Unreal Engine
 
-If you only work in Houdini, you can turn it off: **Settings › Plugins › Unreal Engine**. Once it's off, the agent no longer sees any UE tools, starting from your next message. While it's on, its tools are only loaded when needed, so they don't take up noticeable context. See [Turn plugins on or off](help:plugins).
+If you don't use UE, you can turn it off: **Settings › Apps › Unreal Engine**. Once it's off, the agent no longer sees any UE tools or skills and doesn't connect to UE, starting from your next message. See [Turning apps on and off](help:plugins).

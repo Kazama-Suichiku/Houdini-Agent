@@ -30,6 +30,15 @@ Afterwards the card shrinks to one line: **Allowed**, **Denied**, or **Stopped, 
 
 Tools you chose to always allow are listed under **Settings › Sessions › Always-allowed tools in this session**. Click **Reset all** to be asked about each one again.
 
+## Confirm before an app is opened
+
+When a task needs Houdini or Unreal Engine and it isn't open, the agent opens it itself, but always shows a card in the chat first, such as **Open Houdini?**, **Open Forest in Unreal?** or **Create and open UE project X?**. This card appears even when **Ask first** is off.
+
+| Button | Effect |
+|--------|--------|
+| Open | Launches the app and connects once it's ready |
+| Don't open | Doesn't launch it; the agent won't try again and tells you that you can open it yourself |
+
 ## Undo the agent's changes
 
 Whether or not confirmation is on, every scene change appears in the reply as a change card:

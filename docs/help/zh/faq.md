@@ -5,7 +5,7 @@
 
 ## Houdini Agent 是什么？
 
-Houdini Agent 是给 SideFX Houdini 用的 AI 助手。你用自然语言描述要做的事，它会调用专用工具在 Houdini 里建节点、改参数、写 VEX、查报错、截图核对，并把每一步改动展示给你。开启 Unreal Engine 插件后，它也能操作正在运行的 Unreal 编辑器。
+Houdini Agent 是给 SideFX Houdini 用的 AI 助手。你用自然语言描述要做的事，它会调用专用工具在 Houdini 里建节点、改参数、写 VEX、查报错、截图核对，并把每一步改动展示给你。在 设置 › 软件 里打开 Unreal Engine 后，它也能操作 Unreal 编辑器。
 
 ## 支持哪些系统和 Houdini 版本？
 
@@ -13,7 +13,7 @@ Houdini Agent 是给 SideFX Houdini 用的 AI 助手。你用自然语言描述�
 
 ## 必须开着 Houdini 才能用吗？
 
-不是。聊天、配置模型、Meshy 生成都不需要 Houdini。只有读取和修改场景需要连接，之后打开 Houdini 程序会自动连上。
+不是。聊天、处理文件、上网查资料、配置模型、Meshy 生成都不需要 Houdini 或其他 3D 软件，第一次启动时也可以一个软件都不选。只有读取和修改场景需要连接：Houdini 开着时程序会自动连上；没开时，任务需要的话 Agent 会先问你再打开它。见 [开关软件](help:plugins)。
 
 ## 需要付费吗？
 
@@ -33,7 +33,7 @@ Houdini Agent 以 MIT 许可证开源。模型和 Meshy 的用量由对应的服
 
 ## 为什么 Agent 只说话、不操作场景？
 
-常见原因有三个：当前是 Ask 模式；Houdini 没连上；所选模型不支持函数调用，或自定义供应商的「API 格式」选错了。见 [模型报错或不调用工具怎么办](help:model-issues)。
+常见原因有几个：当前是 Ask 模式；Houdini 没连上，或在 设置 › 软件 里被关掉了；所选模型不支持函数调用，或自定义供应商的「API 格式」选错了。见 [模型报错或不调用工具怎么办](help:model-issues)。
 
 ## 我的对话和数据存在哪里？会发给谁？
 

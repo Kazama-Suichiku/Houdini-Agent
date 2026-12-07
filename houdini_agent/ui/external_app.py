@@ -509,6 +509,7 @@ def show_tool(smoke_test=False):
     # 透明无边框的模态框看不见又挡住主窗口，表现就是整个程序卡死。
     controller.requestOpenHoudini.connect(coord.prompt_relaunch, Qt.QueuedConnection)
     controller.requestLaunchAnotherHoudini.connect(coord.launch_another, Qt.QueuedConnection)
+    controller.houdiniEnabledChanged.connect(coord.set_enabled, Qt.QueuedConnection)
     win._controller = controller
     win._coordinator = coord
     win._quick_window = None

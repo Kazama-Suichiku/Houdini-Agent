@@ -5,11 +5,15 @@ Houdini Agent talks to running Houdini sessions through a local Bridge. Open Hou
 
 ## Get connected
 
-When the app starts, it installs the Bridge for every Houdini 19.5+ version on this computer. After that, just open Houdini: the app discovers it in the background and connects.
+When the app starts, it installs the Bridge for every Houdini 19.5+ version on this computer. After that, just open Houdini: the app discovers it in the background and connects. Nothing pops up while Houdini isn't running, and chatting and everything else keep working.
 
-Open Houdini either way:
+This requires **Houdini** to be on in **Settings › Apps**; see [Turning apps on and off](help:plugins).
 
-- **From the app**: click the Houdini button at the right of the top bar, choose **Launch another Houdini…** and pick a version.
+Open Houdini any of these ways:
+
+- **From the home page**: when nothing is connected, the home page shows "Houdini not open" below the composer. Click **Open Houdini** next to it and pick a version. **Settings › Apps** has the same button.
+- **From the top bar**: click the Houdini button at the right of the top bar, choose **Launch another Houdini…** and pick a version.
+- **Let the agent open it**: just say what you want. When the task needs Houdini, the agent first shows an **Open Houdini?** card in the chat; click **Open** and it launches Houdini and waits until the connection is ready.
 - **On your own**: start Houdini from the Start menu or desktop as usual and wait for it to finish loading.
 
 ## Check the connection status

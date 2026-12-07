@@ -1,38 +1,41 @@
-# Turn plugins on or off
-<!-- related: unreal, skills, mcp-hooks -->
+# Turning apps on and off
+<!-- related: connect-houdini, unreal, confirm-undo -->
 
-Plugins connect the agent to software other than Houdini, and each one can be turned on or off in Settings. The plugin available today is **Unreal Engine**, which is on by default.
+The agent can work in Houdini and Unreal Engine, and each one can be turned on or off in **Settings › Apps**. Turn off the apps you don't use and the agent no longer mentions them or connects to them.
 
-## What a plugin is
+## Choose on first launch
 
-A plugin is an extension that ships with the app. It gives the agent a set of new tools plus matching skills.
+The first time you open the app, the home page asks **Which apps do you work in?** Check the ones you use, Houdini and/or Unreal Engine; apps you leave unchecked are turned off. If you use neither, click **None, just start**: you can still chat, work with files, look things up on the web and generate 3D models with Meshy. You can change this any time in Settings.
 
-Plugin tools load on demand: normally each one takes a single line in the tool index, and the agent loads the full tool only when it decides it needs it. Keeping a plugin on therefore adds little to the context and doesn't get in the way of Houdini-only chats. A plugin's skills are also only read when the related tools are used.
-
-## Turn a plugin on or off
+## The Apps page
 
 1. Open **Settings** (`Ctrl+,`).
-2. Under **Extensions** on the left, click **Plugins**.
-3. Each plugin shows its name and description; use the switch on the right to turn it on or off.
+2. Under **Extensions** on the left, click **Apps**.
+3. Each app in the list shows:
 
-A short notice confirms that it's been enabled or disabled.
+| Item | What it is |
+|------|------------|
+| Status | **Connected**, **Open, not connected**, **Not open** or **Off** |
+| Description | What the app lets the agent do |
+| Tool and skill counts | How many tools and matching skills the agent can use in that app |
+| Switch | The switch on the right turns the app on or off |
 
-## What happens when a plugin is off
+When an app is on but not open, an open button appears on the right:
 
-- All of the plugin's tools, its tool index entries and its skills disappear, and the agent no longer uses them.
+- **Open Houdini**: shows the Houdini version picker, then launches Houdini and connects automatically.
+- **Open Unreal Engine**: opens a menu of the UE projects you opened recently; click one to open it, or choose **Editor only (project browser)** to just start the editor.
+
+## What happens when an app is off
+
+- The agent no longer sees that app's tools, skills or instructions, and doesn't probe for it or connect to it.
+- Turning Houdini off stops the app from detecting Houdini; a Houdini that's already open keeps running as usual.
 - The current chat picks up the change from your next message; no new chat or restart is needed.
 - Turn the switch back on to restore it.
 
-Plugin on/off states are stored on this computer in `%LOCALAPPDATA%\HoudiniAgent\plugins.json`, which only records plugins you changed from their default.
+On/off states are stored on this computer in `%LOCALAPPDATA%\HoudiniAgent\plugins.json`.
 
-## Plugins compared with skills
+## When an app isn't open
 
-| | Plugin | Skill |
-|--|--------|-------|
-| Provides | New tools that actually operate another application, plus matching skills | Instructions only, telling the agent how to use existing tools |
-| Comes from | Ships with the app | Built in, or written by you or the agent |
-| Managed in | Settings › Plugins | Settings › Skills |
+You don't have to open an app that's on before you start. When a task needs it, the agent opens it itself, asking you in the chat first; see [Confirm and undo changes](help:confirm-undo).
 
-In **Settings › Skills**, skills that come from a plugin show a **Plugin** badge.
-
-To connect tools beyond the plugins, configure external MCP servers; see [Connect external MCP servers and hooks](help:mcp-hooks).
+To connect tools from other software, configure external MCP servers; see [Connect external MCP servers and hooks](help:mcp-hooks).

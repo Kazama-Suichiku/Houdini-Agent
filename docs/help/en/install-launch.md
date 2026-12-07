@@ -1,7 +1,7 @@
 # Install Houdini Agent
 <!-- related: connect-houdini, api-keys, first-chat, cli-install -->
 
-Download the installer and set up Houdini Agent. The first time it starts, it finds the Houdini versions on your computer and installs the connection plugin for them.
+Download the installer and set up Houdini Agent. The first time it starts, it finds the Houdini versions on your computer, installs the connection plugin for them, and asks which apps you work in.
 
 ## System requirements
 
@@ -9,7 +9,7 @@ Download the installer and set up Houdini Agent. The first time it starts, it fi
 |------|-------------|
 | Operating system | Windows 10 / 11, 64-bit |
 | Houdini | 19.5 or later |
-| Unreal Engine (optional) | 5.5 or later, only for the Unreal plugin |
+| Unreal Engine (optional) | 5.5 or later, only for having the agent work in Unreal |
 | Network | Access to the API of the model provider you use |
 
 Houdini Agent is a standalone desktop app that ships with its own Python and interface. Inside Houdini it only loads a small connection plugin (the Bridge). It does not change your scenes or your Houdini installation folder.
@@ -26,14 +26,15 @@ Houdini Agent is a standalone desktop app that ships with its own Python and int
 ## First launch
 
 1. Open Houdini Agent. It looks for the Houdini versions installed on this computer and writes `packages/HoudiniAgent.json` into each version's user preferences folder, so Houdini loads the Bridge when it starts.
-2. If Houdini is not open yet, the **Choose a Houdini to connect** window lists the 19.5+ versions it found. Pick one and click **Open Houdini**; the app launches it and connects automatically. Click **Not now** to skip for the moment.
-3. If Houdini was already running before the Bridge was installed, the app asks you to reopen or restart Houdini from here so the Bridge gets loaded.
+2. The home page asks **Which apps do you work in?** Check the ones you use, Houdini and/or Unreal Engine; apps you leave unchecked are turned off. If you use neither, click **None, just start**. You can change this later in **Settings › Apps**; see [Turning apps on and off](help:plugins).
+3. If Houdini is already open with the Bridge loaded, the app connects automatically. If Houdini was already running before the Bridge was installed, a short notice asks you to restart Houdini; it connects automatically after the restart.
+4. Nothing pops up when Houdini isn't running. When you need it, click **Open Houdini** below the composer on the home page, or just ask the agent to do something and it asks you before opening Houdini.
 
 Once connected, the Houdini button at the right of the top bar shows the instance name. See [Connect to Houdini](help:connect-houdini) for details.
 
 ## Using it without Houdini
 
-Chatting, setting up models and Meshy generation don't need Houdini. While Houdini isn't connected, only reading and changing the scene is unavailable. Open Houdini later and the app connects on its own.
+Chatting, working with files, looking things up on the web, setting up models and Meshy generation don't need Houdini or any other 3D app. While Houdini isn't connected, only reading and changing the scene is unavailable. Open Houdini later and the app connects on its own.
 
 ## Next steps
 

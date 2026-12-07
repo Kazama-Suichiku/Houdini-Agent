@@ -1,0 +1,214 @@
+# -*- coding: utf-8 -*-
+"""Agent 能操作的软件：Houdini（内置）和插件带来的软件（Unreal Engine…），一视同仁。
+
+- 每个软件可以在设置的「软件」页开关。关掉的软件：工具、系统提示词里的那一段、skill 路由都不给模型，
+  也不在启动时探测或连接它。Houdini 的开关和插件的启用状态存在同一个文件（plugins.json，id "houdini"）。
+- 第一次打开时问用户主要用哪些软件（onboarded() 为 False 时界面弹出选择），选完写 apps_chosen。
+- 启动时不再弹窗让人打开 Houdini：已经开着并装好连接的软件自动连上；需要时由 Agent 用启动工具
+  打开（启动前在对话里出确认卡片，见 LAUNCH_CONFIRM）。
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Dict, List, Optional
+
+HOUDINI = "houdini"
+
+# 内置工具里跟 Houdini 无关的（文件、网页、命令行、待办、skill、图片）：Houdini 关掉时照常可用
+_GENERIC_BUILTIN = {
+    "web_search", "fetch_webpage", "execute_shell", "add_todo", "update_todo",
+    "read_image", "read_file", "list_directory", "run_skill", "list_skills",
+}
+
+# app_tools 里只对 Houdini 场景有意义的模块（其余模块是通用的：文件、后台任务、记忆、Meshy 资产库…）
+_HOUDINI_APP_TOOL_MODULES = ("houdini_extra", "node_code", "checkpoints", "scene_panel_tools")
+
+# 跟 Houdini 无关的内置 skill（其余内置 skill 都是 Houdini 的）
+GENERIC_SKILLS = {"agent-runtime", "community-publish", "memory-consolidate", "meshy-3d-workflow"}
+
+# 启动软件的调用：不管是否开着「每步确认」，都先在对话里出卡片让用户点
+LAUNCH_CONFIRM = {
+    "repair_houdini_connection": {"action": ("launch_houdini",)},
+    "ue_setup": {"action": ("launch", "create_project")},
+}
+
+
+def needs_launch_confirm(tool_name: str, kwargs: dict) -> bool:
+    rule = LAUNCH_CONFIRM.get(tool_name)
+    if not rule:
+        return False
+    for key, values in rule.items():
+        v = (kwargs or {}).get(key)
+        if key == "action" and tool_name == "ue_setup" and v == "create_project" and (kwargs or {}).get("launch") is False:
+            return False
+        if v in values:
+            return True
+    return False
+
+
+def launch_card(tool_name: str, kwargs: dict, lang: str = "zh") -> Optional[Dict]:
+    """启动确认卡片的标题和说明；不是启动调用返回 None。"""
+    if not needs_launch_confirm(tool_name, kwargs):
+        return None
+    from pathlib import Path
+    kw = kwargs or {}
+    en = lang == "en"
+    if tool_name == "repair_houdini_connection":
+        ver = str(kw.get("version") or "").strip()
+        name = ("Houdini " + ver) if ver else "Houdini"
+        return {"app": HOUDINI, "title": ("Open %s?" if en else "打开 %s？") % name,
+                "detail": "The agent needs a live Houdini scene for this task." if en
+                else "这个任务要在 Houdini 场景里做，打开后会自动连上。"}
+    if kw.get("action") == "create_project":
+        name = str(kw.get("name") or "").strip() or "NewProject"
+        return {"app": "unreal", "title": ("Create and open UE project %s?" if en else "新建并打开 UE 工程 %s？") % name,
+                "detail": str(kw.get("location") or "")}
+    proj = str(kw.get("project") or "").strip()
+    if proj:
+        return {"app": "unreal", "title": ("Open %s in Unreal?" if en else "用 Unreal 打开工程 %s？") % Path(proj).stem,
+                "detail": proj}
+    return {"app": "unreal", "title": "Open Unreal Editor?" if en else "打开 Unreal 编辑器？", "detail": ""}
+
+
+# ─────────────────────────── 启用状态 ───────────────────────────
+
+def _state() -> dict:
+    from houdini_agent import plugins
+    return plugins._read_state()
+
+
+def _write_state(st: dict) -> None:
+    from houdini_agent import plugins
+    f = plugins.state_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def houdini_enabled() -> bool:
+    return HOUDINI not in (_state().get("disabled") or [])
+
+
+def is_enabled(app_id: str) -> bool:
+    if app_id == HOUDINI:
+        return houdini_enabled()
+    from houdini_agent import plugins
+    return plugins.is_enabled(app_id)
+
+
+_gen = 0     # 开关每变一次加一；会话记着自己按哪一代建的，每轮开始时对不上就重建（见 sync_session）
+
+
+def generation() -> int:
+    return _gen
+
+
+def set_enabled(app_id: str, on: bool) -> None:
+    global _gen
+    _gen += 1
+    if app_id != HOUDINI:
+        from houdini_agent import plugins
+        plugins.set_enabled(app_id, on)
+        return
+    from houdini_agent import plugins
+    with plugins._lock:
+        st = _state()
+        dis = [x for x in (st.get("disabled") or []) if x != HOUDINI]
+        if not on:
+            dis.append(HOUDINI)
+        st["disabled"] = sorted(dis)
+        _write_state(st)
+
+
+def onboarded() -> bool:
+    return bool(_state().get("apps_chosen"))
+
+
+def choose(app_ids: List[str]) -> None:
+    """首次选择：勾上的软件启用，其余停用，并记下已经选过。"""
+    chosen = set(app_ids or [])
+    for a in all_apps():
+        set_enabled(a["id"], a["id"] in chosen)
+    from houdini_agent import plugins
+    with plugins._lock:
+        st = _state()
+        st["apps_chosen"] = True
+        _write_state(st)
+
+
+def all_apps() -> List[Dict]:
+    """[{id, name, name_en, description, description_en, builtin}]：Houdini 在前，然后是插件。"""
+    from houdini_agent import plugins
+    out = [{"id": HOUDINI, "name": "Houdini", "name_en": "Houdini", "builtin": True,
+            "description": "节点网络、SOP / VEX、解算、渲染、HDA，通过 Houdini 里的 Bridge 操作场景。",
+            "description_en": "Node networks, SOPs / VEX, simulation, rendering and HDAs, through the bridge inside Houdini."}]
+    for p in plugins.all_plugins():
+        if p.host:
+            out.append({"id": p.id, "name": p.name, "name_en": p.name_en, "builtin": False,
+                        "description": p.description, "description_en": p.description_en})
+    return out
+
+
+# ─────────────────────────── Houdini 工具 ───────────────────────────
+
+_houdini_names: Optional[set] = None
+
+
+def houdini_tool_names() -> set:
+    """只对 Houdini 有意义的工具名（内置场景工具、连接工具、Houdini 侧 app_tools、Meshy 的导入导出）。"""
+    global _houdini_names
+    if _houdini_names is not None:
+        return _houdini_names
+    names = set()
+    try:
+        from houdini_agent.utils.ai_client import HOUDINI_TOOLS
+        names |= {(t.get("function") or {}).get("name") for t in HOUDINI_TOOLS} - _GENERIC_BUILTIN
+    except Exception as e:
+        print("[apps] HOUDINI_TOOLS unavailable:", e)
+    try:
+        from houdini_agent.bridge.doctor import CONNECTION_TOOLS
+        names |= {(t.get("function") or {}).get("name") for t in CONNECTION_TOOLS}
+    except Exception:
+        pass
+    try:
+        import importlib
+        for m in _HOUDINI_APP_TOOL_MODULES:
+            mod = importlib.import_module("houdini_agent.core.app_tools." + m)
+            tools = getattr(mod, "TOOLS", None) or []
+            names |= {(t.get("function") or {}).get("name") for t in (tools() if callable(tools) else tools)}
+    except Exception as e:
+        print("[apps] houdini app_tools unavailable:", e)
+    try:
+        from houdini_agent.meshy.schemas import HOUDINI_TOOLS as MESHY_HOU
+        names |= set(MESHY_HOU)
+    except Exception:
+        pass
+    names.discard(None)
+    _houdini_names = names
+    return names
+
+
+def drop_disabled_tools(tools: List[dict]) -> List[dict]:
+    """去掉停用软件的工具（目前只管 Houdini；插件的工具由 plugins / tool_search 管）。"""
+    if houdini_enabled():
+        return list(tools)
+    hn = houdini_tool_names()
+    return [t for t in tools if (t.get("function") or {}).get("name") not in hn]
+
+
+def refresh_session(session) -> None:
+    """软件开关变了：按新状态重建会话的工具和系统提示词（下一条消息起生效，提示词缓存失效一次）。
+    之前用 tool_search 加载过的工具回到延迟列表；连着的软件的常用工具每轮开始时会重新放进来。"""
+    session._apps_gen = _gen
+    session.rebuild_tools()
+    try:
+        from houdini_agent.core.system_prompt import build_system_prompt
+        session.system_prompt = build_system_prompt() + (getattr(session, "_system_note", "") or "")
+    except Exception as e:
+        print("[apps] system prompt rebuild failed:", e)
+
+
+def sync_session(session) -> None:
+    """每轮开始调：会话是在上次开关变化之前建的（后台会话、复用池里的后端），就按现在的状态重建。"""
+    if getattr(session, "_apps_gen", None) != _gen:
+        refresh_session(session)

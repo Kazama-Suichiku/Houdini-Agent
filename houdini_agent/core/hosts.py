@@ -34,7 +34,8 @@ def connected_apps(ctl) -> List[Dict]:
     """[{id, name, lines}]：当前连上的软件（Houdini 在前），没连上的不列。"""
     from houdini_agent import plugins
     apps = []
-    h = _houdini_lines(ctl)
+    from houdini_agent.core import apps as _apps
+    h = _houdini_lines(ctl) if _apps.houdini_enabled() else []
     if h:
         apps.append({"id": "houdini", "name": "Houdini", "lines": h})
     for p in plugins.enabled_plugins():
@@ -47,7 +48,7 @@ def connected_apps(ctl) -> List[Dict]:
 def reminder_text(apps: List[Dict]) -> str:
     if not apps:
         return ("<system-reminder>\nConnected apps: none. Chat, files, web and Meshy generation work; "
-                "scene tools need Houdini (or another app) to be connected.\n</system-reminder>")
+                "scene tools need a 3D app to be connected.\n</system-reminder>")
     rows = ["- " + line for a in apps for line in a["lines"]]
     return "<system-reminder>\nConnected apps:\n%s\n</system-reminder>" % "\n".join(rows)
 
@@ -78,6 +79,11 @@ def turn_start(ctl) -> List[Dict]:
         apps = []
     if sess is None:
         return apps
+    try:
+        from houdini_agent.core import apps as _apps
+        _apps.sync_session(sess)
+    except Exception as e:
+        print("[hosts] apps sync failed:", e)
     sess.hosts_reminder = reminder_text(apps)
     for a in apps:
         p = plugins.get(a["id"])

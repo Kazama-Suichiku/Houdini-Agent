@@ -1,7 +1,7 @@
-// 设置：记忆 / Skills / 插件
+// 设置：记忆 / Skills / 软件
 import { useEffect, useState } from "react";
-import { Brain, FilePen, FolderOpen, Search, Trash2, ExternalLink } from "lucide-react";
-import { Button, IconButton, Switch } from "../ui";
+import { Brain, ChevronDown, FilePen, FolderOpen, Search, Trash2, ExternalLink } from "lucide-react";
+import { Button, IconButton, MenuButton, Switch, cx } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Empty, Modal, Row, Tabs, TextInput } from "../dialogs/kit";
@@ -186,27 +186,82 @@ export function SkillsPage() {
   );
 }
 
-/* ---------------- 插件 ---------------- */
+/* ---------------- 软件 ---------------- */
 
-interface PluginItem { id: string; name: string; description: string; version?: string; enabled: boolean; tools: string[]; skills: string[] }
+export interface AppItem {
+  id: string; name: string; description: string; builtin: boolean; enabled: boolean;
+  status: "connected" | "running" | "stopped"; detail: string[]; tools: number; skills: number;
+}
+interface OpenTarget { id: string; label: string; detail: string }
 
-export function PluginsPage() {
+export function appStatusText(lang: "zh" | "en", a: AppItem) {
+  if (!a.enabled) return t(lang, "已关闭", "Off");
+  if (a.status === "connected") return t(lang, "已连接", "Connected");
+  if (a.status === "running") return t(lang, "已打开，未连接", "Open, not connected");
+  return t(lang, "未打开", "Not open");
+}
+
+/** 「打开」按钮：Houdini 弹版本选择；插件软件（UE）列最近工程。 */
+export function OpenAppButton({ app, size = "sm", variant = "secondary" }: {
+  app: AppItem; size?: "sm" | "md"; variant?: "primary" | "secondary" | "ghost";
+}) {
   const lang = useLang();
-  const { data: items, reload } = useRpc<PluginItem[]>("pluginItems", [], [], { signals: ["managementChanged"] });
-  return items.length === 0 ? <Empty title={t(lang, "没有插件", "No plugins")} /> : (
+  const [targets, setTargets] = useState<OpenTarget[]>([]);
+  useEffect(() => {
+    if (app.builtin || !app.enabled) return;
+    rpc<OpenTarget[]>("appOpenTargets", app.id).then((r) => setTargets(Array.isArray(r) ? r : []));
+  }, [app.id, app.builtin, app.enabled]);
+  const label = t(lang, "打开 ", "Open ") + app.name;
+  if (app.builtin || targets.length === 0) {
+    return <Button size={size} variant={variant} disabled={!app.enabled} onClick={() => rpc("openApp", app.id, "")}>{label}</Button>;
+  }
+  return (
+    <MenuButton placement="bottom-end"
+      trigger={({ onClick, ref }) => (
+        <span ref={ref}><Button size={size} variant={variant} onClick={onClick}>{label}<ChevronDown size={13} /></Button></span>
+      )}
+      items={[
+        ...(targets.length > 1 ? [{ key: "h", header: true, label: t(lang, "最近的工程", "Recent projects") }] : []),
+        ...targets.map((x) => ({ key: x.id || "_editor", label: x.label, hint: x.detail || undefined,
+                                 onSelect: () => rpc("openApp", app.id, x.id) })),
+      ]} />
+  );
+}
+
+export function AppsPage() {
+  const lang = useLang();
+  const { data: items, reload } = useRpc<AppItem[]>("appItems", [], [],
+    { signals: ["managementChanged", "appsChanged", "houdiniInstancesChanged"] });
+  return (
+    <>
+      <div className="st-apps-intro">
+        {t(lang, "Agent 能操作的软件。关掉不用的软件，Agent 就不会再提它、也不会去连接它；没打开的软件，需要时 Agent 会先问你再打开。",
+          "Apps the agent can work in. Turn off the ones you don't use and the agent won't mention or connect to them. When a task needs an app that isn't open, the agent asks before opening it.")}
+      </div>
+      {items.length === 0 ? <Empty title={t(lang, "没有可用的软件", "No apps")} /> : (
         <div className="kit-list">
-          {items.map((p) => (
-            <div key={p.id} className="kit-item">
+          {items.map((a) => (
+            <div key={a.id} className={cx("kit-item st-app", !a.enabled && "is-off")}>
               <div className="kit-item-main">
-                <div className="kit-item-title"><span>{p.name}</span></div>
-                {p.description && <div className="kit-item-desc">{p.description}</div>}
+                <div className="kit-item-title">
+                  <span>{a.name}</span>
+                  <span className={cx("st-app-status", a.enabled && "is-" + a.status)}>{appStatusText(lang, a)}</span>
+                </div>
+                {a.description && <div className="kit-item-desc">{a.description}</div>}
+                {a.enabled && a.detail.filter(Boolean).map((d, i) => <div key={i} className="kit-item-meta">{d}</div>)}
+                <div className="kit-item-meta">
+                  {t(lang, `${a.tools} 个工具 · ${a.skills} 个 Skill`, `${a.tools} tools · ${a.skills} skills`)}
+                </div>
               </div>
               <div className="kit-item-actions">
-                <Switch checked={p.enabled} label={p.id}
-                  onChange={(v) => rpc("setPluginEnabled", p.id, v).then(reload)} />
+                {a.enabled && a.status === "stopped" && <OpenAppButton app={a} />}
+                <Switch checked={a.enabled} label={a.name}
+                  onChange={(v) => rpc("setAppEnabled", a.id, v).then(reload)} />
               </div>
             </div>
           ))}
         </div>
-      );
+      )}
+    </>
+  );
 }

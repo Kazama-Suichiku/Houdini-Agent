@@ -24,7 +24,8 @@
 - 插件的 skill 不进「其它 skill」索引；要路由到哪些 skill 写在插件自己的 prompt.md 里。
 - 停用的插件：工具、skill、索引行全部不出现；dispatch 也不再路由到它。
 - 启用状态保存在 <用户数据目录>/plugins.json（{"disabled": [...], "enabled": [...]}，
-  只记与默认值不同的）。
+  只记与默认值不同的）。同一个文件也存 Houdini 的开关（disabled 里的 "houdini"）和首次选择软件的标记
+  （apps_chosen），见 core/apps.py。
 """
 
 from __future__ import annotations
@@ -146,8 +147,8 @@ def set_enabled(pid: str, on: bool) -> None:
             (ena if on else dis).append(pid)
         f = state_file()
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({"disabled": sorted(dis), "enabled": sorted(ena)}, ensure_ascii=False, indent=2),
-                     encoding="utf-8")
+        st.update(disabled=sorted(dis), enabled=sorted(ena))     # 其余键（Houdini 开关、apps_chosen）原样保留
+        f.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 # ─────────────────────────── 工具与 skill ───────────────────────────
@@ -230,6 +231,16 @@ def host_status(pid: str) -> List[str]:
     except Exception as e:
         print("[plugins] %s host status failed: %s" % (pid, e))
         return []
+
+
+def host_call(pid: str, fn: str, *args, default=None):
+    """调插件 host 模块里可选的函数（running / open_targets / open_app）；没有这个函数返回 default，出错抛出。"""
+    p = get(pid)
+    if not p or not p.host:
+        return default
+    mod = importlib.import_module("%s.%s.%s" % (__name__, pid, p.host))
+    f = getattr(mod, fn, None)
+    return default if f is None else f(*args)
 
 
 def stop_all() -> None:

@@ -30,7 +30,7 @@ Houdini Agent 的对话、记忆和设置都保存在你的电脑上；只有完
 |------|------|
 | 长期记忆 | `memory\`（全局）和 `projects\<工程>\memory\`（按 .hip 工程） |
 | 你自己的 Skill | `skills\` |
-| 插件开关状态 | `plugins.json` |
+| 软件开关状态 | `plugins.json` |
 | 外部 MCP 和 hooks 配置 | `mcp_servers.json`、`hooks.json` |
 | 日志 | `chat.log`、`launcher.log`、`bridge.log`、`agent_events.log` |
 | 卡顿记录与线程现场 | `diagnostics\` |

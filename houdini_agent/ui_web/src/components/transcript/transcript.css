@@ -369,6 +369,7 @@
 .tr-confirm { border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
 .tr-confirm-what { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--r-md); background: var(--code-bg); border: 1px solid var(--border); }
 .tr-confirm-arg { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tr-launch-detail { color: var(--text-muted); font-size: var(--fs-xs); overflow-wrap: anywhere; margin-bottom: 8px; }
 .tr-resolved-line { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-xs); min-width: 0; }
 .tr-resolved-line .tr-faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

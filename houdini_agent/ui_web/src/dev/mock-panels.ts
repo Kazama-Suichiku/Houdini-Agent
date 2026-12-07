@@ -8,6 +8,13 @@ const setProp = (values: Record<string, unknown>) =>
 const signal = (name: string, ...args: unknown[]) => emitLocal("signal", { target: "controller", name, args });
 const toast = (s: string) => signal("toast", s);
 
+let mockOnboarded = true;
+let mockApps = [
+  { id: "houdini", name: "Houdini", builtin: true, enabled: true, status: "stopped", detail: [] as string[], tools: 58, skills: 38,
+    description: "节点网络、SOP / VEX、解算、渲染、HDA，通过 Houdini 里的 Bridge 操作场景。" },
+  { id: "unreal", name: "Unreal Engine", builtin: false, enabled: true, status: "stopped", detail: [] as string[], tools: 22, skills: 17,
+    description: "让 Agent 操作 Unreal 编辑器：关卡、资产、导入、材质、地形、PCG。" },
+];
 let mockTelemetry = true;
 let customs = [
   { id: "c1", name: "Kimi", base_url: "https://api.example-kimi.test/v1", api_key: "sk-demo", anthropic: false,
@@ -254,12 +261,25 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
     { name: "karma-setup", description: "Karma XPU 渲染设置与灯光模板。", resources: [] },
     { name: "ue-editor-core", description: "Unreal Editor Python basics for the ue_* tools.", resources: [], source: "plugin:unreal" },
   ],
-  pluginItems: () => [
-    { id: "unreal", name: "Unreal Engine", version: "1.0", enabled: true,
-      description: "让 Agent 操作 Unreal 编辑器：关卡、资产、导入、材质、地形、PCG。",
-      tools: Array.from({ length: 22 }, (_, i) => "ue_tool_" + i),
-      skills: ["ue-editor-core", "ue-import", "ue-landscape", "ue-materials", "ue-mesh", "ue-pcg", "ue-world"] },
-  ],
+  appItems: () => mockApps.map((a) => ({ ...a, status: a.enabled ? a.status : "stopped" })),
+  setAppEnabled: (id, on) => {
+    mockApps = mockApps.map((a) => (a.id === id ? { ...a, enabled: !!on } : a));
+    toast((mockApps.find((a) => a.id === id)?.name || id) + (on ? " 已开启" : " 已关闭"));
+    signal("managementChanged");
+  },
+  appsOnboarded: () => mockOnboarded,
+  chooseApps: (ids) => {
+    const set = new Set((ids as string[]) || []);
+    mockApps = mockApps.map((a) => ({ ...a, enabled: set.has(a.id) }));
+    mockOnboarded = true;
+    signal("managementChanged");
+  },
+  appOpenTargets: (id) => (id === "unreal" ? [
+    { id: "D:/UE/ShooterDemo/ShooterDemo.uproject", label: "ShooterDemo", detail: "UE 5.7 · 2026-12-06 21:14" },
+    { id: "D:/UE/CityBlock/CityBlock.uproject", label: "CityBlock", detail: "UE 5.7 · 2026-12-02 17:07" },
+    { id: "", label: "只打开编辑器（工程浏览器）", detail: "" },
+  ] : []),
+  openApp: (id, target) => toast(id === "houdini" ? "（弹出 Houdini 版本选择）" : "正在用 UE 5.7 打开" + (target ? "工程 " + String(target).split("/").pop() : "编辑器")),
   userSkillDir: () => "D:/houdini_skills",
 
   /* ---- sessions / projects / templates ---- */

@@ -8,7 +8,7 @@ The Settings window controls language, appearance, confirmation and session opti
 - Press `Ctrl+,`.
 - Or click the account button at the bottom left of the sidebar and choose **Settings**.
 
-The navigation on the left has three groups: the basic pages, **Extensions** (Memory, Skills, Plugins) and **App** (Updates, About). Press `Esc` or the close button at the top right to close Settings.
+The navigation on the left has three groups: the basic pages, **Extensions** (Memory, Skills, Apps) and **App** (Updates, About). Press `Esc` or the close button at the top right to close Settings.
 
 ## General
 
@@ -54,7 +54,7 @@ The account menu also has quick **Theme** and **Language** switches, plus **Font
 
 - **Memory**: turn long-term memory on or off and view or edit memories and instruction files; see [Have the agent remember your preferences](help:memory).
 - **Skills**: browse the available skills and set a user skill folder; see [Use and add skills](help:skills).
-- **Plugins**: turn plugins on or off; see [Turn plugins on or off](help:plugins).
+- **Apps**: see whether Houdini and Unreal Engine are connected, turn them on or off, and open them from here when they aren't running; see [Turning apps on and off](help:plugins).
 
 ## App
 

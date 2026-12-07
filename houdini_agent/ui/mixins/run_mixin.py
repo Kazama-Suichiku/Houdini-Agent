@@ -469,8 +469,14 @@ class ControllerRunMixin:
                 print("[meshy] 同轮去重（确认前）：跳过重复调用 %s" % tool_name)
                 return _cache[meshy_sig]
 
+        # 启动软件（打开 Houdini / UE、新建并打开 UE 工程）：不管是否开着「每步确认」，都先出卡片让用户点
+        from ...core import apps as _apps
+        launch = _apps.launch_card(tool_name, kwargs, getattr(self, "_lang", "zh"))
+        if launch is not None:
+            if not self._await_confirm(tool_name, kwargs, launch=launch):
+                return {"success": False, "error": "用户没有同意打开软件。不要再次尝试启动；告诉用户可以自己打开后再继续。"}
         # per-tool approval (confirm mode; respects session-level allowlist)
-        if (self._confirm_mode
+        elif (self._confirm_mode
                 and (tool_name in CONFIRM_TOOLS or tool_name in _app_tools.confirm_names())
                 and tool_name not in getattr(self, "_session_allowed_tools", ())
                 and not self._is_memory_write(tool_name, kwargs)):

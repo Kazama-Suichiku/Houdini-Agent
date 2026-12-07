@@ -9,7 +9,7 @@ Click the Houdini status in the top bar (it reads **Houdini offline** when not c
 
 - **Refresh instances**: looks for running Houdini sessions again.
 - **Launch another Houdini…**: starts Houdini from here; the app waits until it's ready and connects automatically.
-- **Choose a Houdini to connect…**: picks which one to work in when several are open.
+- **Choose a Houdini to connect…**: shown while offline; opens the version picker, then launches Houdini and connects automatically.
 
 You can also press `Ctrl+K` for the command palette and choose **Connect / launch Houdini…**.
 
@@ -17,7 +17,8 @@ You can also press `Ctrl+K` for the command palette and choose **Connect / launc
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Houdini is open but not in the list | Houdini was started before the app installed its connection plugin, so it never loaded | Save your work and restart Houdini |
+| **Settings › Apps** shows Houdini as **Off** | The Houdini switch is off, so the app doesn't detect Houdini | Turn it on; see [Turning apps on and off](help:plugins) |
+| Houdini is open but not in the list, or a notice says to restart Houdini | Houdini was started before the app installed its connection plugin, so it never loaded | Save your work and restart Houdini |
 | You moved the app's install folder, or your Documents folder is on another drive or redirected by OneDrive | The connection plugin is missing or points to an old location | Ask the agent to reinstall the connection plugin, then restart Houdini |
 | Still offline after restarting Houdini, and the log mentions a port in use | Another program took the port | Restart Houdini once more; it moves to a free port automatically |
 | Connected, but tool calls keep reporting busy or timing out | A modal dialog is open in Houdini, or a long cook is running | Close the dialog or wait for the cook, then try again |

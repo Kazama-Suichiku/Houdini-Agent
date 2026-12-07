@@ -1,10 +1,13 @@
 // 空会话首页（Claude 式）：按时段问候（衬线大字）、居中输入框、起手式分类 chips。
 // 点 chip 展开该类起手式；点一条 → insertStarter(body)（后端发 prefillComposer 填进输入框，不直接发送）。
+// 没连上软件时在输入框下列出开着的软件和「打开」按钮；第一次打开先问主要用哪些软件（appsOnboarded / chooseApps）。
 import { useMemo, useState } from "react";
 import { Box, Building2, Flame, Layers, Mountain, Sparkles, Sun, Wand2, X } from "lucide-react";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
-import { BrandMark, cx } from "../ui";
+import { BrandMark, Button, cx } from "../ui";
+import { AppItem, OpenAppButton } from "../settings/PagesManage";
+import { rpc, useRpc } from "../dialogs/rpc";
 import { Composer } from "../composer/Composer";
 import { act, useQuery } from "../sidebar/rpc";
 import "./home.css";
@@ -40,8 +43,14 @@ export function EmptyHome() {
   const lang = useLang();
   const apps = (useCtl<{ id: string; name: string; label: string }[]>("connectedApps") || []).filter(Boolean);
   const [meshy] = useQuery<Tpl[]>("starterMeshy", [], { initial: [], deps: [lang], map: parse });
-  const [hou] = useQuery<Tpl[]>("starterHou", [], { initial: [], deps: [lang], map: parse });
+  const { data: appItems } = useRpc<AppItem[]>("appItems", [], [], { signals: ["managementChanged", "appsChanged"] });
+  const { data: onboarded, reload: reloadOnboarded } = useRpc<boolean>("appsOnboarded", [], true);
+  const enabled = appItems.filter((a) => a.enabled);
+  const houOn = enabled.some((a) => a.id === "houdini");
+  const [hou] = useQuery<Tpl[]>("starterHou", [], { initial: [], deps: [lang, houOn], map: parse });
   const [cat, setCat] = useState<string | null>(null);
+  const notOpen = enabled.filter((a) => a.status !== "connected");
+  const names = enabled.map((a) => a.name);
 
   const cats = useMemo(() => {
     const out: { key: string; label: string; icon: typeof Box; items: Tpl[]; meshy?: boolean }[] = [];
@@ -68,10 +77,28 @@ export function EmptyHome() {
             ? <>{t(lang, "已连接", "Connected to")}{" "}
                 {apps.map((a, i) => <span key={a.id}>{i > 0 && " · "}<span className="home-inst">{a.label || a.name}</span></span>)}
                 {" · "}{t(lang, "想做点什么？", "what shall we build?")}</>
-            : t(lang, "想在 Houdini 或 Unreal 里做点什么？", "What shall we build in Houdini or Unreal?")}
+            : names.length
+              ? t(lang, `想做点什么？可以直接聊，要动手时我会打开 ${names.join(" 或 ")}。`,
+                  `What shall we build? Just ask; I'll open ${names.join(" or ")} when the work needs it.`)
+              : t(lang, "想做点什么？", "What shall we build?")}
         </p>
 
         <Composer variant="home" autoFocus />
+
+        {!onboarded && appItems.length > 0
+          ? <AppChooser items={appItems} onDone={reloadOnboarded} />
+          : notOpen.length > 0 && apps.length === 0 && (
+            <div className="home-apps">
+              {notOpen.map((a) => (
+                <span key={a.id} className="home-app">
+                  <span className={cx("home-app-dot", "is-" + a.status)} />
+                  <span className="home-app-name">{a.name}</span>
+                  <span className="home-app-state">{a.status === "running" ? t(lang, "已打开，未连接", "open, not connected") : t(lang, "未打开", "not open")}</span>
+                  {a.status !== "running" && <OpenAppButton app={a} variant="ghost" />}
+                </span>
+              ))}
+            </div>
+          )}
 
         <div className="home-chips">
           {cats.map((c) => {
@@ -112,4 +139,37 @@ export function EmptyHome() {
   );
 }
 
-/** 本项目自绘的小标识：三个相连的节点（程序化网络的意象） */
+/** 第一次打开：选主要用的软件。没选的关掉（设置「软件」页随时能改）。 */
+function AppChooser({ items, onDone }: { items: AppItem[]; onDone: () => void }) {
+  const lang = useLang();
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(items.filter((a) => a.enabled).map((a) => a.id)));
+  const toggle = (id: string) => setPicked((p) => {
+    const n = new Set(p);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  return (
+    <div className="home-choose">
+      <div className="home-choose-q">{t(lang, "你主要用哪些软件？", "Which apps do you work in?")}</div>
+      <div className="home-choose-sub">
+        {t(lang, "Agent 只会操作你选的软件。不选也能直接聊天、处理文件、生成 3D 模型。以后在设置「软件」里能改。",
+          "The agent only works in the apps you pick. With none picked you can still chat, work with files and generate 3D models. Change this later in Settings > Apps.")}
+      </div>
+      <div className="home-choose-opts">
+        {items.map((a) => (
+          <button key={a.id} className={cx("home-choose-opt", picked.has(a.id) && "is-on")} aria-pressed={picked.has(a.id)}
+            onClick={() => toggle(a.id)}>
+            <span className="home-choose-check" />
+            <span className="home-choose-name">{a.name}</span>
+            <span className="home-choose-desc">{a.description}</span>
+          </button>
+        ))}
+      </div>
+      <div className="home-choose-foot">
+        <Button variant="primary" size="sm" onClick={() => rpc("chooseApps", [...picked]).then(onDone)}>
+          {picked.size ? t(lang, "完成", "Done") : t(lang, "都不用，直接开始", "None, just start")}
+        </Button>
+      </div>
+    </div>
+  );
+}

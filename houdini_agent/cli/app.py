@@ -281,9 +281,10 @@ class App:
         self._wire_signals()
 
         repo_root = Path(__file__).resolve().parents[2]
-        self.coord = HoudiniCoordinator(self.qt, self.ctl, repo_root, pick=self._pick_install, auto_launcher=False)
+        self.coord = HoudiniCoordinator(self.qt, self.ctl, repo_root, pick=self._pick_install, hint_bridge=False)
         self.ctl.requestOpenHoudini.connect(self._hint_open_houdini, Qt.QueuedConnection)
         self.ctl.requestLaunchAnotherHoudini.connect(self.coord.launch_another, Qt.QueuedConnection)
+        self.ctl.houdiniEnabledChanged.connect(self.coord.set_enabled, Qt.QueuedConnection)
         self.coord.sessionAttached.connect(self._on_backend_ready)
 
         if not self._select_session():

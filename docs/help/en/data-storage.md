@@ -30,7 +30,7 @@ Most data lives in `%LOCALAPPDATA%\HoudiniAgent` (for the CLI on Linux, `~/.loca
 |------|-------|
 | Long-term memory | `memory\` (global) and `projects\<project>\memory\` (per .hip project) |
 | Your own skills | `skills\` |
-| Plugin on/off states | `plugins.json` |
+| App on/off states | `plugins.json` |
 | External MCP and hooks settings | `mcp_servers.json`, `hooks.json` |
 | Logs | `chat.log`, `launcher.log`, `bridge.log`, `agent_events.log` |
 | Freeze reports and thread dumps | `diagnostics\` |

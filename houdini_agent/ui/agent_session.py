@@ -30,29 +30,36 @@ ASK_MODE_NOTE = ("Current mode: Ask (read-only). Inspect and answer; scene-editi
                  "switch to Agent mode.")
 
 
+def _base_tools(who=""):
+    """会话的基础工具：内置工具 + Meshy + app_tools（不含延迟工具），去掉停用软件（Houdini）的工具。"""
+    from houdini_agent.utils.ai_client import HOUDINI_TOOLS
+    tools = list(HOUDINI_TOOLS)
+    try:
+        from houdini_agent import meshy
+        tools += list(meshy.MESHY_TOOLS)
+    except Exception as e:
+        print(f"[{who}] meshy tools unavailable:", e)
+    # App 侧扩展工具（core/app_tools）；DEFERRED 工具不进初始列表，由 tool_search 按需加载
+    try:
+        from houdini_agent.core import app_tools as _apt
+        have = {(t.get("function") or {}).get("name") for t in tools}
+        tools += [t for t in _apt.all_schemas() if (t.get("function") or {}).get("name") not in have]
+    except Exception as e:
+        print(f"[{who}] app_tools unavailable:", e)
+    from houdini_agent.core import apps
+    return apps.drop_disabled_tools(tools)
+
+
 class BaseAgentSession:
     """Shared session lifecycle (the Bridge session subclasses it)."""
 
     def _init_common(self, system_note=""):
-        from houdini_agent.utils.ai_client import AIClient, HOUDINI_TOOLS
+        from houdini_agent.utils.ai_client import AIClient
 
         self.client = AIClient()
-        self.tools = list(HOUDINI_TOOLS)
-        # Meshy 集成（自包含包）
-        try:
-            from houdini_agent import meshy
-            self.tools = self.tools + list(meshy.MESHY_TOOLS)
-        except Exception as e:
-            print(f"[{self.__class__.__name__}] meshy tools unavailable:", e)
-
-        # App 侧扩展工具（core/app_tools）；DEFERRED 工具不进初始列表，由 tool_search 按需加载
-        try:
-            from houdini_agent.core import app_tools as _apt
-            have = {(t.get("function") or {}).get("name") for t in self.tools}
-            self.tools += [t for t in _apt.all_schemas()
-                           if (t.get("function") or {}).get("name") not in have]
-        except Exception as e:
-            print(f"[{self.__class__.__name__}] app_tools unavailable:", e)
+        from houdini_agent.core import apps as _apps
+        self._apps_gen = _apps.generation()
+        self.tools = _base_tools(self.__class__.__name__)
         # 外部 MCP 服务器：后台连接，就绪后作为延迟工具注入（tool_search 可加载）
         try:
             from houdini_agent.core.app_tools import mcp_external as _mcp_ext
@@ -61,7 +68,20 @@ class BaseAgentSession:
             print(f"[{self.__class__.__name__}] external MCP unavailable:", e)
 
         self.history = []  # OpenAI-style message list (system prompt added per run)
+        self._system_note = system_note
         self.system_prompt = _make_system_prompt() + system_note
+
+    def rebuild_tools(self):
+        """软件开关变化后重建工具列表：基础工具 → 延迟拆分 → 插件工具。外部 MCP 工具保留。"""
+        from houdini_agent.core.app_tools import tool_search as _ts
+        from houdini_agent.core.app_tools import mcp_external as _mcp_ext
+        ext = set(_mcp_ext.deferred_candidates())
+        keep = {n: t for n, t in (getattr(self, "deferred_tools", None) or {}).items() if n in ext}
+        self.tools = _base_tools(self.__class__.__name__)
+        self._deferral_applied = False
+        _ts.apply(self)
+        self.deferred_tools = dict(self.deferred_tools or {}, **keep)
+        _ts.refresh_plugins(self)
 
     # ---- history：换掉整段历史（切换 / 分叉 / 读取对话、压缩）时，重新固定系统上下文 ----
     @property
