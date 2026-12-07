@@ -2,6 +2,22 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.0.7", "date": "2026-12-07",
+      "badge": "UMG",
+      "summary": {"zh": "Unreal 里能做游戏界面了：新建和编辑控件蓝图（HUD、菜单、血条），摆位置、改样式、给按钮接逻辑，改完渲染截图确认。设置里新增「软件」页，Houdini 和 UE 一样可以开关，启动不再弹窗选 Houdini。自动压缩上下文的时机可以自己定。", "en": "Build game UI in Unreal: create and edit Widget Blueprints (HUDs, menus, health bars), lay them out, style them, hook up buttons, and check a rendered screenshot. A new Apps page in Settings turns Houdini on or off just like UE, and startup no longer asks you to pick a Houdini. You can choose when the context is auto-compacted."},
+      "added": [
+        {"zh": "Unreal 游戏界面（UMG）：新建和编辑控件蓝图，加、删、移动、改名、套一层面板；设置锚点、位置、尺寸、内边距和对齐；改文字、颜色、字体、图片和按钮样式；给按钮、滑条等绑定事件并在事件图里接上逻辑；改完把界面渲染成截图检查。一批修改中有一步失败就整批撤回，每轮第一次修改前留检查点，可以回滚。需要辅助插件 1.9（Agent 打开 UE 时自动带上）。", "en": "Unreal game UI (UMG): create and edit Widget Blueprints; add, remove, move, rename and wrap widgets; set anchors, position, size, padding and alignment; change text, colours, fonts, images and button styles; bind events on buttons, sliders and more and wire their logic in the event graph; then render the UI to a screenshot to check it. If any step in a batch fails the whole batch is reverted, and a checkpoint is kept before the first edit of each turn so you can roll back. Needs helper plugin 1.9 (loaded automatically when the agent opens UE)."},
+        {"zh": "设置 › 常规 › 自动压缩上下文：可以选「自动」（快满时才压缩），或自定义上下文用到 20%–85% 时就压缩，长对话更省、更快。", "en": "Settings › General › Auto-compact context: keep Auto (compact when nearly full) or pick a point from 20% to 85%, so long chats cost less and run faster."},
+        {"zh": "设置新增「软件」页：Houdini 和 Unreal 一样可以单独开关，显示连接状态，没在运行时可以一键打开；第一次使用时在首页选择要用的软件。", "en": "New Apps page in Settings: turn Houdini and Unreal on or off individually, see whether each is connected, and open one that isn't running. On first use, pick your apps on the home screen."}
+      ],
+      "improved": [
+        {"zh": "启动时不再弹出「选择要连接的 Houdini」窗口；需要打开软件时，Agent 会在对话里给出确认卡片。", "en": "Startup no longer pops up the \"choose a Houdini to connect\" window; when an app needs opening, the agent shows a confirmation card in the chat."}
+      ],
+      "fixed": [
+        {"zh": "Unreal 一直开着时，更新 Agent 后部分 UE 工具仍在运行旧代码。", "en": "With Unreal left open, some UE tools kept running old code after the agent was updated."}
+      ]
+    },
+    {
       "version": "3.0.6", "date": "2026-12-07",
       "badge": "ACCOUNT",
       "summary": {"zh": "社区账号更完整：注册即登录、头像、绑定 GitHub、注销账号；作品发布后直接公开，发布卡片的预览图能正常显示。新增作品空间和下载额度。Duojie 改为可删除的自定义服务商，订阅登录的风险说明更清楚。", "en": "Fuller community accounts: sign in to sign up, avatars, link GitHub, delete your account; posts go public right away and publish-card previews show their images. Post storage and download allowances. Duojie becomes a removable custom provider, and the subscription sign-in risk is spelled out."},
