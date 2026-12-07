@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://github.com/Kazama-Suichiku/Houdini-Agent/discussions/categories/q-a
+    about: Ask how to do something, or get help with setup
+  - name: Help center
+    url: https://houdini-agent.com/help/en/
+    about: Setup, every feature, troubleshooting
+  - name: Show what you built
+    url: https://houdini-agent.com/community/
+    about: Publish your scene with images and project files

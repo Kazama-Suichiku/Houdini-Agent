@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest something the agent should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task or workflow, in Houdini or Unreal terms, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you'd like it to work. A rough idea is fine.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Houdini, Unreal Engine, App / UI, CLI, Models and providers, Community website, Other]

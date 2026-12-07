@@ -1,0 +1,38 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: In the app, account menu › Developer › Copy diagnostics, then paste here (version, system, model, Houdini connection). In the CLI, `hagent --version`.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Houdini / Unreal version
+      placeholder: "Houdini 21.0.440 / Unreal Engine 5.7"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you asked the agent, what it did, and what you expected instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a new scene
+        2. Ask "..."
+        3. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from chat.log / bridge.log in %LOCALAPPDATA%\HoudiniAgent. Remove anything private first.
+      render: text
