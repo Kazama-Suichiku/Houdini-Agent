@@ -303,7 +303,8 @@ _NODE_CLASSES = {"branch": "K2Node_IfThenElse", "sequence": "K2Node_ExecutionSeq
 def _node_class(name):
     name = str(name or "")
     for cand in (name, "K2Node_" + name):
-        cls = unreal.load_class(None, "/Script/BlueprintGraph." + cand) or unreal.load_class(None, "/Script/UnrealEd." + cand)
+        cls = (unreal.load_class(None, "/Script/BlueprintGraph." + cand) or unreal.load_class(None, "/Script/UnrealEd." + cand)
+               or unreal.load_class(None, "/Script/UMGEditor." + cand))
         if cls is not None:
             return cls
     raise ValueError("没有节点类 %s（用 ue_blueprint_node_types 按标题找，再用 add_type）" % name)

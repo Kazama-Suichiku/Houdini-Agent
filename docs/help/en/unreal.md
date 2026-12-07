@@ -32,7 +32,7 @@ You can also open it yourself: when nothing is connected, the home page shows "U
 
 ## Install the helper plugin
 
-Some operations need a small C++ helper plugin, for example landscapes, Level Instances, Blueprint and Animation Blueprint graphs, material graphs, Niagara and frame stats.
+Some operations need a small C++ helper plugin, for example landscapes, Level Instances, Blueprint and Animation Blueprint graphs, Widget Blueprints (UMG UI), material graphs, Niagara and frame stats.
 
 - **When the agent opens UE**: the helper loads automatically, and nothing is installed into the engine or project.
 - **When you opened UE yourself**: if the helper isn't loaded or is outdated, the agent tells you and, once you agree, copies it into the project's `Plugins` folder. Restart UE for it to take effect.

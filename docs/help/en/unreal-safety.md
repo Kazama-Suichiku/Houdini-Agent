@@ -14,9 +14,10 @@ These kinds of changes do have checkpoints that the agent can roll back to:
 |------|------------------------------|------------------|
 | Material graphs | Before the first edit in each turn | Ask the agent to "roll this material back to before the change" |
 | Blueprint graphs | Before the first edit in each turn | Ask the agent to "roll this Blueprint back to before the change" |
+| Widget Blueprints (UI layout and event graph) | Before the first edit in each turn | Ask the agent to "roll this UI back to before the change" |
 | C++ source | After each successful build | Ask the agent to "roll back to the last code that built" |
 
-If any step in a batch of material or Blueprint edits fails, the whole batch is reverted, so you're never left with a half-edited graph.
+If any step in a batch of material, Blueprint or Widget Blueprint edits fails, the whole batch is reverted, so you're never left with a half-edited graph.
 
 ## Confirmation before actions
 

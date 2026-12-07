@@ -29,6 +29,8 @@ _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制�
                     "（ue-world）、读帧时间 / GPU / draw call 统计并关掉后台降频（ue-lighting-render）、给 PCG 图加用户参数（ue-pcg）；"
                     "unreal.HoudiniAgentBlueprintLibrary 往蓝图图表里加事件 / 函数调用 / 变量节点、连线、设引脚默认值、"
                     "改节点属性、编译并拿到错误信息（ue-blueprint）；"
+                    "unreal.HoudiniAgentWidgetLibrary 改 UMG 控件蓝图的控件树（增删移改名、属性和槽位、绑事件）并渲染截图"
+                    "（ue_widget_* 工具用的就是它，ue-umg）；"
                     "unreal.HoudiniAgentAnimGraphLibrary 在动画蓝图里建状态机、状态、带条件的转换和动画节点（ue-animation）；"
                     "unreal.HoudiniAgentNiagaraLibrary 列出 / 增删 / 改 Niagara 系统的用户参数，给组件设枚举 / 对象类型的覆盖值，"
                     "增删发射器和模块、设模块输入、改渲染器、编译（ue-niagara）；"
@@ -39,6 +41,7 @@ _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制�
 _MAT_ASSET = {"type": "string", "description": "材质或材质函数的资产路径，如 /Game/M/M_Rock"}
 _MAT_PATH = {"type": "string", "description": "进入材质函数：函数调用节点名，多层用 / 分隔（相当于进入 subnet）"}
 _BP_ASSET = {"type": "string", "description": "蓝图资产路径，如 /Game/BP/BP_Door（动画蓝图、控件蓝图也行）"}
+_WBP_ASSET = {"type": "string", "description": "控件蓝图（Widget Blueprint）资产路径，如 /Game/UI/WBP_MainMenu"}
 _BP_GRAPH = {"type": "string", "description": "图路径：EventGraph（默认）、函数名、宏名，折叠图用 / 接在所在图后面"}
 
 _VIEWS = ("lit", "unlit", "basecolor", "normal", "roughness", "metallic", "specular", "ao", "depth", "shadingmodel")
@@ -238,6 +241,47 @@ TOOLS = [
         {"asset": _BP_ASSET, "graph": _BP_GRAPH,
          "query": {"type": "string", "description": "如 'print string'、'set timer by event'、'line trace'、'for each'"},
          "limit": {"type": "integer", "description": "最多返回几项，默认 20"}}, ["asset", "query"]),
+    _fn("ue_widget_tree", "看 UMG 控件蓝图（Widget Blueprint）的控件树，就是设计器里的层级：每行一个控件（缩进是层级），"
+        "带类、是否变量、改过的属性和槽位设置（锚点、偏移、内边距、对齐），以及已绑定的事件节点、动画。"
+        "widget=控件名 看它全部可改属性（类型、当前值、是否改过）、槽位属性和可绑定的事件；filter 按属性名 / 分类筛。"
+        "capture=true 把编译后的控件按 width×height（默认 1920×1080，像游戏画面）渲染成截图附上，改完界面用它看效果。"
+        "做 UI 前先 run_skill('ue-umg')。需要辅助插件 1.9。",
+        {"asset": _WBP_ASSET,
+         "widget": {"type": "string", "description": "控件名，看单个控件的全部属性"},
+         "filter": {"type": "string", "description": "配 widget：只看名字或分类含这个词的属性，如 font、brush、padding"},
+         "capture": {"type": "boolean"},
+         "width": {"type": "integer"}, "height": {"type": "integer"}}, ["asset"]),
+    _fn("ue_widget_edit", "批量改 UMG 控件蓝图的控件树，一次提交：任何一步失败整体撤回（控件树和事件图还原成改之前）。"
+        "每轮第一次改一个控件蓝图前自动留检查点（ue_widget_restore 回滚）。改完编译，返回改后的控件树；"
+        "capture=true 附渲染截图；save=true 且编译通过才保存。create=true 时 asset 不存在就新建（parent_class 默认 UserWidget）。"
+        "控件按名字引用（新控件不给 name 会自动起名，返回里有）。ops 每项一个操作："
+        "add {class: TextBlock / Button / Image / CanvasPanel / VerticalBox / HorizontalBox / Overlay / SizeBox / Border / "
+        "ProgressBar / Slider / CheckBox / EditableTextBox / ScrollBox / UniformGridPanel / Spacer … 或控件蓝图路径（嵌套用户控件）, "
+        "name?, parent?（面板控件名；不给 = 作为根，只在树为空时）, index?, props?, layout?, variable?}；"
+        "set {widget, props: {属性路径: 值}}（路径用点进结构体：Text、Font.Size、ColorAndOpacity、Brush.ResourceObject、"
+        "Brush.ImageSize、Visibility、RenderOpacity；'Slot.' 开头改槽位）；"
+        "layout {widget, 画布里的控件: anchor（top_left / top / top_right / left / center / right / bottom_left / bottom / "
+        "bottom_right / top_stretch / bottom_stretch / left_stretch / right_stretch / center_h_stretch / center_v_stretch / fill "
+        "或 [minX,minY,maxX,maxY]）、position [x,y]（离锚点的偏移）、size [w,h]、margin（拉伸方向上离边的距离）、"
+        "alignment [x,y]（点锚点时默认跟锚点一致）、auto_size、z_order；盒子 / 叠加类面板里的控件: padding、"
+        "h_align / v_align（left/center/right/fill）、fill（true / 比例数 = 填充，false = 自动大小）}；"
+        "move {widget, parent, index?}；wrap {widget, class, name?}（套一层面板）；rename {widget, to}（同步改图里的引用）；"
+        "remove {widget}（连同子控件和绑定的事件节点）；variable {widget, value}；"
+        "bind_event {widget, event: OnClicked / OnHovered / OnPressed / OnValueChanged / OnCheckStateChanged / OnTextCommitted …}"
+        "（在事件图放出事件节点，返回节点名，逻辑再用 ue_blueprint_edit 从 节点.then 往后接）。"
+        "值：文字直接给字符串；颜色给 '#RRGGBB(AA)' 或 [r,g,b,a]（0–1 线性）；Margin 给一个数或 [水平,竖直] 或 [左,上,右,下]；"
+        "向量给 [x,y]；枚举给 UE 名（Visible / Collapsed / Hidden / HitTestInvisible）；资产给路径；结构体也可给 UE 文本 '(A=..,B=..)'。"
+        "引擎自带资产不能改。",
+        {"asset": _WBP_ASSET,
+         "ops": {"type": "array", "items": {"type": "object"}, "description": "操作列表，按顺序执行"},
+         "create": {"type": "boolean", "description": "asset 不存在时新建控件蓝图"},
+         "parent_class": {"type": "string", "description": "新建时的父类，默认 UserWidget（也可以是 C++ 类或别的控件蓝图路径）"},
+         "capture": {"type": "boolean", "description": "编译通过后附上渲染截图"},
+         "width": {"type": "integer"}, "height": {"type": "integer"},
+         "save": {"type": "boolean", "description": "编译通过时保存，默认 false"}}, ["asset"]),
+    _fn("ue_widget_restore", "控件蓝图的检查点（控件树 + 图；不含动画）：不给 checkpoint 列出全部（最新在前），给了就回滚到那里"
+        "（回滚前把当前状态再存一个检查点，可以滚回来）并重新编译。检查点存在 UE 内存里，UE 重启就没了；回滚后没有保存。",
+        {"asset": _WBP_ASSET, "checkpoint": {"type": "string"}}, ["asset"]),
     _fn("ue_api_categories", "当前 UE 编辑器的 Python API 分领域概览：每个领域（PCG、几何建模、地形水体、材质、Sequencer…）"
         "有多少类型、主要入口（子系统 / 函数库）。不知道从哪找时先看它。随工程启用的插件变化。"),
     _fn("ue_api_search", "在当前 UE 编辑器的 unreal Python 模块里搜类、结构体、枚举、函数（按名字、成员名、文档匹配）。"
@@ -259,7 +303,7 @@ TOOLS = [
         "写之前先 run_skill 对应领域的 UE skill（ue-editor-core 基础与资产 / ue-import 导入 / ue-mesh 网格与实例化 / "
         "ue-materials 材质 / ue-landscape 地形植被水体 / ue-pcg / ue-world 世界分区 / "
         "ue-geometry-script 程序化网格 / ue-lighting-render 灯光相机截图 / ue-sequencer 动画与出片 / "
-        "ue-blueprint 蓝图 / ue-cpp C++（新建类、编译用 ue_cpp_* 工具） / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频 / ue-debug 出错时查日志与引擎源码 / ue-render-debug 画面效果不对时分图层排查），"
+        "ue-blueprint 蓝图 / ue-umg 游戏界面 UMG / ue-cpp C++（新建类、编译用 ue_cpp_* 工具） / ue-animation 角色与动画、重定向 / ue-niagara 特效与音频 / ue-debug 出错时查日志与引擎源码 / ue-render-debug 画面效果不对时分图层排查），"
         "其余用到的类和方法用 ue_api_search / ue_api_describe 在当前引擎里确认。"
         "UE Python 本身做不到的操作用 Houdini Agent 辅助插件（ue_status 显示它是否已加载）：" + _HELPER_FEATURES,
         {"code": {"type": "string"}, "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
@@ -271,7 +315,7 @@ TOOLS += _cpp_tools.TOOLS
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
             "ue_list_assets", "ue_get_asset", "ue_capture_viewport", "ue_probe_pixel",
-            "ue_material_graph", "ue_material_node_types", "ue_blueprint_graph", "ue_blueprint_node_types"} | _cpp_tools.READONLY
+            "ue_material_graph", "ue_material_node_types", "ue_blueprint_graph", "ue_blueprint_node_types", "ue_widget_tree"} | _cpp_tools.READONLY
 CONFIRM = _UE_NAMES - READONLY
 
 
@@ -629,7 +673,7 @@ def handle(ctx, name: str, kw: dict):
         if isinstance(info, dict) and int(info.get("bridge_rev") or 1) < 2:
             return {"success": False, "error": "这个 UE 编辑器启动时加载的是旧版 Bridge，不支持 camera / frame 参数，"
                                                "请用户重启 UE 后再用；不带这两个参数的当前视口截图仍可用。"}
-    if name in ("ue_material_edit", "ue_blueprint_edit"):
+    if name in ("ue_material_edit", "ue_blueprint_edit", "ue_widget_edit"):
         kw = dict(kw or {}, _turn=str(getattr(ctx, "_turn_id", "") or ""))   # 每轮第一次改才留检查点
     act = next((b for b in client.discover() if b.get("active")), None)
     t_call = time.time()

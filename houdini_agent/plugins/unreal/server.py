@@ -135,6 +135,7 @@ def _await_file(res, timeout):
 
 _HOT_MODULES = ("houdini_agent.plugins.unreal.api_index", "houdini_agent.plugins.unreal.ue_material",
                 "houdini_agent.plugins.unreal.ue_code", "houdini_agent.plugins.unreal.ue_blueprint",
+                "houdini_agent.plugins.unreal.ue_widget",
                 "houdini_agent.plugins.unreal.ue_tools")
 _HOT_MTIME = {}
 
@@ -144,6 +145,7 @@ def _reload_changed():
     否则一直跑启动时载入的旧代码，只重启 Agent 不生效。在游戏线程、工具执行前调用。"""
     import importlib
     import sys
+    changed = False
     for name in _HOT_MODULES:
         mod = sys.modules.get(name)
         path = getattr(mod, "__file__", None)
@@ -154,7 +156,9 @@ def _reload_changed():
         except OSError:
             continue
         seen = _HOT_MTIME.setdefault(name, mtime)
-        if mtime != seen:
+        # ue_tools 排最后：它的 TOOLS 表合并了各子模块的函数对象，子模块重载后要跟着重载才会指向新函数
+        if mtime != seen or (changed and name.endswith(".ue_tools")):
+            changed = True
             try:
                 importlib.reload(mod)
                 _HOT_MTIME[name] = mtime

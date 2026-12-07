@@ -12,6 +12,7 @@
 | 看效果 | 截取视口画面让 Agent 看到结果；截图在后台离屏渲染，不改动你的视口 |
 | 材质 | 查看和编辑材质、材质函数节点图，改完自动重新编译并报告着色器错误 |
 | 蓝图 | 查看和编辑蓝图节点图（变量、事件、函数调用、分支、连线等），改完自动编译并报告错误 |
+| 游戏界面（UMG） | 新建和编辑控件蓝图：HUD、主菜单、暂停菜单、血条等；加控件、摆位置（锚点、边距、对齐）、改文字颜色字体图片、给按钮绑定点击逻辑，改完渲染一张界面截图确认效果 |
 | 关卡与世界 | 地形和绘制层、PCG、World Partition、Level Instance、Sequencer、Niagara |
 | C++ | 新建 C++ 类并编译；只改了 `.cpp` 时用 Live Coding 热补丁，编辑器不用重启 |
 | UE 插件 | 启用或禁用 UE 插件，并重开编辑器 |
@@ -23,9 +24,10 @@
 - 「把选中的这几个 actor 做成 Level Instance」
 - 「这个材质为什么看起来发黑？截图看看」
 - 「给这个蓝图加一个按 E 键开门的逻辑」
+- 「做一个主菜单：标题、开始游戏和退出两个按钮，点开始进入 L_Game 关卡」
 - 「新建一个会旋转的 Actor C++ 类」
 
-Agent 写 UE 代码前会先读插件自带的 Unreal Skill（地形、PCG、World Partition、Geometry Script、灯光、Sequencer、蓝图、C++、动画、Niagara 等），按其中验证过的做法操作。
+Agent 写 UE 代码前会先读插件自带的 Unreal Skill（地形、PCG、World Partition、Geometry Script、灯光、Sequencer、蓝图、游戏界面、C++、动画、Niagara 等），按其中验证过的做法操作。
 
 ## 把 Houdini 的结果带到 UE
 

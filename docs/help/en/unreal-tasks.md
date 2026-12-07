@@ -12,6 +12,7 @@ Once connected to Unreal Editor, you can ask the agent in plain language to plac
 | See the result | Capture the viewport so the agent can see the result; captures render off-screen and don't touch your viewport |
 | Materials | Read and edit material and material function graphs; after edits it recompiles and reports shader errors |
 | Blueprints | Read and edit Blueprint graphs (variables, events, function calls, branches, connections and more); after edits it compiles and reports errors |
+| Game UI (UMG) | Create and edit Widget Blueprints: HUDs, main and pause menus, health bars and more; add widgets, lay them out (anchors, margins, alignment), change text, colours, fonts and images, hook up button clicks, then render a screenshot of the UI to check it |
 | Levels and worlds | Landscapes and paint layers, PCG, World Partition, Level Instances, Sequencer, Niagara |
 | C++ | Create and compile C++ classes; when only `.cpp` files changed, it hot-patches with Live Coding so the editor doesn't need a restart |
 | UE plugins | Enable or disable UE plugins and reopen the editor |
@@ -23,9 +24,10 @@ Once connected to Unreal Editor, you can ask the agent in plain language to plac
 - "Turn the selected actors into a Level Instance"
 - "Why does this material look black? Take a screenshot and check"
 - "Add logic to this Blueprint that opens the door when E is pressed"
+- "Make a main menu with a title and Play and Quit buttons; Play opens L_Game"
 - "Create a C++ Actor class that rotates"
 
-Before writing UE code, the agent reads the Unreal skills that come with the plugin (landscape, PCG, World Partition, Geometry Script, lighting, Sequencer, Blueprints, C++, animation, Niagara and more) and follows the tested approaches in them.
+Before writing UE code, the agent reads the Unreal skills that come with the plugin (landscape, PCG, World Partition, Geometry Script, lighting, Sequencer, Blueprints, game UI, C++, animation, Niagara and more) and follows the tested approaches in them.
 
 ## Bring Houdini results into UE
 
