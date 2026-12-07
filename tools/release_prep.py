@@ -4,13 +4,12 @@
   website/downloads/index.html      下载页 RELEASES 里这一版的条目（日期、大小、SHA-256、徽标、简介），其余版本 latest:false
   website/index.html                首页的版本号
   houdini_agent/ui_web/src/dev/fixture.ts   界面预览数据里的版本号
-  README.md / README_CN.md          「版本历史」里这一版的一行
   dist_installer/release-notes-<版本>.md     GitHub Release 正文（含校验和）
   各发布渠道清单                     tools/update_channels.py
   website/help/                     帮助站（更新日志页读 docs/release_notes.json）
 
 docs/release_notes.json 里这一版要有：date、added/improved/fixed（中英）、badge（下载页徽标，英文大写短语）、
-summary {zh, en}（一段话：下载页简介、README 版本历史、GitHub Release 开头）。
+summary {zh, en}（一段话：下载页简介、GitHub Release 开头）。
 
 用法：python tools/release_prep.py          release.ps1 构建后自动调用；重复运行结果相同
 """
@@ -127,22 +126,6 @@ def version_markers(ver):
     write_if_changed(p, re.sub(r'(appVersion:\s*")[^"]*(")', r"\g<1>%s\g<2>" % ver, load(p)))
 
 
-def readme(ver, rel):
-    for name, lang, date_fmt in (("README.md", "en", "*(%s)*"), ("README_CN.md", "zh", "*（%s）*")):
-        p = ROOT / name
-        s = load(p)
-        line = "- **v%s** %s — %s" % (ver, date_fmt % rel["date"], rel["summary"][lang])
-        cur = re.compile(r"^- \*\*v%s\*\* .*$" % re.escape(ver), re.M)
-        if cur.search(s):
-            s = cur.sub(lambda _m: line, s, count=1)
-        else:
-            first = re.search(r"^- \*\*v\d+(?:\.\d+)+\*\* ", s, re.M)
-            if not first:
-                sys.exit("%s 里找不到版本历史列表" % name)
-            s = s[:first.start()] + line + "\n" + s[first.start():]
-        write_if_changed(p, s)
-
-
 def github_notes(ver, rel):
     out = ["## Houdini Agent %s" % ver, "", rel["summary"]["zh"], ""]
     for key, title in SECTIONS:
@@ -171,7 +154,6 @@ def main():
     setup = need(DIST / ("HoudiniAgent-Setup-%s.exe" % ver))
     downloads_page(ver, rel, setup)
     version_markers(ver)
-    readme(ver, rel)
     github_notes(ver, rel)
     update_channels.main()
     r = subprocess.run([sys.executable, str(ROOT / "tools" / "build_help_site.py")], cwd=str(ROOT))
