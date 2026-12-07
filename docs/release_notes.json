@@ -2,6 +2,24 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页、README 版本历史、GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.0.6", "date": "2026-12-07",
+      "badge": "ACCOUNT",
+      "summary": {"zh": "社区账号更完整：注册即登录、头像、绑定 GitHub、注销账号；作品发布后直接公开，发布卡片的预览图能正常显示。新增作品空间和下载额度。Duojie 改为可删除的自定义服务商，订阅登录的风险说明更清楚。", "en": "Fuller community accounts: sign in to sign up, avatars, link GitHub, delete your account; posts go public right away and publish-card previews show their images. Post storage and download allowances. Duojie becomes a removable custom provider, and the subscription sign-in risk is spelled out."},
+      "added": [
+        {"zh": "社区账号：第一次登录即创建账号并提示起昵称；可上传或移除头像、绑定 / 解绑 GitHub、在所有设备上退出、注销账号。左下角显示社区账号的登录状态，未登录时可直接登录或注册。", "en": "Community account: your first sign-in creates the account and asks for a nickname; upload or remove an avatar, link or unlink GitHub, sign out everywhere, or delete the account. The bottom-left corner shows your community account, with sign in / sign up when you're signed out."},
+        {"zh": "作品空间与下载额度：发布作品占用账号空间（免费 2 GB），空间不够时发布卡片会提前说明；官网下载工程文件需要登录，按月计下载额度。设置里的社区页和发布卡片显示用量，并能打开官网的会员与空间页（在线购买即将开放）。", "en": "Storage and download allowances: published posts count against your account's storage (2 GB free), and the publish card tells you up front when a post won't fit. Downloading project files on the website needs an account and counts against a monthly allowance. The Community page in Settings and the publish card show your usage and open the website's membership & storage page (online purchases open soon)."}
+      ],
+      "improved": [
+        {"zh": "作品发布后立即公开，不再需要等审核。", "en": "Posts go public as soon as they're published; there's no review wait."},
+        {"zh": "不再默认选中任何模型服务商；没选就发送时会提示并打开「模型与服务商」设置。Duojie 改为预置的自定义服务商，可编辑、可删除，删除后不会再加回来；以前填过的 Key 和所选模型会自动迁移。", "en": "No model provider is selected by default; sending without one tells you and opens Models & providers. Duojie is now a pre-added custom provider you can edit or delete (it won't come back once deleted); an existing key and model selection carry over automatically."},
+        {"zh": "Claude、Google（反重力）、ChatGPT 订阅登录的提示统一说明：这不是这些公司官方允许的第三方接入方式，账号可能被限流、停用或封禁，后果和损失由你自己承担；需要稳定使用请改用 API Key。", "en": "The Claude, Google (Antigravity) and ChatGPT subscription sign-ins now all explain that this isn't an officially allowed way for third-party tools to use these accounts: they may be rate-limited, suspended or banned, at your own risk and cost. Use an API key for reliable use."}
+      ],
+      "fixed": [
+        {"zh": "发布卡片的页面预览里，本地图片显示不出来。", "en": "Local images didn't show in the publish card's page preview."},
+        {"zh": "消息旁的「刚刚」等相对时间不会随时间更新。", "en": "Relative times next to messages (such as \"just now\") never updated."}
+      ]
+    },
+    {
       "version": "3.0.5", "date": "2026-12-05",
       "badge": "COMMUNITY",
       "summary": {"zh": "新增社区：让 Agent 把你做的工具整理成网页，连同工程文件发布到 houdini-agent.com 社区，大家可以点赞、评论、反馈能不能用。Agent 同时支持 Houdini 和 Unreal，并补全了 UE 角色 3C 与动画技能。之后的自动更新只下几 MB 的补丁，重启更新只要几秒；修复完整更新后生成图片和设置丢失。", "en": "New community: the agent turns a tool you made into a web page and publishes it with the project files to houdini-agent.com, where people like, comment and say whether it works. The agent now works across Houdini and Unreal, with new UE character (3C) and animation skills. Later updates download a few-MB patch and apply in seconds; generated images and settings are no longer lost after a full update."},
