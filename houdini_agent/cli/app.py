@@ -114,15 +114,15 @@ HELP_ROWS_EN = [
 ]
 
 
-def _language(default: str = "en") -> str:
+def _language() -> str:
     from houdini_agent.utils.lang import get_language
 
-    return get_language(default=default)
+    return get_language()
 
 
 def help_rows(language: str | None = None) -> list[tuple[str, str]]:
     """Return interactive help rows in the saved interface language."""
-    selected = language or _language(default="en")
+    selected = language or _language()
     return HELP_ROWS_EN if selected == "en" else HELP_ROWS
 
 
@@ -131,7 +131,7 @@ def help_rows(language: str | None = None) -> list[tuple[str, str]]:
 # --------------------------------------------------------------------------------------
 
 def build_parser(language: str | None = None):
-    language = language or _language(default="en")
+    language = language or _language()
     en = language == "en"
     ap = argparse.ArgumentParser(prog="hagent", description=DESCRIPTION_EN if en else DESCRIPTION,
                                  epilog=EPILOG_EN if en else EPILOG,

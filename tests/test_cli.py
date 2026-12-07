@@ -64,7 +64,7 @@ def test_interactive_help_rows_use_requested_language():
     assert command_names(english) == command_names(chinese)
 
 
-def test_cli_help_defaults_to_english_and_uses_saved_language(monkeypatch):
+def test_cli_help_uses_the_saved_language_and_chinese_default(monkeypatch):
     from houdini_agent.utils import lang
 
     settings = {}
@@ -75,11 +75,13 @@ def test_cli_help_defaults_to_english_and_uses_saved_language(monkeypatch):
 
     monkeypatch.setattr(lang, "_settings", lambda: FakeSettings())
     monkeypatch.setattr(lang, "_current", None)
-    assert "Houdini Agent CLI" in cli_app.build_parser().format_help()
-
-    settings["language"] = "zh"
-    monkeypatch.setattr(lang, "_current", None)
     assert "Houdini Agent 命令行版" in cli_app.build_parser().format_help()
+    assert ("对话", "") in cli_app.help_rows()
+
+    settings["language"] = "en"
+    monkeypatch.setattr(lang, "_current", None)
+    assert "Houdini Agent CLI" in cli_app.build_parser().format_help()
+    assert ("Conversation", "") in cli_app.help_rows()
 
 
 def _render(rows):
