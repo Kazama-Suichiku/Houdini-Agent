@@ -410,7 +410,9 @@ class AIClientStreamingMixin:
                         if response.status_code >= 500 and attempt < self._max_retries - 1:
                             wait = self._retry_delay * (attempt + 1)
                             print(f"[AI Client] Anthropic server error {response.status_code}, retrying in {wait}s...")
-                            time.sleep(wait)
+                            if self._stop_event.wait(wait):   # 等待重试期间按了停止：不再发下一次请求
+                                yield {"type": "stopped", "message": "用户停止了请求"}
+                                return
                             continue
 
                         yield {"type": "error", "error": f"HTTP {response.status_code}: {err_msg}"}
@@ -632,13 +634,17 @@ class AIClientStreamingMixin:
 
             except requests.exceptions.Timeout:
                 if attempt < self._max_retries - 1:
-                    time.sleep(self._retry_delay * (attempt + 1))
+                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
+                        yield {"type": "stopped", "message": "用户停止了请求"}
+                        return
                     continue
                 yield {"type": "error", "error": f"请求超时（已重试 {self._max_retries} 次）"}
                 return
             except requests.exceptions.ConnectionError as e:
                 if attempt < self._max_retries - 1:
-                    time.sleep(self._retry_delay * (attempt + 1))
+                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
+                        yield {"type": "stopped", "message": "用户停止了请求"}
+                        return
                     continue
                 yield {"type": "error", "error": f"连接错误: {str(e)}"}
                 return
@@ -652,7 +658,9 @@ class AIClientStreamingMixin:
                 if is_transient and attempt < self._max_retries - 1:
                     wait = self._retry_delay * (attempt + 1)
                     print(f"[AI Client] Anthropic 连接中断 ({err_str[:80]}), {wait}s 后重试")
-                    time.sleep(wait)
+                    if self._stop_event.wait(wait):   # 等待重试期间按了停止：不再发下一次请求
+                        yield {"type": "stopped", "message": "用户停止了请求"}
+                        return
                     continue
                 yield {"type": "error", "error": f"请求失败: {err_str}"}
                 return
@@ -898,7 +906,9 @@ class AIClientStreamingMixin:
                         if response.status_code >= 500 and attempt < self._max_retries - 1:
                             wait = self._retry_delay * (attempt + 1)
                             print(f"[AI Client] Server error {response.status_code}, retrying in {wait}s...")
-                            time.sleep(wait)
+                            if self._stop_event.wait(wait):   # 等待重试期间按了停止：不再发下一次请求
+                                yield {"type": "stopped", "message": "用户停止了请求"}
+                                return
                             continue  # 重试
 
                         yield {"type": "error", "error": f"HTTP {response.status_code}: {err_msg}"}
@@ -1174,13 +1184,17 @@ class AIClientStreamingMixin:
 
             except requests.exceptions.Timeout:
                 if attempt < self._max_retries - 1:
-                    time.sleep(self._retry_delay * (attempt + 1))
+                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
+                        yield {"type": "stopped", "message": "用户停止了请求"}
+                        return
                     continue
                 yield {"type": "error", "error": f"请求超时（已重试 {self._max_retries} 次）"}
                 return
             except requests.exceptions.ConnectionError as e:
                 if attempt < self._max_retries - 1:
-                    time.sleep(self._retry_delay * (attempt + 1))
+                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
+                        yield {"type": "stopped", "message": "用户停止了请求"}
+                        return
                     continue
                 yield {"type": "error", "error": f"连接错误: {str(e)}"}
                 return
@@ -1195,7 +1209,9 @@ class AIClientStreamingMixin:
                 if is_transient and attempt < self._max_retries - 1:
                     wait = self._retry_delay * (attempt + 1)
                     print(f"[AI Client] 连接中断 ({err_str[:80]}), {wait}s 后重试 ({attempt+1}/{self._max_retries})")
-                    time.sleep(wait)
+                    if self._stop_event.wait(wait):   # 等待重试期间按了停止：不再发下一次请求
+                        yield {"type": "stopped", "message": "用户停止了请求"}
+                        return
                     continue
                 yield {"type": "error", "error": f"请求失败: {err_str}"}
                 return

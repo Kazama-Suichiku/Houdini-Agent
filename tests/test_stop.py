@@ -124,3 +124,18 @@ def test_tool_row_appears_while_arguments_stream():
     assert len(rows) == 2
     c._drop_unclaimed_rows()
     assert [r["name"] for r in rows] == ["glob_files"]
+
+
+def test_stop_while_waiting_to_retry_rate_limit():
+    """429 后等几秒再重试；等待期间按停止应立即结束，也不再发下一次请求。"""
+    class _RateLimited(_ScriptedAgent):
+        calls = 0
+
+        def chat_stream(self, **kwargs):
+            type(self).calls += 1
+            yield {"type": "error", "error": "HTTP 429: rate limit"}
+    a = _RateLimited([])
+    _stop_after(a, 0.5)
+    res, dt = _run(a)
+    assert res["stopped"] and dt < 1.5
+    assert _RateLimited.calls == 1

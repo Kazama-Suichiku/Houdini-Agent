@@ -768,7 +768,7 @@ class AIClientAgentMixin:
                             # ---- 临时服务端错误：只等待重试，不动上下文 ----
                             wait_seconds = 5 * server_error_retries
                             self._notice(on_notice, "服务端暂时不可用，%d 秒后重试（%d/%d）…" % (wait_seconds, server_error_retries, max_server_retries))
-                            time.sleep(wait_seconds)
+                            self._stop_event.wait(wait_seconds)   # 停止时立即醒来，循环开头会按停止收尾
 
                         else:
                             # ---- 4xx 请求格式问题：按 API 规则清洗（工具结果必须紧跟调用）后重试；
@@ -1723,7 +1723,7 @@ class AIClientAgentMixin:
                             # 临时服务端错误：只等待重试，不动上下文
                             wait_seconds = 5 * server_error_retries
                             self._notice(on_notice, "服务端暂时不可用，%d 秒后重试（%d/%d）…" % (wait_seconds, server_error_retries, max_server_retries))
-                            time.sleep(wait_seconds)
+                            self._stop_event.wait(wait_seconds)   # 停止时立即醒来，循环开头会按停止收尾
                         break  # 退出 for，回到 while 重试
                     return {
                         'ok': False, 'error': err_msg,
