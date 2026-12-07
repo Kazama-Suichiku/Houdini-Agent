@@ -15,6 +15,7 @@ from houdini_agent.bridge.client import BridgeClient
 from houdini_agent.launcher.houdini_discovery import (
     find_houdini_installs, install_all_packages, is_houdini_running, launch_houdini
 )
+from houdini_agent.core.apps import houdini_enabled
 from houdini_agent.ui.bridge_session import BridgeAgentSession
 from houdini_agent.utils.app_dirs import data_root, display
 
@@ -27,15 +28,14 @@ class HoudiniCoordinator(QObject):
     # 聊天后端已挂上（命令行等它就绪再发第一条消息）
     sessionAttached = Signal()
 
-    def __init__(self, parent, controller, repo_root, pick, auto_launcher=True):
+    def __init__(self, parent, controller, repo_root, pick, hint_bridge=True):
         super().__init__(parent)
         self.controller = controller
         self.repo_root = str(repo_root)
         self.pick = pick
-        self.auto_launcher = auto_launcher
+        self.hint_bridge = hint_bridge      # Houdini 开着却没连上时弹提示（命令行版自己提示）
         self.bridge = BridgeClient()
         self.connected = False
-        self.prompted = False
         self.installs = []
         self._running_seen_at_start = False
         self._probing = False
@@ -60,21 +60,43 @@ class HoudiniCoordinator(QObject):
             pass
 
     def start(self):
-        self.installs = find_houdini_installs()
-        self._ensure_packages()
+        """建聊天后端，Houdini 开着时探测并连接它。不弹窗让人打开 Houdini：需要时用户从首页 /
+        设置「软件」页打开，或者 Agent 用启动工具打开（对话里出确认卡片）。"""
         # ★ 不等 Bridge：先把聊天后端建好。没有 Houdini 也必须能正常聊天/用 Meshy，
         #   场景工具在 Bridge 连上后自动生效（BridgeClient 每次请求现连、端口动态解析）。
         self._start_session_build()
+        if houdini_enabled():
+            self._enable()
+
+    def _enable(self):
+        self.installs = find_houdini_installs()
+        self._ensure_packages()
         self._running_seen_at_start = is_houdini_running()
+        self.poll.setInterval(1500)
         self.poll.start()
         self._poll_tick()  # 立即非阻塞探测一次（结果异步回来）
-        if not self.auto_launcher:
+        if self.hint_bridge and self._running_seen_at_start:
+            QTimer.singleShot(8000, self._hint_bridge_missing)
+
+    def set_enabled(self, on):
+        """设置「软件」页开关 Houdini：关掉时停止探测、断开（Houdini 本身不受影响），开启时重新探测。"""
+        if on:
+            if not self.poll.isActive():
+                self._enable()
             return
-        if self._running_seen_at_start:
-            self.controller.toast.emit("检测到 Houdini 已打开，正在连接 Bridge…")
-            QTimer.singleShot(5000, self._maybe_prompt_for_bridge)
-        else:
-            QTimer.singleShot(300, self.show_launcher)
+        self.poll.stop()
+        self.connected = False
+        self._misses = 0
+        try:
+            self.controller.update_houdini_instances([])
+            self.controller.refreshContext()
+        except Exception:
+            pass
+
+    def _hint_bridge_missing(self):
+        """Houdini 开着但一直没连上（多半是在装好连接组件之前打开的）：只提示，不弹窗。"""
+        if not self.connected and houdini_enabled():
+            self.controller.toast.emit("Houdini 已打开但还没连上：重启 Houdini 后会自动连接")
 
     def _ensure_packages(self):
         """给所有相关 Houdini 版本装集成包：写全部候选用户目录（注册表 Documents /
@@ -238,11 +260,6 @@ class HoudiniCoordinator(QObject):
             if self._misses >= 2:      # 连续两次心跳失败（约 10 秒）才判断开，避免抖动误报
                 self._on_bridge_lost()
 
-    def _maybe_prompt_for_bridge(self):
-        if not self.connected:
-            self.controller.toast.emit("当前 Houdini 未加载 Bridge。已安装 Bridge，请从这里打开或重启 Houdini。")
-            self.show_launcher()
-
     def _launch(self, selected, msg):
         try:
             launch_houdini(self.repo_root, selected)
@@ -253,9 +270,7 @@ class HoudiniCoordinator(QObject):
             return False
 
     def show_launcher(self):
-        if self.connected or self.prompted:
-            return
-        self.prompted = True
+        """弹 Houdini 版本选择并启动（用户从首页 / 设置页点「打开 Houdini」时）。"""
         if not self.installs:
             self.installs = find_houdini_installs()
         selected = self.pick(self.installs)
@@ -273,10 +288,12 @@ class HoudiniCoordinator(QObject):
             self.poll.start()
 
     def prompt_relaunch(self):
-        """断开后由界面触发（如配置需要会话的功能时）：先探一次 Bridge，
-        已恢复就直接重连，否则重弹启动器让用户重新打开 Houdini。"""
+        """界面上点「打开 Houdini」：先探一次 Bridge，已经能连就直接连上，否则弹版本选择启动。"""
+        if not houdini_enabled():
+            return
+        if not self.poll.isActive():
+            self._enable()
         self.connected = False
-        self.prompted = False
         if self.check_bridge():
             self.controller.toast.emit("已重新连接到 Houdini。")
             return

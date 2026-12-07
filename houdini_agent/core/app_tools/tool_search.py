@@ -76,6 +76,15 @@ def split(tools: List[dict]) -> Tuple[List[dict], Dict[str, dict]]:
                 deferred[n] = t
     except Exception:
         pass
+    # 停用的软件（Houdini）的工具一个都不留，延迟列表里也不列
+    try:
+        from houdini_agent.core import apps
+        if not apps.houdini_enabled():
+            hn = apps.houdini_tool_names()
+            active = [t for t in active if _name(t) not in hn]
+            deferred = {n: t for n, t in deferred.items() if n not in hn}
+    except Exception:
+        pass
     return active, deferred
 
 

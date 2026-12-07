@@ -2,7 +2,7 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   AlertCircle, ArrowRight, Check, ChevronRight, CircleDashed, CircleDot, CornerUpLeft, Image as ImageIcon,
-  ListChecks, MessageCircleQuestion, ShieldQuestion, Sparkles, Square, X,
+  AppWindow, ListChecks, MessageCircleQuestion, ShieldQuestion, Sparkles, Square, X,
 } from "lucide-react";
 import type { Block } from "../../types";
 import { call, mockMode } from "../../bridge";
@@ -380,6 +380,37 @@ export const ConfirmCard = memo(function ConfirmCard({ block }: { block: Block }
     setBusy(true);
     fn().catch(() => undefined).finally(() => setBusy(false));
   };
+  const launch = block.launch as { app?: string; title?: string; detail?: string } | undefined;
+  if (launch) {
+    if (state !== "pending") {
+      return (
+        <div className="tr-resolved-line">
+          {state === "confirmed" ? <Check size={13} className="tr-ok" /> : state === "stopped" ? <Square size={11} /> : <X size={13} />}
+          <span>{state === "confirmed" ? t(L, "已同意打开", "Opened") : state === "stopped" ? t(L, "已停止，未打开", "Stopped, not opened") : t(L, "没有打开", "Not opened")}</span>
+          <span className="tr-faint">· {String(launch.title || "").replace(/[？?]$/, "")}</span>
+        </div>
+      );
+    }
+    return (
+      <div className="tr-card tr-confirm tr-launch">
+        <div className="tr-card-head">
+          <AppWindow size={15} className="tr-warn" />
+          <span className="tr-card-title">{launch.title}</span>
+        </div>
+        <div className="tr-card-body">
+          {launch.detail && <div className="tr-launch-detail">{launch.detail}</div>}
+          <div className="tr-card-actions">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => call("resolveConfirm", block.cid, false))}>
+              {t(L, "不打开", "Don't open")}
+            </Button>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => act(() => call("resolveConfirm", block.cid, true))}>
+              {t(L, "打开", "Open")}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (state !== "pending") {
     return (
       <div className="tr-resolved-line">

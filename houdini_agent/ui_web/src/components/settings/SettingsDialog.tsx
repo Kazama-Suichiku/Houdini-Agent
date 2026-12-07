@@ -8,12 +8,12 @@ import { t, useLang } from "../../hooks";
 import { Modal } from "../dialogs/kit";
 import { AboutPage, AppearancePage, GeneralPage, SessionsPage, UpdatesPage } from "./PagesBasic";
 import { ImagesPage, ModelsPage, SubscriptionPage } from "./PagesModels";
-import { MemoryPage, PluginsPage, SkillsPage } from "./PagesManage";
+import { AppsPage, MemoryPage, SkillsPage } from "./PagesManage";
 import { CommunityPage } from "../community/CommunityPage";
 import "./settings.css";
 
 export type SettingsPage =
-  | "general" | "appearance" | "models" | "subscription" | "images" | "memory" | "skills" | "plugins"
+  | "general" | "appearance" | "models" | "subscription" | "images" | "memory" | "skills" | "apps"
   | "sessions" | "community" | "updates" | "about";
 
 /** 外部可能传入的别名（QML 旧分区名 / 其他工程师的叫法） */
@@ -21,7 +21,7 @@ export function normalizePage(p?: string): SettingsPage {
   const m: Record<string, SettingsPage> = {
     model: "models", providers: "models", provider: "models", appearance: "appearance", theme: "appearance",
     font: "appearance", sub: "subscription", subscriptions: "subscription", image: "images", memory_mgr: "memory",
-    update: "updates", version: "about", session: "sessions", plugin: "plugins", account: "community",
+    update: "updates", version: "about", session: "sessions", plugin: "apps", plugins: "apps", app: "apps", account: "community",
   };
   const k = String(p || "general");
   return (m[k] || k) as SettingsPage;
@@ -46,13 +46,13 @@ export function SettingsDialog({ open, page, onClose }: { open: boolean; page: S
     { grp: t(lang, "扩展", "Extensions") },
     { id: "memory", name: t(lang, "记忆", "Memory"), icon: <Brain /> },
     { id: "skills", name: "Skills", icon: <Puzzle /> },
-    { id: "plugins", name: t(lang, "插件", "Plugins"), icon: <Blocks /> },
+    { id: "apps", name: t(lang, "软件", "Apps"), icon: <Blocks /> },
     { grp: t(lang, "应用", "App") },
     { id: "updates", name: t(lang, "更新", "Updates"), icon: <RefreshCw /> },
     { id: "about", name: t(lang, "关于", "About"), icon: <Info /> },
   ];
   const title = (nav.find((n) => "id" in n && n.id === sec) as { name: string } | undefined)?.name || "";
-  const wide = sec === "skills" || sec === "memory" || sec === "models" || sec === "plugins";
+  const wide = sec === "skills" || sec === "memory" || sec === "models" || sec === "apps";
 
   return (
     <Modal open onClose={onClose} width={960} className="st-dialog">
@@ -81,7 +81,7 @@ export function SettingsDialog({ open, page, onClose }: { open: boolean; page: S
             {sec === "community" && <CommunityPage />}
             {sec === "memory" && <MemoryPage />}
             {sec === "skills" && <SkillsPage />}
-            {sec === "plugins" && <PluginsPage />}
+            {sec === "apps" && <AppsPage />}
             {sec === "updates" && <UpdatesPage />}
             {sec === "about" && <AboutPage />}
           </div>

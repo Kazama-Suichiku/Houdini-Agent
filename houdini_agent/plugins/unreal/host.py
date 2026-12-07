@@ -34,3 +34,32 @@ def status():
     with _LOCK:
         _CACHE.update(t=time.monotonic(), lines=lines)
     return list(lines)
+
+
+def running() -> bool:
+    """有 UnrealEditor 进程在跑（不管有没有加载 Bridge）。"""
+    from . import setup
+    return bool(setup.running_editors())
+
+
+def open_targets(lang: str = "zh"):
+    """设置「软件」页「打开」菜单：最近打开的工程（最新的在前），最后一项只开编辑器。"""
+    from . import projects
+    en = lang == "en"
+    out = [{"id": p["path"], "label": p["name"],
+            "detail": "UE %s · %s" % (p["engine"], p["last_opened"]) if p.get("engine") else p["last_opened"]}
+           for p in projects.recent_projects(limit=8)]
+    out.append({"id": "", "label": "Editor only (project browser)" if en else "只打开编辑器（工程浏览器）", "detail": ""})
+    return out
+
+
+
+def open_app(target: str = "", lang: str = "zh") -> str:
+    """打开 UE：target 是 .uproject 路径，空串只开编辑器。返回给用户看的一句话。"""
+    from pathlib import Path
+    from . import setup
+    engine, _proc = setup.launch(target)
+    ver = engine.get("version", "")
+    if lang == "en":
+        return "Opening %s in UE %s; it connects when the bridge is ready" % (Path(target).stem if target else "the editor", ver)
+    return "正在用 UE %s 打开%s，Bridge 就绪后自动连上" % (ver, ("工程 " + Path(target).stem) if target else "编辑器")

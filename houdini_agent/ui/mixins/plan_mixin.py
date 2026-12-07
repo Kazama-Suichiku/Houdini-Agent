@@ -497,11 +497,14 @@ class ControllerPlanMixin:
         except Exception:
             return False
 
-    def _await_confirm(self, tool_name, kwargs):
+    def _await_confirm(self, tool_name, kwargs, launch=None):
+        """launch：启动软件的卡片（{app, title, detail}），界面换成「打开 / 不打开」。"""
         self._int_seq += 1
         cid = "c%d" % self._int_seq
         q = queue.Queue()
         self._interactive[cid] = q
+        if launch:
+            self._launch_cards[cid] = launch
         self._sigConfirm.emit(cid, tool_name, self._confirm_preview(tool_name, kwargs))
         # 分段等待：每 0.3s 检查一次停止请求，最长 300s。否则用户点 Stop 时这里会一直
         # 阻塞到 300s 超时（确认卡完全不响应停止），与画廊/批量流的行为不一致。
@@ -568,8 +571,11 @@ class ControllerPlanMixin:
 
     @Slot(str, str, str)
     def _ui_confirm(self, cid, tool_name, arg):
-        self._blocks.append({"kind": "confirm", "cid": cid, "name": tool_name,
-                             "arg": arg, "state": "pending"})
+        b = {"kind": "confirm", "cid": cid, "name": tool_name, "arg": arg, "state": "pending"}
+        launch = self._launch_cards.pop(cid, None)
+        if launch:
+            b["launch"] = launch
+        self._blocks.append(b)
         self._flush()
         self._notify_background_wait()
 

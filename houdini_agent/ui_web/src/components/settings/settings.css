@@ -177,3 +177,12 @@
 /* 应用内记忆 / 说明文件编辑框 */
 .mem-ed-path { font-family: var(--font-mono); font-size: var(--fs-xs); word-break: break-all; }
 .mem-ed-text { width: 100%; min-height: 52vh; max-height: 64vh; box-sizing: border-box; }
+
+/* 软件页 */
+.st-apps-intro { font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.6; margin: 0 0 12px; max-width: 64ch; }
+.st-app.is-off .kit-item-title > span:first-child, .st-app.is-off .kit-item-desc { color: var(--text-faint); }
+.st-app-status { font-size: 11px; font-weight: 400; color: var(--text-faint); display: inline-flex; align-items: center; gap: 5px; }
+.st-app-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+.st-app-status.is-connected { color: var(--ok); }
+.st-app-status.is-running { color: var(--warn); }
+.st-app .kit-item-actions { gap: 10px; }

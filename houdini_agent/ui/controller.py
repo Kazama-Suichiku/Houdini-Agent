@@ -101,8 +101,9 @@ class Controller(
     nodePathsChanged = Signal()           # @ 补全的场景节点列表刷新完（后台线程）
     feedbackResult = Signal(bool, str)    # 发送反馈的结果（ok, 给用户看的说明）
     prefillComposer = Signal(str)         # text -> 预填输入框并聚焦（库里"+用 Meshy 生成"）
-    requestOpenHoudini = Signal()         # 断开时请求外部协调器弹启动器/重连 Houdini
+    requestOpenHoudini = Signal()         # 请求外部协调器弹 Houdini 版本选择并启动（或重连）
     requestLaunchAnotherHoudini = Signal()  # 多开：请求外部协调器再启动另一个 Houdini
+    houdiniEnabledChanged = Signal(bool)  # 设置「软件」页开关 Houdini：协调器开始 / 停止探测 Houdini
     houdiniInstancesChanged = Signal()    # 在线 Houdini 实例列表或当前活跃实例变化
     appsChanged = Signal()                # 已连接的软件（Houdini + 插件的 UE…）变化
     _sigInstances = Signal(str)           # worker -> main: 扫描到的实例列表 JSON
@@ -213,6 +214,7 @@ class Controller(
         self._pending_thumbs = []   # 与 _pending_images 一一对应的输入框缩略图 data URI
         self._last_attached_images = []  # 本轮用户附带图片(data URI)，供 meshy 图生图回退
         self._interactive = {}      # cid/qid -> queue.Queue (confirm / ask_question)
+        self._launch_cards = {}     # cid -> 启动软件卡片的标题/说明（工作线程写，主线程建卡片时取走）
         self._confirm_actions = {}  # token -> callable
         self._int_seq = 0
         # Meshy 云资产库（侧滑抽屉）

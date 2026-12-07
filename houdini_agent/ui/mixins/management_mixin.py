@@ -28,8 +28,9 @@ class ControllerManagementMixin:
 
     @Slot(result=str)
     def starterHou(self):
-        """空会话配角：可靠的 Houdini 程序化起手式。"""
-        return json.dumps([self._tpl_loc(r) for r in _TPL_HOU], ensure_ascii=False)
+        """空会话配角：可靠的 Houdini 程序化起手式（Houdini 关掉时没有）。"""
+        from houdini_agent.core.apps import houdini_enabled
+        return json.dumps([self._tpl_loc(r) for r in _TPL_HOU] if houdini_enabled() else [], ensure_ascii=False)
 
     def _tpl_plain(self, body):
         """把 {{名称:默认值}} 渲染成纯文本（取默认值；没默认值就取名称）。"""
@@ -82,35 +83,119 @@ class ControllerManagementMixin:
         except Exception as e:
             return [{"name": "Load failed", "description": str(e), "parameters": {}}]
 
+    # ---- 软件（Houdini + 插件带来的 UE…）：设置「软件」页、首页、首次选择 ----
     @Slot(result="QVariantList")
-    def pluginItems(self):
-        try:
-            from houdini_agent import plugins
-            return plugins.describe(getattr(self, "_lang", "zh"))
-        except Exception as e:
-            return [{"id": "", "name": "Load failed", "description": str(e), "enabled": False, "tools": [], "skills": []}]
+    def appItems(self):
+        """每个软件：说明、开关、状态（connected / running / stopped）、工具与 skill 数、能否从这里打开。
+        running 要查一次进程表（几十到一两百毫秒），只在打开设置页和点刷新时调。"""
+        from houdini_agent import plugins
+        from houdini_agent.core import apps
+        en = getattr(self, "_lang", "zh") == "en"
+        connected = {a.get("id") for a in (self._connected_apps or [])}
+        out = []
+        for a in apps.all_apps():
+            on = apps.is_enabled(a["id"])
+            item = {"id": a["id"], "name": a["name_en"] if en else a["name"],
+                    "description": a["description_en"] if en else a["description"],
+                    "builtin": a["builtin"], "enabled": on, "status": "stopped", "detail": [],
+                    "tools": 0, "skills": 0}
+            try:
+                if a["id"] == apps.HOUDINI:
+                    from launcher.houdini_discovery import is_houdini_running
+                    item["tools"] = len(apps.houdini_tool_names())
+                    from houdini_agent.skills import list_skills
+                    item["skills"] = sum(1 for s in list_skills()
+                                         if s.get("source") == "builtin" and s.get("name") not in apps.GENERIC_SKILLS)
+                    item["detail"] = [str(i.get("label") or "") for i in self._houdini_instances]
+                    running = on and is_houdini_running()
+                else:
+                    item["tools"] = len(plugins.tool_names(a["id"]))
+                    item["skills"] = len(plugins.skill_names(a["id"]))
+                    item["detail"] = plugins.host_status(a["id"]) if on else []
+                    running = on and bool(plugins.host_call(a["id"], "running", default=False))
+            except Exception as e:
+                print("[apps] status of %s failed: %s" % (a["id"], e))
+                running = False
+            if on and a["id"] in connected:
+                item["status"] = "connected"
+            elif running:
+                item["status"] = "running"
+            out.append(item)
+        return out
 
     @Slot(str, bool)
-    def setPluginEnabled(self, pid, on):
-        """启停插件：写入状态、重载 skill，并立即更新当前会话的工具（下一条消息起生效）。"""
+    def setAppEnabled(self, app_id, on):
+        """开关软件：写入状态、重载 skill，并立即重建当前会话的工具和系统提示词（下一条消息起生效）。"""
+        from houdini_agent.core import apps
+        app_id, on = str(app_id), bool(on)
         try:
-            from houdini_agent import plugins
-            from houdini_agent.core.app_tools import tool_search
-            from houdini_agent.skills import reload_skills
-            plugins.set_enabled(str(pid), bool(on))
-            reload_skills()
-            if getattr(self, "_session", None) is not None:
-                tool_search.refresh_plugins(self._session)
-            p = plugins.get(str(pid))
-            name = (p.name_en if getattr(self, "_lang", "zh") == "en" else p.name) if p else str(pid)
-            self.toast.emit("%s %s" % (name, self.tr("已启用") if on else self.tr("已停用")))
+            apps.set_enabled(app_id, on)
+            self._apply_apps_change()
+            name = next((a["name_en"] if getattr(self, "_lang", "zh") == "en" else a["name"]
+                         for a in apps.all_apps() if a["id"] == app_id), app_id)
+            self.toast.emit("%s %s" % (name, self.tr("已开启") if on else self.tr("已关闭")))
         except Exception as e:
-            self.toast.emit(self.tr("插件设置失败") + ": %s" % e)
+            self.toast.emit(self.tr("软件设置失败") + ": %s" % e)
+        if app_id == apps.HOUDINI:
+            self.houdiniEnabledChanged.emit(on)
+
+    @Slot(result=bool)
+    def appsOnboarded(self):
+        from houdini_agent.core import apps
+        return apps.onboarded()
+
+    @Slot("QVariantList")
+    def chooseApps(self, ids):
+        """首次打开时选「主要用哪些软件」：勾上的开启，其余关闭。"""
+        from houdini_agent.core import apps
+        ids = [str(x) for x in (ids or [])]
+        try:
+            was_hou = apps.houdini_enabled()
+            apps.choose(ids)
+            self._apply_apps_change()
+            if apps.houdini_enabled() != was_hou:
+                self.houdiniEnabledChanged.emit(apps.houdini_enabled())
+        except Exception as e:
+            self.toast.emit(self.tr("软件设置失败") + ": %s" % e)
+
+    def _apply_apps_change(self):
+        from houdini_agent.core import apps
+        from houdini_agent.skills import reload_skills
+        reload_skills()
+        if getattr(self, "_session", None) is not None:
+            apps.refresh_session(self._session)    # 其它会话在它们下一轮开始时重建（hosts.turn_start）
         self.managementChanged.emit()
+        self._poll_apps()
         try:
             self._refresh_tokens()
         except Exception:
             pass
+
+    @Slot(str, result="QVariantList")
+    def appOpenTargets(self, app_id):
+        """「打开」菜单里的选项（UE：最近工程 + 只开编辑器）。Houdini 用版本选择框，不走这里。"""
+        from houdini_agent import plugins
+        try:
+            return plugins.host_call(str(app_id), "open_targets", getattr(self, "_lang", "zh"), default=[]) or []
+        except Exception as e:
+            self.toast.emit(self.tr("读取最近工程失败") + ": %s" % e)
+            return []
+
+    @Slot(str, str)
+    def openApp(self, app_id, target):
+        """从设置页 / 首页打开软件。Houdini 弹版本选择（排队到 RPC 返回之后，见 external_app）。"""
+        from houdini_agent import plugins
+        from houdini_agent.core import apps
+        app_id = str(app_id)
+        if app_id == apps.HOUDINI:
+            self.requestOpenHoudini.emit()
+            return
+        try:
+            msg = plugins.host_call(app_id, "open_app", str(target or ""), getattr(self, "_lang", "zh"))
+            if msg:
+                self.toast.emit(str(msg))
+        except Exception as e:
+            self.toast.emit(self.tr("打开失败") + ": %s" % e)
 
     @Slot(result=str)
     def userSkillDir(self):
