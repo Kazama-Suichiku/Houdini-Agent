@@ -6,7 +6,7 @@ Before you generate 3D assets with Meshy, connect your Meshy account. All it tak
 ## Connect your account
 
 1. Press `Ctrl+,` to open Settings and choose **Models & providers**.
-2. Under **Meshy (3D generation)**, click **Sign in / add key**.
+2. Under **3D generation**, click **API Key** on the Meshy row.
 3. In the **Connect Meshy** window, paste your key (it starts with `msy_`) and click **Save**.
 
 No key yet? Click **Get an API key** in the window to get one on the Meshy website.
@@ -21,13 +21,14 @@ The key is stored only on this computer.
 
 ## Check your balance and top up
 
-Once connected, **Settings › Models & providers › Meshy (3D generation)** shows **Connected**, the last characters of the key and your remaining credits, next to these buttons:
+Once connected, the Meshy row under **Settings › Models & providers › 3D generation** shows your remaining credits. Click the row to expand it and see the last characters of the key, next to these buttons:
 
 | Button | What it does |
 |--------|--------------|
 | Top up | Opens Meshy's top-up page |
-| Switch key | Uses a different Meshy key |
 | Sign out | Disconnects this Meshy account |
+
+To use a different key, click **API Key** on the row and paste the new one.
 
 The top of the library also shows **Meshy connected** and your **Balance**. When the balance drops below 20 credits, the **Top up** button is highlighted. In the CLI, type `/meshy`.
 

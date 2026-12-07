@@ -12,7 +12,7 @@ You can delete individual chats or memories, or uninstall Houdini Agent and remo
 ## Sign out of accounts
 
 - **Subscription accounts**: **Settings › Subscriptions › Manage account › Sign out**.
-- **Meshy account**: **Settings › Models & providers › Meshy (3D generation) › Sign out**.
+- **Meshy account**: **Settings › Models & providers › 3D generation**, expand the Meshy row and click **Sign out**.
 
 ## Uninstall the app
 

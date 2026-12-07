@@ -66,17 +66,43 @@ export function ModelsPage() {
         )}
       </Section>
 
-      <Section title={t(lang, "Meshy（3D 生成）", "Meshy (3D generation)")}>
-        <Row label={acct.connected ? t(lang, "已连接", "Connected") : t(lang, "未连接", "Not connected")}
-          desc={acct.connected
-            ? <span className="kit-mono">{acct.key}{acct.balance >= 0 ? ` · ${acct.balance} credits` : ""}</span>
-            : t(lang, "用于 3D 生成与资产库。", "For 3D generation and the asset library.")}>
-          {acct.connected && <Button size="sm" variant="ghost" onClick={() => rpc("openMeshy", "pricing")}>{t(lang, "充值", "Top up")}<ExternalLink size={12} /></Button>}
-          <Button size="sm" variant={acct.connected ? "secondary" : "primary"} onClick={() => rpc("openMeshyLogin")}>
-            {acct.connected ? t(lang, "切换账号", "Switch key") : t(lang, "登录 / 配置 Key", "Sign in / add key")}
-          </Button>
-          {acct.connected && <Button size="sm" variant="ghost" onClick={() => rpc("meshyLogout")}>{t(lang, "退出", "Sign out")}</Button>}
-        </Row>
+      <Section title={t(lang, "3D 生成", "3D generation")}>
+        <div className="kit-list">
+          <div className="st-prov">
+            <div className="kit-item">
+              <button className="st-prov-toggle" onClick={() => setOpen(open === "meshy" ? null : "meshy")} aria-label="expand">
+                {open === "meshy" ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              <div className="kit-item-main" onClick={() => setOpen(open === "meshy" ? null : "meshy")}>
+                <div className="kit-item-title">
+                  <span>Meshy</span>
+                  {!acct.connected && <Badge>{t(lang, "未连接", "Not connected")}</Badge>}
+                </div>
+                <div className="kit-item-meta">
+                  {acct.connected
+                    ? (acct.balance >= 0 ? `${acct.balance} credits` : t(lang, "已连接", "Connected"))
+                    : t(lang, "3D 生成与资产库", "3D generation and the asset library")}
+                </div>
+              </div>
+              <div className="kit-item-actions">
+                <Button size="sm" variant="secondary" onClick={() => rpc("openMeshyLogin")}><KeyRound size={13} />API Key</Button>
+              </div>
+            </div>
+            {open === "meshy" && (
+              <div className="st-prov-models st-prov-more">
+                {acct.connected ? (
+                  <>
+                    <span className="kit-mono st-hint">{acct.key}</span>
+                    <Button size="sm" variant="ghost" onClick={() => rpc("openMeshy", "pricing")}>{t(lang, "充值", "Top up")}<ExternalLink size={12} /></Button>
+                    <Button size="sm" variant="ghost" onClick={() => rpc("meshyLogout")}>{t(lang, "退出", "Sign out")}</Button>
+                  </>
+                ) : (
+                  <span className="st-hint">{t(lang, "点 API Key 填入 Meshy 账号的 Key（msy_ 开头）。", "Click API Key and paste your Meshy key (starts with msy_).")}</span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </Section>
 
       <Section title={t(lang, "内置供应商", "Built-in providers")} actions={(

@@ -43,7 +43,7 @@
 <h2 id="连接账号">连接账号</h2>
 <ol class="hc-steps">
 <li>按 <code>Ctrl+,</code> 打开设置，选「模型与供应商」。</li>
-<li>在「Meshy（3D 生成）」一栏点「登录 / 配置 Key」。</li>
+<li>在「3D 生成」里 Meshy 那一行点「API Key」。</li>
 <li>在「连接 Meshy 账号」窗口粘贴 Key（以 <code>msy_</code> 开头），点「保存」。</li>
 </ol>
 <p>还没有 Key 时，点窗口里的「获取 API Key」，到 Meshy 网站申请。</p>
@@ -55,7 +55,7 @@
 </ul>
 <p>Key 只保存在这台电脑上。</p>
 <h2 id="查看余额和充值">查看余额和充值</h2>
-<p>连上后，设置 › 模型与供应商 › 「Meshy（3D 生成）」显示「已连接」、Key 的末几位和剩余 credits，旁边有：</p>
+<p>连上后，设置 › 模型与供应商 › 「3D 生成」里的 Meshy 行显示剩余 credits。点这一行展开，能看到 Key 的末几位，旁边有：</p>
 <table>
 <thead>
 <tr>
@@ -69,15 +69,12 @@
 <td>打开 Meshy 的充值页面</td>
 </tr>
 <tr>
-<td>切换账号</td>
-<td>换一个 Meshy Key</td>
-</tr>
-<tr>
 <td>退出</td>
 <td>断开这个 Meshy 账号</td>
 </tr>
 </tbody>
 </table>
+<p>要换一个 Key，点这一行上的「API Key」重新填。</p>
 <p>资产库顶部也显示「Meshy 已连接」和「余额」。余额低于 20 credits 时，「充值」按钮会突出显示。命令行版里输入 <code>/meshy</code> 查看。</p>
 <div class="hc-callout is-warning"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>注意</div><p>Meshy 生成不经过执行前确认，会直接消耗 credits。每次生成结束，卡片的摘要里会写明这次用了多少。</p></div>
 <h2 id="选择出概念图用的模型">选择出概念图用的模型</h2>
