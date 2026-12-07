@@ -12,6 +12,7 @@ const SUB_KEYS = ["codex", "claude_sub", "antigravity"];
 interface Builtin { key: string; name: string; active: boolean; models: string[] }
 interface CModel { name: string; context: number | string; vision: boolean }
 interface Custom { id: string; name: string; base_url: string; api_key: string; anthropic: boolean; models: CModel[]; active: boolean; configured: boolean }
+interface MeshyAcct { connected: boolean; key: string; balance: number }
 interface MenuItem { label?: string; val?: string; checked?: boolean; sep?: boolean }
 
 /* ---------------- 模型与供应商 ---------------- */
@@ -27,6 +28,7 @@ export function ModelsPage() {
   const { data: customs, reload: rc } = useRpc<Custom[]>("customProviderItems", [], [], { signals: ["customProvidersChanged"], deps: [provider] });
   const { data: efforts } = useRpc<MenuItem[]>("effortItems", [], [], { deps: [model, effortVal, lang] });
   const { data: provItems } = useRpc<MenuItem[]>("providerItems", [], [], { deps: [provider, lang], signals: ["subscriptionChanged"] });
+  const { data: acct } = useRpc<MeshyAcct>("meshyAccount", [], { connected: false, key: "", balance: -1 }, { signals: ["meshyAccountChanged"] });
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<Custom | null>(null);
   useEffect(() => {
@@ -62,6 +64,19 @@ export function ModelsPage() {
             <Segmented size="sm" value={effortVal || ""} onChange={(k) => rpc("setReasoningEffort", k)} options={effortOpts} />
           </Row>
         )}
+      </Section>
+
+      <Section title={t(lang, "Meshy（3D 生成）", "Meshy (3D generation)")}>
+        <Row label={acct.connected ? t(lang, "已连接", "Connected") : t(lang, "未连接", "Not connected")}
+          desc={acct.connected
+            ? <span className="kit-mono">{acct.key}{acct.balance >= 0 ? ` · ${acct.balance} credits` : ""}</span>
+            : t(lang, "用于 3D 生成与资产库。", "For 3D generation and the asset library.")}>
+          {acct.connected && <Button size="sm" variant="ghost" onClick={() => rpc("openMeshy", "pricing")}>{t(lang, "充值", "Top up")}<ExternalLink size={12} /></Button>}
+          <Button size="sm" variant={acct.connected ? "secondary" : "primary"} onClick={() => rpc("openMeshyLogin")}>
+            {acct.connected ? t(lang, "切换账号", "Switch key") : t(lang, "登录 / 配置 Key", "Sign in / add key")}
+          </Button>
+          {acct.connected && <Button size="sm" variant="ghost" onClick={() => rpc("meshyLogout")}>{t(lang, "退出", "Sign out")}</Button>}
+        </Row>
       </Section>
 
       <Section title={t(lang, "内置供应商", "Built-in providers")} actions={(
@@ -284,7 +299,6 @@ export function SubscriptionPage() {
 /* ---------------- 图片生成 ---------------- */
 
 interface Opt { key: string; label: string }
-interface MeshyAcct { connected: boolean; key: string; balance: number }
 
 export function ImagesPage() {
   const lang = useLang();
@@ -293,7 +307,6 @@ export function ImagesPage() {
   const codexRefreshing = useCtl<boolean>("codexImageRefreshing");
   const { data: meshyOpts } = useRpc<Opt[]>("meshyImageModelOptions", [], [], { deps: [lang] });
   const { data: codexOpts } = useRpc<Opt[]>("codexImageModelOptions", [], [], { deps: [lang, codexOn, codexRefreshing] });
-  const { data: acct } = useRpc<MeshyAcct>("meshyAccount", [], { connected: false, key: "", balance: -1 }, { signals: ["meshyAccountChanged"] });
   const Opts = ({ opts }: { opts: Opt[] }) => (
     <div className="st-opt-grid">
       {opts.map((o) => (
@@ -320,18 +333,6 @@ export function ImagesPage() {
             <Opts opts={codexOpts} />
           </>
         )}
-      </Section>
-      <Section title={t(lang, "Meshy 账号", "Meshy account")}>
-        <Row label={acct.connected ? t(lang, "已连接", "Connected") : t(lang, "未连接", "Not connected")}
-          desc={acct.connected
-            ? <span className="kit-mono">{acct.key}{acct.balance >= 0 ? ` · ${acct.balance} credits` : ""}</span>
-            : t(lang, "用于 3D 生成与资产库。", "For 3D generation and the asset library.")}>
-          {acct.connected && <Button size="sm" variant="ghost" onClick={() => rpc("openMeshy", "pricing")}>{t(lang, "充值", "Top up")}<ExternalLink size={12} /></Button>}
-          <Button size="sm" variant={acct.connected ? "secondary" : "primary"} onClick={() => rpc("openMeshyLogin")}>
-            {acct.connected ? t(lang, "切换账号", "Switch key") : t(lang, "登录 / 配置 Key", "Sign in / add key")}
-          </Button>
-          {acct.connected && <Button size="sm" variant="ghost" onClick={() => rpc("meshyLogout")}>{t(lang, "退出", "Sign out")}</Button>}
-        </Row>
       </Section>
     </>
   );

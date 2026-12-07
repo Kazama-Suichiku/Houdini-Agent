@@ -37,9 +37,9 @@
 
 | 页面 | 管理什么 | 详见 |
 |------|----------|------|
-| **模型与供应商** | API Key、自定义供应商、当前模型和推理强度 | [如何配置模型 API Key](help:api-keys) |
+| **模型与供应商** | API Key、自定义供应商、当前模型和推理强度、Meshy 账号 | [如何配置模型 API Key](help:api-keys) |
 | **订阅** | 订阅账号登录 | [用 ChatGPT、Claude 或 Google 账号登录](help:subscription) |
-| **图片生成** | 默认生图模型、Meshy 账号 | [连接 Meshy 账号与查看 credits](help:meshy-account) |
+| **图片生成** | 默认生图模型 | [连接 Meshy 账号与查看 credits](help:meshy-account) |
 
 ## 会话
 

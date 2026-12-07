@@ -37,9 +37,9 @@ The account menu also has quick **Theme** and **Language** switches, plus **Font
 
 | Page | What it manages | Details |
 |------|-----------------|---------|
-| **Models & providers** | API keys, custom providers, the current model and reasoning effort | [Set up a model API key](help:api-keys) |
+| **Models & providers** | API keys, custom providers, the current model and reasoning effort, Meshy account | [Set up a model API key](help:api-keys) |
 | **Subscriptions** | Subscription sign-in | [Sign in with a ChatGPT, Claude or Google account](help:subscription) |
-| **Image generation** | Default image model, Meshy account | [Connect your Meshy account and check credits](help:meshy-account) |
+| **Image generation** | Default image model | [Connect your Meshy account and check credits](help:meshy-account) |
 
 ## Sessions
 

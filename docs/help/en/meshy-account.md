@@ -5,8 +5,8 @@ Before you generate 3D assets with Meshy, connect your Meshy account. All it tak
 
 ## Connect your account
 
-1. Press `Ctrl+,` to open Settings and choose **Image generation**.
-2. Under **Meshy account**, click **Sign in / add key**.
+1. Press `Ctrl+,` to open Settings and choose **Models & providers**.
+2. Under **Meshy (3D generation)**, click **Sign in / add key**.
 3. In the **Connect Meshy** window, paste your key (it starts with `msy_`) and click **Save**.
 
 No key yet? Click **Get an API key** in the window to get one on the Meshy website.
@@ -21,7 +21,7 @@ The key is stored only on this computer.
 
 ## Check your balance and top up
 
-Once connected, **Settings › Image generation › Meshy account** shows **Connected**, the last characters of the key and your remaining credits, next to these buttons:
+Once connected, **Settings › Models & providers › Meshy (3D generation)** shows **Connected**, the last characters of the key and your remaining credits, next to these buttons:
 
 | Button | What it does |
 |--------|--------------|
