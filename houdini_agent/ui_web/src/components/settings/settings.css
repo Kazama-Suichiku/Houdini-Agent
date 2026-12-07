@@ -188,5 +188,8 @@
 .st-app .kit-item-actions { gap: 10px; }
 
 /* 自动压缩时机 */
-.st-compact { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 220px; }
-.st-compact-range { width: 220px; }
+.st-compact { display: flex; align-items: center; gap: 18px; width: 100%; max-width: 520px; }
+.st-compact-range { flex: 1; min-width: 140px; display: flex; align-items: center; gap: 12px; }
+.st-compact-range.is-off .dlg-range { opacity: .35; cursor: default; }
+.st-compact-val { min-width: 52px; text-align: right; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--text); }
+.st-compact-range.is-off .st-compact-val { color: var(--text-faint); }

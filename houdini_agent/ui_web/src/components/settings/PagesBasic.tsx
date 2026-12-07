@@ -37,9 +37,9 @@ export function GeneralPage() {
             "After each reply, show a likely next message in the input: Tab fills it, Enter sends it. Costs one small extra request.")}>
           <Switch checked={!!suggestOn} onChange={(v) => set("setPromptSuggestionEnabled", v)} label="prompt suggestion" />
         </Row>
-        <Row label={t(lang, "自动压缩上下文", "Auto-compact context")}
-          desc={t(lang, "上下文用到多少时把较早的对话压缩成摘要。自动：快满时才压缩，保留的原文最多；定一个比例压缩得早，长对话更省钱、更快，但较早的细节只剩摘要。",
-            "When the context reaches this point, older messages are compacted into a summary. Auto waits until it is nearly full and keeps the most detail; a lower setting compacts earlier, so long chats cost less and run faster, but older details survive only as a summary.")}>
+        <Row stack label={t(lang, "自动压缩上下文", "Auto-compact context")}
+          desc={t(lang, "上下文用到这个比例时，把较早的对话压缩成摘要。比例越低压缩越早，长对话更省、更快，但较早的细节只剩摘要；自动则快满时才压缩。",
+            "When the context reaches this share, older messages are compacted into a summary. Lower compacts sooner: long chats cost less and run faster, but older details survive only as a summary. Auto waits until it is nearly full.")}>
           <CompactAtControl />
         </Row>
       </Section>
@@ -64,19 +64,17 @@ function CompactAtControl() {
       <Segmented value={at ? "custom" : "auto"}
         onChange={(k) => rpc("setCompactAt", k === "auto" ? 0 : v)}
         options={[{ key: "auto", label: t(lang, "自动", "Auto") }, { key: "custom", label: t(lang, "自定义", "Custom") }]} />
-      {at > 0 && (
-        <div className="dlg-scale st-compact-range">
-          <input type="range" min={20} max={85} step={5} value={v} className="dlg-range"
-            aria-label={t(lang, "压缩时机（上下文百分比）", "Compact at (percent of context)")}
-            style={{ ["--pct" as any]: `${((v - 20) / 65) * 100}%` }}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              setV(n);
-              rpc("setCompactAt", n).catch(() => {});
-            }} />
-          <span className="dlg-scale-val">{v}%</span>
-        </div>
-      )}
+      <div className={"st-compact-range" + (at ? "" : " is-off")}>
+        <input type="range" min={20} max={85} step={5} value={v} className="dlg-range" disabled={!at}
+          aria-label={t(lang, "压缩时机（上下文百分比）", "Compact at (percent of context)")}
+          style={{ ["--pct" as any]: `${((v - 20) / 65) * 100}%` }}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            setV(n);
+            rpc("setCompactAt", n).catch(() => {});
+          }} />
+        <span className="st-compact-val">{at ? `${v}%` : t(lang, "快满时", "Near full")}</span>
+      </div>
     </div>
   );
 }
