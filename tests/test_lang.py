@@ -20,3 +20,16 @@ def test_language_roundtrip(monkeypatch):
     assert store["language"] == "en"
     monkeypatch.setattr(lang, "_current", None)    # 模拟重启
     assert lang.get_language() == "en"
+
+
+def test_language_can_use_a_cli_specific_default(monkeypatch):
+    import houdini_agent.utils.lang as lang
+
+    class EmptySettings:
+        def value(self, key, default=None):
+            return default
+
+    monkeypatch.setattr(lang, "_settings", lambda: EmptySettings())
+    monkeypatch.setattr(lang, "_current", None)
+
+    assert lang.get_language(default="en") == "en"

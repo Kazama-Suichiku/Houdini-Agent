@@ -37,6 +37,51 @@ def test_parser_flags():
     assert a.cmd == "tool"
 
 
+def test_help_text_uses_requested_language():
+    english = cli_app.build_parser(language="en").format_help()
+    chinese = cli_app.build_parser(language="zh").format_help()
+
+    assert "Houdini Agent CLI" in english
+    assert "Send one message" in english
+    assert "List online Houdini instances" in english
+    assert "Houdini Agent 命令行版" not in english
+    assert "非交互" not in english
+    assert "Houdini Agent 命令行版" in chinese
+    assert "非交互" in chinese
+
+
+def test_interactive_help_rows_use_requested_language():
+    english = cli_app.help_rows("en")
+    chinese = cli_app.help_rows("zh")
+
+    def command_names(rows):
+        return {token for heading, description in rows for token in heading.split() if token.startswith("/") and description}
+
+    assert ("Tools and resources", "") in english
+    assert ("/status", "Version, model, connection, and settings") in english
+    assert ("工具与资料", "") in chinese
+    assert ("/status", "版本、模型、连接、设置") in chinese
+    assert command_names(english) == command_names(chinese)
+
+
+def test_cli_help_defaults_to_english_and_uses_saved_language(monkeypatch):
+    from houdini_agent.utils import lang
+
+    settings = {}
+
+    class FakeSettings:
+        def value(self, key, default=None):
+            return settings.get(key, default)
+
+    monkeypatch.setattr(lang, "_settings", lambda: FakeSettings())
+    monkeypatch.setattr(lang, "_current", None)
+    assert "Houdini Agent CLI" in cli_app.build_parser().format_help()
+
+    settings["language"] = "zh"
+    monkeypatch.setattr(lang, "_current", None)
+    assert "Houdini Agent 命令行版" in cli_app.build_parser().format_help()
+
+
 def _render(rows):
     term._COLOR = False
     lines = []
