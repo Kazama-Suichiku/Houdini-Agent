@@ -44,6 +44,8 @@ class ControllerSettingsMixin:
             # persisted toggles / settings (same class of bug as custom)
             self._confirm_mode = self._qbool(s.value("confirm_mode", False), False)
             self._memory_enabled = self._qbool(s.value("memory_enabled", True), True)
+            from houdini_agent.utils.ai_client_context import set_compact_at
+            set_compact_at(s.value("compact_at", 0))
             self._ask_delete_session = self._qbool(s.value("ask_delete_session", True), True)
             self._auto_silent_update = self._qbool(s.value("auto_silent_update", True), True)
             try:
@@ -189,6 +191,17 @@ class ControllerSettingsMixin:
             self._set_pref("memory_enabled", on)
             self.memoryChanged.emit()
             self.toast.emit(self.tr("长期记忆") + (" ON" if on else " OFF"))
+
+    # ---- 自动压缩时机：0 = 自动（快满时），否则上下文用到这个百分比就压缩 ----
+    @Slot(int)
+    def setCompactAt(self, pct):
+        from houdini_agent.utils.ai_client_context import set_compact_at
+        self._set_pref("compact_at", set_compact_at(pct))
+        self.compactAtChanged.emit()
+        try:
+            self._refresh_tokens()      # 上下文用量里的「距离压缩」跟着变
+        except Exception:
+            pass
 
     # ---- 生图默认模型（Meshy / ChatGPT Codex 订阅） ----
     from houdini_agent.meshy.network_ops import MESHY_IMAGE_CHOICES as _MESHY_IMAGE_CHOICES, \

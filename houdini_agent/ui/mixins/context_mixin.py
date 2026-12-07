@@ -7,6 +7,9 @@ import threading
 import time
 from PySide6.QtCore import Slot
 from ..controller_shared import BlockModel, tool_bucket
+from houdini_agent.utils.ai_client_context import AIClientContextMixin as _Ctx
+
+_threshold = _Ctx._compaction_threshold      # 和后端同一个函数（含用户设定的压缩时机），界面上的数和实际触发点一致
 
 
 class ControllerContextMixin:
@@ -261,7 +264,7 @@ class ControllerContextMixin:
             "bd_memory_n": bd.get("n_memory", 0),
             # 距自动压缩：真实触发点(85% 上限) - 分项和（与头部同口径）。
             # 传原始数字，格式化由前端负责。
-            "until_compact": max(0, int(bd.get("compaction_at", int(ctx_limit * 0.85)) - ctx_used)),
+            "until_compact": max(0, int(bd.get("compaction_at", _threshold(ctx_limit))) - ctx_used),
         }
 
     def _accumulate_usage(self, result):
@@ -483,10 +486,10 @@ class ControllerContextMixin:
             "autocompact_buffer": buffer_tok,
             "free": free,
             "limit": limit,
-            # 自动压缩真实触发点（后端 _compaction_threshold，85% 上限）——
+            # 自动压缩真实触发点（后端 _compaction_threshold，含用户设定的时机）——
             # UI footer 用它算"还剩多少触发压缩"，而不是 limit-buffer（那会
             # 把 850k 的阈值误显示成 902.5k）。
-            "compaction_at": self._compaction_threshold_for(limit),
+            "compaction_at": _threshold(limit),
             "n_system_tools": len(sys_tools),
             "n_mcp_tools": len(mcp_tools),
             "n_plugin_tools": len(plugin_tools),
@@ -495,14 +498,6 @@ class ControllerContextMixin:
             "n_skills": n_skills,
             "n_memory": n_mem,
         }
-
-    def _compaction_threshold_for(self, limit):
-        """与后端 ai_client_context._compaction_threshold 同一公式（避免 UI/后端两个数）。"""
-        limit = max(1, int(limit or 128000))
-        ratio_cap = int(limit * 0.85)
-        if limit >= 32000:
-            return min(ratio_cap, max(int(limit * 0.5), limit - 16000))
-        return ratio_cap
 
     def _anchored_ctx(self):
         """有真实用量锚点时：锚点 + 之后新增消息/待发图片的估算；history 被裁剪或清空则返回 None。"""

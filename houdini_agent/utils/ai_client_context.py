@@ -17,6 +17,27 @@ from houdini_agent.utils import agent_events
 from typing import Any, Dict, Optional, Tuple
 
 
+
+# ── 自动压缩时机（设置 → 常规 → 自动压缩上下文）：0 = 自动，否则上下文用到这个百分比就压缩 ──
+COMPACT_AT_RANGE = (20, 85)
+_compact_at_pct = 0
+
+
+def compact_at() -> int:
+    return _compact_at_pct
+
+
+def set_compact_at(pct) -> int:
+    """设定自动压缩时机；超出 COMPACT_AT_RANGE 的值夹到范围内，0 / 空 = 自动。返回生效的值。"""
+    global _compact_at_pct
+    try:
+        pct = int(pct or 0)
+    except (TypeError, ValueError):
+        pct = 0
+    lo, hi = COMPACT_AT_RANGE
+    _compact_at_pct = 0 if pct <= 0 else max(lo, min(hi, pct))
+    return _compact_at_pct
+
 class AIClientContextMixin:
     """Context window management: Claude Agent SDK-style compaction & overflow recovery."""
 
@@ -328,12 +349,13 @@ class AIClientContextMixin:
 
     @staticmethod
     def _compaction_threshold(context_limit: int) -> int:
-        """自动压缩的触发点：上下文上限减去输出预留（最多 85%，大窗口留 16k 给输出）。"""
+        """自动压缩的触发点。默认：上下文上限减去输出预留（最多 85%，大窗口留 16k 给输出）。
+        用户在设置里定了比例（COMPACT_AT_RANGE 内的百分比）时按它算，但不超过默认触发点（再晚就放不下输出了）。"""
         limit = max(1, int(context_limit or 128000))
         ratio_cap = int(limit * 0.85)
-        if limit >= 32000:
-            return min(ratio_cap, max(int(limit * 0.5), limit - 16000))
-        return ratio_cap
+        auto = min(ratio_cap, max(int(limit * 0.5), limit - 16000)) if limit >= 32000 else ratio_cap
+        pct = compact_at()
+        return min(auto, int(limit * pct / 100)) if pct else auto
 
     # ------------------------------------------------------------------
     # 上下文压缩（对齐 Claude Code 的 compact）

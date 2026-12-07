@@ -81,6 +81,7 @@ class Controller(
     sessionsChanged = Signal()
     confirmModeChanged = Signal()
     memoryChanged = Signal()
+    compactAtChanged = Signal()           # 自动压缩时机（百分比，0 = 自动）
     imagesChanged = Signal()
     fontScaleChanged = Signal()
     langChanged = Signal()
@@ -672,6 +673,11 @@ class Controller(
         except Exception:
             return ""
     appVersion = Property(str, _get_app_version, constant=True)
+
+    def _get_compact_at(self):
+        from houdini_agent.utils.ai_client_context import compact_at
+        return compact_at()
+    compactAt = Property(int, _get_compact_at, notify=compactAtChanged)
 
     def _get_memory(self): return self._memory_enabled
     memoryEnabled = Property(bool, _get_memory, notify=memoryChanged)

@@ -186,3 +186,7 @@
 .st-app-status.is-connected { color: var(--ok); }
 .st-app-status.is-running { color: var(--warn); }
 .st-app .kit-item-actions { gap: 10px; }
+
+/* 自动压缩时机 */
+.st-compact { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 220px; }
+.st-compact-range { width: 220px; }

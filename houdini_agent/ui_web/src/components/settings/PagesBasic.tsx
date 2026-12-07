@@ -37,6 +37,11 @@ export function GeneralPage() {
             "After each reply, show a likely next message in the input: Tab fills it, Enter sends it. Costs one small extra request.")}>
           <Switch checked={!!suggestOn} onChange={(v) => set("setPromptSuggestionEnabled", v)} label="prompt suggestion" />
         </Row>
+        <Row label={t(lang, "自动压缩上下文", "Auto-compact context")}
+          desc={t(lang, "上下文用到多少时把较早的对话压缩成摘要。自动：快满时才压缩，保留的原文最多；定一个比例压缩得早，长对话更省钱、更快，但较早的细节只剩摘要。",
+            "When the context reaches this point, older messages are compacted into a summary. Auto waits until it is nearly full and keeps the most detail; a lower setting compacts earlier, so long chats cost less and run faster, but older details survive only as a summary.")}>
+          <CompactAtControl />
+        </Row>
       </Section>
       <TelemetrySection />
       <Section title={t(lang, "对话显示", "Conversation")}>
@@ -46,6 +51,33 @@ export function GeneralPage() {
         </Row>
       </Section>
     </>
+  );
+}
+
+function CompactAtControl() {
+  const lang = useLang();
+  const at = useCtl<number>("compactAt") || 0;
+  const [v, setV] = useState(at || 60);
+  useEffect(() => { if (at) setV(at); }, [at]);
+  return (
+    <div className="st-compact">
+      <Segmented value={at ? "custom" : "auto"}
+        onChange={(k) => rpc("setCompactAt", k === "auto" ? 0 : v)}
+        options={[{ key: "auto", label: t(lang, "自动", "Auto") }, { key: "custom", label: t(lang, "自定义", "Custom") }]} />
+      {at > 0 && (
+        <div className="dlg-scale st-compact-range">
+          <input type="range" min={20} max={85} step={5} value={v} className="dlg-range"
+            aria-label={t(lang, "压缩时机（上下文百分比）", "Compact at (percent of context)")}
+            style={{ ["--pct" as any]: `${((v - 20) / 65) * 100}%` }}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              setV(n);
+              rpc("setCompactAt", n).catch(() => {});
+            }} />
+          <span className="dlg-scale-val">{v}%</span>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -5,6 +5,10 @@ import time
 import re
 from typing import List, Dict, Optional, Any, Callable
 
+from houdini_agent.utils.ai_client_context import AIClientContextMixin as _Ctx
+
+_compaction_threshold = _Ctx._compaction_threshold
+
 
 def _get_default_tools():
     """Lazy import to avoid circular dependency with ai_client.py"""
@@ -597,10 +601,7 @@ class AIClientAgentMixin:
 
             # ★ Claude Agent SDK 风格自动压缩：优先参考跨轮/上轮真实 API usage + 本地估算；
             # 未达阈值前绝不修改任何历史前缀（100% 保护 Prompt Cache），且具备防重复压缩保护
-            _compact_thresh = (
-                self._compaction_threshold(context_limit)
-                if hasattr(self, '_compaction_threshold') else int(context_limit * 0.85)
-            ) if context_limit else 0
+            _compact_thresh = _compaction_threshold(context_limit) if context_limit else 0
             est_tokens = self._estimate_messages_tokens(working_messages, effective_tools)
             cur_tokens = max(_last_actual_tokens, est_tokens)
             if _compact_thresh and cur_tokens >= _compact_thresh and not _compaction_disabled:
@@ -1617,10 +1618,7 @@ class AIClientAgentMixin:
                     working_messages.append(steer_msg)
 
             # ★ Claude Agent SDK 风格自动压缩（JSON 模式同样适用，含防死循环保护）
-            _compact_thresh = (
-                self._compaction_threshold(context_limit)
-                if hasattr(self, '_compaction_threshold') else int(context_limit * 0.85)
-            ) if context_limit else 0
+            _compact_thresh = _compaction_threshold(context_limit) if context_limit else 0
             est_tokens = self._estimate_messages_tokens(working_messages, effective_tools)
             cur_tokens = max(_last_actual_tokens, est_tokens)
             if _compact_thresh and cur_tokens >= _compact_thresh and not _compaction_disabled:

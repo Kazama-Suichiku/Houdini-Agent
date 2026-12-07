@@ -38,7 +38,9 @@ You can also type `/context`.
 
 ## Compact the context
 
-When the context reaches about 85% of the window, the app compacts automatically: earlier conversation is summarized, only the most recent steps are kept word for word, and a task in progress can carry on. You can also compact at any time: click **Compact** or type `/compact`.
+By default the app compacts automatically when the context is nearly full (about 85% of the window): earlier conversation is summarized, only the most recent steps are kept word for word, and a task in progress can carry on. You can also compact at any time: click **Compact** or type `/compact`.
+
+To compact earlier, open **Settings › General › Auto-compact context**, choose **Custom** and set a percentage with the slider (20%–85%); 40% compacts when the context is 40% full. Compacting earlier makes each message in a long chat cheaper and faster, but older details survive only as a summary. With a small window the point is never later than Auto, so there is room left for the reply.
 
 While compacting, a status line appears in the chat:
 

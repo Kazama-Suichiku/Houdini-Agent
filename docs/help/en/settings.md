@@ -17,6 +17,7 @@ The navigation on the left has three groups: the basic pages, **Extensions** (Me
 | **Interface language** | 中文 or English; also sets the language the agent replies in |
 | **Ask before each action** | Asks you before changing the scene, writing files or running code (Meshy generation isn't included); see [Confirm and undo changes](help:confirm-undo) |
 | **Suggest what to type next** | After each reply, shows a likely next message in grey in the composer: `Tab` fills it in, `Enter` sends it. Costs one small extra model request each time |
+| **Auto-compact context** | When older messages are compacted into a summary: **Auto** waits until the context is nearly full; **Custom** sets 20%–85% with a slider; see [Reasoning effort, context and compaction](help:effort-context) |
 | **Auto-scroll to latest** | Follows the reply to the bottom; pauses when you scroll up |
 | **Anonymous usage statistics** (Privacy) | Counts credits used by Meshy jobs, with no conversations, scenes or prompt text; see [Anonymous usage statistics and how to turn them off](help:telemetry) |
 

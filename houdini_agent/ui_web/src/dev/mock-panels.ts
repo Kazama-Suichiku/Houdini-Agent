@@ -139,6 +139,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   setDensityKey: (v) => setProp({ densityKey: v }),
   setFontScale: (v) => setProp({ fontScale: Math.round(Math.max(0.7, Math.min(1.6, Number(v))) * 100) / 100 }),
   setConfirmMode: (v) => setProp({ confirmMode: !!v }),
+  setCompactAt: (v) => setProp({ compactAt: Number(v) || 0 }),
   setMemoryEnabled: (v) => setProp({ memoryEnabled: !!v }),
   setAskDeleteSession: (v) => setProp({ askDeleteSession: !!v }),
   setAutoSilentUpdate: (v) => setProp({ autoSilentUpdate: !!v }),
