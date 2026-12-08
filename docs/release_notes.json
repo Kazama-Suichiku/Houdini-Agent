@@ -2,6 +2,26 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.0.8", "date": "2026-12-08",
+      "badge": "PLAY TEST",
+      "summary": {"zh": "Unreal 里能试玩和排错了：Agent 可以开始、停止 PIE，看玩家视角的画面，读编辑器日志里的错误。截图可以画世界网格、给 actor 标编号。Agent 在 UE 里的改动会进待确认列表，可以逐项或全部撤销。还修了一个会让 UE 崩溃的问题。", "en": "Play-test and debug in Unreal: the agent can start and stop Play In Editor, look through the player's camera, and read errors from the editor log. Captures can show a world grid with numbered actors. The agent's UE changes now go into the pending changes list, where you can undo them one by one or all at once. A bug that could crash UE is fixed."},
+      "added": [
+        {"zh": "Unreal 试玩：Agent 可以开始和停止 PIE（运行或模拟），查看玩家位置和速度，截取玩家视角的画面。", "en": "Unreal play-testing: the agent can start and stop Play In Editor (play or simulate), check the player's position and speed, and capture what the player sees."},
+        {"zh": "读 Unreal 日志：Agent 可以只看上次以来的新日志，按错误 / 警告、分类和关键字过滤，例如蓝图报错、Accessed None、导入和编译警告。", "en": "Read the Unreal log: the agent can read only what's new since last time and filter by errors or warnings, category and keyword, such as Blueprint errors, Accessed None, and import or compile warnings."},
+        {"zh": "带标注的 UE 截图：在地面上画米制网格和 X / Y 轴，给看得见的 actor 标编号，可以直接说「把 3 号挪到 x=5 米处」。编辑器和 PIE 画面都能标。", "en": "Annotated UE captures: a metre grid with X / Y axes on the ground and numbers on the visible actors, so you can say \"move 3 to x = 5 m\". Works in the editor and in Play In Editor."},
+        {"zh": "Agent 在 UE 里新建、修改、删除的 actor，导入的资产，以及材质、蓝图、控件蓝图的修改，都会进入待确认列表，可以逐项或全部撤销（删除的 actor 原样放回）。", "en": "Actors the agent spawns, changes or deletes in UE, assets it imports, and its material, Blueprint and Widget Blueprint edits now go into the pending changes list, where you can undo them one by one or all at once (deleted actors come back as they were)."},
+        {"zh": "Niagara：Agent 能读出特效栈里的警告和错误（例如模块依赖没满足），并执行编辑器提供的一键修复。需要辅助插件 1.10（Agent 打开 UE 时自动带上）。", "en": "Niagara: the agent can read the warnings and errors in an effect's stack (such as unmet module dependencies) and run the editor's one-click fixes. Needs helper plugin 1.10 (loaded automatically when the agent opens UE)."}
+      ],
+      "improved": [
+        {"zh": "Meshy 账号移到 设置 › 模型与服务商，和其它服务商一样显示积分、API Key、充值和退出。", "en": "Your Meshy account moved to Settings › Models & providers, shown like the other providers with credits, API key, Top up and Sign out."},
+        {"zh": "命令行版的帮助信息跟随界面语言。", "en": "The command-line help follows your interface language."}
+      ],
+      "fixed": [
+        {"zh": "Agent 在 UE 里运行的 Python 把引擎函数存进变量后，之后 UE 回收内存或开始 PIE 时可能崩溃。", "en": "UE could crash when it freed memory or started Play In Editor after the agent's Python had stored an engine function in a variable."},
+        {"zh": "请求失败后等待重试的期间，按「停止」要等很久才生效，甚至还会再发一次请求。", "en": "Pressing Stop while a failed request was waiting to retry took a long time to work and could still send another request."}
+      ]
+    },
+    {
       "version": "3.0.7", "date": "2026-12-07",
       "badge": "UMG",
       "summary": {"zh": "Unreal 里能做游戏界面了：新建和编辑控件蓝图（HUD、菜单、血条），摆位置、改样式、给按钮接逻辑，改完渲染截图确认。设置里新增「软件」页，Houdini 和 UE 一样可以开关，启动不再弹窗选 Houdini。自动压缩上下文的时机可以自己定。", "en": "Build game UI in Unreal: create and edit Widget Blueprints (HUDs, menus, health bars), lay them out, style them, hook up buttons, and check a rendered screenshot. A new Apps page in Settings turns Houdini on or off just like UE, and startup no longer asks you to pick a Houdini. You can choose when the context is auto-compacted."},
