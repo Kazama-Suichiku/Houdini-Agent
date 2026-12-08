@@ -9,15 +9,14 @@ def _settings():
     return QSettings("HoudiniAgent", "Settings")
 
 
-def get_language(default: str = "zh") -> str:
+def get_language() -> str:
     global _current
-    fallback = default if default in ("zh", "en") else "zh"
     if _current is None:
         try:
-            saved = str(_settings().value("language", fallback) or fallback)
+            saved = str(_settings().value("language", "zh") or "zh")
         except Exception:
-            saved = fallback
-        _current = saved if saved in ("zh", "en") else fallback
+            saved = "zh"
+        _current = saved if saved in ("zh", "en") else "zh"
     return _current
 
 
