@@ -39,6 +39,7 @@ from .mixins import (
     ControllerTranscriptMixin,
     ControllerUiActionsMixin,
     ControllerUpdaterMixin,
+    ControllerVideoMixin,
     ControllerWorkbenchMixin,
 )
 
@@ -66,6 +67,7 @@ class Controller(
     ControllerTranscriptMixin,
     ControllerUiActionsMixin,
     ControllerUpdaterMixin,
+    ControllerVideoMixin,
     ControllerWorkbenchMixin,
     QObject,
 ):
@@ -135,7 +137,7 @@ class Controller(
         "_sigToolProgress", "_sigDone", "_sigNodeOp", "_sigPlan", "_sigPlanStep",
         "_sigConfirm", "_sigAskQ", "_sigResolveCard", "_sigImage", "_sigTodo", "_sigShell",
         "_sigStatus", "_sigPreview", "_sigPlanStream", "_sigCompaction", "_sigMeshyProgress",
-        "_sigCommunityCard",
+        "_sigCommunityCard", "_sigVideo",
     )
     _sigRouted = Signal()
     _sigMeshyAccount = Signal(str)   # json {connected, balance, error} -> main thread
@@ -340,6 +342,7 @@ class Controller(
         self._sigAskQ.connect(self._ui_askq)
         self._sigResolveCard.connect(self._ui_resolve_card)
         self._sigImage.connect(self._ui_image)
+        self._sigVideo.connect(self._ui_video)
         self._sigTodo.connect(self._ui_todo)
         self._sigMeshyProgress.connect(self._ui_meshy_progress)
         self._sigMeshyAccount.connect(self._ui_meshy_account)

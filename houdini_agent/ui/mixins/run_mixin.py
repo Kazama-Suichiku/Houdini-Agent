@@ -117,6 +117,7 @@ class ControllerRunMixin:
         self._turn_id = uuid.uuid4().hex[:10]   # 检查点按轮次去重
         self._turn_guard = {"nudges": 0, "stop_blocks": 0}
         self._t0 = time.monotonic()
+        self._video_turn_start()
         s = self._token_stats
         self._tokens_at_turn_start = s.get("input", 0) + s.get("output", 0)
         self._set_running(True)
@@ -253,6 +254,8 @@ class ControllerRunMixin:
                 if img:
                     mt = r.get("_image_media_type", "image/jpeg")
                     self._sigImage.emit("data:%s;base64,%s" % (mt, img))
+                # 导出 / 渲染出的视频、帧序列：对话里直接显示预览
+                self._video_scan(n, a, r)
 
         def cb_compaction(meta):
             m = meta or {}

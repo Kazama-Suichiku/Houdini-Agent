@@ -1,14 +1,15 @@
 // 回复内的各类卡片：节点变更、清单、图片、Meshy、确认、提问、压缩状态行、实时代码、提示条、兜底。
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle, ArrowRight, Check, ChevronRight, CircleDashed, CircleDot, CornerUpLeft, Image as ImageIcon,
-  AppWindow, ListChecks, MessageCircleQuestion, ShieldQuestion, Sparkles, Square, X,
+  AppWindow, ExternalLink, Film, FolderOpen, ListChecks, MessageCircleQuestion, RotateCw, ShieldQuestion, Sparkles, Square,
+  StepBack, StepForward, X,
 } from "lucide-react";
 import type { Block } from "../../types";
 import { call, mockMode } from "../../bridge";
 import { t, useLang, useSignal } from "../../hooks";
 import { useCtl } from "../../store";
-import { Button, Spinner, Tooltip, cx, pushToast } from "../ui";
+import { Button, IconButton, Spinner, Tooltip, cx, pushToast } from "../ui";
 import { Markdown } from "../markdown/Markdown";
 import { fileUrl, focusNode, useNodeHip } from "../markdown/links";
 import { openLightbox } from "./Lightbox";
@@ -246,6 +247,123 @@ export const ImageCard = memo(function ImageCard({ block }: { block: Block }) {
       ) : (
         <img src={src} alt="" loading="lazy" decoding="async" onError={() => setErr(true)} data-lightbox="" onClick={() => openLightbox([src])} />
       )}
+    </figure>
+  );
+});
+
+/* ---------------- 视频 / 图片序列 ---------------- */
+
+function fmtDuration(sec: number): string {
+  if (!(sec > 0)) return "";
+  if (sec < 60) return sec.toFixed(sec < 10 ? 1 : 0) + "s";
+  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+  return m + ":" + String(s).padStart(2, "0");
+}
+
+const frameAt = (sec: number, fps: number) => Math.floor(sec * fps + 1e-3);
+
+export const VideoCard = memo(function VideoCard({ block }: { block: Block }) {
+  const L = useLang();
+  const ref = useRef<HTMLVideoElement>(null);
+  const [broken, setBroken] = useState(false);
+  const [frame, setFrame] = useState(0);
+  const [stale, setStale] = useState(false);
+  const state = String(block.state || "preparing");
+  const isSeq = !!block.seq;
+  const fps = Number(block.fps) || 0;
+  const src = String(block.src || "");
+  const name = String(block.name || src.split(/[\\/]/).pop() || "");
+  const play = state === "ready" ? fileUrl(block.play) : "";
+  const total = fps && Number(block.duration) ? Math.max(1, Math.round(Number(block.duration) * fps)) : 0;
+  const w = Number(block.width) || 0, h = Number(block.height) || 0;
+  const meta = [w && h ? `${w}×${h}` : "", fps ? `${+fps.toFixed(3)} fps` : "",
+    isSeq && block.frames ? t(L, `${block.frames} 帧`, `${block.frames} frames`) : "", fmtDuration(Number(block.duration))]
+    .filter(Boolean).join("  ·  ");
+
+  // 生成途中关掉了 App：卡片会一直停在「正在生成」，过一会儿给出重试
+  useEffect(() => {
+    setStale(false);
+    if (state !== "preparing") return;
+    const id = window.setTimeout(() => setStale(true), 30000);
+    return () => window.clearTimeout(id);
+  }, [state, block.vid]);
+  useEffect(() => { setBroken(false); setFrame(0); }, [play]);
+
+  const retry = useCallback(() => {
+    setBroken(false);
+    setStale(false);
+    call("retryVideoPreview", JSON.stringify({ vid: block.vid, src, fps: Number(block.reqFps) || 0 })).catch(() => undefined);
+  }, [block.vid, block.reqFps, src]);
+  const step = useCallback((d: number) => {
+    const v = ref.current;
+    if (!v || !fps) return;
+    v.pause();
+    const last = Math.max(0, (v.duration || 0) - 0.5 / fps);
+    // 落在帧的中间，避免浮点误差停在上一帧
+    v.currentTime = Math.min(last, Math.max(0, (frameAt(v.currentTime, fps) + d + 0.5) / fps));
+  }, [fps]);
+  const onKey = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      step(e.key === "ArrowLeft" ? -1 : 1);
+    }
+  }, [step]);
+  const sync = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
+    if (fps) setFrame(frameAt(e.currentTarget.currentTime, fps));
+  }, [fps]);
+
+  let stage: ReactNode;
+  if (state === "ready" && play && !broken) {
+    stage = (
+      <video ref={ref} src={play} controls loop playsInline preload="metadata" muted={!block.audio}
+        onKeyDown={onKey} onError={() => setBroken(true)} onTimeUpdate={sync} onSeeked={sync} />
+    );
+  } else if (state === "preparing" && !stale) {
+    stage = (
+      <div className="tr-video-state">
+        <Spinner size={16} />
+        <span>{isSeq ? t(L, "正在把图片序列做成预览视频…", "Turning the image sequence into a preview…")
+          : t(L, "正在生成预览…", "Preparing the preview…")}</span>
+      </div>
+    );
+  } else {
+    const msg = broken ? t(L, "预览文件已被清理，重新生成即可。", "The preview file was cleaned up. Generate it again.")
+      : state === "preparing" ? t(L, "预览没有生成完。", "The preview didn't finish.")
+      : String(block.error || t(L, "生成预览失败", "Couldn't prepare the preview"));
+    stage = (
+      <div className="tr-video-state is-error">
+        <AlertCircle size={16} style={{ flex: "none" }} />
+        <span>{msg}</span>
+        <Button size="sm" variant="ghost" onClick={retry}><RotateCw size={13} />{t(L, "重试", "Retry")}</Button>
+      </div>
+    );
+  }
+
+  return (
+    <figure className="tr-video">
+      <div className="tr-video-stage" style={{ aspectRatio: w && h ? `${w} / ${h}` : "16 / 9" }}>{stage}</div>
+      <figcaption className="tr-video-bar">
+        <Film size={14} className="tr-video-icon" />
+        <span className="tr-video-title">
+          <span className="tr-video-name" title={src}>{name}</span>
+          {meta && <span className="tr-video-meta">{meta}</span>}
+        </span>
+        <span className="tr-video-actions">
+          {state === "ready" && !broken && fps > 0 && (
+            <>
+              <IconButton size="sm" icon={<StepBack />} label={t(L, "上一帧", "Previous frame")} shortcut="←" onClick={() => step(-1)} />
+              <span className="tr-video-frame">{total ? `${Math.min(frame + 1, total)} / ${total}` : frame + 1}</span>
+              <IconButton size="sm" icon={<StepForward />} label={t(L, "下一帧", "Next frame")} shortcut="→" onClick={() => step(1)} />
+            </>
+          )}
+          {!isSeq && (
+            <IconButton size="sm" icon={<ExternalLink />} label={t(L, "用系统播放器打开", "Open in the default player")}
+              onClick={() => call("openMediaExternal", src).catch(() => undefined)} />
+          )}
+          <IconButton size="sm" icon={<FolderOpen />} label={t(L, "在文件夹中显示", "Show in folder")}
+            onClick={() => call("revealMedia", isSeq ? String(block.first || src) : src).catch(() => undefined)} />
+        </span>
+      </figcaption>
     </figure>
   );
 });

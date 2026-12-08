@@ -34,6 +34,7 @@ Most data lives in `%LOCALAPPDATA%\HoudiniAgent` (for the CLI on Linux, `~/.loca
 | External MCP and hooks settings | `mcp_servers.json`, `hooks.json` |
 | Logs | `chat.log`, `launcher.log`, `bridge.log`, `agent_events.log` |
 | Freeze reports and thread dumps | `diagnostics\` |
+| Video previews (converted copies) | `video_preview\`; above 2 GB the least recently watched are removed first |
 
 > [!NOTE]
 > `chat.log` is a plain-text record of your messages and the agent's replies.

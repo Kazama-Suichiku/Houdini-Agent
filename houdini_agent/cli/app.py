@@ -350,6 +350,7 @@ class App:
 
         self.model = ChatModel()
         self.ctl = Controller(self.model)
+        self.ctl.VIDEO_PREVIEW = False      # 终端放不了视频：只列出文件
         try:
             self.ctl.restore()
         except Exception:

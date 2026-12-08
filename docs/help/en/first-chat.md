@@ -24,6 +24,7 @@ The mode at the bottom left of the composer starts as Agent, which acts directly
 | Scene change cards | Which nodes were created, deleted or changed, and parameters from old to new values; each item has **Undo** and **Keep** |
 | Node paths | Node paths in replies and cards are clickable and select that node in Houdini |
 | To-dos | Multi-step work shows a **To-dos** list that gets checked off as it goes |
+| Video previews | When the agent exports a video or renders an image sequence in Houdini or Unreal, a player appears in the chat: play it, scrub it, step frames with `←` `→`, open it in your default player or show it in its folder. Formats such as H.264 and ProRes are converted first, which needs FFmpeg on your computer (Houdini includes it) |
 | Open-app card | When a task needs an app that isn't open, the agent asks first, for example **Open Houdini?**; click **Open** or **Don't open** |
 
 When a reply finishes, the buttons under it let you rate it, copy it as Markdown, regenerate it or continue it.

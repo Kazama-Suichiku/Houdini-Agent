@@ -10,7 +10,7 @@ import { CodeBlock } from "../markdown/CodeBlock";
 import { NodeHipContext, copyText, fileUrl } from "../markdown/links";
 import { ProcessSection } from "./Process";
 import {
-  AskCard, CompactionRow, ConceptCard, ConfirmCard, FallbackBlock, ImageCard, MeshyCard,
+  AskCard, CompactionRow, ConceptCard, ConfirmCard, FallbackBlock, ImageCard, VideoCard, MeshyCard,
   NodeOpCard, NodeOpGroupCard, ProseBlock, TodoCard,
 } from "./cards";
 import { PlanCard, PlanStreamCard } from "./Plan";
@@ -158,6 +158,7 @@ function renderBlock(b: Block): ReactNode {
     case "nodeop": return <NodeOpCard block={b} />;
     case "nodeop_group": return <NodeOpGroupCard block={b} />;
     case "image": return <ImageCard block={b} />;
+    case "video": return <VideoCard block={b} />;
     case "concept": return <ConceptCard block={b} />;
     case "meshy": return <MeshyCard block={b} />;
     case "confirm": return <ConfirmCard block={b} />;

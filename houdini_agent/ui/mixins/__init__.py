@@ -21,4 +21,5 @@ from .suggest_mixin import ControllerSuggestMixin
 from .transcript_mixin import ControllerTranscriptMixin
 from .ui_actions_mixin import ControllerUiActionsMixin
 from .updater_mixin import ControllerUpdaterMixin
+from .video_mixin import ControllerVideoMixin
 from .workbench_mixin import ControllerWorkbenchMixin

@@ -188,6 +188,9 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   saveImageAs: () => (toast("已保存到 C:/Users/demo/Pictures/image.png"), "C:/Users/demo/Pictures/image.png"),
   openImageExternal: () => toast("openImageExternal"),
   revealImage: () => toast("revealImage"),
+  retryVideoPreview: () => toast("retryVideoPreview"),
+  openMediaExternal: () => toast("openMediaExternal"),
+  revealMedia: () => toast("revealMedia"),
 
   /* ---- providers ---- */
   effortItems: () => ["low", "medium", "high"].map((v) => ({ label: { low: "低", medium: "中（默认）", high: "高" }[v], val: v, checked: useApp.getState().ctl.reasoningEffort === v })),

@@ -202,6 +202,10 @@ class Renderer:
         if k == "image":
             self.w("  " + c("▣ 图片  ", "violet") + c(file_path_of(b.get("src")), "gray"))
             return True
+        if k == "video":
+            what = "图片序列" if b.get("seq") else "视频"
+            self.w("  " + c("▶ %s  " % what, "violet") + c(str(b.get("src") or ""), "gray"))
+            return True
         if k == "concept":
             for im in b.get("images") or []:
                 self.w("  " + c("▣ ", "violet") + c(file_path_of(im.get("src") if isinstance(im, dict) else im), "gray"))

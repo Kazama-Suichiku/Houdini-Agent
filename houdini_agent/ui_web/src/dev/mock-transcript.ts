@@ -1,5 +1,6 @@
 // 对话区开发用合成数据：覆盖全部块类型（npm run dev 后访问 /?mock=transcript）。内容均为虚构。
 import type { Row } from "../types";
+import previewClip from "./demo-assets/preview_clip.webm?url";
 
 const now = Math.floor(Date.now() / 1000);
 
@@ -57,6 +58,11 @@ export const mockRows: Row[] = [
       { kind: "code", lang: "vex", code: "// 按坡度给松树密度\nfloat slope = volumesample(1, \"slope\", @P);\nf@density = fit(slope, 0, 35, 1, 0);\nif (@density < 0.05) removepoint(0, @ptnum);" },
       { kind: "code", lang: "python", code: "import hou\nfor n in hou.node('/obj/terrain').children():\n    print(n.path(), n.type().name())" },
       { kind: "image", src: svg(30, "viewport") },
+      { kind: "video", vid: "v1", src: "D:/proj/render/flip/terrain_turntable.mp4", name: "terrain_turntable.mp4", seq: false, state: "ready",
+        play: new URL(previewClip, location.href).href, width: 640, height: 360, fps: 24, duration: 1, audio: false },
+      { kind: "video", vid: "v2", src: "D:/proj/render/karma/shot010.####.exr", name: "shot010.####.exr", seq: true, frames: 96, state: "preparing" },
+      { kind: "video", vid: "v3", src: "D:/proj/Saved/MovieRenders/Seq_Intro.mov", name: "Seq_Intro.mov", seq: false, state: "error",
+        error: "这个视频要先转码才能在对话里播放，但没找到 FFmpeg。装 FFmpeg（加进 PATH）或装 Houdini（自带 hffmpeg）后点「重试」；也可以用系统播放器打开。" },
     ],
   },
   { index: 2, type: "user", payload: { text: "松树太密了，减一半。另外把雪线加上", ts: now - 1800 }, blocks: [] },

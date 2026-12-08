@@ -33,7 +33,7 @@ RUN_ATTRS = (
     "_todo_block", "_meshy_ops", "_meshy_turn_cache", "_streaming", "_streamed_rows",
     "_planstream_block", "_think_text", "_prose_text", "_answer_dirty", "_in_think", "_cbuf",
     "_turn_bridge_target", "_turn_id", "_turn_guard", "_t0", "_tokens_at_turn_start",
-    "_run_model_info", "_panels_turn", "_last_attached_images",
+    "_run_model_info", "_panels_turn", "_video_turn", "_last_attached_images",
     # 运行中的消息
     "_steer_queue", "_queued_prompts",
     # 计划模式

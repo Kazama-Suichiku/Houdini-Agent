@@ -271,6 +271,29 @@
   display: inline-flex; align-items: center; gap: 8px; padding: 14px 16px; border-radius: var(--r-lg);
   border: 1px dashed var(--border-strong); color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono);
 }
+/* ---------------- 视频 / 图片序列 ---------------- */
+.tr-video {
+  margin: 0; max-width: 720px; border-radius: var(--r-lg); border: 1px solid var(--border);
+  background: var(--surface-2); overflow: hidden;
+}
+.tr-video-stage { position: relative; width: 100%; max-height: 480px; background: #0d0d0c; display: flex; }
+.tr-video-stage video { display: block; width: 100%; height: 100%; max-height: 480px; object-fit: contain; background: #0d0d0c; outline: none; }
+.tr-video-state {
+  margin: auto; display: flex; align-items: center; gap: 10px; padding: 18px 20px; max-width: 520px;
+  color: rgba(242, 241, 238, 0.72); font-size: var(--fs-sm); line-height: 1.5;
+}
+.tr-video-state.is-error { color: #f2c3b8; }
+.tr-video-state.is-error .ui-btn { color: #f2f1ee; flex: none; }
+.tr-video-bar {
+  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 3px 4px 3px 12px;
+  border-top: 1px solid var(--border); font-size: var(--fs-xs);
+}
+.tr-video-icon { flex: none; color: var(--text-faint); }
+.tr-video-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 3px 0; }
+.tr-video-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); color: var(--text-2); }
+.tr-video-meta { overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tr-video-actions { margin-left: auto; display: flex; align-items: center; gap: 1px; flex: none; }
+.tr-video-frame { min-width: 52px; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .tr-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
 .tr-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-md); border: 1px solid var(--border); cursor: zoom-in; background: var(--surface-2); }
 .tr-concept-prompt { color: var(--text-2); line-height: 1.55; }

@@ -34,6 +34,7 @@ Houdini Agent 的对话、记忆和设置都保存在你的电脑上；只有完
 | 外部 MCP 和 hooks 配置 | `mcp_servers.json`、`hooks.json` |
 | 日志 | `chat.log`、`launcher.log`、`bridge.log`、`agent_events.log` |
 | 卡顿记录与线程现场 | `diagnostics\` |
+| 视频预览（转码后的副本） | `video_preview\`；超过 2 GB 时先删最久没看的 |
 
 > [!NOTE]
 > `chat.log` 以纯文本记录你发送的消息和 Agent 的回复。
