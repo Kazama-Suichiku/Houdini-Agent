@@ -208,7 +208,7 @@ namespace
 
 FString UHoudiniAgentLandscapeLibrary::GetVersion()
 {
-	return TEXT("1.9");
+	return TEXT("1.10");
 }
 
 FString UHoudiniAgentLandscapeLibrary::GetLastError()

@@ -8,7 +8,24 @@ The agent's changes in Unreal work differently from its changes in Houdini: they
 > [!IMPORTANT]
 > The agent's changes in UE aren't on UE's undo stack, so `Ctrl+Z` won't revert them. Save important levels and assets, or back them up with version control, before you start.
 
-These kinds of changes do have checkpoints that the agent can roll back to:
+### Undo from the pending changes
+
+These changes show up on the change cards in the conversation and in the pending changes list, just like Houdini changes. **Undo** them one by one, or use **Undo all**:
+
+| Change | After undo |
+|--------|------------|
+| Spawned actors (including actors the agent spawned with Python) | Removed from the level |
+| Modified actors (location, rotation, scale, name, folder, hidden, properties) | Back to their earlier values |
+| Deleted actors | Back in place with the same properties |
+| Imported assets | The assets this import created are deleted; assets it overwrote can't be restored |
+| Edited materials, Blueprints and Widget Blueprints | Back to how they were before this turn |
+
+> [!NOTE]
+> Undoing actors spawned with Python, and undoing deletes, needs the Houdini Agent helper plugin that installs with the plugin. Other changes made by Python code (such as asset properties) can't be recorded automatically. After UE restarts, earlier deletes can no longer be undone.
+
+### Roll back with checkpoints
+
+These kinds of changes also have checkpoints that the agent can roll back to:
 
 | What | When the checkpoint is saved | How to roll back |
 |------|------------------------------|------------------|

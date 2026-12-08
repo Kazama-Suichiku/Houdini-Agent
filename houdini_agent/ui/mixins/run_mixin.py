@@ -246,8 +246,9 @@ class ControllerRunMixin:
                     "output": str(r.get("result", "")), "error": str(r.get("error", "")),
                     "success": ok,
                 }, default=str))
+            if isinstance(r, dict) and (ok or r.get("_ue_changes")):    # 出错的 ue_execute_python 也可能已经建了 actor
+                self._emit_node_ops(n, r, a)
             if ok and isinstance(r, dict):
-                self._emit_node_ops(n, r)
                 img = r.get("_viewport_image")
                 if img:
                     mt = r.get("_image_media_type", "image/jpeg")

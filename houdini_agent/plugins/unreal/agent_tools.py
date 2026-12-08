@@ -26,14 +26,15 @@ _ROT = {"type": "array", "items": {"type": "number"}, "description": "[pitch, ya
 # Houdini Agent 辅助插件（C++，launch 时自动带上）补的、UE Python 做不到的操作，及各自的 skill
 _HELPER_FEATURES = ("unreal.HoudiniAgentLandscapeLibrary 新建地形、绘制层、导入高度 / 权重文件、地形样条（道路、小径）"
                     "（ue-landscape）；unreal.HoudiniAgentEditorLibrary 把 actor 做成 Level Instance / Packed Level Actor"
-                    "（ue-world）、读帧时间 / GPU / draw call 统计并关掉后台降频（ue-lighting-render）、给 PCG 图加用户参数（ue-pcg）；"
+                    "（ue-world）、读帧时间 / GPU / draw call 统计并关掉后台降频（ue-lighting-render）、给 PCG 图加用户参数（ue-pcg）、"
+                    "删除 actor 前存档（改动列表里的删除才能撤销）；"
                     "unreal.HoudiniAgentBlueprintLibrary 往蓝图图表里加事件 / 函数调用 / 变量节点、连线、设引脚默认值、"
                     "改节点属性、编译并拿到错误信息（ue-blueprint）；"
                     "unreal.HoudiniAgentWidgetLibrary 改 UMG 控件蓝图的控件树（增删移改名、属性和槽位、绑事件）并渲染截图"
                     "（ue_widget_* 工具用的就是它，ue-umg）；"
                     "unreal.HoudiniAgentAnimGraphLibrary 在动画蓝图里建状态机、状态、带条件的转换和动画节点（ue-animation）；"
                     "unreal.HoudiniAgentNiagaraLibrary 列出 / 增删 / 改 Niagara 系统的用户参数，给组件设枚举 / 对象类型的覆盖值，"
-                    "增删发射器和模块、设模块输入、改渲染器、编译（ue-niagara）；"
+                    "增删发射器和模块、设模块输入、改渲染器、编译，读出 Niagara 编辑器栈里的问题（错误 / 警告）并应用它给的修复（ue-niagara）；"
                     "unreal.HoudiniAgentMaterialLibrary 读出材质 / 材质函数的完整节点图（全部节点、连线、属性）、"
                     "改任意节点属性、把一组节点收成材质函数、整图快照与回滚、拿着色器编译错误（ue_material_* 工具用的就是它，ue-materials）；"
                     "unreal.HoudiniAgentCodeLibrary 查原生类所在模块与 include 路径、Live Coding（ue_cpp_* 工具用的就是它，ue-cpp）。")
@@ -47,6 +48,7 @@ _BP_GRAPH = {"type": "string", "description": "图路径：EventGraph（默认�
 _VIEWS = ("lit", "unlit", "basecolor", "normal", "roughness", "metallic", "specular", "ao", "depth", "shadingmodel")
 _CAM_PROPS = {
     "width": {"type": "integer"}, "height": {"type": "integer"},
+    "pie": {"type": "boolean", "description": "截 PIE 里玩家相机看到的游戏画面（PIE 运行时；ue_play 开始）"},
     "camera": {"type": "string", "description": "相机 actor 的 label / 名字"},
     "frame": {"type": "array", "items": {"type": "string"}, "description": "要框住的 actor（label / 名字 / 路径）"},
     "pitch": {"type": "number", "description": "frame 时的俯仰角（度，负数为俯视）"},
@@ -128,7 +130,8 @@ TOOLS = [
          "properties": {"type": "object"}, "component_properties": {"type": "object",
                                                                        "description": "{组件名: {属性: 值}}"}},
         ["actors"]),
-    _fn("ue_delete_actors", "删除 actor（不进 UE 撤销栈，删前确认）。", {"actors": _ACTORS}, ["actors"]),
+    _fn("ue_delete_actors", "删除 actor。删除前把 actor 存了一份，用户可以在改动列表里撤销（需要辅助插件；不进 UE 自己的撤销栈）。",
+        {"actors": _ACTORS}, ["actors"]),
     _fn("ue_select_actors", "在编辑器里选中 actor，focus=true（默认）时视口对准它们。",
         {"actors": _ACTORS, "focus": {"type": "boolean"}}, ["actors"]),
     _fn("ue_list_assets", "列出内容浏览器里的资产（路径与类），可按类名 / 名字过滤。",
@@ -152,13 +155,36 @@ TOOLS = [
     _fn("ue_run_console_command", "执行 UE 控制台命令（如 stat fps、r.ScreenPercentage 50）。会弄崩或卡死编辑器的调试命令"
         "（FreezeRendering、debug crash / assert / hang、gpucrash 等）和退出编辑器的命令会被拒绝。",
         {"command": {"type": "string"}}, ["command"]),
+    _fn("ue_read_log", "读 UE 工程的输出日志（和编辑器 Output Log 同一份，Saved/Logs/<工程>.log）。默认 mode=new：只给上次读之后的新内容"
+        "（这次会话第一次读给从编辑器启动开始的全部），所以做一步操作后读一次就能看到它打了什么日志。"
+        "level=error / warning 只看错误 / 警告及以上；categories 按日志类别过滤（如 LogBlueprint、LogNiagara、LogPython、"
+        "LogScript、LogPlayLevel）；pattern / exclude 用正则筛选。结果另给这段时间的错误数、警告数。"
+        "直接读文件：UE 卡住、崩溃或已关闭时也能读（给 project 路径）。排查错误、PIE 玩法、编译、导入问题时用。",
+        {"mode": {"type": "string", "enum": ["new", "all"]},
+         "level": {"type": "string", "enum": ["all", "error", "warning", "display", "log", "verbose"]},
+         "categories": {"type": "array", "items": {"type": "string"}},
+         "pattern": {"type": "string", "description": "正则，匹配「类别: 内容」"},
+         "exclude": {"type": "string", "description": "正则，排除匹配的条目"},
+         "limit": {"type": "integer", "description": "最多返回多少条（取最后的），默认 200，最多 1000"},
+         "project": {"type": "string", "description": "没有连着的 UE 时给 .uproject 路径"}}),
+    _fn("ue_play", "在编辑器里运行游戏（PIE）。action=start 开始（mode=play 以玩家身份玩，默认；simulate 只跑模拟、不附身玩家），"
+        "stop 结束，status 看是否在运行、游戏时间、玩家 pawn 的位置 / 朝向 / 速度。"
+        "检查玩法（角色、输入、AI、物理、蓝图逻辑）：start → ue_capture_viewport(pie=true) 看画面 → ue_read_log 看日志和报错"
+        "（LogBlueprint 运行时错误、LogScript 访问空引用）→ stop。PIE 里的改动结束后都会丢掉；PIE 运行时不要改关卡。",
+        {"action": {"type": "string", "enum": ["start", "stop", "status"]},
+         "mode": {"type": "string", "enum": ["play", "simulate"]}}, ["action"]),
     _fn("ue_capture_viewport", "截取 UE 画面并作为图片返回，用来检查结果。默认截当前关卡视口；"
         "camera=相机 actor（CameraActor / CineCameraActor 的 label）时截它的视角；"
         "frame=[actor…] 时从能框住这些 actor 的位置拍（pitch / yaw 指定角度，默认沿用当前视口的方向；margin 留边，默认 1.3）。"
         "排查渲染问题（颜色 / 亮度 / 质感不对、黑块、闪烁、看不见）：view 看单个 GBuffer 图层，hide 关掉某类渲染功能做排除，"
         "only / hidden_actors 只渲染或不渲染指定 actor，配合 ue_probe_pixel 读数值、反查材质——先 run_skill('ue-render-debug')。"
+        "annotate=true：图上画世界网格（画在画面中心看到的地面高度上，标出坐标，单位米）并给看得见的 actor 标黄色编号，"
+        "result.annotations 给出编号 → actor 的 label / 类 / 位置 / 像素位置——要在画面里认出、指认或摆放东西时用。"
+        "result.camera 是这张图的相机；某个像素是什么、在世界哪里用 ue_probe_pixel（同样的相机参数）。"
+        "pie=true 截 PIE 运行时玩家看到的画面（检查玩法时用）。"
         "都用临时的场景捕获离屏渲染：不改动用户的编辑器视口，UE 窗口在后台也能截。",
-        dict(_CAM_PROPS, **_RENDER_PROPS, **{"view": _VIEW_PROP})),
+        dict(_CAM_PROPS, **_RENDER_PROPS, **{"view": _VIEW_PROP,
+                                             "annotate": {"type": "boolean", "description": "画世界网格并给 actor 标编号"}})),
     _fn("ue_probe_pixel", "读画面上一个像素：各 GBuffer 图层的数值（lit 显示色、unlit、basecolor、normal、roughness、metallic、"
         "specular、ao、depth 厘米、shadingmodel），并从相机穿过这个像素打射线，返回命中的 actor、组件、静态网格、材质槽、"
         "材质实例链与各级参数值、基础材质的混合模式 / 着色模型 / 用到的贴图。用来回答“这块为什么是这个颜色 / 这么亮 / 这么糙”。"
@@ -313,7 +339,7 @@ from houdini_agent.plugins.unreal import cpp_tools as _cpp_tools   # noqa: E402
 
 TOOLS += _cpp_tools.TOOLS
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
-READONLY = {"ue_status", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
+READONLY = {"ue_status", "ue_read_log", "ue_play", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
             "ue_list_assets", "ue_get_asset", "ue_capture_viewport", "ue_probe_pixel",
             "ue_material_graph", "ue_material_node_types", "ue_blueprint_graph", "ue_blueprint_node_types", "ue_widget_tree"} | _cpp_tools.READONLY
 CONFIRM = _UE_NAMES - READONLY
@@ -662,6 +688,8 @@ def handle(ctx, name: str, kw: dict):
             return {"success": False, "error": "处理插件失败：%s" % e}
     if name in _cpp_tools.NAMES:
         return _cpp_tools.handle(ctx, name, kw)
+    if name == "ue_read_log":
+        return _read_log(kw or {})
     from houdini_agent.plugins.unreal import client
     if name == "ue_run_console_command":
         bad = blocked_console_command(str((kw or {}).get("command") or ""))
@@ -676,9 +704,13 @@ def handle(ctx, name: str, kw: dict):
     if name in ("ue_material_edit", "ue_blueprint_edit", "ue_widget_edit"):
         kw = dict(kw or {}, _turn=str(getattr(ctx, "_turn_id", "") or ""))   # 每轮第一次改才留检查点
     act = next((b for b in client.discover() if b.get("active")), None)
+    if act and act.get("project"):
+        _LAST["project"] = str(act["project"])
     t_call = time.time()
     try:
         res = client.call(name[3:], kw or {})
+        if name == "ue_play":
+            res = _await_play(client, res)
         # 图层视图的后处理材质第一次用要编译着色器：编译在 UE 游戏线程空闲时推进，所以在这边等一下再调
         deadline = time.time() + 60
         while isinstance(res, dict) and res.get("compiling") and time.time() < deadline:
@@ -696,6 +728,56 @@ def handle(ctx, name: str, kw: dict):
         crashed = _editor_crashed(act, t_call)
         return crashed or {"success": False, "error": "UE 连接出错：%s" % e}
     return res
+
+
+_LAST = {"project": ""}      # 最近连着的 UE 的工程：编辑器崩溃 / 关掉后 ue_read_log 还能读它的日志
+
+
+def _read_log(kw) -> Dict[str, Any]:
+    from houdini_agent.plugins.unreal import client, ue_log
+    project = str(kw.get("project") or "").strip()
+    if not project:
+        act = next((b for b in client.discover() if b.get("active")), None)
+        project = str((act or {}).get("project") or _LAST["project"] or "")
+    if not project:
+        return {"success": False, "error": "不知道读哪个工程的日志：没有连着的 UE，请给 project=.uproject 路径"}
+    _LAST["project"] = project
+    try:        # UE 写日志有缓冲：连着时先让它写进文件（忙或已关闭就直接读）
+        if client.active_port():
+            client.call("flush_log", {}, timeout=5)
+    except Exception:
+        pass
+    try:
+        return ue_log.read(project, kw.get("mode") or "new", kw.get("level") or "all", kw.get("categories"),
+                           str(kw.get("pattern") or ""), str(kw.get("exclude") or ""), kw.get("limit") or 200)
+    except OSError as e:
+        return {"success": False, "error": "读日志失败：%s" % e}
+
+
+def _await_play(client, res):
+    """PIE 的开始 / 结束在编辑器下一帧才生效：等状态变了再返回（最多 30 秒），返回时带上当前状态。"""
+    if not (isinstance(res, dict) and res.get("success")):
+        return res
+    req = (res.get("result") or {}).get("requested")
+    if not req:
+        return res
+    want = req == "start"
+    deadline = time.time() + 30
+    st = None
+    while time.time() < deadline:
+        time.sleep(0.5)
+        try:
+            st = client.call("play", {"action": "status"})
+        except client.BridgeBusyError:
+            continue
+        if isinstance(st, dict) and st.get("success") and bool((st.get("result") or {}).get("playing")) == want:
+            out = dict(st["result"])
+            out["note"] = ("PIE 已开始：ue_capture_viewport(pie=true) 看画面，ue_read_log 看日志，结束用 ue_play(action='stop')"
+                           if want else "PIE 已结束")
+            return {"success": True, "result": out}
+    return {"success": False, "error": "请求了%s PIE，但 30 秒内状态没有变化（编辑器可能有弹窗、正在编译，或关卡不能运行）；"
+                                       "ue_read_log(level='warning') 看原因" % ("开始" if want else "结束"),
+            "last_status": (st or {}).get("result")}
 
 
 def _editor_crashed(act, since) -> Optional[Dict[str, Any]]:

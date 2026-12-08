@@ -25,6 +25,8 @@
     "ue_open_level",
     "ue_save",
     "ue_capture_viewport",
+    "ue_read_log",
+    "ue_play",
     "ue_execute_python",
     "ue_api_search",
     "ue_api_describe"

@@ -133,7 +133,7 @@ def test_tool_registration_split():
     from houdini_agent.core import app_tools
     names = {t["function"]["name"] for t in app_tools.all_schemas(include_deferred=True)}
     ue = {n for n in names if n.startswith("ue_")}
-    assert len(ue) == 38 and ue <= app_tools.deferred_names()
+    assert len(ue) == 40 and ue <= app_tools.deferred_names()
     assert "ue_list_actors" in app_tools.readonly_names() and "ue_delete_actors" not in app_tools.readonly_names()
     assert {"ue_delete_actors", "ue_execute_python", "ue_setup"} <= app_tools.confirm_names()
     # UE 侧工具名与 App 侧 ue_* 一一对应
@@ -146,9 +146,11 @@ def test_tool_registration_split():
         ue_side |= {k.value for k in tools_dict.value.keys if k is not None}
     # App 侧自己处理的：状态 / 启动 / 插件开关 / C++（UE 侧只给它们提供 project_info、code_* 这些内部调用）
     app_only = {"ue_status", "ue_setup", "ue_list_plugins", "ue_set_plugins", "ue_cpp_info", "ue_cpp_new_class",
-                "ue_cpp_build", "ue_cpp_restore"}
+                "ue_cpp_build", "ue_cpp_restore", "ue_read_log"}
     internal = {"ue_project_info", "ue_code_class_info", "ue_code_live_status", "ue_code_live_compile",
-                "ue_trim_memory"}   # 内存保护用，不给模型
+                "ue_trim_memory",   # 内存保护用，不给模型
+                "ue_undo_change",   # 改动列表的撤销，不给模型
+                "ue_flush_log"}     # 读日志前把缓冲写进文件
     assert {"ue_" + n for n in ue_side} - internal == ue - app_only
 
 

@@ -113,7 +113,9 @@ function OpLine({ op, state, onResolve }: { op: Block; state: Resolved; onResolv
       </div>
       {paths.length > 0 && (
         <div className="tr-op-paths">
-          {paths.map((p, i) => (
+          {paths.map((p, i) => op.app === "unreal" ? (
+            <span key={i} className="tr-path">{p}</span>
+          ) : (
             <Tooltip key={i} label={t(L, "在 Houdini 中定位", "Show in Houdini")}>
               <button className="tr-path" onClick={() => focusNode(p, hip)}>{p}</button>
             </Tooltip>

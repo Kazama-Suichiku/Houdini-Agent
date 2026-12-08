@@ -25,7 +25,10 @@
 #endif
 #include "ViewModels/NiagaraEmitterHandleViewModel.h"
 #include "ViewModels/NiagaraSystemViewModel.h"
+#include "Misc/SecureHash.h"
 #include "ViewModels/Stack/NiagaraParameterHandle.h"
+#include "ViewModels/Stack/NiagaraStackEntry.h"
+#include "ViewModels/Stack/NiagaraStackErrorItem.h"
 #include "ViewModels/Stack/NiagaraStackFunctionInput.h"
 #include "ViewModels/Stack/NiagaraStackGraphUtilities.h"
 #include "ViewModels/Stack/NiagaraStackModuleItem.h"
@@ -428,14 +431,24 @@ FString UHoudiniAgentNiagaraLibrary::GetComponentParameter(UNiagaraComponent* Co
 
 namespace
 {
-	TSharedRef<FNiagaraSystemViewModel> MakeViewModel(UNiagaraSystem& System)
+	/**
+	 * bDataOnly: the light view model used for edits. The stack only computes its issues (module dependencies, validation
+	 * rules...) in a full view model, as the Niagara editor builds one; that one also sets up a preview component and a
+	 * sequencer, so it is only used to read and fix issues.
+	 */
+	TSharedRef<FNiagaraSystemViewModel> MakeViewModel(UNiagaraSystem& System, bool bDataOnly = true)
 	{
 		TSharedRef<FNiagaraSystemViewModel> ViewModel = MakeShared<FNiagaraSystemViewModel>();
 		FNiagaraSystemViewModelOptions Options;
 		Options.bCanModifyEmittersFromTimeline = false;
 		Options.bCanSimulate = false;
 		Options.bCanAutoCompile = false;
-		Options.bIsForDataProcessingOnly = true;
+		Options.bIsForDataProcessingOnly = bDataOnly;
+#if ENGINE_MAJOR_VERSION > 5 || ENGINE_MINOR_VERSION >= 7
+		// A full view model would switch the system to compile-for-edit and recompile it on teardown, when its own
+		// weak handle is already gone (ensure in FNiagaraSystemScriptViewModel::OnSystemVMCompiled); issues don't need it.
+		Options.bCompileForEdit = false;
+#endif
 		// Without a message key the stack subscribes to the message manager with an empty key and asserts (5.7).
 		const FGuid AssetGuid = System.GetAssetGuid();
 		Options.MessageLogGuid = AssetGuid.IsValid() ? AssetGuid : FGuid::NewGuid();
@@ -1179,6 +1192,202 @@ bool UHoudiniAgentNiagaraLibrary::CompileSystem(UNiagaraSystem* System)
 	if (Errors.Num() > 0)
 	{
 		GLastError = FString::Join(Errors, TEXT("\n"));
+		return false;
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stack issues: read from the same headless stack view models, refreshed (plus one validation-rule pass) first.
+
+namespace
+{
+	using FStackIssue = UNiagaraStackEntry::FStackIssue;
+	using FStackIssueFix = UNiagaraStackEntry::FStackIssueFix;
+
+	struct FIssueRecord
+	{
+		FString Id;
+		FString Line;
+		TArray<FStackIssueFix> Fixes;
+	};
+
+	FString OneLine(const FText& Text)
+	{
+		FString S = Text.ToString();
+		S.ReplaceInline(TEXT("\r\n"), TEXT(" "));
+		S.ReplaceInline(TEXT("\n"), TEXT(" "));
+		S.ReplaceInline(TEXT("\r"), TEXT(" "));
+		S.ReplaceInline(TEXT(" | "), TEXT(" / "));
+		return S.TrimStartAndEnd();
+	}
+
+	const TCHAR* SeverityName(EStackIssueSeverity Severity)
+	{
+		switch (Severity)
+		{
+		case EStackIssueSeverity::Error: return TEXT("Error");
+		case EStackIssueSeverity::Warning: return TEXT("Warning");
+		case EStackIssueSeverity::Info: return TEXT("Info");
+		default: return TEXT("None");
+		}
+	}
+
+	void CollectIssues(UNiagaraStackEntry* Entry, const FString& Owner, const FString& Path, TArray<FIssueRecord>& Out, TSet<FString>& Ids)
+	{
+		// Error items are the rows the stack UI makes for its parent's issues; their parent already reports them.
+		if (!Entry || Entry->IsFinalized() || Entry->IsA<UNiagaraStackErrorItem>())
+		{
+			return;
+		}
+		FString Where = Path;
+		const FString Name = OneLine(Entry->GetDisplayName());
+		if (!Name.IsEmpty())
+		{
+			Where = Where.IsEmpty() ? Name : Where + TEXT(" / ") + Name;
+		}
+		for (const FStackIssue& Issue : Entry->GetIssues())
+		{
+			// Hash the UTF-8 bytes: HashAnsiString would fold non-ASCII emitter / module names together.
+			const FTCHARToUTF8 Utf8(*(Where + TEXT("|") + Issue.GetUniqueIdentifier()));
+			uint8 Digest[16];
+			FMD5 Md5;
+			Md5.Update(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+			Md5.Final(Digest);
+			const FString BaseId = Owner + TEXT(":") + BytesToHex(Digest, 5).ToLower();
+			FString Id = BaseId;
+			for (int32 Dup = 2; Ids.Contains(Id); ++Dup)      // same issue twice on one entry: keep stack order
+			{
+				Id = FString::Printf(TEXT("%s#%d"), *BaseId, Dup);
+			}
+			Ids.Add(Id);
+
+			const FString Short = OneLine(Issue.GetShortDescription());
+			const FString Long = OneLine(Issue.GetLongDescription());
+			const FString Description = Long.IsEmpty() || Long == Short ? Short : Short + TEXT(": ") + Long;
+			TArray<FString> FixTexts;
+			for (int32 i = 0; i < Issue.GetFixes().Num(); ++i)
+			{
+				const FStackIssueFix& Fix = Issue.GetFixes()[i];
+				FixTexts.Add(FString::Printf(TEXT("%d: %s%s"), i, *OneLine(Fix.GetDescription()),
+					Fix.GetStyle() == UNiagaraStackEntry::EStackIssueFixStyle::Link ? TEXT(" [link]") : TEXT("")));
+			}
+			FIssueRecord& Record = Out.AddDefaulted_GetRef();
+			Record.Id = Id;
+			Record.Fixes = Issue.GetFixes();
+			Record.Line = FString::Printf(TEXT("%s | %s | %s%s%s | %s | fixes: %s"), *Id, SeverityName(Issue.GetSeverity()), *Owner,
+				Where.IsEmpty() ? TEXT("") : TEXT(" / "), *Where, *Description, FixTexts.Num() ? *FString::Join(FixTexts, TEXT("; ")) : TEXT("none"));
+		}
+		TArray<UNiagaraStackEntry*> Children;
+		Entry->GetUnfilteredChildren(Children);
+		for (UNiagaraStackEntry* Child : Children)
+		{
+			CollectIssues(Child, Owner, Where, Out, Ids);
+		}
+	}
+
+	/** Refresh every stack, run the validation rules once (they cover the whole system), collect the issues. */
+	TArray<FIssueRecord> StackIssues(FNiagaraSystemViewModel& ViewModel)
+	{
+		TArray<TPair<FString, UNiagaraStackViewModel*>> Stacks;
+		Stacks.Add({TEXT("System"), ViewModel.GetSystemStackViewModel()});
+		for (const TSharedRef<FNiagaraEmitterHandleViewModel>& Handle : ViewModel.GetEmitterHandleViewModels())
+		{
+			Stacks.Add({Handle->GetName().ToString(), Handle->GetEmitterStackViewModel()});
+		}
+		for (const TPair<FString, UNiagaraStackViewModel*>& Stack : Stacks)
+		{
+			if (UNiagaraStackEntry* Root = Stack.Value ? Stack.Value->GetRootEntry() : nullptr)
+			{
+				Root->RefreshChildren();
+			}
+		}
+		if (UNiagaraStackViewModel* SystemStack = ViewModel.GetSystemStackViewModel())
+		{
+			SystemStack->RequestValidationUpdate();
+			SystemStack->Tick();
+		}
+		TArray<FIssueRecord> Out;
+		TSet<FString> Ids;
+		for (const TPair<FString, UNiagaraStackViewModel*>& Stack : Stacks)
+		{
+			if (UNiagaraStackEntry* Root = Stack.Value ? Stack.Value->GetRootEntry() : nullptr)
+			{
+				CollectIssues(Root, Stack.Key, FString(), Out, Ids);
+			}
+		}
+		return Out;
+	}
+}
+
+TArray<FString> UHoudiniAgentNiagaraLibrary::GetStackIssues(UNiagaraSystem* System)
+{
+	GLastError.Reset();
+	TArray<FString> Out;
+	if (!System)
+	{
+		GLastError = TEXT("no Niagara system given");
+		return Out;
+	}
+	TSharedRef<FNiagaraSystemViewModel> ViewModel = MakeViewModel(*System, /*bDataOnly=*/false);
+	for (const FIssueRecord& Record : StackIssues(*ViewModel))
+	{
+		Out.Add(Record.Line);
+	}
+	return Out;
+}
+
+bool UHoudiniAgentNiagaraLibrary::ApplyStackIssueFix(UNiagaraSystem* System, const FString& IssueId, int32 FixIndex)
+{
+	GLastError.Reset();
+	if (!System)
+	{
+		GLastError = TEXT("no Niagara system given");
+		return false;
+	}
+	FString FixText;
+	{
+		// The fix delegates are bound to the stack entries, so they run while the view model is alive; the records go
+		// first, then the view model, before the compile.
+		TSharedRef<FNiagaraSystemViewModel> ViewModel = MakeViewModel(*System, /*bDataOnly=*/false);
+		const TArray<FIssueRecord> Records = StackIssues(*ViewModel);
+		const FString Wanted = IssueId.TrimStartAndEnd();
+		const FIssueRecord* Record = Records.FindByPredicate([&Wanted](const FIssueRecord& R) { return R.Id.Equals(Wanted, ESearchCase::IgnoreCase); });
+		if (!Record)
+		{
+			TArray<FString> Ids;
+			for (const FIssueRecord& R : Records)
+			{
+				Ids.Add(R.Id);
+			}
+			GLastError = FString::Printf(TEXT("no stack issue %s (issues: %s)"), *IssueId, Ids.Num() ? *FString::Join(Ids, TEXT(", ")) : TEXT("none"));
+			return false;
+		}
+		if (!Record->Fixes.IsValidIndex(FixIndex))
+		{
+			GLastError = FString::Printf(TEXT("issue %s has no fix %d (it has %d)"), *Record->Id, FixIndex, Record->Fixes.Num());
+			return false;
+		}
+		const FStackIssueFix& Fix = Record->Fixes[FixIndex];
+		FixText = OneLine(Fix.GetDescription());
+		if (Fix.GetStyle() == UNiagaraStackEntry::EStackIssueFixStyle::Link)
+		{
+			GLastError = FString::Printf(TEXT("fix %d of %s (%s) only navigates the editor UI; nothing to apply"), FixIndex, *Record->Id, *FixText);
+			return false;
+		}
+		if (!Fix.GetFixDelegate().IsBound())
+		{
+			GLastError = FString::Printf(TEXT("fix %d of %s (%s) has no action"), FixIndex, *Record->Id, *FixText);
+			return false;
+		}
+		FScopedTransaction Transaction(LOCTEXT("ApplyFix", "Houdini Agent: Apply Niagara Stack Fix"));
+		System->Modify();
+		Fix.GetFixDelegate().Execute();
+	}
+	System->MarkPackageDirty();
+	if (!CompileSystem(System))
+	{
+		GLastError = FString::Printf(TEXT("fix '%s' was applied, but the system fails to compile:\n%s"), *FixText, *GLastError);
 		return false;
 	}
 	return true;

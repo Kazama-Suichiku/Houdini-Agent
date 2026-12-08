@@ -594,8 +594,34 @@ class ControllerBridgeMixin:
                 self._turn_bridge_target = self._probe_current_bridge_target()
         return res
 
-    def _emit_node_ops(self, name, r):
+    # UE 改动的说明文字（中 / 英）
+    _UE_OP_TEXT = {
+        "spawned": ("新建了 {n} 个 actor", "Spawned {n} actor(s)", "+{n}"),
+        "modified": ("修改了 {n} 个 actor", "Modified {n} actor(s)", "~"),
+        "deleted": ("删除了 {n} 个 actor", "Deleted {n} actor(s)", "-{n}"),
+        "imported": ("导入了 {n} 个资产", "Imported {n} asset(s)", "+{n}"),
+        "asset": ("改了{kind}", "Edited {kind_en}", "~"),
+    }
+    _UE_ASSET_KIND = {"material": ("材质", "material"), "blueprint": ("蓝图", "Blueprint"), "widget": ("控件蓝图", "Widget Blueprint")}
+
+    def _ue_ops(self, name, r, args):
+        """UE 工具的改动 → 待确认的改动（可逐条或全部撤销）。"""
+        ops = [{"app": "unreal", "op": "ue_" + str(ch.get("op")), "change": ch, "paths": list(ch.get("labels") or [])}
+               for ch in (r.get("_ue_changes") or []) if isinstance(ch, dict) and ch.get("op")]
+        if name in ("ue_material_edit", "ue_blueprint_edit", "ue_widget_edit") and r.get("success"):
+            res = r.get("result") if isinstance(r.get("result"), dict) else {}
+            cid = res.get("checkpoint")
+            asset = str((args or {}).get("asset") or "")
+            if cid and asset:   # 每轮第一次改这个资产时才有检查点：撤销就是回到这轮改之前
+                kind = name[3:].split("_")[0]
+                ops.append({"app": "unreal", "op": "ue_asset", "paths": [asset],
+                            "change": {"op": "asset", "kind": kind, "asset": asset, "checkpoint": cid}})
+        return ops
+
+    def _emit_node_ops(self, name, r, args=None):
         ops = []
+        if str(name).startswith("ue_"):
+            ops = self._ue_ops(name, r, args)
         nc = r.get("_node_changes")
         if isinstance(nc, dict):
             cre = [x.get("path") for x in nc.get("created", []) if x.get("path")]
@@ -627,7 +653,15 @@ class ControllerBridgeMixin:
             return
         op = ctx.get("op")
         paths = ctx.get("paths", []) or []
-        if op == "create":
+        if ctx.get("app") == "unreal":
+            from ...utils.lang import get_language
+            ch = ctx.get("change") or {}
+            zh, en, badge = self._UE_OP_TEXT.get(str(ch.get("op")), ("改动", "Change", "~"))
+            kind = self._UE_ASSET_KIND.get(str(ch.get("kind")), ("资产", "asset"))
+            fmt = dict(n=len(paths), kind=kind[0], kind_en=kind[1])
+            block = {"kind": "nodeop", "opId": oid, "app": "unreal", "badge": badge.format(**fmt),
+                     "text": (en if get_language() == "en" else zh).format(**fmt), "paths": " · ".join(paths)}
+        elif op == "create":
             block = {"kind": "nodeop", "opId": oid, "badge": "+%d" % len(paths),
                      "text": "nodes created", "paths": " · ".join(paths)}
         elif op == "delete":
@@ -727,6 +761,8 @@ class ControllerBridgeMixin:
     def _do_undo(self, ctx):
         if not ctx:
             return False
+        if ctx.get("app") == "unreal":
+            return self._undo_ue(ctx)
         bridge = getattr(getattr(self._session, "bridge", None), "undo_node_op", None)
         if bridge is not None:
             try:
@@ -742,6 +778,23 @@ class ControllerBridgeMixin:
                 self.toast.emit("撤销失败：%s" % e)
                 return False
         self.toast.emit("撤销失败：Houdini 未连接")
+        return False
+
+    def _undo_ue(self, ctx):
+        from ...plugins.unreal import client as ue_client
+        try:
+            res = ue_client.call("undo_change", ctx.get("change") or {})
+        except LookupError:
+            self.toast.emit("撤销失败：UE 编辑器没有连接")
+            return False
+        except Exception as e:
+            self.toast.emit("撤销失败：%s" % e)
+            return False
+        if isinstance(res, dict) and res.get("success"):
+            return True
+        err = res.get("error") if isinstance(res, dict) else res
+        self._log_external("UE undo failed: %s ctx=%s" % (err, ctx.get("change")))
+        self.toast.emit("撤销失败：%s" % err)
         return False
 
     @Slot(str, result=bool)

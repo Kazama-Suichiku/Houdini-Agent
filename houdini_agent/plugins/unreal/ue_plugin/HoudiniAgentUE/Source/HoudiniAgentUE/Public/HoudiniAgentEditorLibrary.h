@@ -96,4 +96,34 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
 	static bool AddPCGGraphParameter(UObject* Graph, FName Name, const FString& Type, const FString& DefaultValue);
+
+	/**
+	 * Serialize level actors (with their components and property values) to the same text the editor puts on the
+	 * clipboard for Copy, without touching the clipboard. Used to bring deleted actors back. Empty on failure.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static FString ExportActorsText(const TArray<AActor*>& Actors);
+
+	/**
+	 * Recreate actors from ExportActorsText output in the editor world, at their original transforms (like Paste,
+	 * without the clipboard and without an offset). Returns the new actors; the previous selection is kept.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static TArray<AActor*> ImportActorsText(const FString& Text);
+
+	/** Start recording actors spawned in the editor world (SpawnActor only: loading a map or streaming in actors does not count). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static void BeginTrackingSpawnedActors();
+
+	/** Stop recording; the editor-world actors spawned since BeginTrackingSpawnedActors that still exist. */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static TArray<AActor*> EndTrackingSpawnedActors();
+
+	/** The editor world, also while Play-In-Editor runs (UnrealEditorSubsystem.get_editor_world logs an error then and returns null). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static UWorld* GetEditorWorld();
+
+	/** Spawn an actor of Class into World (e.g. the PIE world, which the editor actor subsystem does not spawn into). */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Editor")
+	static AActor* SpawnActorInWorld(UWorld* World, TSubclassOf<AActor> Class, FVector Location, FRotator Rotation);
 };

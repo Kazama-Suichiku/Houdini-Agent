@@ -15,8 +15,8 @@ metadata:
   points into an effect, place ambient sounds. Load `ue-editor-core` first (actors, undo, asset tools).
 - Plain Python can **not author** Niagara content (emitters, modules, the stack). The Houdini Agent helper plugin
   (`unreal.HoudiniAgentNiagaraLibrary`) can: build a system from emitter templates, add / remove / disable modules, set
-  module inputs, edit renderers and compile (recipe 9b); and list / edit a system's user parameters and typed (enum /
-  object) overrides on placed components (recipe 3b).
+  module inputs, edit renderers and compile (recipe 9b); list the stack's issues and apply their fixes (recipe 9c); and
+  list / edit a system's user parameters and typed (enum / object) overrides on placed components (recipe 3b).
 - Engine content: `/Niagara/DefaultAssets/Templates/Systems/*` (`SimpleExplosion`, `FountainLightweight`, `RadialBurst`,
   `DirectionalBurst`, ...), `/Niagara/VectorFields/VectorFieldVisualizationSystem` (bool/float/vector/quat user params).
   Plugin **ClonerEffector** (Cloners and Effectors) adds `/ClonerEffector/Systems/NS_Cloner*` with many user params incl.
@@ -38,6 +38,7 @@ metadata:
 | Array params | `unreal.NiagaraDataInterfaceArrayFunctionLibrary.set_niagara_array_<float/vector/position/color/quat/int32/bool/...>(comp, name, list)` and `get_niagara_array_*` |
 | User parameters on the asset / typed overrides (helper) | `HoudiniAgentNiagaraLibrary.get_user_parameters / set_user_parameter_default / add_user_parameter / remove_user_parameter / set_component_parameter / get_component_parameter` |
 | Author emitters / modules / renderers (helper) | `HoudiniAgentNiagaraLibrary.get_emitters / add_emitter / remove_emitter / set_emitter_enabled / rename_emitter / get_modules / add_module / remove_module / set_module_enabled / get_module_inputs / set_module_input / get_renderers / add_renderer / remove_renderer / set_renderer_property / get_renderer_property / compile_system` |
+| Stack issues (warnings / errors) and their one-click fixes (helper) | `HoudiniAgentNiagaraLibrary.get_stack_issues / apply_stack_issue_fix` (recipe 9c) |
 | Spawn helpers | `NiagaraFunctionLibrary.spawn_system_at_location(world, system, loc, ...)`, `spawn_system_attached(system, comp, socket, ...)` (components NOT saved with the level) |
 | Particle readback | `NiagaraSimCacheFunctionLibrary.create_niagara_sim_cache(world)` + `capture_niagara_sim_cache_immediate(...)` → `NiagaraSimCache.read_position_attribute(...)` |
 | Audio | `AssetImportTask` (.wav → `SoundWave`), `SoundAttenuationFactory`, `AmbientSound.audio_component.set_sound`, `MetaSoundSourceFactory` |
@@ -730,6 +731,43 @@ if getattr(unreal, 'HoudiniAgentNiagaraLibrary', None):
     if rendering_available():
         a, c = niagara_spawn('/Game/SkillTest/ue-niagara/NS_Authored', unreal.Vector(0, 3000, 100), 'SKT_Authored')
         assert c.get_asset() == s
+-->
+
+### 9c. Stack issues and their fixes (helper)
+`get_stack_issues` returns what the system editor's stack flags (module dependency not met, missing renderer
+attributes, disabled modules something needs, validation rules ...), one line per issue:
+`<id> | Error|Warning|Info | <where> | <description> | fixes: 0: <fix>; 1: ...`. `<id>` is `<System or emitter>:<hash>`,
+stable while the system is unchanged. `apply_stack_issue_fix(system, id, fix_index)` runs the same one-click fix the
+stack offers, then compiles (waits); fixes marked `[link]` only navigate the editor and are refused. Fixing can
+change other issues: list again after each fix. Save the asset afterwards.
+
+```python
+def niagara_issues(system):
+    """[(id, severity, where, description, [fix texts])]."""
+    out = []
+    for line in niagara_helper().get_stack_issues(system):
+        iid, sev, where, desc, fixes = line.split(' | ', 4)
+        fixes = fixes[len('fixes: '):]
+        out.append((iid, sev, where, desc, [] if fixes == 'none' else [f.split(': ', 1)[1] for f in _ng_re.split(r'; (?=\d+: )', fixes)]))
+    return out
+
+
+def niagara_fix(system, issue_id, fix_index=0):
+    niagara_check(niagara_helper().apply_stack_issue_fix(system, issue_id, fix_index), 'fix ' + issue_id)
+```
+<!-- ue-check:
+if getattr(unreal, 'HoudiniAgentNiagaraLibrary', None):
+    s = niagara_new_system('/Game/SkillTest/ue-niagara/NS_Issues', [('/Niagara/DefaultAssets/Templates/Emitters/Fountain', 'Sparks')])
+    a = niagara_issues(s)
+    print('issues', a)
+    assert [i[0] for i in a] == [i[0] for i in niagara_issues(s)], 'ids not stable'
+    assert not niagara_helper().apply_stack_issue_fix(s, 'Sparks:nosuch', 0)
+    print('unknown ->', unreal.HoudiniAgentLandscapeLibrary.get_last_error())
+    fixable = [i for i in a if any(not f.endswith('[link]') for f in i[4])]
+    if fixable:
+        iid = fixable[0][0]
+        niagara_fix(s, iid, next(n for n, f in enumerate(fixable[0][4]) if not f.endswith('[link]')))
+        print('after fix', niagara_issues(s))
 -->
 
 ### 10. Audio: import a wav, place an ambient sound

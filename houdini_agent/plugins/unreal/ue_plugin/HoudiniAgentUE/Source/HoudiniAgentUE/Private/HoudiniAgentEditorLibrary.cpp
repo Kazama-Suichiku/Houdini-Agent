@@ -2,6 +2,9 @@
 
 #include "DynamicRHI.h"
 #include "Editor.h"
+#include "Editor/UnrealEdEngine.h"
+#include "Engine/Selection.h"
+#include "UnrealEdGlobals.h"
 #include "Editor/EditorPerformanceSettings.h"
 #include "Misc/App.h"
 #include "EditorLevelUtils.h"
@@ -324,4 +327,120 @@ bool UHoudiniAgentEditorLibrary::AddPCGGraphParameter(UObject* Graph, FName Name
 	Graph->PostEditChangeProperty(Event);
 	Graph->MarkPackageDirty();
 	return bOk;
+}
+
+FString UHoudiniAgentEditorLibrary::ExportActorsText(const TArray<AActor*>& Actors)
+{
+	HoudiniAgent::GLastError.Reset();
+	TArray<AActor*> Valid;
+	for (AActor* Actor : Actors)
+	{
+		if (IsValid(Actor))
+		{
+			Valid.Add(Actor);
+		}
+	}
+	if (!GUnrealEd || Valid.Num() == 0)
+	{
+		HoudiniAgent::GLastError = Valid.Num() ? TEXT("not running in the editor") : TEXT("no actors given");
+		return FString();
+	}
+	FString Text;
+	GUnrealEd->CopyActors(Valid, Valid[0]->GetWorld(), &Text);
+	if (Text.IsEmpty())
+	{
+		HoudiniAgent::GLastError = TEXT("the editor exported nothing for these actors");
+	}
+	return Text;
+}
+
+TArray<AActor*> UHoudiniAgentEditorLibrary::ImportActorsText(const FString& Text)
+{
+	HoudiniAgent::GLastError.Reset();
+	TArray<AActor*> Pasted;
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!GUnrealEd || !World || Text.IsEmpty())
+	{
+		HoudiniAgent::GLastError = Text.IsEmpty() ? TEXT("no actor text given") : TEXT("no editor world");
+		return Pasted;
+	}
+	// Paste selects what it creates; put the user's selection back afterwards.
+	TArray<AActor*> Selected;
+	GEditor->GetSelectedActors()->GetSelectedObjects<AActor>(Selected);
+	GUnrealEd->PasteActors(Pasted, World, FVector::ZeroVector, /*bDuplicate=*/false, /*bWarnIfHidden=*/false, &Text);
+	GEditor->SelectNone(/*bNoteSelectionChange=*/false, /*bDeselectBSPSurfs=*/true);
+	for (AActor* Actor : Selected)
+	{
+		if (IsValid(Actor))
+		{
+			GEditor->SelectActor(Actor, /*bInSelected=*/true, /*bNotify=*/false);
+		}
+	}
+	GEditor->NoteSelectionChange();
+	if (Pasted.Num() == 0)
+	{
+		HoudiniAgent::GLastError = TEXT("the editor created no actors from this text");
+	}
+	return Pasted;
+}
+
+namespace
+{
+	FDelegateHandle GSpawnWatch;
+	TArray<TWeakObjectPtr<AActor>> GSpawned;
+}
+
+void UHoudiniAgentEditorLibrary::BeginTrackingSpawnedActors()
+{
+	if (GEngine && !GSpawnWatch.IsValid())
+	{
+		GSpawned.Reset();
+		GSpawnWatch = GEngine->OnLevelActorAdded().AddLambda([](AActor* Actor) { GSpawned.Add(Actor); });
+	}
+}
+
+TArray<AActor*> UHoudiniAgentEditorLibrary::EndTrackingSpawnedActors()
+{
+	TArray<AActor*> Out;
+	if (GEngine && GSpawnWatch.IsValid())
+	{
+		GEngine->OnLevelActorAdded().Remove(GSpawnWatch);
+	}
+	GSpawnWatch.Reset();
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	for (const TWeakObjectPtr<AActor>& Weak : GSpawned)
+	{
+		AActor* Actor = Weak.Get();
+		// Transient actors are engine bookkeeping (debug drawers, managers), not something the script made.
+		if (IsValid(Actor) && World && Actor->GetWorld() == World && !Actor->HasAnyFlags(RF_Transient))
+		{
+			Out.AddUnique(Actor);
+		}
+	}
+	GSpawned.Reset();
+	return Out;
+}
+
+UWorld* UHoudiniAgentEditorLibrary::GetEditorWorld()
+{
+	return GEditor ? GEditor->GetEditorWorldContext(false).World() : nullptr;
+}
+
+AActor* UHoudiniAgentEditorLibrary::SpawnActorInWorld(UWorld* World, TSubclassOf<AActor> Class, FVector Location, FRotator Rotation)
+{
+	HoudiniAgent::GLastError.Reset();
+	if (!World || !*Class)
+	{
+		HoudiniAgent::GLastError = World ? TEXT("no actor class given") : TEXT("no world given");
+		return nullptr;
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.ObjectFlags |= RF_Transient;
+	AActor* Actor = World->SpawnActor<AActor>(Class, Location, Rotation, Params);
+	if (!Actor)
+	{
+		HoudiniAgent::GLastError = TEXT("the world refused to spawn the actor");
+	}
+	return Actor;
 }

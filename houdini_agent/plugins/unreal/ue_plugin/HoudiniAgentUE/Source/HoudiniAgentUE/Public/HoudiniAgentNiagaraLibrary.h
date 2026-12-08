@@ -145,4 +145,22 @@ public:
 	/** Compile the system and wait. False if a script failed; get_last_error() then lists the compile errors. */
 	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
 	static bool CompileSystem(UNiagaraSystem* System);
+
+	// ---- Stack issues (the warnings / errors and their one-click fixes the system editor's stack shows) ----
+
+	/**
+	 * Every issue of the system stack and all emitter stacks (modules, inputs, renderers, emitter / system properties,
+	 * validation rules), one line each: "<id> | Error|Warning|Info | <where> | <description> | fixes: 0: <fix>; 1: ...".
+	 * <id> = "<System or emitter name>:<hash>", stable while the system is unchanged. Fixes marked "[link]" only
+	 * navigate the editor UI and cannot be applied here. Empty = no issues (check get_last_error() for failures).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static TArray<FString> GetStackIssues(UNiagaraSystem* System);
+
+	/**
+	 * Run fix FixIndex of the issue IssueId (from GetStackIssues), then compile the system and wait. False if the
+	 * issue / fix is unknown, the fix is a [link], or the system fails to compile afterwards (the fix was applied).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Houdini Agent|Niagara")
+	static bool ApplyStackIssueFix(UNiagaraSystem* System, const FString& IssueId, int32 FixIndex);
 };

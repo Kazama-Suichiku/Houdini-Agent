@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 import time
+import types
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
 
@@ -44,6 +45,9 @@ def _level_sub():
 
 
 def _world():
+    lib = getattr(unreal, "HoudiniAgentEditorLibrary", None)
+    if lib is not None and hasattr(lib, "get_editor_world"):     # PIE 时也能拿到，不往日志里写错误
+        return lib.get_editor_world()
     return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 
 
@@ -366,6 +370,154 @@ def get_actor(args, stop):
     return _ok(d)
 
 
+# ── 改动审阅：工具把改了什么、怎么撤回记在结果的 _ue_changes 里（不发给模型），App 把它们列进「待确认的改动」，
+#    用户逐条或全部撤销时调 undo_change。不用 UE 的撤销事务（见文件开头）：撤销要的只是改动前的值 / 被删 actor 的文本。 ──
+
+_STASH = {}             # 被删 actor 的导出文本（可能很大，留在 UE 里，只把编号交给 App）
+_STASH_SEQ = [0]
+
+
+def _editor_lib():
+    lib = getattr(unreal, "HoudiniAgentEditorLibrary", None)
+    return lib if lib is not None and hasattr(lib, "export_actors_text") else None
+
+
+def _actor_paths(actors):
+    return [a.get_path_name() for a in actors]
+
+
+def _actors_by_path(paths):
+    want = set(paths)
+    return [a for a in _all_actors() if a.get_path_name() in want]
+
+
+def _snapshot_actor(a, args):
+    """modify_actors 要改的那些字段改之前的值。"""
+    before = {}
+    try:
+        before["location"] = _js(a.get_actor_location())
+        before["rotation"] = _js(a.get_actor_rotation())
+        before["scale"] = _js(a.get_actor_scale3d())
+    except Exception:
+        pass
+    if args.get("label"):
+        before["label"] = a.get_actor_label()
+    if args.get("folder") is not None:
+        f = str(a.get_folder_path() or "")
+        before["folder"] = "" if f == "None" else f
+    if args.get("hidden") is not None:
+        before["hidden"] = bool(a.is_temporarily_hidden_in_editor())
+    props = {}
+    for k in (args.get("properties") or {}):
+        v = _get_prop(a, k)
+        if not (isinstance(v, str) and v.startswith("<读取失败")):     # 没有这个属性：改也会失败，不用记
+            props[k] = v
+    if props:
+        before["properties"] = props
+    comps = {}
+    for comp_name, cprops in (args.get("component_properties") or {}).items():
+        hit = [c for c in a.get_components_by_class(unreal.ActorComponent) if c.get_name() == comp_name]
+        if hit:
+            vals = {k: _get_prop(hit[0], k) for k in cprops}
+            comps[comp_name] = {k: v for k, v in vals.items() if not (isinstance(v, str) and v.startswith("<读取失败"))}
+    if comps:
+        before["component_properties"] = comps
+    return {"path": a.get_path_name(), "label": a.get_actor_label(), "before": before}
+
+
+def _restore_actor(a, before):
+    errors = {}
+    a.modify()
+    if a.root_component is not None:
+        a.root_component.modify()
+    if before.get("location") is not None:
+        a.set_actor_location(_vec(before["location"]), False, True)
+    if before.get("rotation") is not None:
+        a.set_actor_rotation(_rot(before["rotation"]), True)
+    if before.get("scale") is not None:
+        a.set_actor_scale3d(_vec(before["scale"]))
+    if before.get("label"):
+        a.set_actor_label(str(before["label"]))
+    if "folder" in before:
+        a.set_folder_path(str(before["folder"]))
+    if "hidden" in before:
+        a.set_is_temporarily_hidden_in_editor(bool(before["hidden"]))
+    if before.get("properties"):
+        _, errs = _set_props(a, before["properties"])
+        errors.update(errs)
+    for comp_name, cprops in (before.get("component_properties") or {}).items():
+        hit = [c for c in a.get_components_by_class(unreal.ActorComponent) if c.get_name() == comp_name]
+        if hit:
+            _, errs = _set_props(hit[0], cprops)
+            errors.update({"%s.%s" % (comp_name, k): e for k, e in errs.items()})
+    return errors
+
+
+def _asset_paths_under(dest):
+    try:
+        return set(str(p).split(".")[0] for p in unreal.EditorAssetLibrary.list_assets(dest, True, False))
+    except Exception:
+        return set()
+
+
+def flush_log(args, stop):
+    """把还在缓冲里的日志写进文件（App 读日志前调；不给模型用）。"""
+    unreal.SystemLibrary.execute_console_command(None, "FLUSHLOG")
+    return _ok(True)
+
+
+def undo_change(args, stop):
+    """撤回一条记录下来的改动（App 的「撤销」调用，不给模型用）。"""
+    op = str(args.get("op") or "")
+    if op == "spawned":
+        actors = _actors_by_path(args.get("actors") or [])
+        if actors:
+            _actor_sub().destroy_actors(actors)
+        return _ok({"removed": len(actors)})
+    if op == "modified":
+        errors, missing = {}, []
+        for item in args.get("actors") or []:
+            hit = _actors_by_path([item.get("path")])
+            if not hit:
+                missing.append(item.get("label") or item.get("path"))
+                continue
+            errors.update({"%s.%s" % (item.get("label"), k): e for k, e in _restore_actor(hit[0], item.get("before") or {}).items()})
+        if missing and len(missing) == len(args.get("actors") or []):
+            return _err("这些 actor 已经不在关卡里了：%s" % ", ".join(missing))
+        res = {"restored": len(args.get("actors") or []) - len(missing)}
+        if missing:
+            res["missing"] = missing
+        if errors:
+            res["property_errors"] = errors
+        return _ok(res)
+    if op == "deleted":
+        text = _STASH.get(str(args.get("stash") or ""))
+        lib = _editor_lib()
+        if text is None or lib is None:
+            return _err("没有被删 actor 的存档（UE 重启过，或辅助插件没加载）")
+        made = lib.import_actors_text(text)
+        if not made:
+            return _err("恢复失败：%s" % unreal.HoudiniAgentLandscapeLibrary.get_last_error())
+        _STASH.pop(str(args.get("stash")), None)
+        return _ok({"restored": [a.get_actor_label() for a in made]})
+    if op == "imported":
+        gone, failed = [], []
+        for p in args.get("assets") or []:
+            if not unreal.EditorAssetLibrary.does_asset_exist(p):
+                continue
+            (gone if unreal.EditorAssetLibrary.delete_asset(p) else failed).append(p)
+        if failed:
+            return _err("这些资产删不掉（可能正被别的资产或关卡引用）：%s" % ", ".join(failed))
+        return _ok({"deleted": gone})
+    if op == "asset":
+        tool = {"material": ue_material.TOOLS.get("material_restore"), "blueprint": ue_blueprint.TOOLS.get("blueprint_restore"),
+                "widget": ue_widget.TOOLS.get("widget_restore")}.get(str(args.get("kind") or ""))
+        if tool is None:
+            return _err("不认识的资产类型 %s" % args.get("kind"))
+        return tool({"asset": args.get("asset"), "checkpoint": args.get("checkpoint")}, stop)
+    return _err("不认识的改动类型 %s" % op)
+
+
 def spawn_actor(args, stop):
     loc = _vec(args.get("location"), unreal.Vector(0, 0, 0))
     rot = _rot(args.get("rotation"), unreal.Rotator(0, 0, 0))
@@ -393,7 +545,7 @@ def spawn_actor(args, stop):
     res = {"spawned": _actor_brief(actor), "properties_set": set_}
     if errs:
         res["property_errors"] = errs
-    return _ok(res)
+    return _ok(res, _ue_changes=[{"op": "spawned", "actors": [actor.get_path_name()], "labels": [actor.get_actor_label()]}])
 
 
 def modify_actors(args, stop):
@@ -401,6 +553,7 @@ def modify_actors(args, stop):
     if not found:
         return _err("找不到 actor：%s" % ", ".join(missing))
     changed, errors = [], {}
+    snaps = [_snapshot_actor(a, args) for a in found]
     for a in found:
         a.modify()                  # 标记关卡为已修改（变换类调用自己不标）
         if a.root_component is not None:
@@ -435,7 +588,7 @@ def modify_actors(args, stop):
     res = {"modified": changed, "not_found": missing}
     if errors:
         res["property_errors"] = errors
-    return _ok(res)
+    return _ok(res, _ue_changes=[{"op": "modified", "actors": snaps, "labels": [x["label"] for x in snaps]}])
 
 
 def delete_actors(args, stop):
@@ -443,8 +596,66 @@ def delete_actors(args, stop):
     if not found:
         return _err("找不到 actor：%s" % ", ".join(missing))
     labels = [a.get_actor_label() for a in found]
+    lib, change = _editor_lib(), None
+    text = lib.export_actors_text(found) if lib is not None else ""
+    if text:
+        _STASH_SEQ[0] += 1
+        sid = str(_STASH_SEQ[0])
+        _STASH[sid] = text
+        change = {"op": "deleted", "stash": sid, "labels": labels}
     _actor_sub().destroy_actors(found)
-    return _ok({"deleted": labels, "not_found": missing})
+    res = {"deleted": labels, "not_found": missing}
+    if change is None:
+        res["note"] = "辅助插件没有加载，这次删除不能从改动列表撤销"
+        return _ok(res)
+    return _ok(res, _ue_changes=[change])
+
+
+def play(args, stop):
+    """PIE：action=start 开始（mode=play 在编辑器里玩，simulate 只模拟不附身玩家）、stop 结束、status 看状态。
+    开始 / 结束都在下一帧才生效，App 这边会等到状态变了再返回。"""
+    sub = _level_sub()
+    action = str(args.get("action") or "status").lower()
+    running = bool(sub.is_in_play_in_editor())
+    if action == "start":
+        if running:
+            return _ok(_play_status(note="已经在 PIE 里"))
+        mode = str(args.get("mode") or "play").lower()
+        if mode not in ("play", "simulate"):
+            return _err("mode 只能是 play 或 simulate")
+        if mode == "simulate":
+            sub.editor_play_simulate()
+        else:
+            sub.editor_request_begin_play()
+        return _ok({"requested": "start", "mode": mode})
+    if action == "stop":
+        if not running:
+            return _ok(_play_status(note="没有在运行 PIE"))
+        sub.editor_request_end_play()
+        return _ok({"requested": "stop"})
+    if action != "status":
+        return _err("action 只能是 start / stop / status")
+    return _ok(_play_status())
+
+
+def _play_status(note=""):
+    gw = _game_world()
+    out = {"playing": gw is not None}
+    if gw is not None:
+        GS = unreal.GameplayStatics
+        out["world"] = gw.get_name()
+        out["game_time_s"] = round(GS.get_time_seconds(gw), 2)
+        pawn = GS.get_player_pawn(gw, 0)
+        if pawn is not None:
+            out["player_pawn"] = {"label": pawn.get_actor_label(), "class": pawn.get_class().get_name(),
+                                  "location": _js(pawn.get_actor_location()), "rotation": _js(pawn.get_actor_rotation())}
+            try:
+                out["player_pawn"]["velocity"] = _js(pawn.get_velocity())
+            except Exception:
+                pass
+    if note:
+        out["note"] = note
+    return out
 
 
 def select_actors(args, stop):
@@ -535,6 +746,7 @@ def import_files(args, stop):
     if missing:
         return _err("文件不存在：%s" % ", ".join(missing))
     dest = str(args.get("destination") or "/Game/Imported")
+    existed = _asset_paths_under(dest)
     tasks = []
     for f in files:
         t = unreal.AssetImportTask()
@@ -552,6 +764,9 @@ def import_files(args, stop):
     res = _ok({"destination": dest, "results": out})
     if failed:
         res["result"]["failed"] = failed
+    created = sorted(_asset_paths_under(dest) - existed)
+    if created:     # 覆盖掉的旧资产回不去，只记新建的
+        res["_ue_changes"] = [{"op": "imported", "assets": created, "labels": [c.rsplit("/", 1)[-1] for c in created]}]
     return res
 
 
@@ -636,10 +851,25 @@ def _frame_view(actors, w, h, pitch=None, yaw=None, margin=1.3):
     return center - rot.get_forward_vector() * dist, rot
 
 
+def _game_world():
+    """PIE 正在运行时的游戏世界，否则 None。"""
+    return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+
+
 def _resolve_view(args, w, h):
-    """截图 / 取像素用的相机：camera=相机 actor；frame=[actor…] 框住它们；都不给就是当前视口相机。
-    返回 (location, rotation, 水平视角, 说明) 或 错误文本。"""
+    """截图 / 取像素用的相机：camera=相机 actor；frame=[actor…] 框住它们；pie=true 是 PIE 里玩家相机看到的游戏画面；
+    都不给就是当前视口相机。返回 (location, rotation, 水平视角, 说明, 世界) 或 错误文本。"""
     cam_id, frame = str(args.get("camera") or "").strip(), list(args.get("frame") or [])
+    if args.get("pie"):
+        if cam_id or frame:
+            return "pie 不能和 camera / frame 一起用（PIE 画面就是玩家相机的视角）"
+        gw = _game_world()
+        if gw is None:
+            return "没有在运行 PIE（先 ue_play(action='start')）"
+        pcm = unreal.GameplayStatics.get_player_camera_manager(gw, 0)
+        if pcm is None:
+            return "PIE 里没有玩家相机（关卡没有玩家控制器）"
+        return pcm.get_camera_location(), pcm.get_camera_rotation(), pcm.get_fov_angle(), "PIE 玩家相机", gw
     if cam_id and frame:
         return "camera 和 frame 二选一"
     if cam_id:
@@ -647,17 +877,17 @@ def _resolve_view(args, w, h):
         cam = next((a for a in found if isinstance(a, unreal.CameraActor)), None)
         if cam is None:
             return "没有叫 %s 的相机（CameraActor / CineCameraActor）" % cam_id
-        return cam.get_actor_location(), cam.get_actor_rotation(), _camera_hfov(cam), "相机 %s 的视角" % cam.get_actor_label()
+        return cam.get_actor_location(), cam.get_actor_rotation(), _camera_hfov(cam), "相机 %s 的视角" % cam.get_actor_label(), _world()
     if frame:
         actors, missing = _find_actors(frame)
         if not actors:
             return "没有找到要框住的 actor：%s" % ", ".join(missing)
         loc, rot = _frame_view(actors, w, h, args.get("pitch"), args.get("yaw"), args.get("margin"))
         return loc, rot, _FRAME_FOV, "框住 %d 个 actor 的视角%s" % (
-            len(actors), ("（没找到：%s）" % ", ".join(missing)) if missing else "")
+            len(actors), ("（没找到：%s）" % ", ".join(missing)) if missing else ""), _world()
     # 从视口相机的位置与朝向离屏渲染：UE 窗口在后台不刷新视口时也能截（视口自身的截图要等它渲染）
     loc, rot = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_level_viewport_camera_info()
-    return loc, rot, _VIEWPORT_FOV, "当前关卡视口（视口相机位置）"
+    return loc, rot, _VIEWPORT_FOV, "当前关卡视口（视口相机位置）", _world()
 
 
 # ── 渲染排查：按 GBuffer 图层看画面、关掉某类渲染功能做排除、只渲染指定 actor ──
@@ -764,12 +994,22 @@ def _show_flags(view, hide):
     return flags, unknown
 
 
-def _capture_rt(location, rotation, fov, w, h, fmt, view="lit", hide=None, only=None, hidden=None):
+def _capture_rt(location, rotation, fov, w, h, fmt, view="lit", hide=None, only=None, hidden=None, world=None):
     """用临时 SceneCapture2D 渲染到新建的渲染目标（同步）。不碰编辑器视口：
-    让视口驾驶相机截图（take_high_res_screenshot 的 camera 参数 / pilot）会把相机的 FOV 留在视口上，Python 改不回来。"""
-    world = _world()
+    让视口驾驶相机截图（take_high_res_screenshot 的 camera 参数 / pilot）会把相机的 FOV 留在视口上，Python 改不回来。
+    world 是 PIE 的游戏世界时在游戏世界里放捕获（编辑器的 actor 子系统只往编辑器世界里放）。"""
+    editor_world = _world()
+    world = world or editor_world
     rt = unreal.RenderingLibrary.create_render_target2d(world, w, h, fmt)
-    cap = _actor_sub().spawn_actor_from_class(unreal.SceneCapture2D, location, rotation)
+    if world == editor_world:
+        cap = _actor_sub().spawn_actor_from_class(unreal.SceneCapture2D, location, rotation)
+    else:
+        lib = _editor_lib()
+        if lib is None or not hasattr(lib, "spawn_actor_in_world"):
+            raise RuntimeError("截 PIE 画面需要 Houdini Agent 辅助插件 1.10 以上")
+        cap = lib.spawn_actor_in_world(world, unreal.SceneCapture2D, location, rotation)
+        if cap is None:
+            raise RuntimeError("没能在 PIE 世界里放置场景捕获")
     try:
         cc = cap.capture_component2d
         # 和视口亮度一致的两个前提（实测：缺了画面只有视口约 1/4 亮，像夜景）：
@@ -797,19 +1037,22 @@ def _capture_rt(location, rotation, fov, w, h, fmt, view="lit", hide=None, only=
         for _ in range(2):      # 第二次用上第一次的曝光 / Lumen 历史
             cc.capture_scene()
     finally:
-        _actor_sub().destroy_actor(cap)
+        if world == editor_world:
+            _actor_sub().destroy_actor(cap)
+        else:
+            cap.destroy_actor()
     return rt
 
 
 
-def _views_pending(views, location, rotation, fov, hide, only, hidden):
+def _views_pending(views, location, rotation, fov, hide, only, hidden, world=None):
     """图层视图的后处理材质第一次用时要异步编译着色器，编译完之前引擎用占位材质渲染。
     小图读左上角像素看哨兵色确认；返回还没生效的视图。"""
-    world, fmt, pending = _world(), unreal.TextureRenderTargetFormat.RTF_RGBA16F, []
+    world, fmt, pending = world or _world(), unreal.TextureRenderTargetFormat.RTF_RGBA16F, []
     for view in views:
         if view not in _BUFFER_VIEWS or view in _VIEW_READY:
             continue
-        rt = _capture_rt(location, rotation, fov, 64, 36, fmt, view, hide, only, hidden)
+        rt = _capture_rt(location, rotation, fov, 64, 36, fmt, view, hide, only, hidden, world)
         c = unreal.RenderingLibrary.read_render_target_raw_uv(world, rt, 0.5 / 64, 0.5 / 36)
         if abs(c.r - _SENTINEL[0]) + abs(c.g - _SENTINEL[1]) + abs(c.b - _SENTINEL[2]) < 0.02:
             _VIEW_READY.add(view)
@@ -842,29 +1085,259 @@ def _render_args(args):
     return view, hide, only, hidden, "", "；".join(notes)
 
 
+def _camera_json(loc, rot, fov, w, h):
+    """截图的相机，供按像素推算方向（ue_probe_pixel 用同样的相机参数从像素打射线）。"""
+    import math
+    return {"location": _js(loc), "rotation": _js(rot), "hfov_deg": round(float(fov), 3),
+            "vfov_deg": round(math.degrees(2.0 * math.atan(math.tan(math.radians(float(fov)) / 2.0) * h / float(w))), 3),
+            "width": w, "height": h}
+
+
+class _Proj:
+    """世界坐标 → 截图像素（和渲染用同一个透视：水平视角 fov，宽高比 w:h）。"""
+
+    def __init__(self, loc, rot, fov, w, h):
+        import math
+        self.o = loc
+        self.f, self.r, self.u = rot.get_forward_vector(), rot.get_right_vector(), rot.get_up_vector()
+        self.th = math.tan(math.radians(float(fov)) / 2.0)
+        self.tv = self.th * float(h) / float(w)
+        self.w, self.h = float(w), float(h)
+
+    def __call__(self, p, near=10.0):
+        """(x, y, 深度)；在相机后面或太近时返回 None。"""
+        d = p - self.o
+        z = d.x * self.f.x + d.y * self.f.y + d.z * self.f.z
+        if z < near:
+            return None
+        x = (d.x * self.r.x + d.y * self.r.y + d.z * self.r.z) / (z * self.th)
+        y = (d.x * self.u.x + d.y * self.u.y + d.z * self.u.z) / (z * self.tv)
+        return (x + 1.0) * 0.5 * self.w, (1.0 - y) * 0.5 * self.h, z
+
+
+# 不标注的 actor：关卡设置、体积、信息类、天空与大气（位置没有意义，或盖住整个画面）
+_NO_LABEL_CLASSES = {"WorldSettings", "WorldDataLayers", "WorldPartitionMiniMap", "LevelBounds", "Brush",
+                     "SkyAtmosphere", "VolumetricCloud", "ExponentialHeightFog", "SkyLight", "SceneCapture2D",
+                     "AbstractNavData", "RecastNavMesh", "NavigationData", "GameplayDebuggerPlayerManager",
+                     "LandscapeGizmoActiveActor", "InstancedFoliageActor", "WorldPartitionHLOD"}
+_MAX_LABELS = 40
+
+
+def _label_candidates(proj, world, only, hidden, in_editor=True):
+    """画面里看得见的 actor：包围盒中心在画面内、在相机前、投影够大，并且从相机到中心的射线没被别的东西先挡住。"""
+    hidden_set = set(hidden or [])
+    if only:
+        pool = list(only)
+    elif in_editor:
+        pool = [a for a in _all_actors() if a not in hidden_set]
+    else:                               # PIE：游戏世界里的 actor（编辑器的 actor 子系统只看编辑器世界）
+        pool = list(unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor) or [])
+    cands = []
+    for a in pool:
+        cls = a.get_class().get_name()
+        if cls in _NO_LABEL_CLASSES or cls.endswith("Volume") or cls.endswith("Info"):
+            continue
+        try:
+            if a.is_hidden_ed() or a.is_temporarily_hidden_in_editor():
+                continue
+        except Exception:
+            pass
+        try:
+            center, ext = a.get_actor_bounds(False, False)
+        except Exception:
+            continue
+        radius = ext.length()
+        d = center - proj.o
+        if abs(d.x) <= ext.x and abs(d.y) <= ext.y and abs(d.z) <= ext.z:
+            continue                    # 相机在它的包围盒里（天空球、大体积）：没有可指的位置
+        point = radius < 1.0
+        if point:                       # 灯光、相机等没有几何的 actor：按位置标
+            center = a.get_actor_location()
+        hit = proj(center)
+        if hit is None:
+            continue
+        x, y, z = hit
+        if not (0.0 <= x < proj.w and 0.0 <= y < proj.h):
+            continue
+        size = 12.0 if point else radius / (z * proj.th) * proj.w * 0.5
+        if size < 6.0:
+            continue
+        cands.append((size, a, center, x, y, z, radius))
+    cands.sort(key=lambda c: -c[0])
+    out = []
+    only_set = set(only or [])
+    for _size, a, center, x, y, z, radius in cands[:_MAX_LABELS * 2]:
+        dist = (center - proj.o).length()
+        hit = unreal.SystemLibrary.line_trace_single(world, proj.o, center, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True,
+                                                     list(hidden or []), unreal.DrawDebugTrace.NONE, True)
+        t = hit.to_tuple() if hit else None
+        if t and t[0] and t[9] is not None and t[9] != a and t[3] < dist - max(radius * 0.5, 50.0):
+            if not only_set or t[9] in only_set:
+                continue                # 被别的东西挡住了
+        out.append((a, center, x, y, z))
+        if len(out) >= _MAX_LABELS:
+            break
+    return out
+
+
+def _nice_spacing(dist):
+    for s in (100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0, 50000.0, 100000.0):
+        if s >= dist / 8.0:
+            return s
+    return 100000.0
+
+
+def _trace_solid(world, start, end, hidden):
+    """第一个命中点；跳过把起点包在里面的东西（天空球、大体积），返回 HitResult 元组或 None。"""
+    ignore = list(hidden or [])
+    for _ in range(4):
+        hit = unreal.SystemLibrary.line_trace_single(world, start, end, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,
+                                                     True, ignore, unreal.DrawDebugTrace.NONE, True)
+        t = hit.to_tuple() if hit else None
+        if not (t and t[0]):
+            return None
+        a = t[9]
+        if a is None:
+            return t
+        try:
+            center, ext = a.get_actor_bounds(False, False)
+        except Exception:
+            return t
+        d = start - center
+        if not (abs(d.x) <= ext.x and abs(d.y) <= ext.y and abs(d.z) <= ext.z):
+            return t
+        ignore.append(a)
+    return None
+
+
+def _grid_plane(proj, world, hidden):
+    """网格画在画面中心看到的地面高度上（中心射线命中点的 Z）。中心射线打空（看向天边）时用相机正下方的地面高度
+    （下面也是空的就用 Z=0），焦点取相机前方地面上的一点。返回 (焦点, 平面高度) 或 None（平面和相机等高，看不到）。"""
+    d = proj.f
+    t = _trace_solid(world, proj.o, proj.o + d * 2000000.0, hidden)
+    if t:
+        return t[5], float(t[5].z)
+    down = _trace_solid(world, proj.o, proj.o - unreal.Vector(0.0, 0.0, 2000000.0), hidden)
+    gz = float(down[5].z) if down else 0.0
+    height = abs(proj.o.z - gz)
+    if height < 1.0:
+        return None
+    if d.z * (gz - proj.o.z) > 1e-4:          # 朝着平面看：取视线和平面的交点
+        return proj.o + d * ((gz - proj.o.z) / d.z), gz
+    flat = unreal.Vector(d.x, d.y, 0.0)
+    flat = flat * (1.0 / flat.length()) if flat.length() > 1e-4 else unreal.Vector(1.0, 0.0, 0.0)
+    return unreal.Vector(proj.o.x, proj.o.y, gz) + flat * max(1000.0, height * 4.0), gz
+
+
+def _fmt_m(cm):
+    m = round(cm / 100.0, 1) + 0.0         # + 0.0：-0.0 → 0.0
+    return ("%d" % round(m)) if abs(m - round(m)) < 1e-6 else ("%.1f" % m)
+
+
+def _text(canvas, font, s, x, y, scale, color):
+    """带深色底的文字（画在任何画面上都看得清）。"""
+    black = unreal.LinearColor(0.0, 0.0, 0.0, 1.0)
+    size = canvas.clipped_text_size(font, s, unreal.Vector2D(scale, scale))
+    canvas.draw_texture(None, unreal.Vector2D(x - 3, y - 1), unreal.Vector2D(size.x + 6, size.y + 2), unreal.Vector2D(0, 0),
+                        unreal.Vector2D(1, 1), unreal.LinearColor(0.0, 0.0, 0.0, 0.7), unreal.BlendMode.BLEND_TRANSLUCENT,
+                        0.0, unreal.Vector2D(0.5, 0.5))
+    canvas.draw_text(font, s, unreal.Vector2D(x, y), unreal.Vector2D(scale, scale), color, 0.0, black,
+                     unreal.Vector2D(1, 1), False, False, False, black)
+
+
+def _annotate(rt, world, proj, labels, plane):
+    """在渲染目标上画世界网格（标出坐标，单位米）和 actor 编号；返回网格参数。"""
+    font = unreal.load_object(None, "/Engine/EngineFonts/Roboto.Roboto")
+    canvas, _size, ctx = unreal.RenderingLibrary.begin_draw_canvas_to_render_target(world, rt)
+    grid = None
+    # 已占用的文字区域：actor 编号先占，坐标数字和它们或彼此重叠时不画（远处网格线挤在一起时数字会叠成一团）
+    taken = [(x + 3, y - 24, x + 22, y) for (_a, _c, x, y, _z) in labels]
+
+    def free(x0, y0, x1, y1):
+        if any(x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1 for b in taken):
+            return False
+        taken.append((x0, y0, x1, y1))
+        return True
+    try:
+        if plane is not None:
+            focus, gz = plane
+            spacing = _nice_spacing((focus - proj.o).length())
+            n = 10
+            fx, fy = round(focus.x / spacing) * spacing, round(focus.y / spacing) * spacing
+            span = n * spacing
+            thin = unreal.LinearColor(0.55, 0.62, 0.7, 1.0)     # 画布画线不混合透明度：用偏暗的灰蓝，不盖住画面
+            for axis in ("x", "y"):
+                for i in range(-n, n + 1):
+                    c = (fx if axis == "x" else fy) + i * spacing
+                    pts = []
+                    for k in range(65):
+                        t = -span + 2.0 * span * k / 64.0
+                        pts.append(proj(unreal.Vector(c, fy + t, gz) if axis == "x" else unreal.Vector(fx + t, c, gz)))
+                    on_axis = abs(c) < 1e-3
+                    # x=常数 的线平行于 Y 轴：x=0 那条就是 Y 轴，按 UE 的轴色画绿色；y=0 那条是 X 轴，画红色
+                    col = (unreal.LinearColor(0.2, 1.0, 0.2, 0.9) if axis == "x" else unreal.LinearColor(1.0, 0.25, 0.25, 0.9)) \
+                        if on_axis else thin
+                    for a, b in zip(pts, pts[1:]):
+                        if a is None or b is None:
+                            continue
+                        if max(abs(a[0]), abs(b[0])) > proj.w * 4 or max(abs(a[1]), abs(b[1])) > proj.h * 4:
+                            continue
+                        canvas.draw_line(unreal.Vector2D(a[0], a[1]), unreal.Vector2D(b[0], b[1]), 2.0 if on_axis else 1.0, col)
+                    if i % 2 == 0:      # 坐标数字标在这条线和过焦点的另一方向线的交点上
+                        q = proj(unreal.Vector(c, fy, gz) if axis == "x" else unreal.Vector(fx, c, gz))
+                        tag = "%s=%sm" % (axis, _fmt_m(c))
+                        if q and 0 <= q[0] < proj.w - 40 and 0 <= q[1] < proj.h - 12:
+                            size = canvas.clipped_text_size(font, tag, unreal.Vector2D(1.0, 1.0))
+                            if free(q[0] + 1, q[1] + 2, q[0] + size.x + 7, q[1] + size.y + 4):
+                                _text(canvas, font, tag, q[0] + 4, q[1] + 3, 1.0, unreal.LinearColor(0.85, 0.9, 1.0, 1.0))
+            grid = {"plane_z_cm": round(gz, 1), "spacing_cm": spacing, "focus": _js(focus)}
+        yellow = unreal.LinearColor(1.0, 0.85, 0.1, 1.0)
+        for i, (a, center, x, y, z) in enumerate(labels, 1):
+            canvas.draw_texture(None, unreal.Vector2D(x - 3, y - 3), unreal.Vector2D(6, 6), unreal.Vector2D(0, 0),
+                                unreal.Vector2D(1, 1), yellow, unreal.BlendMode.BLEND_OPAQUE, 0.0, unreal.Vector2D(0.5, 0.5))
+            _text(canvas, font, str(i), x + 6, y - 22, 1.3, yellow)
+    finally:
+        unreal.RenderingLibrary.end_draw_canvas_to_render_target(world, ctx)
+    return grid
+
+
 def capture_viewport(args, stop):
-    """截图：当前视口相机位置；camera=相机 actor 的视角；frame=[actor…] 从能框住它们的位置拍。
+    """截图：当前视口相机位置；camera=相机 actor 的视角；frame=[actor…] 从能框住它们的位置拍；pie=true 是 PIE 的玩家画面。
     view 看单个 GBuffer 图层，hide 关掉某类渲染功能，only / hidden_actors 只渲染 / 不渲染指定 actor。
+    annotate=true 时在图上画世界网格（地面高度，坐标单位米）并给看得见的 actor 标编号，编号对应 result.annotations。
     都用临时 SceneCapture2D 离屏渲染：不改动编辑器视口，UE 窗口在后台也能截。"""
     w = int(args.get("width") or 1280)
     h = int(args.get("height") or 720)
     if "-nullrhi" in unreal.SystemLibrary.get_command_line().lower():
         return _err("这个 UE 是无渲染模式（-nullrhi）启动的，截不了图")
+    if args.get("pie") and (args.get("only") or args.get("hidden_actors")):
+        return _err("pie 截图不支持 only / hidden_actors（它们指的是编辑器里的 actor，不是游戏里的副本）")
     cam = _resolve_view(args, w, h)
     if isinstance(cam, str):
         return _err(cam)
-    loc, rot, fov, what = cam
+    loc, rot, fov, what, world = cam
     view, hide, only, hidden, error, note = _render_args(args)
     if error:
         return _err(error)
-    if _views_pending([view], loc, rot, fov, hide, only, hidden):
+    if _views_pending([view], loc, rot, fov, hide, only, hidden, world):
         return {"success": False, "compiling": True, "error": "图层视图 %s 的着色器还在编译，几秒后重试" % view}
     path = os.path.join(tempfile.gettempdir(), "hagent_ue_shot_%d.png" % int(time.time() * 1000))
     F = unreal.TextureRenderTargetFormat
     # 数据图层（粗糙度、法线、深度…）写进线性目标，PNG 里的数值就是原值；颜色（lit / unlit / basecolor）要 sRGB 才和视口观感一致
     data = _BUFFER_VIEWS.get(view, (None, "rgb"))[1] != "rgb"
-    rt = _capture_rt(loc, rot, fov, w, h, F.RTF_RGBA8 if data else F.RTF_RGBA8_SRGB, view, hide, only, hidden)
-    unreal.RenderingLibrary.export_render_target(_world(), rt, os.path.dirname(path), os.path.basename(path))
+    rt = _capture_rt(loc, rot, fov, w, h, F.RTF_RGBA8 if data else F.RTF_RGBA8_SRGB, view, hide, only, hidden, world)
+    out = {"camera": _camera_json(loc, rot, fov, w, h)}
+    in_editor = world == _world()
+    if args.get("annotate"):
+        proj = _Proj(loc, rot, fov, w, h)
+        labels = _label_candidates(proj, world, only, hidden, in_editor)
+        grid = _annotate(rt, world, proj, labels, _grid_plane(proj, world, hidden))
+        out["annotations"] = [{"n": i, "label": a.get_actor_label(), "name": a.get_name(), "class": a.get_class().get_name(),
+                               "location": _js(a.get_actor_location()), "pixel": [int(x), int(y)],
+                               "distance_m": round(z / 100.0, 1)} for i, (a, _c, x, y, z) in enumerate(labels, 1)]
+        if grid:
+            out["grid"] = grid
+    unreal.RenderingLibrary.export_render_target(world, rt, os.path.dirname(path), os.path.basename(path))
     extra = []
     if view != "lit":
         extra.append("图层 %s" % view)
@@ -879,9 +1352,18 @@ def capture_viewport(args, stop):
         text += "。法线按 n*0.5+0.5 显示（世界空间，+Z 朝上偏蓝）"
     elif view == "depth":
         text += "。深度按 log2(厘米)/20 显示，越亮越远"
+    if args.get("annotate"):
+        text += "。图上黄色编号对应 annotations（只标看得见、没被挡住的 actor，最多 %d 个）" % _MAX_LABELS
+        if out.get("grid"):
+            text += "；灰蓝色网格画在 Z=%s 米的地面上，每格 %s 米，红线是 X 轴（y=0），绿线是 Y 轴（x=0）" % (
+                _fmt_m(out["grid"]["plane_z_cm"]), _fmt_m(out["grid"]["spacing_cm"]))
+        if not in_editor:
+            text += "；PIE 里标的是游戏中的 actor（位置是此刻的位置，结束 PIE 后就没了）"
+    text += "。想知道某个像素是什么物体、在世界哪里：用同样的相机参数调 ue_probe_pixel"
     if note:
         text += "。" + note
-    return {"success": True, "result": text, "_await_file": path,
+    out["text"] = text
+    return {"success": True, "result": out, "_await_file": path,
             "_image_note": "[UE screenshot attached — check the level visually]"}
 
 
@@ -936,7 +1418,9 @@ def probe_pixel(args, stop):
     cam = _resolve_view(args, w, h)
     if isinstance(cam, str):
         return _err(cam)
-    loc, rot, fov, what = cam
+    loc, rot, fov, what, world_ = cam
+    if args.get("pie") and (args.get("only") or args.get("hidden_actors")):
+        return _err("pie 不支持 only / hidden_actors")
     view, hide, only, hidden, error, note = _render_args(dict(args, view="lit"))
     if error:
         return _err(error)
@@ -946,25 +1430,25 @@ def probe_pixel(args, stop):
         return _err("views 里不认识：%s（可选 %s）" % ("、".join(bad), " / ".join(VIEWS)))
     out = {"camera": what, "uv": [round(u, 4), round(v, 4)]}
     if "-nullrhi" not in unreal.SystemLibrary.get_command_line().lower():
-        pending = _views_pending(views, loc, rot, fov, hide, only, hidden)
+        pending = _views_pending(views, loc, rot, fov, hide, only, hidden, world_)
         if pending:
             return {"success": False, "compiling": True, "error": "图层视图 %s 的着色器还在编译，几秒后重试" % "、".join(pending)}
         # 低分辨率渲染（保持宽高比）读一个点，够看数值
         sw = min(w, 480)
         sh = max(1, int(round(h * sw / float(w))))
-        world, fmt, values = _world(), unreal.TextureRenderTargetFormat.RTF_RGBA16F, {}
+        world, fmt, values = world_, unreal.TextureRenderTargetFormat.RTF_RGBA16F, {}
         for vw in views:
-            rt = _capture_rt(loc, rot, fov, sw, sh, fmt, vw, hide, only, hidden)
+            rt = _capture_rt(loc, rot, fov, sw, sh, fmt, vw, hide, only, hidden, world_)
             c = unreal.RenderingLibrary.read_render_target_raw_uv(world, rt, u, v)
             values[vw] = _decode(vw, c) if vw in _BUFFER_VIEWS else [round(c.r, 3), round(c.g, 3), round(c.b, 3)]
         out["values"] = values
-    out["hit"] = _trace_pixel(loc, rot, fov, w, h, u, v, hidden)
+    out["hit"] = _trace_pixel(loc, rot, fov, w, h, u, v, hidden, world_)
     if note:
         out["note"] = note
     return _ok(out)
 
 
-def _trace_pixel(loc, rot, fov, w, h, u, v, hidden=None):
+def _trace_pixel(loc, rot, fov, w, h, u, v, hidden=None, world=None):
     """从相机穿过像素打可见性射线（复杂碰撞），返回命中的对象与材质。没有碰撞的东西（常见：植被、粒子、半透明）打不到。"""
     import math
     tan_h = math.tan(math.radians(float(fov)) / 2.0)
@@ -972,7 +1456,7 @@ def _trace_pixel(loc, rot, fov, w, h, u, v, hidden=None):
     d = rot.get_forward_vector() + rot.get_right_vector() * ((2.0 * u - 1.0) * tan_h) \
         + rot.get_up_vector() * ((1.0 - 2.0 * v) * tan_v)
     d = d.normal()
-    hit = unreal.SystemLibrary.line_trace_single(_world(), loc, loc + d * 2000000.0, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,
+    hit = unreal.SystemLibrary.line_trace_single(world or _world(), loc, loc + d * 2000000.0, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,
                                                  True, list(hidden or []), unreal.DrawDebugTrace.NONE, True)
     t = hit.to_tuple() if hit else None
     if not t or not t[0]:
@@ -1069,6 +1553,46 @@ def trim_memory(args, stop):
                 "after_gb": round(after, 2) if after is not None else None})
 
 
+_UE_STATIC_FN = "builtin_function_or_method_with_closure"
+
+
+def _safe_static_fn(v):
+    """UE 的静态函数对象（从类上取下来的 unreal.SomeLibrary.func）→ 行为一样、每次按名字现查的 Python 函数。"""
+    owner, name = getattr(v, "__self__", None), getattr(v, "__name__", None)
+    if owner is None or not name:
+        return None
+
+    def call(*a, **kw):
+        return getattr(owner, name)(*a, **kw)
+    call.__name__, call.__qualname__, call.__doc__ = name, getattr(v, "__qualname__", name), getattr(v, "__doc__", None)
+    return call
+
+
+def _detach_static_fns(g):
+    """UE 5.7 的 Python：静态函数对象活过创建它的那次调用后，下一次 Python 垃圾回收（UE 回收内存、开 PIE 时都会触发）
+    遍历到它就会让 UE 崩溃。代码里定义了函数时，全局变量和函数互相引用、调用结束后不会马上释放，
+    `load = unreal.EditorAssetLibrary.load_asset` 这类写法就会留下它：调用结束时换成等价的 Python 函数。
+    全局变量和其中的列表 / 元组 / 字典 / 集合、全局函数的默认参数都换。"""
+    def fix(v):
+        return _safe_static_fn(v) if type(v).__name__ == _UE_STATIC_FN else v
+
+    for k, v in list(g.items()):
+        if type(v).__name__ == _UE_STATIC_FN:
+            g[k] = fix(v)
+        elif isinstance(v, list):
+            v[:] = [fix(x) for x in v]
+        elif isinstance(v, tuple) and any(type(x).__name__ == _UE_STATIC_FN for x in v):
+            g[k] = tuple(fix(x) for x in v)
+        elif isinstance(v, dict) and v is not g:
+            for dk, dv in list(v.items()):
+                if type(dv).__name__ == _UE_STATIC_FN:
+                    v[dk] = fix(dv)
+        elif isinstance(v, set) and any(type(x).__name__ == _UE_STATIC_FN for x in v):
+            g[k] = set(fix(x) for x in v)
+        elif isinstance(v, types.FunctionType) and v.__defaults__ and any(type(x).__name__ == _UE_STATIC_FN for x in v.__defaults__):
+            v.__defaults__ = tuple(fix(x) for x in v.__defaults__)
+
+
 def execute_python(args, stop):
     code = str(args.get("code") or "")
     if not code.strip():
@@ -1080,6 +1604,13 @@ def execute_python(args, stop):
     deadline = time.time() + timeout
     last = [0.0, 0.0]          # 上次检查超时 / 停止，上次检查内存
     mem0 = _process_gb()
+    # 代码新建的 actor 记进改动列表（能撤销），按引擎的「生成了 actor」通知记：打开地图、加载分区进来的不算；
+    # 其它改动没法自动追踪。没有辅助插件时不记
+    lib = _editor_lib()
+    tracking = lib is not None and hasattr(lib, "begin_tracking_spawned_actors")
+    world0 = _world()
+    if tracking:
+        lib.begin_tracking_spawned_actors()
 
     class _Interrupt(Exception):
         pass
@@ -1115,6 +1646,7 @@ def execute_python(args, stop):
                 exec(compile(code, "<ue_execute_python>", "exec"), g)
             finally:
                 sys.settrace(old)
+                _detach_static_fns(g)
     except _Interrupt as e:
         err = str(e)
     except Exception:
@@ -1126,17 +1658,23 @@ def execute_python(args, stop):
         unreal.SystemLibrary.collect_garbage()      # 放掉旧着色器、导入中间数据
         note = "这次调用让 UE 内存涨了 %.1f GB，已回收（现在 %.1f GB）。重操作请分批做。" % (
             grew, _process_gb() or mem1 or 0)
+    new = list(lib.end_tracking_spawned_actors() or []) if tracking else []
+    if _world() != world0:      # 代码打开了别的关卡：新关卡初始化时引擎生成的 actor 不是改动
+        new = []
+    changes = [{"op": "spawned", "actors": _actor_paths(new), "labels": [a.get_actor_label() for a in new]}] if new else []
     if err is not None:
         out = {"success": False, "error": err, "output": buf.getvalue()[-20000:]}
         if note:
             out["memory_note"] = note
+        if changes:
+            out["_ue_changes"] = changes
         return out
     res = {"output": buf.getvalue()[-20000:], "execution_time": round(time.time() - t0, 2)}
     if "_result" in g:
         res["value"] = _js(g["_result"])
     if note:
         res["memory_note"] = note
-    return _ok(res)
+    return _ok(res, **({"_ue_changes": changes} if changes else {}))
 
 
 def project_info(args, stop):
@@ -1177,7 +1715,7 @@ TOOLS = {
     "spawn_actor": spawn_actor, "modify_actors": modify_actors, "delete_actors": delete_actors,
     "select_actors": select_actors, "list_assets": list_assets, "get_asset": get_asset,
     "import_files": import_files, "open_level": open_level, "save": save,
-    "run_console_command": run_console_command, "capture_viewport": capture_viewport, "probe_pixel": probe_pixel,
+    "run_console_command": run_console_command, "capture_viewport": capture_viewport, "probe_pixel": probe_pixel, "play": play, "undo_change": undo_change, "flush_log": flush_log,
     "execute_python": execute_python, "trim_memory": trim_memory,
     **ue_material.TOOLS,
     **ue_blueprint.TOOLS,
