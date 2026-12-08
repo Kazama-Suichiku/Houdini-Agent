@@ -205,7 +205,11 @@ hagent --version</pre>
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
 <script>
 const RELEASES = [
-  {ver:"3.0.7", date:"2026-12-07", size:"170.3 MB", latest:true, series:"3.0", milestone:false, badge:"UMG",
+  {ver:"3.0.8", date:"2026-12-08", size:"170.3 MB", latest:true, series:"3.0", milestone:false, badge:"PLAY TEST",
+   sha:"f9b8659c28d385d7b56959b4344ae7243aa0736522f9170393cf990e2a756a66",
+   zh:"Unreal 里能试玩和排错了：Agent 可以开始、停止 PIE，看玩家视角的画面，读编辑器日志里的错误。截图可以画世界网格、给 actor 标编号。Agent 在 UE 里的改动会进待确认列表，可以逐项或全部撤销。还修了一个会让 UE 崩溃的问题。",
+   en:"Play-test and debug in Unreal: the agent can start and stop Play In Editor, look through the player's camera, and read errors from the editor log. Captures can show a world grid with numbered actors. The agent's UE changes now go into the pending changes list, where you can undo them one by one or all at once. A bug that could crash UE is fixed."},
+  {ver:"3.0.7", date:"2026-12-07", size:"170.3 MB", latest:false, series:"3.0", milestone:false, badge:"UMG",
    sha:"de144bc8dd73f6ad7bfdc593e78e8e14fca22a822f7a015ed034689b21980a85",
    zh:"Unreal 里能做游戏界面了：新建和编辑控件蓝图（HUD、菜单、血条），摆位置、改样式、给按钮接逻辑，改完渲染截图确认。设置里新增「软件」页，Houdini 和 UE 一样可以开关，启动不再弹窗选 Houdini。自动压缩上下文的时机可以自己定。",
    en:"Build game UI in Unreal: create and edit Widget Blueprints (HUDs, menus, health bars), lay them out, style them, hook up buttons, and check a rendered screenshot. A new Apps page in Settings turns Houdini on or off just like UE, and startup no longer asks you to pick a Houdini. You can choose when the context is auto-compacted."},
