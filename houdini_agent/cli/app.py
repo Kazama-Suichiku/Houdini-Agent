@@ -20,6 +20,7 @@ from .render import user_block
 from .term import c, clip
 
 DESCRIPTION = "Houdini Agent 命令行版：在终端里让 Agent 操作 Houdini / Unreal。"
+DESCRIPTION_EN = "Houdini Agent CLI: use an agent to operate Houdini / Unreal from your terminal."
 
 EPILOG = """常用：
   hagent                         进入交互模式（新会话）
@@ -30,6 +31,15 @@ EPILOG = """常用：
   hagent tool <工具名> '<JSON>'   不经过 AI，直接调用一个 Houdini 工具
   hagent py "print(hou.hipFile.path())"
 交互模式里输入 /help 查看全部命令。"""
+EPILOG_EN = """Common examples:
+  hagent                         start an interactive session
+  hagent -c                      continue the last session
+  hagent -r <SESSION_ID>         resume a session (ID prefixes are accepted)
+  hagent -p "check /obj for errors"  send one message and exit (useful in scripts)
+  hagent -p "..." --mode Ask --output json
+  hagent tool <TOOL> '<JSON>'    call a Houdini tool directly, without AI
+  hagent py "print(hou.hipFile.path())"
+Type /help in interactive mode to list all commands."""
 
 
 HELP_ROWS = [
@@ -63,46 +73,115 @@ HELP_ROWS = [
     ("/update", "检查新版本"), ("/feedback <内容>", "发送反馈"), ("/exit", "退出"),
 ]
 
+HELP_ROWS_EN = [
+    ("Conversation", ""),
+    ("/clear", "Start a new session (the old one stays in the list)"),
+    ("/sessions", "List sessions"), ("/resume [INDEX|ID]", "Switch to an earlier session"),
+    ("/fork", "Fork a new session from here"), ("/rename <NAME>", "Rename the session"),
+    ("/delete [INDEX]", "Delete a session"),
+    ("/regenerate", "Regenerate the last reply"), ("/continue", "Continue the last reply"),
+    ("/rewind [n]", "Go back before your nth-last message (also reverts scene edits)"),
+    ("/queue <MESSAGE>", "Queue a message while a reply is running"),
+    ("/stop", "Stop the current reply (same as Ctrl+C)"),
+    ("/find <TEXT>", "Search this session"), ("/copy [n]", "Copy the nth-last reply"),
+    ("/export", "Export the conversation"),
+    ("Modes and models", ""),
+    ("/agent /ask /plan [MESSAGE]", "Switch mode (optionally send a message)"),
+    ("/provider [NAME]", "Show or switch provider"), ("/model [NAME]", "Show or switch model"),
+    ("/effort [LEVEL]", "Set reasoning effort"),
+    ("/login [codex|claude|antigravity]", "Sign in with a subscription account"),
+    ("/logout", "Sign out of the subscription account"),
+    ("/key [PROVIDER]", "Set an API key (also supports Meshy)"),
+    ("Scene", ""),
+    ("/houdini", "Houdini instances: list / use <INDEX> / launch / refresh"),
+    ("/diff [n]", "Show the latest n file or node-code changes in full"),
+    ("/keep [#id|all]", "Keep node changes"), ("/undo [#id|all]", "Revert node changes"),
+    ("/image <PATH>", "Attach an image to your next message"),
+    ("/paste", "Attach an image from the clipboard"), ("/images clear", "Clear attached images"),
+    ("/init", "Inspect the scene and write project notes"), ("/recap", "Summarize progress in one sentence"),
+    ("Tools and resources", ""),
+    ("/skills", "List skills; run /<skill-name> [REQUEST] to use one directly"),
+    ("/memory [on|off]", "Long-term memory"), ("/permissions [on|off]", "Confirm before execution"),
+    ("/yes [on|off]", "Automatically approve confirmations for this CLI run only"),
+    ("/tasks", "Background tasks"), ("/library", "Meshy asset library"),
+    ("/meshy", "Meshy account and balance"), ("/watch", "Scheduled tasks"),
+    ("/context", "Context and token usage"), ("/compact", "Compact context"),
+    ("Other", ""),
+    ("/status", "Version, model, connection, and settings"),
+    ("/lang zh|en", "Interface language"), ("/verbose", "Show or hide details"),
+    ("/release-notes", "Show release notes"), ("/update", "Check for updates"),
+    ("/feedback <MESSAGE>", "Send feedback"), ("/exit", "Exit"),
+]
+
+
+def _language() -> str:
+    from houdini_agent.utils.lang import get_language
+
+    return get_language()
+
+
+def help_rows(language: str | None = None) -> list[tuple[str, str]]:
+    """Return interactive help rows in the saved interface language."""
+    selected = language or _language()
+    return HELP_ROWS_EN if selected == "en" else HELP_ROWS
+
 
 # --------------------------------------------------------------------------------------
 # 参数
 # --------------------------------------------------------------------------------------
 
-def build_parser():
-    ap = argparse.ArgumentParser(prog="hagent", description=DESCRIPTION, epilog=EPILOG,
+def build_parser(language: str | None = None):
+    language = language or _language()
+    en = language == "en"
+    ap = argparse.ArgumentParser(prog="hagent", description=DESCRIPTION_EN if en else DESCRIPTION,
+                                 epilog=EPILOG_EN if en else EPILOG,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-p", "--print", dest="prompt", metavar="消息",
-                    help="非交互：发送这条消息，输出回复后退出（- 表示从标准输入读）")
-    ap.add_argument("-c", "--continue", dest="cont", action="store_true", help="接着最近一次的会话")
-    ap.add_argument("-r", "--resume", metavar="会话ID", help="打开指定会话（ID 前缀即可，见 /sessions）")
-    ap.add_argument("--mode", choices=("Agent", "Ask", "Plan"), help="模式（默认 Agent）")
-    ap.add_argument("--provider", help="供应商（见 /provider）")
-    ap.add_argument("--model", help="模型（见 /model）")
-    ap.add_argument("--effort", help="推理强度")
-    ap.add_argument("--image", action="append", default=[], metavar="路径", help="随消息附一张图片（可重复）")
+    ap.add_argument("-p", "--print", dest="prompt", metavar="MESSAGE" if en else "消息",
+                    help="Send one message, print the reply, and exit (- reads from stdin)" if en else
+                    "非交互：发送这条消息，输出回复后退出（- 表示从标准输入读）")
+    ap.add_argument("-c", "--continue", dest="cont", action="store_true",
+                    help="Continue the most recent session" if en else "接着最近一次的会话")
+    ap.add_argument("-r", "--resume", metavar="SESSION_ID" if en else "会话ID",
+                    help="Open a session by ID or ID prefix; see /sessions" if en else
+                    "打开指定会话（ID 前缀即可，见 /sessions）")
+    ap.add_argument("--mode", choices=("Agent", "Ask", "Plan"),
+                    help="Mode (default: Agent)" if en else "模式（默认 Agent）")
+    ap.add_argument("--provider", help="Show or select a provider; see /provider" if en else "供应商（见 /provider）")
+    ap.add_argument("--model", help="Show or select a model; see /model" if en else "模型（见 /model）")
+    ap.add_argument("--effort", help="Reasoning effort" if en else "推理强度")
+    ap.add_argument("--image", action="append", default=[], metavar="PATH" if en else "路径",
+                    help="Attach an image to the message (may be repeated)" if en else
+                    "随消息附一张图片（可重复）")
     ap.add_argument("-y", "--yes", action="store_true",
-                    help="自动同意执行前确认和计划（非交互模式下不加则一律拒绝）")
+                    help="Approve execution and plans automatically (batch mode denies by default)" if en else
+                    "自动同意执行前确认和计划（非交互模式下不加则一律拒绝）")
     ap.add_argument("--output", choices=("text", "json", "stream-json"), default="text",
-                    help="非交互模式的输出格式")
-    ap.add_argument("--wait-houdini", type=float, default=None, metavar="秒",
-                    help="非交互模式：发消息前最多等 Houdini 连上多少秒（默认：Houdini 开着就等 15 秒）")
-    ap.add_argument("-v", "--version", action="store_true", help="显示版本")
-    ap.add_argument("--verbose", action="store_true", help="显示思考全文、工具结果详情和执行的代码")
-    ap.add_argument("--no-color", action="store_true", help="不输出颜色")
+                    help="Output format for batch mode" if en else "非交互模式的输出格式")
+    ap.add_argument("--wait-houdini", type=float, default=None, metavar="SECONDS" if en else "秒",
+                    help="In batch mode, wait this many seconds for Houdini to connect (default: 15 if open)" if en else
+                    "非交互模式：发消息前最多等 Houdini 连上多少秒（默认：Houdini 开着就等 15 秒）")
+    ap.add_argument("-v", "--version", action="store_true", help="Show version" if en else "显示版本")
+    ap.add_argument("--verbose", action="store_true",
+                    help="Show full reasoning, tool results, and executed code" if en else
+                    "显示思考全文、工具结果详情和执行的代码")
+    ap.add_argument("--no-color", action="store_true", help="Disable colored output" if en else "不输出颜色")
     ap.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)   # 构建脚本检查打包产物
     sub = ap.add_subparsers(dest="cmd")
-    sub.add_parser("instances", help="列出在线的 Houdini 实例（JSON）")
-    sub.add_parser("context", help="当前场景上下文（JSON）")
-    sub.add_parser("tools", help="列出 Houdini 侧工具")
-    sub.add_parser("update", help="更新到最新版本（按安装方式：npm、一行命令安装、Scoop、桌面版）")
-    t = sub.add_parser("tool", help="直接调用一个 Houdini 侧工具，不经过 AI")
+    sub.add_parser("instances", help="List online Houdini instances (JSON)" if en else "列出在线的 Houdini 实例（JSON）")
+    sub.add_parser("context", help="Show the current scene context (JSON)" if en else "当前场景上下文（JSON）")
+    sub.add_parser("tools", help="List tools available in Houdini" if en else "列出 Houdini 侧工具")
+    sub.add_parser("update", help="Update to the latest version (npm, one-line installer, Scoop, or desktop app)" if en else
+                   "更新到最新版本（按安装方式：npm、一行命令安装、Scoop、桌面版）")
+    t = sub.add_parser("tool", help="Call a Houdini tool directly, without AI" if en else "直接调用一个 Houdini 侧工具，不经过 AI")
     t.add_argument("name")
-    t.add_argument("args", nargs="?", default="", help="JSON 对象，或 @文件")
-    py = sub.add_parser("py", help="在 Houdini 里执行 Python（execute_python）")
-    py.add_argument("code", help="代码，或 @文件")
+    t.add_argument("args", nargs="?", default="", help="JSON object or @FILE" if en else "JSON 对象，或 @文件")
+    py = sub.add_parser("py", help="Run Python in Houdini (execute_python)" if en else "在 Houdini 里执行 Python（execute_python）")
+    py.add_argument("code", help="Code or @FILE" if en else "代码，或 @文件")
     for p in (sub.choices["context"], t, py):
-        p.add_argument("--port", type=int, help="Bridge 端口（默认：最近启动的实例）")
-        p.add_argument("--timeout", type=float, default=180.0, help="单次请求超时秒数")
+        p.add_argument("--port", type=int, help="Bridge port (default: most recently started instance)" if en else
+                       "Bridge 端口（默认：最近启动的实例）")
+        p.add_argument("--timeout", type=float, default=180.0,
+                       help="Timeout for one request, in seconds" if en else "单次请求超时秒数")
     sub.choices["instances"].set_defaults(port=None, timeout=10.0)
     sub.choices["tools"].set_defaults(port=None, timeout=10.0)
     return ap
@@ -369,9 +448,9 @@ class App:
             self.tui.refresh()
 
     def commands(self):
-        if not hasattr(self, "_cmd_cache"):
+        if getattr(self, "_cmd_cache", None) is None:
             out = []
-            for k, v in HELP_ROWS:
+            for k, v in help_rows():
                 for tok in k.split():
                     if tok.startswith("/") and v:
                         out.append((tok, v))
@@ -1035,7 +1114,7 @@ class App:
             self.send(r["send"])
 
     def cmd_help(self, arg):
-        for k, v in HELP_ROWS:
+        for k, v in help_rows():
             self.out(c("  " + k, "bold") if not v else "    %s  %s" % (c(term.ljust(k, 30), "accent"), v))
 
     def cmd_exit(self, arg):
@@ -1527,6 +1606,7 @@ class App:
     def cmd_lang(self, arg):
         if arg in ("zh", "en"):
             self.ctl.menuAction("lang_" + arg)
+            self._cmd_cache = None
 
     def cmd_verbose(self, arg):
         self.verbose = self.renderer.verbose = not self.renderer.verbose
