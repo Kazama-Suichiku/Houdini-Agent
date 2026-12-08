@@ -2,6 +2,16 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.0.9", "date": "2026-12-08",
+      "badge": "SKILL FIX",
+      "summary": {"zh": "只开 Unreal、没连 Houdini 时，Agent 查看可用 Skill 不再报「Houdini 连接已断开」。", "en": "With only Unreal open and no Houdini connected, the agent can list the available skills again instead of getting \"Houdini disconnected\"."},
+      "added": [],
+      "improved": [],
+      "fixed": [
+        {"zh": "只开 Unreal、没连 Houdini 时，Agent 查看可用 Skill 会报「Houdini 连接已断开」。现在 Skill 的列表和内容都直接在 Houdini Agent 里读取，跟 Houdini 有没有连上无关；在 Houdini Agent 里停用了 Houdini 时，列表里不再出现只对 Houdini 有用的 Skill。", "en": "With only Unreal open and no Houdini connected, listing the available skills failed with \"Houdini disconnected\". Skill lists and contents are now read inside Houdini Agent, whether or not Houdini is connected. With Houdini turned off in Houdini Agent, Houdini-only skills are left out of the list."}
+      ]
+    },
+    {
       "version": "3.0.8", "date": "2026-12-08",
       "badge": "PLAY TEST",
       "summary": {"zh": "Unreal 里能试玩和排错了：Agent 可以开始、停止 PIE，看玩家视角的画面，读编辑器日志里的错误。截图可以画世界网格、给 actor 标编号。Agent 在 UE 里的改动会进待确认列表，可以逐项或全部撤销。还修了一个会让 UE 崩溃的问题。", "en": "Play-test and debug in Unreal: the agent can start and stop Play In Editor, look through the player's camera, and read errors from the editor log. Captures can show a world grid with numbered actors. The agent's UE changes now go into the pending changes list, where you can undo them one by one or all at once. A bug that could crash UE is fixed."},
