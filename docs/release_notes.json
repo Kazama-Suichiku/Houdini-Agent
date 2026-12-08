@@ -2,6 +2,17 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.0.10", "date": "2026-12-08",
+      "badge": "UE PANELS",
+      "summary": {"zh": "Unreal 也有场景面板了：灯光、材质、特效、后处理的关键参数做成滑块和开关，在侧边栏里直接调。Agent 导出的视频和渲染出的图片序列会直接在对话里播放，能逐帧看。", "en": "Scene panels now work in Unreal: key light, material, effect and post-process settings become sliders and toggles you adjust from the side bar. Videos the agent exports and image sequences it renders now play right in the chat, frame by frame if you like."},
+      "added": [
+        {"zh": "Unreal 场景面板：跟 Agent 说「给这个关卡做个控制面板」，它会把 actor 和组件属性、位置朝向缩放、后处理、Niagara 用户参数、材质实例参数、材质参数集做成控件。每次修改在 UE 里都能撤销。面板存在工程里，绑了 actor 的面板跟着关卡显示，只绑资产的面板整个工程都能用。Houdini 和 UE 都连着时，面板页顶部可以切换。", "en": "Unreal scene panels: ask the agent to \"make a control panel for this level\" and it turns actor and component properties, location / rotation / scale, post-process settings, Niagara user parameters, material instance parameters and material parameter collections into controls. Each change can be undone in UE. Panels are saved in the project; a panel that drives actors shows with its level, and one that drives only assets is available across the project. With both Houdini and Unreal connected, switch between them at the top of the Panels tab."},
+        {"zh": "对话里的视频预览：Agent 在 Houdini 或 UE 里导出的视频、渲染出的图片序列（PNG、JPG、EXR 等）直接显示成播放器，可以播放、拖动、用 ← → 逐帧看，也能用系统播放器打开或在文件夹中显示。H.264、ProRes 这类格式会先转码，需要电脑上有 FFmpeg（装了 Houdini 就自带）。", "en": "Video previews in the chat: videos the agent exports from Houdini or Unreal and image sequences it renders (PNG, JPG, EXR and more) show as a player you can play, scrub and step frame by frame with ← →, or open in your default player or show in their folder. Formats such as H.264 and ProRes are converted first, which needs FFmpeg on your computer (Houdini includes it)."}
+      ],
+      "improved": [],
+      "fixed": []
+    },
+    {
       "version": "3.0.9", "date": "2026-12-08",
       "badge": "SKILL FIX",
       "summary": {"zh": "只开 Unreal、没连 Houdini 时，Agent 查看可用 Skill 不再报「Houdini 连接已断开」。", "en": "With only Unreal open and no Houdini connected, the agent can list the available skills again instead of getting \"Houdini disconnected\"."},
