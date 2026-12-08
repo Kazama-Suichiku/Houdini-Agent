@@ -336,12 +336,45 @@ TOOLS = [
 ]
 
 from houdini_agent.plugins.unreal import cpp_tools as _cpp_tools   # noqa: E402
+from houdini_agent.plugins.unreal import panels as _panels   # noqa: E402
 
 TOOLS += _cpp_tools.TOOLS
+
+
+def _panel_schema():
+    """UE 场景面板定义：结构同 Houdini 的 save_scene_panel，node / parm 换成 UE 的含义。"""
+    import copy
+    from houdini_agent.core.app_tools.scene_panel_tools import _PANEL_SCHEMA
+    s = copy.deepcopy(_PANEL_SCHEMA)
+    s["properties"].pop("scope", None)
+    ctl = s["properties"]["groups"]["items"]["properties"]["controls"]["items"]["properties"]
+    ctl["node"]["description"] = ("actor 的 label / 名字 / 完整路径（保存时换成完整路径，之后改 label 不失效），"
+                                  "或资产路径（材质实例、材质参数集、Niagara 系统…，如 /Game/FX/MI_Trail）")
+    ctl["parm"]["description"] = ("actor：location / rotation / scale；属性名（actor 上没有就找根组件，如 intensity、light_color）；"
+                                  "组件名.属性（组件名见 ue_get_actor）；属性.结构体字段（如 settings.bloom_intensity，后处理会自动勾上 override）；"
+                                  "user.参数名 / 组件名.user.参数名（Niagara 组件的用户参数）；按钮控件写 CallInEditor 函数名。"
+                                  "材质实例 / 材质参数集：参数名；Niagara 系统资产：user.参数名（改默认值）")
+    ctl["type"]["description"] = "通常留 auto（按属性自动判断）；button = 调用 actor / 组件上的 CallInEditor 函数"
+    return s
+
+
+TOOLS += [
+    _fn("ue_list_panels", "列出这个 UE 工程的场景面板（当前关卡能用的、其它关卡的）及失效控件。场景面板是用户在 Houdini Agent 侧边栏里"
+        "调 UE 参数的地方：滑块、开关、颜色、预设，不用在细节面板里翻。"),
+    _fn("ue_get_panel", "读取一个 UE 场景面板的完整定义，以及每个控件绑定是否有效、类型和当前值。改面板前先读。",
+        {"panel": {"type": "string", "description": "面板 id 或标题"}}, ["panel"]),
+    _fn("ue_save_panel", "新建或整体替换一个 UE 场景面板（id 相同 = 替换），存进工程的 Config/HoudiniAgent/ScenePanels.json。"
+        "先 run_skill('ue-scene-panel') 看绑定写法和设计规范。每个控件的绑定都必须有效，否则整个保存被拒并列出问题。"
+        "绑了 actor 的面板只在当前关卡显示，只绑资产的面板整个工程都显示。",
+        {"panel": _panel_schema()}, ["panel"]),
+    _fn("ue_delete_panel", "删除一个 UE 场景面板（绑定的参数保持不变）。",
+        {"panel": {"type": "string", "description": "面板 id 或标题"}}, ["panel"]),
+]
 _UE_NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"ue_status", "ue_read_log", "ue_play", "ue_list_plugins", "ue_api_categories", "ue_api_search", "ue_api_describe", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_select_actors",
             "ue_list_assets", "ue_get_asset", "ue_capture_viewport", "ue_probe_pixel",
-            "ue_material_graph", "ue_material_node_types", "ue_blueprint_graph", "ue_blueprint_node_types", "ue_widget_tree"} | _cpp_tools.READONLY
+            "ue_material_graph", "ue_material_node_types", "ue_blueprint_graph", "ue_blueprint_node_types", "ue_widget_tree",
+            "ue_list_panels", "ue_get_panel"} | _cpp_tools.READONLY
 CONFIRM = _UE_NAMES - READONLY
 
 
@@ -688,6 +721,13 @@ def handle(ctx, name: str, kw: dict):
             return {"success": False, "error": "处理插件失败：%s" % e}
     if name in _cpp_tools.NAMES:
         return _cpp_tools.handle(ctx, name, kw)
+    if name in _panels.NAMES:
+        res = _panels.handle(name, kw)
+        if isinstance(res, dict) and res.pop("_panels_changed", False):
+            fn = getattr(ctx, "app_scene_panels_changed", None)
+            if fn:
+                fn(None, "", app="unreal")      # 界面重新读面板
+        return res
     if name == "ue_read_log":
         return _read_log(kw or {})
     from houdini_agent.plugins.unreal import client

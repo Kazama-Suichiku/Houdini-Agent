@@ -71,6 +71,33 @@ const scenePanelState = () => ({
   },
 });
 
+const uePanelValues: Record<string, unknown> = { trail_rate: 120, trail_color: [0.55, 0.3, 1, 1], glow: 6, sun: 8, sun_rot: [-38, 120, 0], bloom: 0.8, sparks: true };
+const uePanelState = () => ({
+  app: "unreal", hip: "/Game/Maps/MagicTrailFX", error: "",
+  panels: [{ id: "magic_trail", title: "魔法拖尾", description: "拖尾特效、它的材质和场景光。", level: "/Game/Maps/MagicTrailFX",
+    groups: [
+      { title: "拖尾", controls: [
+        { id: "trail_rate", label: "粒子数量", help: "每秒生成的粒子，越多拖尾越密。", node: "/Game/Maps/MagicTrailFX.MagicTrailFX:PersistentLevel.NS_Trail_1", parm: "user.SpawnRate", type: "auto", min: 0, max: 500 },
+        { id: "trail_color", label: "拖尾颜色", node: "/Game/Maps/MagicTrailFX.MagicTrailFX:PersistentLevel.NS_Trail_1", parm: "user.TrailColor", type: "auto" },
+        { id: "sparks", label: "火花", node: "/Game/FX/MI_Trail", parm: "UseSparks", type: "auto" },
+        { id: "glow", label: "发光强度", node: "/Game/FX/MI_Trail", parm: "EmissiveStrength", type: "auto", min: 0, max: 20 }] },
+      { title: "光照", controls: [
+        { id: "sun", label: "太阳亮度", node: "/Game/Maps/MagicTrailFX.MagicTrailFX:PersistentLevel.DirectionalLight_0", parm: "intensity", type: "auto", min: 0, max: 20 },
+        { id: "sun_rot", label: "太阳方向", node: "/Game/Maps/MagicTrailFX.MagicTrailFX:PersistentLevel.DirectionalLight_0", parm: "rotation", type: "auto" },
+        { id: "bloom", label: "泛光", node: "/Game/Maps/MagicTrailFX.MagicTrailFX:PersistentLevel.PostProcessVolume_0", parm: "settings.bloom_intensity", type: "auto", min: 0, max: 4 }] }],
+    presets: [{ name: "柔和", values: { glow: 3, bloom: 0.4 } }] }],
+  status: {
+    trail_rate: { ok: true, kind: "float", value: uePanelValues.trail_rate, target_name: "NS_Trail" },
+    trail_color: { ok: true, kind: "color", value: uePanelValues.trail_color, target_name: "NS_Trail", size: 4 },
+    sparks: { ok: true, kind: "toggle", value: uePanelValues.sparks, target_name: "MI_Trail" },
+    glow: { ok: true, kind: "float", value: uePanelValues.glow, target_name: "MI_Trail" },
+    sun: { ok: true, kind: "float", value: uePanelValues.sun, target_name: "Sun" },
+    sun_rot: { ok: true, kind: "vector", value: uePanelValues.sun_rot, axes: ["Pitch", "Yaw", "Roll"], target_name: "Sun" },
+    bloom: { ok: true, kind: "float", value: uePanelValues.bloom, target_name: "PostProcess" },
+  },
+});
+const panelState = (app: string) => JSON.stringify(app === "unreal" ? uePanelState() : { app: "houdini", ...scenePanelState() });
+
 const svgThumb = (hue: number, label: string) =>
   "data:image/svg+xml;utf8," + encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='160'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${hue},28%,72%)'/><stop offset='1' stop-color='hsl(${hue + 30},22%,38%)'/></linearGradient></defs><rect width='200' height='160' fill='url(#g)'/><ellipse cx='100' cy='120' rx='54' ry='10' fill='rgba(0,0,0,.18)'/><path d='M70 112 L100 46 L130 112 Z' fill='rgba(255,255,255,.55)'/><text x='12' y='150' font-family='sans-serif' font-size='11' fill='rgba(255,255,255,.8)'>${label}</text></svg>`);
@@ -306,19 +333,20 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   insertStarter: (b) => toast("已填入输入框：" + String(b).slice(0, 20) + "…"),
 
   /* ---- panels ---- */
-  refreshScenePanels: () => {
-    signal("scenePanelsData", JSON.stringify(scenePanelState()));
+  refreshScenePanels: (app: string) => {
+    signal("scenePanelsData", panelState(app));
   },
-  setScenePanelValues: (_p: string, json: string) => {
-    Object.assign(scenePanelValues, JSON.parse(json));
-    signal("scenePanelsData", JSON.stringify(scenePanelState()));
+  setScenePanelValues: (app: string, _p: string, json: string) => {
+    Object.assign(app === "unreal" ? uePanelValues : scenePanelValues, JSON.parse(json));
+    signal("scenePanelsData", panelState(app));
   },
-  applyScenePanelPreset: (_p: string, name: string) => {
-    Object.assign(scenePanelValues, name === "茂密" ? { density: 3 } : { density: 0.4 });
-    signal("scenePanelsData", JSON.stringify(scenePanelState()));
+  applyScenePanelPreset: (app: string, _p: string, name: string) => {
+    if (app === "unreal") Object.assign(uePanelValues, { glow: 3, bloom: 0.4 });
+    else Object.assign(scenePanelValues, name === "茂密" ? { density: 3 } : { density: 0.4 });
+    signal("scenePanelsData", panelState(app));
   },
   pressScenePanelButton: () => toast("已重建森林"),
-  saveScenePanelPreset: (_p: string, name: string) => toast("已存预设：" + name),
+  saveScenePanelPreset: (_a: string, _p: string, name: string) => toast("已存预设：" + name),
   deleteScenePanelPreset: () => toast("已删除预设"),
   removeScenePanelControl: () => toast("已从面板移除"),
   deleteScenePanel: () => toast("已删除面板"),

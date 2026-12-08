@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 """场景面板（controller 侧）：界面读写面板、每轮给模型的面板概况、改场景后的同步检查与回合结束提醒。
 
-面板定义存在 .hip 里（core/scene_panels）；Houdini 读写走 core/app_tools/scene_panel_tools 的 helper。
-所有 Houdini 调用都在后台线程里做（app_houdini_python 会等 Houdini 主线程），结果用信号送回界面。
+两个来源，界面的每个 Slot 第一个参数是 app：
+  houdini  定义存在 .hip 里（core/scene_panels），读写走 core/app_tools/scene_panel_tools
+  unreal   定义存在 UE 工程的 Config/HoudiniAgent/ScenePanels.json，读写走 plugins/unreal/panels
+两组 helper 同签名（load_spec / save_spec / inspect / set_values）。改场景后的同步检查与回合结束提醒只做 Houdini。
+所有读写都在后台线程里做，结果经 scenePanelsData（带 app 字段）送回界面。
 """
 
 from __future__ import annotations
@@ -29,35 +32,54 @@ class ControllerScenePanelMixin:
     def _init_scene_panels(self):
         self._panels_spec = sp.empty_spec()       # 最近一次读到的当前 .hip 的面板定义
         self._panels_hip = ""
+        self._ue_panels_spec = sp.empty_spec()    # 最近一次读到的当前 UE 关卡能用的面板（含 _hidden / project）
+        self._ue_panels_level = ""
         self._panels_lock = threading.RLock()     # 面板的 Houdini 读写串行执行（界面请求 / 回合开始与结束）
         self._panels_reset_turn()
 
     def _panels_reset_turn(self):
         self._panels_turn = {"touched": set(), "updated": set(), "created": [], "nudged": False}
 
-    # ---- 给 scene_panel_tools 的回调：保存 / 删除面板后 ----
-    def app_scene_panels_changed(self, spec, updated_id=""):
+    # ---- 给 scene_panel_tools / UE 面板工具的回调：保存 / 删除面板后 ----
+    def app_scene_panels_changed(self, spec, updated_id="", app="houdini"):
+        if app == "unreal":
+            self._panels_async(lambda: self._panels_refresh_now(app="unreal"), "unreal")
+            return
         self._panels_spec = spec
         if updated_id:
             self._panels_turn["updated"].add(updated_id)
         self._emit_panels(spec, None, "")
 
-    def _emit_panels(self, spec, status, error, hip=None):
-        payload = {"hip": hip if hip is not None else self._panels_hip, "panels": (spec or {}).get("panels") or [],
+    def _panels_backend(self, app):
+        if app == "unreal":
+            from houdini_agent.plugins.unreal import panels as uep
+            return uep
+        return spt
+
+    def _panels_cached(self, app):
+        return self._ue_panels_spec if app == "unreal" else self._panels_spec
+
+    def _emit_panels(self, spec, status, error, hip=None, app="houdini"):
+        place = hip if hip is not None else (getattr(self, "_ue_panels_level", "") if app == "unreal" else self._panels_hip)
+        payload = {"app": app, "hip": place, "panels": (spec or {}).get("panels") or [],
                    "status": status, "error": error}
         try:
             self.scenePanelsData.emit(json.dumps(payload, ensure_ascii=False, default=str))
         except Exception as e:
             print("[scene_panels] emit failed:", e)
 
-    def _panels_load(self):
-        """读当前 .hip 的面板与全部控件状态（后台线程里调用）。返回 (spec, status, hip, error)。"""
+    def _panels_load(self, app="houdini"):
+        """读当前场景（.hip / UE 关卡）的面板与全部控件状态（后台线程里调用）。返回 (spec, status, 场景, error)。"""
+        be = self._panels_backend(app)
         with self._panels_lock:
-            spec, hip, err = spt.load_spec(self)
+            spec, hip, err = be.load_spec(self)
             if spec is None:
                 return None, {}, "", err
-            self._panels_spec, self._panels_hip = spec, hip
-            status, ierr = spt.inspect(self, [c for p in spec["panels"] for c in sp.controls_of(p)])
+            if app == "unreal":
+                self._ue_panels_spec, self._ue_panels_level = spec, hip
+            else:
+                self._panels_spec, self._panels_hip = spec, hip
+            status, ierr = be.inspect(self, [c for p in spec["panels"] for c in sp.controls_of(p)])
             return spec, status, hip, ierr
 
     # ---- 每轮开始（worker 线程）：把面板概况交给会话，附在本轮用户消息后 ----
@@ -74,8 +96,33 @@ class ControllerScenePanelMixin:
                     self._emit_panels(spec, status, "", hip)
         except Exception as e:
             print("[scene_panels] turn start failed:", e)
+        ue = self._ue_panels_turn_text()
+        if ue:
+            reminder = (reminder + "\n" if reminder else "") + "<system-reminder>\n%s\n</system-reminder>" % ue
         if self._session is not None:
             self._session.panel_reminder = reminder
+
+    def _ue_panels_turn_text(self):
+        """连着 UE、工程里有面板时：当前关卡能用的 UE 面板概况（只读面板文件和当前关卡，不核对每个控件）。"""
+        try:
+            from houdini_agent import plugins
+            if not plugins.is_enabled("unreal"):
+                return ""
+            from houdini_agent.plugins.unreal import client, panels as uep
+            if not client.registrations():
+                return ""
+            project = uep.active_project()
+            if not project or not uep.read_file(project)["panels"]:
+                return ""
+            spec, level, err = uep.load_spec()
+            if spec is None:
+                return ""
+            self._ue_panels_spec, self._ue_panels_level = spec, level
+            self._emit_panels(spec, None, "", level, app="unreal")
+            return uep.summary_text(spec, level)
+        except Exception as e:
+            print("[scene_panels] UE turn start failed:", e)
+            return ""
 
     # ---- 每次工具成功后：记下改到的面板范围；改名时自动改写绑定 ----
     def _panels_after_tool(self, tool_name, kwargs, res):
@@ -150,45 +197,61 @@ class ControllerScenePanelMixin:
         return msg
 
     # ─────────────────────────── 界面 ───────────────────────────
-    def _panels_async(self, fn):
+    def _panels_async(self, fn, app="houdini"):
         def run():
             with self._panels_lock:
                 try:
                     fn()
                 except Exception as e:
-                    self._emit_panels(self._panels_spec, None, str(e))
+                    self._emit_panels(self._panels_cached(app), None, str(e), app=app)
         threading.Thread(target=run, daemon=True).start()
 
-    def _panels_refresh_now(self, note=""):
-        spec, status, hip, err = self._panels_load()
+    def _panels_refresh_now(self, note="", app="houdini"):
+        spec, status, hip, err = self._panels_load(app)
         if spec is None:
-            self._emit_panels(sp.empty_spec(), {}, err or "未连接 Houdini", "")
+            fallback = "未连接 UE" if app == "unreal" else "未连接 Houdini"
+            self._emit_panels(sp.empty_spec(), {}, err or fallback, "", app=app)
         else:
-            self._emit_panels(spec, status, note or err, hip)
+            self._emit_panels(spec, status, note or err, hip, app=app)
 
-    @Slot()
-    def refreshScenePanels(self):
+    def _panels_online(self, app):
+        if app == "unreal":
+            from houdini_agent.plugins.unreal import client
+            return bool(client.registrations())
+        return bool(getattr(self, "_houdini_instances", None))
+
+    @Slot(str)
+    def refreshScenePanels(self, app):
         """读当前场景的面板与控件当前值（结果经 scenePanelsData 送回）。
-        没有在线的 Houdini 时直接回"未连接"，不去问 Houdini；上一次读取还没回来时不再排队（界面每 2 秒轮询）。"""
-        if not getattr(self, "_houdini_instances", None):
-            self._emit_panels(sp.empty_spec(), {}, "未连接 Houdini", "")
+        没有在线的 Houdini / UE 时直接回"未连接"，不去问；上一次读取还没回来时不再排队（界面每 2 秒轮询）。"""
+        app = "unreal" if app == "unreal" else "houdini"
+        if not self._panels_online(app):
+            self._emit_panels(sp.empty_spec(), {}, "未连接 UE" if app == "unreal" else "未连接 Houdini", "", app=app)
             return
-        if getattr(self, "_panels_refreshing", False):
+        flag = "_panels_refreshing_" + app
+        if getattr(self, flag, False):
             return
-        self._panels_refreshing = True
+        setattr(self, flag, True)
 
         def run():
             try:
-                self._panels_refresh_now()
+                self._panels_refresh_now(app=app)
             finally:
-                self._panels_refreshing = False
-        self._panels_async(run)
+                setattr(self, flag, False)
+        self._panels_async(run, app)
 
-    @Slot(str, str)
-    def setScenePanelValues(self, panel_id, values_json):
-        """一次写入多个控件的值 {control_id: value}，在 Houdini 里算一步撤销（手动同步 / 自动更新的合并写入）。"""
+    def _panel_control(self, app, panel_id, control_id):
+        p = sp.find_panel(self._panels_cached(app), panel_id)
+        c = next((x for x in sp.controls_of(p) if x["id"] == control_id), None) if p else None
+        return p, c
+
+    @Slot(str, str, str)
+    def setScenePanelValues(self, app, panel_id, values_json):
+        """一次写入多个控件的值 {control_id: value}，在 Houdini / UE 里算一步撤销（手动同步 / 自动更新的合并写入）。"""
+        be = self._panels_backend(app)
+
         def run():
-            p = sp.find_panel(self._panels_spec, panel_id)
+            p = sp.find_panel(self._panels_cached(app), panel_id)
             by_id = {c["id"]: c for c in sp.controls_of(p)} if p else {}
             try:
                 values = json.loads(values_json or "{}")
@@ -197,91 +260,91 @@ class ControllerScenePanelMixin:
             ids = [k for k in values if k in by_id]
             sets = [{"node": by_id[k]["node"], "parm": by_id[k]["parm"], "value": values[k]} for k in ids]
             if not sets:
-                return self._panels_refresh_now("面板或控件已不存在")
+                return self._panels_refresh_now("面板或控件已不存在", app=app)
             label = by_id[ids[0]]["label"] if len(ids) == 1 else "%d 个参数" % len(ids)
-            _, errs = spt.set_values(self, sets, "scene panel: " + label)
-            self._panels_refresh_now("；".join(errs))
-        self._panels_async(run)
+            _, errs = be.set_values(self, sets, "scene panel: " + label)
+            self._panels_refresh_now("；".join(errs), app=app)
+        self._panels_async(run, app)
 
-    def _panel_control(self, panel_id, control_id):
-        p = sp.find_panel(self._panels_spec, panel_id)
-        c = next((x for x in sp.controls_of(p) if x["id"] == control_id), None) if p else None
-        return p, c
+    @Slot(str, str, str)
+    def pressScenePanelButton(self, app, panel_id, control_id):
+        be = self._panels_backend(app)
 
-    @Slot(str, str)
-    def pressScenePanelButton(self, panel_id, control_id):
         def run():
-            _, c = self._panel_control(panel_id, control_id)
+            _, c = self._panel_control(app, panel_id, control_id)
             if c is None:
-                return self._panels_refresh_now("面板或控件已不存在")
-            _, errs = spt.set_values(self, [{"node": c["node"], "parm": c["parm"], "press": True}],
-                                     "scene panel: " + c["label"])
-            self._panels_refresh_now("；".join(errs))
-        self._panels_async(run)
+                return self._panels_refresh_now("面板或控件已不存在", app=app)
+            _, errs = be.set_values(self, [{"node": c["node"], "parm": c["parm"], "press": True}],
+                                    "scene panel: " + c["label"])
+            self._panels_refresh_now("；".join(errs), app=app)
+        self._panels_async(run, app)
 
-    @Slot(str, str)
-    def applyScenePanelPreset(self, panel_id, preset_name):
+    @Slot(str, str, str)
+    def applyScenePanelPreset(self, app, panel_id, preset_name):
+        be = self._panels_backend(app)
+
         def run():
-            p = sp.find_panel(self._panels_spec, panel_id)
+            p = sp.find_panel(self._panels_cached(app), panel_id)
             preset = next((x for x in (p or {}).get("presets") or [] if x.get("name") == preset_name), None)
             if preset is None:
-                return self._panels_refresh_now("预设不存在")
+                return self._panels_refresh_now("预设不存在", app=app)
             by_id = {c["id"]: c for c in sp.controls_of(p)}
             sets = [{"node": by_id[k]["node"], "parm": by_id[k]["parm"], "value": v}
                     for k, v in preset["values"].items() if k in by_id]
-            _, errs = spt.set_values(self, sets, "scene panel preset: " + preset_name)
-            self._panels_refresh_now("；".join(errs))
-        self._panels_async(run)
+            _, errs = be.set_values(self, sets, "scene panel preset: " + preset_name)
+            self._panels_refresh_now("；".join(errs), app=app)
+        self._panels_async(run, app)
 
-    @Slot(str, str)
-    def saveScenePanelPreset(self, panel_id, preset_name):
-        """把面板当前的值存成预设（同名覆盖），写回 .hip 里的面板定义。"""
-        name = str(preset_name or "").strip()
+    def _panels_edit(self, app, panel_id, label, edit):
+        """重新读面板定义，edit(spec, panel, status) 改完写回（预设、移除控件、删面板）；返回字符串 = 出错说明。"""
+        be = self._panels_backend(app)
 
         def run():
-            spec, status, _, err = self._panels_load()
+            spec, status, _, err = self._panels_load(app)
             p = sp.find_panel(spec, panel_id) if spec else None
-            if p is None or not name:
-                return self._panels_refresh_now(err or "面板不存在或没有预设名")
+            if p is None:
+                return self._panels_refresh_now(err or "面板不存在", app=app)
+            problem = edit(spec, p, status)
+            if problem:
+                return self._panels_refresh_now(problem, app=app)
+            self._panels_refresh_now(be.save_spec(self, spec, label), app=app)
+        self._panels_async(run, app)
+
+    @Slot(str, str, str)
+    def saveScenePanelPreset(self, app, panel_id, preset_name):
+        """把面板当前的值存成预设（同名覆盖），写回面板定义。"""
+        name = str(preset_name or "").strip()
+
+        def edit(spec, p, status):
+            if not name:
+                return "没有预设名"
             values = {c["id"]: (status.get(c["id"]) or {}).get("value") for c in sp.controls_of(p)
                       if (status.get(c["id"]) or {}).get("ok") and "value" in (status.get(c["id"]) or {})}
             p["presets"] = [x for x in p.get("presets") or [] if x.get("name") != name] + [{"name": name, "values": values}]
-            serr = spt.save_spec(self, spec, "save scene panel preset")
-            self._panels_refresh_now(serr)
-        self._panels_async(run)
+            return ""
+        self._panels_edit(app, panel_id, "save scene panel preset", edit)
 
-    @Slot(str, str)
-    def deleteScenePanelPreset(self, panel_id, preset_name):
-        def run():
-            spec, _, _, err = self._panels_load()
-            p = sp.find_panel(spec, panel_id) if spec else None
-            if p is None:
-                return self._panels_refresh_now(err or "面板不存在")
+    @Slot(str, str, str)
+    def deleteScenePanelPreset(self, app, panel_id, preset_name):
+        def edit(spec, p, status):
             p["presets"] = [x for x in p.get("presets") or [] if x.get("name") != preset_name]
-            self._panels_refresh_now(spt.save_spec(self, spec, "delete scene panel preset"))
-        self._panels_async(run)
+            return ""
+        self._panels_edit(app, panel_id, "delete scene panel preset", edit)
 
-    @Slot(str, str)
-    def removeScenePanelControl(self, panel_id, control_id):
-        def run():
-            spec, _, _, err = self._panels_load()
-            p = sp.find_panel(spec, panel_id) if spec else None
-            if p is None:
-                return self._panels_refresh_now(err or "面板不存在")
+    @Slot(str, str, str)
+    def removeScenePanelControl(self, app, panel_id, control_id):
+        def edit(spec, p, status):
             for g in p["groups"]:
                 g["controls"] = [c for c in g["controls"] if c["id"] != control_id]
             p["groups"] = [g for g in p["groups"] if g["controls"]]
             if not p["groups"]:
                 spec["panels"] = [x for x in spec["panels"] if x is not p]
-            self._panels_refresh_now(spt.save_spec(self, spec, "remove scene panel control"))
-        self._panels_async(run)
+            return ""
+        self._panels_edit(app, panel_id, "remove scene panel control", edit)
 
-    @Slot(str)
-    def deleteScenePanel(self, panel_id):
-        def run():
-            spec, _, _, err = self._panels_load()
-            if spec is None:
-                return self._panels_refresh_now(err)
-            spec["panels"] = [x for x in spec["panels"] if x.get("id") != panel_id]
-            self._panels_refresh_now(spt.save_spec(self, spec, "delete scene panel"))
-        self._panels_async(run)
+    @Slot(str, str)
+    def deleteScenePanel(self, app, panel_id):
+        def edit(spec, p, status):
+            spec["panels"] = [x for x in spec["panels"] if x is not p]
+            return ""
+        self._panels_edit(app, panel_id, "delete scene panel", edit)

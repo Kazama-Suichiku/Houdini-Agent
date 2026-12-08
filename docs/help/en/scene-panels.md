@@ -1,7 +1,7 @@
 # Adjust parameters with scene panels
 <!-- related: tasks-panel, scheduled, confirm-undo -->
 
-Scene panels gather a scene's key parameters into sliders, toggles and menus, so you can adjust the scene without digging through nodes. Changes reach Houdini when you sync them, or automatically.
+Scene panels gather a scene's key parameters into sliders, toggles and menus, so you can adjust the scene without digging through nodes or the Details panel. They work in Houdini and in Unreal; changes are written when you sync them, or automatically.
 
 ## Open scene panels
 
@@ -12,7 +12,7 @@ Any of these works:
 - Type `/panels`.
 - When a reply mentions a panel, click the link to open it directly.
 
-Panels appear on the **Panels** tab of the right-hand panel. Without Houdini it shows **Houdini not connected**.
+Panels appear on the **Panels** tab of the right-hand panel. When both Houdini and Unreal are connected, switch between them with **Houdini / Unreal** at the top; with neither connected it shows **not connected**.
 
 ## Create a panel
 
@@ -58,6 +58,30 @@ When you change a parameter in Houdini, the panel follows.
 ## Fix broken controls
 
 If a bound node or parameter is deleted or renamed, that control turns grey and shows the reason, while the other controls keep working. Click **Remove** to drop the control, or ask the agent to fix the panel.
+
+## Scene panels in Unreal
+
+With the Unreal Editor connected, ask the agent to "make a control panel for this level". It turns the key light, material, effect and post-process settings into controls.
+
+| What a control can drive | Examples |
+|------|------|
+| Actor and component properties | Light intensity and color, mobility, cast shadows |
+| Actor location, rotation, scale | Rotation shows as Pitch, Yaw and Roll |
+| Post-process settings | Bloom, exposure; the matching override box is ticked for you |
+| Niagara user parameters | Particle count, color |
+| Material instance parameters | Scalars, colors, textures, static switches |
+| Material parameter collections | Global values such as wind or fog color, shared by every material that uses them |
+| Buttons | Call an actor's Call In Editor function, such as Regenerate |
+
+- Panels are stored in the project at `Config/HoudiniAgent/ScenePanels.json`, so they can go into version control with the project.
+- A panel that drives actors only shows while its level is open; a panel that drives only assets (material instances, collections, Niagara systems) shows everywhere in the project.
+- Each write is one undo step in Unreal, so `Ctrl+Z` in Unreal undoes it. Save the level or asset in Unreal to keep the change on disk.
+- Renaming an actor doesn't affect the panel; deleting it marks its controls as broken.
+- In World Partition levels, controls for regions that aren't loaded say so; load the region in the editor to adjust them.
+- During Play In Editor, actor changes don't reach the running game; material, collection and Niagara system defaults do.
+
+> [!NOTE]
+> If the Unreal Editor was opened before Houdini Agent was updated, the panel asks you to restart Unreal; after that it works.
 
 ## Delete a panel
 

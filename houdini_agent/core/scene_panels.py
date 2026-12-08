@@ -59,8 +59,9 @@ def _common_prefix(paths: Sequence[str]) -> str:
     return "/" + "/".join(out) if out else "/"
 
 
-def normalize_panel(panel: Any, existing_ids: Iterable[str] = ()) -> Tuple[Optional[dict], List[str]]:
+def normalize_panel(panel: Any, app: str = "houdini") -> Tuple[Optional[dict], List[str]]:
     """校验并补全一个面板定义。返回 (面板, 问题列表)；有问题时面板为 None。
+    app="unreal"：node 是 actor（label / 路径）或资产路径，parm 是属性 / 参数（见 plugins/unreal/ue_panels）。
 
     面板: {"id"?, "title", "description"?, "scope"?: [网络路径], "groups": [{"title", "controls": [控件]}],
            "presets"?: [{"name", "values": {控件 id: 值}}]}
@@ -95,10 +96,16 @@ def normalize_panel(panel: Any, existing_ids: Iterable[str] = ()) -> Tuple[Optio
             parm = str(c.get("parm") or "").strip()
             label = str(c.get("label") or "").strip()
             ctype = str(c.get("type") or "auto").strip().lower()
-            if not node.startswith("/"):
-                problems.append("%s：node 要写完整路径（如 /obj/terrain/noise1）" % where)
-            if not parm:
-                problems.append("%s：缺少 parm（参数名，如 amp；向量 / 颜色写参数组名，如 t、color）" % where)
+            if app == "unreal":
+                if not node:
+                    problems.append("%s：缺少 node（actor 的 label / 路径，或资产路径如 /Game/M/MI_Rock）" % where)
+                if not parm:
+                    problems.append("%s：缺少 parm（如 location、LightComponent0.intensity、user.SpawnRate、材质参数名）" % where)
+            else:
+                if not node.startswith("/"):
+                    problems.append("%s：node 要写完整路径（如 /obj/terrain/noise1）" % where)
+                if not parm:
+                    problems.append("%s：缺少 parm（参数名，如 amp；向量 / 颜色写参数组名，如 t、color）" % where)
             if not label:
                 problems.append("%s：缺少 label（给用户看的名字，用大白话）" % where)
             if ctype not in CONTROL_TYPES:
@@ -124,7 +131,9 @@ def normalize_panel(panel: Any, existing_ids: Iterable[str] = ()) -> Tuple[Optio
             problems.append("第 %d 组没有控件" % (gi + 1))
         groups.append({"title": str(g.get("title") or "").strip() or "参数", "controls": controls})
     scope = [str(s).rstrip("/") for s in (panel.get("scope") or []) if str(s).startswith("/")]
-    if not scope and nodes:
+    if app == "unreal":
+        scope = []          # UE 面板没有网络范围：绑定的 actor / 资产就是它管的东西
+    elif not scope and nodes:
         scope = [_common_prefix([_parent(n) for n in nodes])]
     presets = []
     for p in panel.get("presets") or []:
@@ -207,10 +216,11 @@ def rewrite_paths(spec: dict, old: str, new: str) -> int:
 
 # ─────────────────────────── 给模型的文本 ───────────────────────────
 
-def panel_link(panel: dict) -> str:
-    """回复里的面板直达链接（Markdown）：用户点一下就打开侧边栏并选中这个面板。"""
+def panel_link(panel: dict, app: str = "houdini") -> str:
+    """回复里的面板直达链接（Markdown）：用户点一下就打开侧边栏并选中这个面板。UE 面板是 hagent://panel/unreal/<id>。"""
     from urllib.parse import quote
-    return "[打开《%s》面板](hagent://panel/%s)" % (panel.get("title") or panel.get("id"), quote(str(panel.get("id") or ""), safe=""))
+    pid = quote(str(panel.get("id") or ""), safe="")
+    return "[打开《%s》面板](hagent://panel/%s%s)" % (panel.get("title") or panel.get("id"), "unreal/" if app == "unreal" else "", pid)
 
 
 def summary_text(spec: dict, status: Optional[Dict[str, dict]] = None) -> str:

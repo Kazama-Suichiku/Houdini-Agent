@@ -18,7 +18,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 import unreal
 
-from houdini_agent.plugins.unreal import ue_blueprint, ue_code, ue_material, ue_widget
+from houdini_agent.plugins.unreal import ue_blueprint, ue_code, ue_material, ue_panels, ue_widget
 from houdini_agent.utils import sysmem
 
 MAX_LIST = 500
@@ -1721,6 +1721,7 @@ TOOLS = {
     **ue_blueprint.TOOLS,
     **ue_widget.TOOLS,
     **ue_code.TOOLS,
+    **ue_panels.TOOLS,
 }
 
 

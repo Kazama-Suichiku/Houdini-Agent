@@ -25,7 +25,7 @@ import traceback
 from pathlib import Path
 from houdini_agent.utils.app_dirs import data_root
 
-BRIDGE_REV = 2        # 2 = ue_capture_viewport 支持 camera / frame
+BRIDGE_REV = 3        # 2 = ue_capture_viewport 支持 camera / frame；3 = 场景面板（panel_inspect / panel_set）
 HOST = "127.0.0.1"
 BASE_PORT = 45300
 PORT_SPAN = 20

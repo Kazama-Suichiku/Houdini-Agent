@@ -35,14 +35,15 @@ def _panels_obj():
     o.scenePanelsData = _Sig()
     o._panels_hip = ""
     o._panels_lock = threading.Lock()
-    return _bind(o, M, "refreshScenePanels", "setScenePanelValues", "_emit_panels", "_panels_async")
+    return _bind(o, M, "refreshScenePanels", "setScenePanelValues", "_emit_panels", "_panels_async", "_panels_online",
+                 "_panels_cached", "_panels_backend")
 
 
 def test_refresh_offline_answers_at_once_without_asking_houdini():
     o = _panels_obj()
     o._houdini_instances = {}
-    o._panels_refresh_now = lambda *a: pytest.fail("offline refresh must not query Houdini")
-    o.refreshScenePanels()
+    o._panels_refresh_now = lambda *a, **k: pytest.fail("offline refresh must not query Houdini")
+    o.refreshScenePanels("houdini")
     payload = json.loads(o.scenePanelsData.calls[-1][0])
     assert payload["error"] == "未连接 Houdini"
 
@@ -51,13 +52,13 @@ def test_refresh_is_coalesced_while_one_is_running():
     o = _panels_obj()
     o._houdini_instances = {"h": 1}
     gate, runs = threading.Event(), []
-    o._panels_refresh_now = lambda *a: (runs.append(1), gate.wait(2))
-    o.refreshScenePanels()
+    o._panels_refresh_now = lambda *a, **k: (runs.append(1), gate.wait(2))
+    o.refreshScenePanels("houdini")
     time.sleep(0.05)
-    o.refreshScenePanels()          # 上一次还没回来：不再排队
+    o.refreshScenePanels("houdini")          # 上一次还没回来：不再排队
     gate.set()
     time.sleep(0.1)
-    assert runs == [1] and o._panels_refreshing is False
+    assert runs == [1] and o._panels_refreshing_houdini is False
 
 
 def test_set_values_writes_in_one_undo_step(monkeypatch):
@@ -70,8 +71,8 @@ def test_set_values_writes_in_one_undo_step(monkeypatch):
     monkeypatch.setattr(m.sp, "controls_of", lambda p: p["controls"])
     seen, done = [], threading.Event()
     monkeypatch.setattr(m.spt, "set_values", lambda ctl, sets, label: (seen.append((sets, label)), (None, []))[1])
-    o._panels_refresh_now = lambda *a: done.set()
-    o.setScenePanelValues("p", json.dumps({"a": 0.4, "b": 2, "gone": 1}))
+    o._panels_refresh_now = lambda *a, **k: done.set()
+    o.setScenePanelValues("houdini", "p", json.dumps({"a": 0.4, "b": 2, "gone": 1}))
     assert done.wait(2)
     sets, label = seen[0]
     assert [s["parm"] for s in sets] == ["x", "y"] and label == "scene panel: 2 个参数"

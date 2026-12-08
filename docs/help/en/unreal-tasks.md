@@ -11,6 +11,7 @@ Once connected to Unreal Editor, you can ask the agent in plain language to plac
 | Import | Import FBX, OBJ, glTF and textures |
 | See the result | Capture the viewport so the agent can see the result; captures render off-screen and don't touch your viewport. It can draw a world grid and number the actors on the image, so you can say "move 3 to x = 5 m on the grid" |
 | Play-testing and debugging | Start and stop Play In Editor and capture the player's view; read errors and warnings from the editor log (for example Blueprint errors and Accessed None) |
+| Scene panels | Turn key light, material, effect and post-process settings into sliders and toggles in the side bar; see [Adjust parameters with scene panels](scene-panels.md) |
 | Materials | Read and edit material and material function graphs; after edits it recompiles and reports shader errors |
 | Blueprints | Read and edit Blueprint graphs (variables, events, function calls, branches, connections and more); after edits it compiles and reports errors |
 | Game UI (UMG) | Create and edit Widget Blueprints: HUDs, main and pause menus, health bars and more; add widgets, lay them out (anchors, margins, alignment), change text, colours, fonts and images, hook up button clicks, then render a screenshot of the UI to check it |
