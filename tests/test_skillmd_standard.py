@@ -175,3 +175,19 @@ def test_list_skills_has_formats():
                              "get_bounding_info", "hda_authoring_guide",
                              "analyze_terrain_pipeline")]
     assert not py_leftovers, py_leftovers
+
+
+def test_skill_tools_run_app_side_without_houdini(monkeypatch):
+    """只开 UE、没连 Houdini：list_skills / run_skill 不走 bridge，照常可用。"""
+    from houdini_agent.core import apps
+    from houdini_agent.ui.mixins.file_tools_mixin import ControllerFileToolsMixin
+    ctl = ControllerFileToolsMixin()
+    monkeypatch.setattr(apps, "houdini_enabled", lambda: True)
+    full = ctl._dispatch_skill_tool("list_skills", {})
+    assert full["success"] and "labs-nodes" in full["result"] and "agent-runtime" in full["result"]
+    monkeypatch.setattr(apps, "houdini_enabled", lambda: False)
+    lean = ctl._dispatch_skill_tool("list_skills", {})["result"]
+    assert "labs-nodes" not in lean and "agent-runtime" in lean       # Houdini 停用：不列 Houdini 专用 skill
+    assert ctl._dispatch_skill_tool("run_skill", {"skill_name": "agent-runtime"})["success"]
+    miss = ctl._dispatch_skill_tool("run_skill", {"skill_name": "nope"})
+    assert not miss["success"] and "list_skills" in miss["error"]

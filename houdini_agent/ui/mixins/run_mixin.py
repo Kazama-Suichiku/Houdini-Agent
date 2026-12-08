@@ -352,13 +352,9 @@ class ControllerRunMixin:
 
     def _dispatch_ui_local_tool(self, tool_name, kwargs):
         """统一分派 UI 本地工具（不经过 Houdini/Bridge/网络）。未命中返回 None。"""
-        # SKILL.md（Agent Skills 开放标准）skill 的执行：读 Markdown 文件，
-        # 不需要 Houdini——app 侧直接处理（Houdini 侧 skills 包可能是旧打包，
-        # 没有这些 skill；run_skill 走 bridge 会报"不存在"）。
-        if tool_name == "run_skill":
-            res = self._dispatch_skill_tool(tool_name, kwargs)
-            if res is not None:
-                return res
+        # skill 是 Markdown 文件，app 侧直接读——只开 UE、没连 Houdini 时也能用
+        if tool_name in ("list_skills", "run_skill"):
+            return self._dispatch_skill_tool(tool_name, kwargs)
         # 模型偶尔把 skill 当成工具直接调（skill_kinefx / kinefx）：按 run_skill 处理，而不是报"工具不存在"
         alias = tool_name[6:] if tool_name.startswith("skill_") else tool_name
         if tool_name.startswith("skill_") or "-" in tool_name:

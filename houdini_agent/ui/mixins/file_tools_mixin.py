@@ -199,24 +199,22 @@ class ControllerFileToolsMixin:
     # ---------------- 分派接入 ----------------
 
     def _dispatch_skill_tool(self, tool_name, kwargs):
-        """run_skill 的 app 侧执行——SKILL.md skill 全部在这里
-        处理（读 Markdown，不需要 Houdini；Houdini 侧 skills 包可能是旧打包）。
-        返回 None 表示不是 SKILL.md skill（如旧式 .py 分析名），调用方继续走
-        原有路径。"""
+        """list_skills / run_skill 全在 app 侧执行：skill 是 Markdown 文件，跟 Houdini 连没连上无关。"""
         try:
-            from houdini_agent.skills import _load_all, _registry, _run_skillmd
+            from houdini_agent.skills import _load_all, _registry, _run_skillmd, list_skills_text
+            from houdini_agent.core import apps
             _load_all()
         except Exception as e:
             return {"success": False, "error": "skills 模块加载失败: %s" % e}
-
-        if tool_name == "run_skill":
-            skill_name = str((kwargs or {}).get("skill_name") or "").strip()
-            entry = _registry.get(skill_name)
-            if entry is not None:
-                return _run_skillmd(skill_name, entry,
-                                    str((kwargs or {}).get("resource") or ""))
-            return None   # 不是 SKILL.md skill（调用方决定报错或走旧路径）
-        return None
+        if tool_name == "list_skills":
+            return {"success": True, "result": list_skills_text(houdini=apps.houdini_enabled())}
+        skill_name = str((kwargs or {}).get("skill_name") or "").strip()
+        if not skill_name:
+            return {"success": False, "error": "缺少 skill_name 参数"}
+        entry = _registry.get(skill_name)
+        if entry is None:
+            return {"success": False, "error": "Skill 不存在: %s。用 list_skills 查看可用的 skill。" % skill_name}
+        return _run_skillmd(skill_name, entry, str((kwargs or {}).get("resource") or ""))
 
     def _dispatch_file_tool(self, tool_name, kwargs):
         if tool_name == "read_image":

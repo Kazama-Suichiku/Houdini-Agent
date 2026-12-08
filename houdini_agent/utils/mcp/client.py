@@ -45,15 +45,6 @@ except ImportError:
     HAS_DOC_RAG = False
     print("[MCP Client] DocRAG 模块未找到，本地文档检索功能不可用")
 
-# 导入 Skill 系统
-try:
-    from ...skills import list_skills as _list_skills, run_skill as _run_skill
-    HAS_SKILLS = True
-except ImportError:
-    _list_skills = _run_skill = None  # type: ignore
-    HAS_SKILLS = False
-    print("[MCP Client] Skill 系统未加载，run_skill/list_skills 不可用")
-
 from .tools.network_inspect import NetworkInspectMixin
 from .tools.node_ops import NodeOpsMixin
 from .tools.param_ops import ParamOpsMixin
@@ -828,62 +819,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
             return {"success": True, "result": "\n".join(lines)}
         return {"success": False, "error": msg}
 
-    # ========================================
-    # Skill 系统
-    # ========================================
-
-    def _tool_list_skills(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        """列出所有可用 Skill"""
-        if not HAS_SKILLS or _list_skills is None:
-            return {"success": False, "error": "Skill 系统未加载"}
-        try:
-            skills = _list_skills()
-            if not skills:
-                return {"success": True, "result": "当前没有可用的 Skill。"}
-            lines = [f"可用 Skill ({len(skills)} 个):\n"]
-            for s in skills:
-                lines.append(f"### {s['name']}")
-                lines.append(f"  {s.get('description', '')}")
-                params = s.get('parameters', {})
-                if params:
-                    lines.append("  参数:")
-                    for pname, pinfo in params.items():
-                        req = " (必填)" if pinfo.get('required') else ""
-                        lines.append(f"    - {pname}: {pinfo.get('description', '')}{req}")
-                lines.append("")
-            return {"success": True, "result": "\n".join(lines)}
-        except Exception as e:
-            return {"success": False, "error": f"列出 Skill 失败: {e}"}
-
-    def _tool_run_skill(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        """执行指定 Skill"""
-        if not HAS_SKILLS or _run_skill is None:
-            return {"success": False, "error": "Skill 系统未加载"}
-
-        skill_name = args.get("skill_name", "")
-        if not skill_name:
-            return {"success": False, "error": "缺少 skill_name 参数"}
-
-        params = args.get("params", {})
-        if not isinstance(params, dict):
-            try:
-                params = json.loads(str(params))
-            except Exception:
-                return {"success": False, "error": "params 必须是 JSON 对象"}
-
-        try:
-            result = _run_skill(skill_name, params)
-            if "error" in result:
-                return {"success": False, "error": result["error"]}
-
-            # 格式化输出
-            import json as _json
-            formatted = _json.dumps(result, ensure_ascii=False, indent=2)
-            return {"success": True, "result": formatted}
-        except Exception as e:
-            import traceback
-            return {"success": False, "error": f"Skill 执行异常: {e}\n{traceback.format_exc()[:500]}"}
-
     def _tool_check_errors(self, args: Dict[str, Any]) -> Dict[str, Any]:
         ok, text = self.check_node_errors_text(args.get("node_path"))
         return {"success": ok, "result": text if ok else "", "error": "" if ok else text}
@@ -1163,8 +1098,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "search_local_doc": 'search_local_doc(query="scatter")',
         "get_houdini_node_doc": 'get_houdini_node_doc(node_type="scatter", page=1)',
         "get_node_inputs": 'get_node_inputs(node_type="copytopoints", category="sop")',
-        "run_skill": 'run_skill(skill_name="analyze_geometry_attribs", params={"node_path":"/obj/geo1/box1"})',
-        "list_skills": 'list_skills()',
         # 节点布局
         "layout_nodes": 'layout_nodes(network_path="/obj/geo1", method="auto")',
         "get_node_positions": 'get_node_positions(network_path="/obj/geo1")',
@@ -1203,8 +1136,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "search_local_doc": "_tool_search_local_doc",
         "get_houdini_node_doc": "_tool_get_houdini_node_doc",
         "get_node_inputs": "_tool_get_node_inputs",
-        "run_skill": "_tool_run_skill",
-        "list_skills": "_tool_list_skills",
         # 节点布局
         "layout_nodes": "_tool_layout_nodes",
         "get_node_positions": "_tool_get_node_positions",

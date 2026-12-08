@@ -416,6 +416,25 @@ def list_skills() -> List[Dict[str, Any]]:
     return result
 
 
+def list_skills_text(houdini: bool = True) -> str:
+    """list_skills 工具的结果：每个 skill 一段（名称、来源、描述、资源数）。
+    houdini=False（Houdini 停用）时不列只对 Houdini 有用的内置 skill。"""
+    from houdini_agent.core.apps import GENERIC_SKILLS
+    skills = [s for s in list_skills()
+              if houdini or s["source"] != "builtin" or s["name"] in GENERIC_SKILLS]
+    if not skills:
+        return "当前没有可用的 Skill。"
+    lines = ["可用 Skill（%d 个，用 run_skill(skill_name) 读正文）:\n" % len(skills)]
+    for s in skills:
+        tag = "" if s["source"] == "builtin" else "  [%s]" % s["source"]
+        lines.append("### %s%s" % (s["name"], tag))
+        lines.append("  " + str(s.get("description") or "").strip())
+        if s["resources"]:
+            lines.append("  资源 %d 个（run_skill 的 resource 参数读取）" % len(s["resources"]))
+        lines.append("")
+    return "\n".join(lines)
+
+
 def _skillmd_resources(rec):
     """列出 SKILL.md skill 的可选资源相对路径。"""
     base = rec.get("dir")

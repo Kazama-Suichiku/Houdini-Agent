@@ -19,7 +19,7 @@ class ControllerBridgeMixin:
         "read_selection", "search_node_types",
         "find_nodes_by_param", "check_errors", "get_node_inputs",
         "get_node_positions", "list_network_boxes",
-        "search_local_doc", "get_houdini_node_doc", "list_skills",
+        "search_local_doc", "get_houdini_node_doc",
         "search_memory", "capture_viewport", "verify_and_summarize",
         "perf_start_profile", "perf_stop_and_report",
     })
