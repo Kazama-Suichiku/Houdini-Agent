@@ -51,8 +51,30 @@ hagent <subcommand> [arguments]   Talk to Houdini directly, without the AI
 | `update` | Update to the latest version the same way hagent was installed (`--update` works too); see [Install the command line](help:cli-install) |
 | `tool <name> [JSON|@file]` | Call one Houdini-side tool directly, without the AI |
 | `py <code|@file>` | Run Python in Houdini |
+| `completion powershell|bash` | Print a tab-completion script for your shell; see Tab completion below |
 
 `context`, `tool` and `py` also accept `--port <port>` (defaults to the most recently started instance) and `--timeout <seconds>` (180 by default). See [Call Houdini tools directly without the AI](help:cli-direct).
+
+## Tab completion
+
+`hagent completion` prints a script that completes subcommands, options and values such as `--mode Agent|Ask|Plan` when you press `Tab`. Save it once and load it from your shell profile.
+
+PowerShell (Windows PowerShell 5.1 and PowerShell 7):
+
+```powershell
+hagent completion powershell > "$HOME\hagent-completion.ps1"
+if (-not (Test-Path $PROFILE)) { New-Item -ItemType File -Path $PROFILE -Force | Out-Null }
+Add-Content $PROFILE '. "$HOME\hagent-completion.ps1"'
+```
+
+bash:
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+hagent completion bash > ~/.local/share/bash-completion/completions/hagent
+```
+
+Without the `bash-completion` package, add `source ~/.local/share/bash-completion/completions/hagent` to `~/.bashrc` instead. Open a new terminal for it to take effect. Run the command again after updating hagent so new options are completed too.
 
 ## Common combinations
 
