@@ -316,6 +316,59 @@ class ControllerManagementMixin:
         mx.logout(str(name))
         self._apply_apps_change()
 
+    # ---- 会话里的连接器（输入框 + 菜单 / agent 的 set_connector_enabled）----
+    @Slot(result="QVariantList")
+    def sessionConnectors(self):
+        """当前会话能用的连接器和状态（不等待连接；没连过的在后台连，连好后发 connectorsChanged）。"""
+        from houdini_agent.core.app_tools import mcp_external as mx
+        try:
+            rows = mx.connector_rows(getattr(self, "_session", None))
+        except Exception as e:
+            print("[mcp] sessionConnectors failed:", e)
+            return []
+        if any(r["status"] == "pending" for r in rows) and not getattr(self, "_connectors_probe", False):
+            self._connectors_probe = True
+
+            def work():
+                try:
+                    mx.mcp_schemas()
+                    sess = getattr(self, "_session", None)
+                    if sess is not None:
+                        mx.apply_session(sess)
+                finally:
+                    self._connectors_probe = False
+                    self.app_connectors_changed()
+            threading.Thread(target=work, daemon=True, name="mcp-probe").start()
+        return rows
+
+    @Slot(str, bool)
+    def setSessionConnector(self, name, on):
+        from houdini_agent.core.app_tools import mcp_external as mx
+        sess = getattr(self, "_session", None)
+        if sess is None:
+            return
+        mx.set_session_enabled(sess, str(name), bool(on))
+        self.connectorsChanged.emit()
+
+    def app_connectors_changed(self):
+        """任意线程：连接器状态 / 会话开关变了。"""
+        try:
+            self.connectorsChanged.emit()
+        except Exception:
+            pass
+
+    def app_add_block(self, block):
+        """agent 线程：往当前回复里放一个界面块（plugin_suggest 安装卡片等）。"""
+        self._sigAddBlock.emit(json.dumps(block, ensure_ascii=False, default=str))
+
+    def _ui_add_block(self, js):
+        try:
+            block = json.loads(js)
+        except Exception:
+            return
+        self._blocks.append(block)
+        self._flush()
+
     @Slot(str)
     def discardPlugin(self, token):
         from houdini_agent.plugins import install

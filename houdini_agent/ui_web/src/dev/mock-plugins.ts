@@ -131,6 +131,14 @@ let plugins: PluginDetail[] = [
     mcp: [{ name: "houdini-docs", transport: "stdio", command: "npx -y houdini-docs-mcp" }] }),
 ];
 
+let sessionConns = [
+  { name: "github-mcp", kind: "plugin", plugin: "github-mcp", transport: "http", status: "needs_auth", tool_count: 0, enabled_in_session: true },
+  { name: "filesystem", kind: "plugin", plugin: "filesystem", transport: "stdio", status: "connected", tool_count: 14, enabled_in_session: true },
+  { name: "linear", kind: "user_config", plugin: "", transport: "http", status: "connected", tool_count: 90, enabled_in_session: false },
+  { name: "comfyui", kind: "user_config", plugin: "", transport: "stdio", status: "failed", tool_count: 0, enabled_in_session: true,
+    error: "服务器进程已退出：ComfyUI 没在 127.0.0.1:8188 运行" },
+];
+
 const serverState = (d: PluginDetail, patch: Partial<PluginServerState> = {}): PluginServerState[] =>
   d.mcp.map((m) => {
     const need = d.inputs.filter((i) => i.required && !i.set).map((i) => i.label);
@@ -213,6 +221,11 @@ export const pluginHandlers: Record<string, (...a: any[]) => any> = {
     }, 2000);
   },
   cancelMcpLogin: () => {},
+  sessionConnectors: () => sessionConns,
+  setSessionConnector: (name, on) => {
+    sessionConns = sessionConns.map((c) => (c.name === name ? { ...c, enabled_in_session: !!on } : c));
+    signal("connectorsChanged");
+  },
   logoutMcpServer: (id) => update(id, { servers: [] }),
   readPluginFile: (id, rel) => {
     const d = find(id);

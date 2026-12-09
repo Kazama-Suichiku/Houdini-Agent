@@ -94,11 +94,16 @@ class BaseAgentSession:
         self._sys_ctx_sent = None     # 最近一次让模型看到的版本（系统提示或 system-reminder）
         self._surfaced = set()        # 本段对话已附过的记忆名
         self._hosts_sent = None       # 最近一次告诉模型的「已连接的软件」（变了才再发）
+        had_off = bool(getattr(self, "connectors_off", None))
+        self.connectors_off = set()   # 本段对话里停用的连接器（MCP 服务器名），见 mcp_external.apply_session
+        if had_off and getattr(self, "_deferral_applied", False):
+            from houdini_agent.core.app_tools import mcp_external as _mcp_ext
+            _mcp_ext.apply_session(self)
 
     def context_state(self):
         """随对话一起保存的上下文状态（切回这段对话时系统提示保持逐字一致）。"""
         return {"sys_ctx": self._sys_ctx, "sys_ctx_sent": self._sys_ctx_sent,
-                "surfaced": sorted(self._surfaced)}
+                "surfaced": sorted(self._surfaced), "connectors_off": sorted(self.connectors_off)}
 
     def load_conversation(self, history, state=None):
         """换成另一段对话：历史 + 它保存的上下文状态（没有则首轮重新固定）。"""
@@ -109,24 +114,15 @@ class BaseAgentSession:
             self._sys_ctx_sent = state.get("sys_ctx_sent") if isinstance(state.get("sys_ctx_sent"), str) \
                 else state["sys_ctx"]
             self._surfaced = set(state.get("surfaced") or [])
+        self.connectors_off = set(state.get("connectors_off") or [])
+        if getattr(self, "_deferral_applied", False):
+            from houdini_agent.core.app_tools import mcp_external as _mcp_ext
+            _mcp_ext.apply_session(self)
 
     def _inject_external_tools(self, schemas):
-        """MCP 后台连接完成回调：已做过延迟拆分则并入 deferred_tools 并刷新
-        tool_search 的说明；否则先挂进 tools，首轮 apply() 时会被拆为延迟工具。"""
-        from houdini_agent.core.app_tools import tool_search as _ts
-        if getattr(self, "_deferral_applied", False):
-            dt = dict(getattr(self, "deferred_tools", {}) or {})
-            for t in schemas:
-                n = (t.get("function") or {}).get("name")
-                if n:
-                    dt[n] = t
-            self.deferred_tools = dt
-            self.tools = [t for t in self.tools
-                          if (t.get("function") or {}).get("name") != "tool_search"] + [_ts.build_schema(dt)]
-        else:
-            have = {(t.get("function") or {}).get("name") for t in self.tools}
-            self.tools = self.tools + [t for t in schemas
-                                       if (t.get("function") or {}).get("name") not in have]
+        """MCP 后台连接完成回调：按全局已连接的服务器和本会话开关重建 MCP 延迟工具。"""
+        from houdini_agent.core.app_tools import mcp_external as _mcp_ext
+        _mcp_ext.apply_session(self)
 
     # ---- wiring ----
     def set_tool_executor(self, fn):

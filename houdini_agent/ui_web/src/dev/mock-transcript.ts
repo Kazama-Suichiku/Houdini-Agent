@@ -86,6 +86,7 @@ export const mockRows: Row[] = [
         { id: "extra", prompt: "还需要哪些附加效果？", allow_multiple: true, options: [{ id: "fog", label: "山谷雾" }, { id: "rock", label: "裸岩" }, { id: "river", label: "河流" }] },
       ] },
       { kind: "steer", text: "顺便把相机挪到东南方向" },
+      { kind: "plugin_suggest", ids: ["brave-search", "fetch"], reason: "要查网页资料，目前没有装搜索连接器" },
       { kind: "community_publish", cid: "cp1", mode: "publish", post_id: "", meta_only: false, title: "程序化石墙生成器",
         summary: "沿曲线生成干砌石墙：石块大小、错缝、苔藓都能调，带场景面板。", tags: ["hda", "procedural", "architecture"],
         app: "houdini", app_version: "21.0.440", agent_version: "3.0.4",

@@ -4,8 +4,9 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp, ChevronDown, ClipboardPaste, Image as ImageIcon, Mic, Plus, ShieldCheck, ShieldOff,
-  Slash, Square, AtSign, X, Trash2,
+  Slash, Square, AtSign, X, Trash2, Plug,
 } from "lucide-react";
+import { ConnectorsPanel, useSessionConnectors } from "./ConnectorsPanel";
 import { useApp, useCtl } from "../../store";
 import { fmtSecs } from "../transcript/util";
 import { t, useLang, useSignal } from "../../hooks";
@@ -494,19 +495,32 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
 
 function PlusMenu({ lang, items, badge }: { lang: Lang; items: MenuItem[]; badge: number }) {
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState<"main" | "conn">("main");
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { data: conns } = useSessionConnectors(open);
+  const on = conns.filter((c) => c.enabled_in_session && c.status === "connected").length;
+  const close = () => { setOpen(false); setPage("main"); };
+  const all: MenuItem[] = [
+    ...items,
+    { key: "sep-conn", label: "", separator: true },
+    { key: "conn", label: t(lang, "连接器", "Connectors"), icon: <Plug />, submenu: true,
+      hint: conns.length ? `${on}/${conns.length}` : undefined,
+      onSelect: () => { setOpen(true); setPage("conn"); } },
+  ];
   return (
     <>
-      <Tooltip label={t(lang, "添加图片、节点引用…", "Add images, node refs…")}>
+      <Tooltip label={t(lang, "添加图片、节点引用、连接器…", "Add images, node refs, connectors…")}>
         <button className={cx("cp-icon", "cp-plus", open && "is-open", badge > 0 && "has-badge")}
           aria-label={t(lang, "添加", "Add")}
-          onClick={(e) => { setAnchor(e.currentTarget); setOpen((o) => !o); }}>
+          onClick={(e) => { setAnchor(e.currentTarget); setPage("main"); setOpen((o) => !o); }}>
           <Plus />
           {badge > 0 && <span className="cp-badge">{badge}</span>}
         </button>
       </Tooltip>
-      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} placement="top-start">
-        <Menu items={items} onClose={() => setOpen(false)} />
+      <Popover open={open} onClose={close} anchor={anchor} placement="top-start">
+        {page === "conn"
+          ? <ConnectorsPanel lang={lang} onBack={() => setPage("main")} onClose={close} />
+          : <Menu items={all} onClose={close} />}
       </Popover>
     </>
   );

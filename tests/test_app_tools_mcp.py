@@ -103,9 +103,9 @@ def test_name_sanitizing():
 
 def test_no_config_is_fast_and_empty(mcp_env):
     schemas = (mx.TOOLS() + mx.mcp_schemas())
-    assert [t["function"]["name"] for t in schemas] == ["list_mcp_servers"]
-    r = mx.handle(None, "list_mcp_servers", {})
-    assert r["success"] and "mcpServers" in r["result"] and "不存在" in r["result"]
+    assert [t["function"]["name"] for t in schemas] == ["connectors_status", "set_connector_enabled", "reconnect_connector"]
+    r = mx.handle(None, "connectors_status", {})
+    assert r["success"] and "没有安装任何连接器" in r["result"]
     assert mx.handle(None, "read_file", {}) is None
 
 
@@ -119,7 +119,7 @@ def test_stdio_end_to_end(mcp_env):
     })
     schemas = (mx.TOOLS() + mx.mcp_schemas())
     names = [t["function"]["name"] for t in schemas]
-    assert set(names) == {"list_mcp_servers", "mcp__fake_srv__echo",
+    assert set(names) == {"connectors_status", "set_connector_enabled", "reconnect_connector", "mcp__fake_srv__echo",
                           "mcp__fake_srv__snap_shot", "mcp__fake_srv__fail"}   # 分页拿全 3 个
     echo = next(t for t in schemas if t["function"]["name"] == "mcp__fake_srv__echo")["function"]
     assert echo["description"].startswith("[MCP:fake srv]")
@@ -143,9 +143,11 @@ def test_stdio_end_to_end(mcp_env):
     [t.join(10) for t in ths]
     assert sorted(out) == sorted("echo:%d" % i for i in range(8))
 
-    rep = mx.handle(None, "list_mcp_servers", {})["result"]
-    assert "fake srv" in rep and "已连接" in rep and "已禁用" in rep
-    assert "broken" in rep and "失败" in rep and "最近错误" in rep
+    rows = {json.loads(l)["name"]: json.loads(l) for l in mx.handle(None, "connectors_status", {})["result"].splitlines()
+            if l.startswith("{")}
+    assert rows["fake srv"]["status"] == "connected" and rows["fake srv"]["tool_count"] == 3
+    assert rows["off"]["status"] == "disabled" and rows["fake srv"]["kind"] == "user_config"
+    assert rows["broken"]["status"] == "failed" and rows["broken"]["error"]
 
     # 进程被杀 → 下次调用自动重连
     proc = mx._servers["fake srv"].transport.proc
@@ -230,4 +232,73 @@ def test_sync_tools_never_connects(monkeypatch):
     called = []
     monkeypatch.setattr(mx2, "mcp_schemas", lambda: called.append(1) or [])
     names = [t["function"]["name"] for t in mx2.TOOLS()]
-    assert names == ["list_mcp_servers"] and not called
+    assert names == ["connectors_status", "set_connector_enabled", "reconnect_connector"] and not called
+
+
+class _Sess:
+    def __init__(self):
+        self.tools, self.deferred_tools, self.connectors_off = [], {}, set()
+
+
+class _Ctx:
+    def __init__(self):
+        self.app_session = _Sess()
+        self.blocks = []
+
+    def app_model_info(self):
+        return {"mode": "Agent"}
+
+    def app_add_block(self, b):
+        self.blocks.append(b)
+
+
+def test_session_connector_flow(mcp_env):
+    """查状态 → 本会话启用 → tool_search 加载 → 调用 → 停用后拒绝。"""
+    from houdini_agent.core import app_tools
+    from houdini_agent.core.app_tools import tool_search as ts
+    script = mcp_env / "fake_mcp.py"
+    script.write_text(FAKE_SERVER, encoding="utf-8")
+    _write_cfg(mcp_env, {"fake": {"command": sys.executable, "args": ["-u", str(script)]}})
+    ctx = _Ctx()
+    sess = ctx.app_session
+    sess.tools = list(app_tools.all_schemas())
+    ts.apply(sess)
+    sess.connectors_off = {"fake"}
+    try:
+        row = json.loads(app_tools.dispatch(ctx, "connectors_status", {})["result"].splitlines()[0])
+        assert row["status"] == "connected" and row["enabled_in_session"] is False and row["tool_count"] == 3
+        mx.apply_session(sess)
+        assert "mcp__fake__echo" not in sess.deferred_tools
+        assert "已停用" in app_tools.dispatch(ctx, "mcp__fake__echo", {"text": "x"})["error"]
+
+        r = app_tools.dispatch(ctx, "set_connector_enabled", {"name": "fake", "enabled": True})
+        assert r["success"] and "mcp__fake__echo" in r["result"] and "fake" not in sess.connectors_off
+        desc = next(t for t in sess.tools if t["function"]["name"] == "tool_search")["function"]["description"]
+        assert "连接器 fake（mcp__fake__<工具>，3 个）" in desc
+        r = app_tools.dispatch(ctx, "tool_search", {"query": "select:mcp__fake__echo"})
+        assert [t["function"]["name"] for t in r["_add_tools"]] == ["mcp__fake__echo"]
+        assert "mcp__fake__echo" in app_tools.confirm_names()
+        assert app_tools.dispatch(ctx, "mcp__fake__echo", {"text": "hi"})["result"] == "echo:hi"
+
+        app_tools.dispatch(ctx, "set_connector_enabled", {"name": "fake", "enabled": False})
+        assert not any(t["function"]["name"].startswith("mcp__fake") for t in sess.tools)
+        assert not any(n.startswith("mcp__fake") for n in sess.deferred_tools)
+        assert app_tools.dispatch(ctx, "set_connector_enabled", {"name": "nope", "enabled": True})["success"] is False
+
+        r = app_tools.dispatch(ctx, "reconnect_connector", {"name": "fake"})
+        assert '"status": "connected"' in r["result"]
+    finally:
+        mx.shutdown()
+
+
+def test_plugin_tools_search_and_suggest(mcp_env):
+    from houdini_agent.core import app_tools
+    ctx = _Ctx()
+    r = app_tools.dispatch(ctx, "search_plugins", {"query": "fetch"})
+    first = json.loads(r["result"].splitlines()[0])
+    assert first["id"] == "fetch" and first["installed"] is False and first["verify"] == "connected"
+    rows = [json.loads(l) for l in app_tools.dispatch(ctx, "list_plugins", {})["result"].splitlines()]
+    assert {"core", "houdini"} <= {x["id"] for x in rows}
+    r = app_tools.dispatch(ctx, "suggest_plugins", {"ids": ["fetch"], "reason": "读网页"})
+    assert r["success"] and ctx.blocks == [{"kind": "plugin_suggest", "ids": ["fetch"], "reason": "读网页"}]
+    assert app_tools.dispatch(ctx, "suggest_plugins", {"ids": ["no-such"]})["success"] is False

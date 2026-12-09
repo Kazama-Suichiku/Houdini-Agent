@@ -1,4 +1,5 @@
 // 用户消息（右侧气泡）与助手消息（无气泡正文 + 过程段 + 卡片 + 悬停操作条）。
+import { PluginSuggestCard } from "../plugins/SuggestCard";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Copy, GitFork, History, Pencil, RotateCcw, StepForward, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { Block, Row } from "../../types";
@@ -164,6 +165,7 @@ function renderBlock(b: Block): ReactNode {
     case "confirm": return <ConfirmCard block={b} />;
     case "askq": return <AskCard block={b} />;
     case "community_publish": return <CommunityPublishCard block={b} />;
+    case "plugin_suggest": return <PluginSuggestCard block={b} />;
     case "compaction": return <CompactionRow block={b} />;
     case "steer": return <SteerBubble block={b} />;
     // 旧会话里的插队记录：已被模型读到的（pos 0）照常显示为用户气泡，其余不显示

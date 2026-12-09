@@ -18,7 +18,13 @@ Both files live in `%LOCALAPPDATA%\HoudiniAgent\`. **Developer › Open logs fol
 ```
 
 2. Start a new chat for it to take effect, or click **Developer › Reload configuration** in the account menu to reconnect MCP servers in the background.
-3. To check the connections, ask the agent to "list the MCP servers". It reports each server's status, tool count and errors.
+3. To check a connection, ask the agent something like "is Linear connected?". It checks the connector status before answering: status (connected, sign-in required, needs setup, failed, connecting, disabled), tool count and errors.
+
+## Turn connectors on or off in a chat
+
+You don't need every installed connector in every chat. Click **+** › **Connectors** next to the message box: each connector has a switch that applies to the current chat only and leaves the install alone. For a connector that shows **Sign-in required** or **Needs a key**, click the status to open its plugin page.
+
+The agent can also switch this chat's connectors on or off and reconnect a failed one. Only you can sign in to a service, with **Sign in** on the Plugins page. When the agent wants a service that isn't installed, it shows a plugin card in the chat; you click **Add** and confirm the install in the review dialog.
 
 Configuration notes:
 

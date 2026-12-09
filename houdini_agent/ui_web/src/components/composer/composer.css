@@ -247,3 +247,20 @@
   padding: 8px 10px 4px; margin-top: 4px; border-top: 1px solid var(--border);
   font-size: var(--fs-xs); color: var(--text-faint); letter-spacing: .02em;
 }
+
+/* ---------- + 菜单：连接器页 ---------- */
+.cp-conn { min-width: 290px; max-width: 340px; }
+.cp-conn-back .ui-menu-label { font-weight: 600; }
+.cp-conn-row { display: flex; align-items: center; gap: 9px; padding: 6px 10px; }
+.cp-conn-row.is-off .cp-conn-name { color: var(--text-muted); }
+.cp-conn-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--text-faint); }
+.cp-conn-dot.is-connected { background: var(--ok); }
+.cp-conn-dot.is-needs_auth, .cp-conn-dot.is-needs_setup { background: var(--warn); }
+.cp-conn-dot.is-failed { background: var(--danger); }
+.cp-conn-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cp-conn-name { font-size: var(--fs-sm); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-conn-status { all: unset; font-size: 11px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 3px; }
+.cp-conn-status.is-link { cursor: pointer; color: var(--warn); }
+.cp-conn-status.is-link:hover { text-decoration: underline; }
+.cp-conn-status svg { width: 10px; height: 10px; }
+.cp-conn-empty, .cp-conn-foot { padding: 6px 10px; font-size: 11px; color: var(--text-faint); }

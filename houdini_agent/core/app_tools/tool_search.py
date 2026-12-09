@@ -88,9 +88,21 @@ def split(tools: List[dict]) -> Tuple[List[dict], Dict[str, dict]]:
     return active, deferred
 
 
+def _mcp_group(n: str) -> str:
+    """mcp__<server>__<tool> → server（工具名本身可能含 __，按第一个分隔切）。"""
+    return n[5:].split("__", 1)[0] if n.startswith("mcp__") else ""
+
+
 def build_schema(deferred: Dict[str, dict]) -> dict:
     lines = ["%s — %s" % (n, _short((t.get("function") or {}).get("description", "")))
-             for n, t in sorted(deferred.items())]
+             for n, t in sorted(deferred.items()) if not n.startswith("mcp__")]
+    # 连接器可能有上百个工具：每个服务器一行，只列工具名（完整定义按需加载）
+    groups: Dict[str, List[str]] = {}
+    for n in sorted(deferred):
+        if n.startswith("mcp__"):
+            groups.setdefault(_mcp_group(n), []).append(n.split("__", 2)[2])
+    for srv, names in groups.items():
+        lines.append("连接器 %s（mcp__%s__<工具>，%d 个）: %s" % (srv, srv, len(names), ", ".join(names)))
     desc = ("加载低频工具的完整定义后才能调用它们。用 query=\"select:名字1,名字2\" 精确加载，"
             "或用关键词搜索（返回最匹配的若干个并自动加载）。加载后本轮和后续轮次都可直接调用。"
             "可加载的工具：\n" + "\n".join(lines))

@@ -33,7 +33,7 @@ CONCURRENCY_SAFE = frozenset({
     "glob_files", "grep_files", "read_file", "list_directory", "read_image",
     "meshy_library_search", "meshy_library_view",
     "list_skills", "run_skill", "search_memory", "get_background_job",
-    "list_checkpoints", "list_mcp_servers", "list_scheduled_tasks",
+    "list_checkpoints", "connectors_status", "list_plugins", "search_plugins", "list_scheduled_tasks",
     "list_scene_panels", "get_scene_panel", "list_houdini_instances",
     # Houdini 只读
     "get_network_structure", "get_node_parameters", "list_children", "read_selection",
@@ -53,7 +53,7 @@ _APP_SIDE = frozenset({
     "glob_files", "grep_files", "read_file", "list_directory", "read_image",
     "meshy_library_search", "meshy_library_view",
     "list_skills", "run_skill", "search_memory", "get_background_job",
-    "list_checkpoints", "list_mcp_servers", "list_scheduled_tasks",
+    "list_checkpoints", "connectors_status", "list_plugins", "search_plugins", "list_scheduled_tasks",
     "list_scene_panels", "get_scene_panel", "list_houdini_instances",
 })
 

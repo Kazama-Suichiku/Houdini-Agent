@@ -264,3 +264,12 @@
 .pc-tools { display: flex; flex-wrap: wrap; gap: 4px; }
 .pc-tools code { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--bg-2, rgba(127,127,127,.12)); color: var(--text-2); }
 .pi-setup { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+
+/* ---------- 对话里的推荐卡 ---------- */
+.ps-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.ps-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.ps-reason { font-weight: 400; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-row { display: flex; align-items: center; gap: 10px; }
+.ps-main { flex: 1; min-width: 0; cursor: pointer; }
+.ps-main .pg-card-desc { -webkit-line-clamp: 1; }
+.ps-empty, .ps-foot { font-size: 11px; color: var(--text-faint); }

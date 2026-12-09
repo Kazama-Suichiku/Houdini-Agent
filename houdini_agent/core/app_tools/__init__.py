@@ -22,6 +22,8 @@ ctx 是 UI Controller（或测试里的替身），模块只通过下面这些�
     ctx.app_stop_requested() -> bool      用户按了停止
     ctx.app_community_card(prep) -> dict   显示社区发布确认卡并等用户操作（只有桌面 App 有）
     ctx.app_show_video(path, fps) -> dict  在对话里放视频 / 图片序列预览卡（只有桌面 App 有）
+    ctx.app_add_block(block)               往当前回复里放一个界面块（如 plugin_suggest 安装卡片；只有桌面 App 有）
+    ctx.app_connectors_changed()           会话里的连接器开关 / 状态变了（输入框 + 菜单刷新）
 
 分派顺序由 controller 决定：确认门之后、连接工具/bridge 之前调用 dispatch()。
 """
@@ -37,7 +39,8 @@ _MODULE_NAMES = (
     "file_ops",        # write_file / edit_file / glob_files / grep_files
     "bg_jobs",         # execute_shell(run_in_background) / get_background_job / stop_background_job
     "subagent",        # run_subagent
-    "mcp_external",    # mcp__<server>__<tool>
+    "mcp_external",    # connectors_status / set_connector_enabled / reconnect_connector + mcp__<server>__<tool>
+    "plugin_tools",    # list_plugins / search_plugins / suggest_plugins（插件目录，安装卡片）
     "memory_tools",    # save_memory / forget_memory
     "houdini_extra",   # get_geometry_info 兜底 / run_rop / capture_houdini_window / save_as_hda
     "node_code",       # read_node_code / edit_node_code

@@ -659,6 +659,7 @@ class Server:
         self.auth_www = ""           # 需要登录时服务器给的 WWW-Authenticate（OAuth 发现用）
         self.server_info: dict = {}
         self.last_attempt = 0.0
+        self.connecting = False
         self._lock = threading.RLock()
 
     @property
@@ -691,6 +692,13 @@ class Server:
         return init
 
     def ensure(self, timeout: float = INIT_TIMEOUT, retry_after: float = 0.0) -> bool:
+        self.connecting = True
+        try:
+            return self._ensure(timeout, retry_after)
+        finally:
+            self.connecting = False
+
+    def _ensure(self, timeout: float, retry_after: float) -> bool:
         with self._lock:
             if self.connected():
                 return True
@@ -844,11 +852,8 @@ def mcp_schemas(force: bool = False) -> List[dict]:
                 and all(s.connected() for s in _servers.values() if not s.disabled
                         and s.status == "已连接")):
             return list(_cache["schemas"])
-        cfgs, err = load_config(p)
-        cfgs = {**plugins.mcp_servers(), **cfgs}      # 启用的插件带的服务器；同名时用户配置优先
-        _cache["config_error"] = err
-        _sync_servers(cfgs)
-        if cfgs:
+        _sync_config()                                # 启用的插件带的服务器 + 用户配置（同名时用户配置优先）
+        if _servers:
             _connect_all()
         schemas = _build_schemas()
         _cache.update(time=now, sig=sig, schemas=schemas)
@@ -916,58 +921,174 @@ def convert_result(res: dict) -> dict:
 
 # ─────────────────────────── 工具层 ───────────────────────────
 
-_LIST_SCHEMA = {"type": "function", "function": {
-    "name": "list_mcp_servers",
-    "description": "列出已配置的外部 MCP 服务器：连接状态、工具数、最近错误，以及配置文件位置与添加方法。"
-                   "用户问“怎么接 MCP / 为什么 MCP 工具没出现”时调用。",
+STATUS_CODE = {"已连接": "connected", "需要登录": "needs_auth", "需要配置": "needs_setup", "失败": "failed",
+               "未连接": "pending", "已禁用": "disabled"}
+
+
+# ─────────────────────────── 会话级开关 ───────────────────────────
+# 装好（全局）≠ 在这段对话里启用。每段对话自己记一份停用的服务器名（session.connectors_off），
+# 随对话保存（agent_session.context_state）；停用的服务器的工具不进这段对话的工具列表，调用也会被拒。
+
+def session_off(session) -> set:
+    return set(getattr(session, "connectors_off", None) or ())
+
+
+def apply_session(session) -> None:
+    """按全局已连接的服务器 + 本会话开关，重建会话里的 MCP 工具（全部是延迟工具，tool_search 加载）。"""
+    if session is None:
+        return
+    from houdini_agent.core.app_tools import tool_search as _ts
+    _ts.apply(session)
+    off = session_off(session)
+    with _lock:
+        schemas = list(_cache["schemas"])
+        owner = dict(_name_map)
+    live = {(t.get("function") or {}).get("name") for t in schemas}
+
+    def keep(n: str) -> bool:
+        if not n.startswith("mcp__"):
+            return True
+        return n in live and owner.get(n, ("",))[0] not in off
+
+    nm = lambda t: (t.get("function") or {}).get("name", "")
+    tools = [t for t in (session.tools or []) if nm(t) != "tool_search" and keep(nm(t))]
+    deferred = {n: t for n, t in (getattr(session, "deferred_tools", None) or {}).items() if keep(n)}
+    have = {nm(t) for t in tools}
+    for t in schemas:
+        n = nm(t)
+        if keep(n) and n not in have:
+            deferred.setdefault(n, t)
+    session.deferred_tools = deferred
+    session.tools = tools + ([_ts.build_schema(deferred)] if deferred else [])
+
+
+def set_session_enabled(session, name: str, on: bool) -> None:
+    off = session_off(session)
+    (off.discard if on else off.add)(name)
+    session.connectors_off = off
+    apply_session(session)
+
+
+# ─────────────────────────── 状态 ───────────────────────────
+
+def _sync_config() -> None:
+    """读配置、增删服务器，不连接。"""
+    with _lock:
+        from houdini_agent import plugins
+        cfgs, err = load_config(config_path())
+        cfgs = {**plugins.mcp_servers(), **cfgs}
+        _cache["config_error"] = err
+        _sync_servers(cfgs)
+
+
+def _row(s: Server, off: set) -> dict:
+    st = _state(s)
+    code = "pending" if s.connecting else STATUS_CODE.get(st["status"], "pending")
+    row = {"name": s.name, "kind": "plugin" if s.cfg.get("plugin") else "user_config",
+           "plugin": s.cfg.get("plugin") or "", "transport": s.kind, "status": code,
+           "tool_count": len(st["tools"]), "enabled_in_session": s.name not in off}
+    if st["server"]:
+        row["server"] = st["server"]
+    if code == "failed":
+        row["error"] = st["error"][:300]
+    if code == "needs_setup":
+        row["missing"] = st["missing"]
+    return row
+
+
+def connector_rows(session=None, wait: float = 0.0) -> List[dict]:
+    """全部连接器的状态。wait>0 时先在后台连一遍还没试过的服务器，最多等 wait 秒（剩下的报 pending）。"""
+    _sync_config()
+    if wait > 0:
+        t = threading.Thread(target=mcp_schemas, name="mcp-status", daemon=True)
+        t.start()
+        t.join(wait)
+    off = session_off(session)
+    with _lock:
+        servers = list(_servers.values())
+    return [_row(s, off) for s in servers]
+
+
+# ─────────────────────────── Agent 工具 ───────────────────────────
+
+_STATUS_SCHEMA = {"type": "function", "function": {
+    "name": "connectors_status",
+    "description": "列出本会话能用的全部连接器（MCP 服务器）和实时状态：name、kind（plugin=插件带的 / user_config=用户配置文件）、"
+                   "transport、status（connected / needs_auth / needs_setup / failed / pending / disabled）、tool_count、"
+                   "enabled_in_session。用户问“X 连上了吗 / 能不能用 X / 为什么没有 X 的工具”时先调用它，按结果回答，不要凭记忆。",
+    "parameters": {"type": "object", "properties": {}, "required": []}}}
+
+_ENABLE_SCHEMA = {"type": "function", "function": {
+    "name": "set_connector_enabled",
+    "description": "在当前会话里启用或停用一个已安装的连接器（不影响安装，也不影响别的会话）。启用后它的工具进入延迟列表，"
+                   "用 tool_search 加载再调用。只能开关 connectors_status 里列出的连接器；安装新连接器要用户在卡片里确认。",
     "parameters": {"type": "object", "properties": {
-        "reconnect": {"type": "boolean", "description": "true 则重新读取配置并重连全部服务器"},
-    }, "required": []}}}
+        "name": {"type": "string", "description": "connectors_status 返回的 name"},
+        "enabled": {"type": "boolean"},
+    }, "required": ["name", "enabled"]}}}
+
+_RECONNECT_SCHEMA = {"type": "function", "function": {
+    "name": "reconnect_connector",
+    "description": "重连一个 failed 或 pending 的连接器（重新读配置、重启进程或重新握手），返回新状态和工具数。"
+                   "needs_auth / needs_setup 重连没用，要用户登录或填 key。",
+    "parameters": {"type": "object", "properties": {
+        "name": {"type": "string", "description": "connectors_status 返回的 name"},
+    }, "required": ["name"]}}}
+
+_GUIDE = ("needs_auth：只能由用户登录——请用户打开「插件」页里这个连接器所在的插件，点“登录”（agent 不能代为授权）。"
+          "needs_setup：请用户在同一处的“配置”里填 key。disabled：插件或配置里停用了，请用户在「插件」页启用。"
+          "enabled_in_session=false：本会话停用了，可以用 set_connector_enabled 打开。"
+          "连接器的工具是延迟工具：用 tool_search(query=\"select:mcp__<name>__<tool>\") 或关键词加载后调用，每次调用都要用户确认。"
+          "没有合适的连接器时用 search_plugins 找，再用 suggest_plugins 给用户一张安装卡片。")
 
 
 def TOOLS() -> List[dict]:
-    """同步部分只返回 list_mcp_servers——外部服务器连接可能耗时（最多 25s），
-    不能卡在会话创建路径上；外部工具由 load_external_async() 在后台加载。"""
-    return [_LIST_SCHEMA]
+    """连接器管理工具。外部服务器的 mcp__* 工具由 load_external_async() 在后台连上后注入，不卡会话创建。"""
+    return [_STATUS_SCHEMA, _ENABLE_SCHEMA, _RECONNECT_SCHEMA]
 
 
 def load_external_async(on_ready) -> None:
-    """后台连接全部已启用服务器，完成后 on_ready(schemas)。无配置时立即返回。"""
-    import threading
-
+    """后台连接全部已启用服务器，完成后 on_ready(schemas)。"""
     def _go():
         try:
             schemas = mcp_schemas()
         except Exception as e:
             print("[mcp] 加载外部工具失败: %s" % e)
             schemas = []
-        if schemas:
-            try:
-                on_ready(schemas)
-            except Exception as e:
-                print("[mcp] 注入外部工具失败: %s" % e)
+        try:
+            on_ready(schemas)
+        except Exception as e:
+            print("[mcp] 注入外部工具失败: %s" % e)
     threading.Thread(target=_go, name="mcp-connect", daemon=True).start()
 
 
-READONLY = {"list_mcp_servers"}
+READONLY = {"connectors_status", "set_connector_enabled", "reconnect_connector"}
 CONFIRM: set = set()        # 运行时填入全部 mcp__* 工具名
 DEFERRED: set = set()
 
-_EXAMPLE = json.dumps({"mcpServers": {
-    "filesystem": {"command": "npx",
-                   "args": ["-y", "@modelcontextprotocol/server-filesystem", "D:/projects"]},
-    "remote": {"url": "https://example.com/mcp", "headers": {"Authorization": "Bearer <token>"}},
-}}, ensure_ascii=False, indent=2)
-
 
 def reconnect() -> list:
-    """重新读取配置并重连全部服务器（开发者菜单"重新加载配置"、list_mcp_servers reconnect=true）。"""
+    """重新读取配置并重连全部服务器（开发者菜单“重新加载配置”）。"""
     with _lock:
         for s in _servers.values():
             s.close()
             s.status = "未连接"
             s.last_attempt = 0.0
     return mcp_schemas(force=True)
+
+
+def reconnect_one(name: str) -> Optional[Server]:
+    _sync_config()
+    s = _servers.get(name)
+    if s is None:
+        return None
+    with s._lock:
+        s.close()
+        s.status, s.last_attempt = "未连接", 0.0
+    s.ensure()
+    with _lock:
+        _cache.update(schemas=_build_schemas(), time=time.time())
+    return s
 
 
 def _state(s: Server) -> dict:
@@ -1039,47 +1160,85 @@ def logout(name: str) -> None:
         _cache.update(schemas=_build_schemas(), time=time.time())
 
 
-def _list_servers(kw: dict) -> dict:
-    if kw.get("reconnect"):
-        reconnect()
-    else:
-        mcp_schemas()
-    p = config_path()
-    lines = ["配置文件: %s%s" % (p, "" if p.is_file() else "（不存在）")]
+def _tool_list(name: str, limit: int = 40) -> List[str]:
+    with _lock:
+        names = [n for n, (srv, _) in _name_map.items() if srv == name]
+    return names[:limit] + (["…（共 %d 个）" % len(names)] if len(names) > limit else [])
+
+
+def _status_tool(ctx) -> dict:
+    sess = getattr(ctx, "app_session", None)
+    rows = connector_rows(sess, wait=12.0)
+    lines = [json.dumps(r, ensure_ascii=False) for r in rows]
+    if not rows:
+        lines.append("没有安装任何连接器。用 search_plugins 找合适的，再用 suggest_plugins 推荐给用户安装。")
     if _cache.get("config_error"):
-        lines.append("配置错误: %s" % _cache["config_error"])
-    if not _servers:
-        lines.append("当前没有配置任何 MCP 服务器，也没有启用带 MCP 服务器的插件。")
-    for s in _servers.values():
-        st = "已禁用" if s.disabled else s.status
-        where = s.cfg.get("url") or " ".join([str(s.cfg.get("command"))] +
-                                             [str(a) for a in (s.cfg.get("args") or [])])
-        info = s.server_info.get("name", "") if s.server_info else ""
-        owner = (" · 插件 %s" % s.cfg["plugin"]) if s.cfg.get("plugin") else ""
-        lines.append("- %s [%s · %s%s] 工具 %d 个%s\n  %s" % (
-            s.name, s.kind, st, owner, len(s.tools) if s.connected() else 0,
-            ("（%s）" % info) if info else "", where))
-        if s.connected() and s.tools:
-            names = [make_tool_name(s.name, t["name"]) for t in s.tools[:30]]
-            lines.append("  工具: " + ", ".join(names) + (" …" if len(s.tools) > 30 else ""))
-        if s.status == "需要登录":
-            lines.append("  需要登录：请用户在「插件」页打开 %s 插件点“登录”，或在配置里写 headers.Authorization。"
-                         % (s.cfg.get("plugin") or s.name))
-        elif s.status == "需要配置":
-            lines.append("  %s：请用户在「插件」页打开 %s 插件填写。" % (s.last_error, s.cfg.get("plugin") or s.name))
-        elif s.last_error and not s.connected():
-            lines.append("  最近错误: %s" % s.last_error[:800])
-    lines.append("\n添加方法：编辑上面的配置文件（与 Claude Desktop 的 mcpServers 格式相同），"
-                 "stdio 服务器写 command/args/env/cwd，远程服务器写 url/headers，"
-                 "\"disabled\": true 可临时停用；也可以在「插件」页添加带 MCP 服务器的插件。示例：\n" + _EXAMPLE +
-                 "\n新增服务器的工具在下一次新建会话（或重启 App）后出现在工具列表里；"
-                 "调用外部 MCP 工具在确认模式下需要用户批准。")
+        lines.append("用户配置文件 %s 有错：%s" % (config_path(), _cache["config_error"]))
+    lines.append(_GUIDE)
     return {"success": True, "result": "\n".join(lines)}
 
 
+def _enable_tool(ctx, kw: dict) -> dict:
+    sess = getattr(ctx, "app_session", None)
+    name = str(kw.get("name") or "")
+    on = bool(kw.get("enabled"))
+    _sync_config()
+    s = _servers.get(name)
+    if s is None:
+        return {"success": False, "error": "没有叫 %s 的连接器。先调用 connectors_status 看名字；没装的要用户安装。" % name}
+    if sess is None:
+        return {"success": False, "error": "当前没有会话"}
+    set_session_enabled(sess, name, on)
+    _notify(ctx)
+    if not on:
+        return {"success": True, "result": "已在本会话停用 %s，它的工具不再出现在这段对话里。" % name}
+    if not s.disabled and not s.connected():
+        s.ensure()
+        with _lock:
+            _cache.update(schemas=_build_schemas(), time=time.time())
+        apply_session(sess)
+    row = _row(s, session_off(sess))
+    msg = "已在本会话启用 %s：%s" % (name, json.dumps(row, ensure_ascii=False))
+    if row["status"] == "connected":
+        msg += "\n工具（延迟加载，先 tool_search 再调用）：" + ", ".join(_tool_list(name))
+    else:
+        msg += "\n" + _GUIDE
+    return {"success": True, "result": msg}
+
+
+def _reconnect_tool(ctx, kw: dict) -> dict:
+    name = str(kw.get("name") or "")
+    s = reconnect_one(name)
+    if s is None:
+        return {"success": False, "error": "没有叫 %s 的连接器" % name}
+    sess = getattr(ctx, "app_session", None)
+    apply_session(sess)
+    _notify(ctx)
+    row = _row(s, session_off(sess))
+    msg = json.dumps(row, ensure_ascii=False)
+    if row["status"] == "connected":
+        msg += "\n工具：" + ", ".join(_tool_list(name))
+    elif s.last_error:
+        msg += "\n错误：" + s.last_error[:800]
+    return {"success": True, "result": msg}
+
+
+def _notify(ctx) -> None:
+    fn = getattr(ctx, "app_connectors_changed", None)
+    if fn:
+        try:
+            fn()
+        except Exception:
+            pass
+
+
 def handle(ctx, name: str, kw: dict):
-    if name == "list_mcp_servers":
-        return _list_servers(kw or {})
+    if name == "connectors_status":
+        return _status_tool(ctx)
+    if name == "set_connector_enabled":
+        return _enable_tool(ctx, kw or {})
+    if name == "reconnect_connector":
+        return _reconnect_tool(ctx, kw or {})
     if not name.startswith("mcp__"):
         return None
     target = _name_map.get(name)
@@ -1087,7 +1246,9 @@ def handle(ctx, name: str, kw: dict):
         mcp_schemas(force=True)
         target = _name_map.get(name)
     if target is None:
-        return {"success": False, "error": "未知的 MCP 工具 %s（服务器未连接或工具已不存在，可用 list_mcp_servers 查看）" % name}
+        return {"success": False, "error": "未知的 MCP 工具 %s（服务器未连接或工具已不存在，用 connectors_status 查看）" % name}
+    if target[0] in session_off(getattr(ctx, "app_session", None)):
+        return {"success": False, "error": "连接器 %s 在本会话已停用，用 set_connector_enabled 启用后再调用" % target[0]}
     server = _servers.get(target[0])
     if server is None:
         return {"success": False, "error": "MCP 服务器 %s 已从配置中移除" % target[0]}
