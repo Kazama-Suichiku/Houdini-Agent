@@ -12,7 +12,7 @@
       "overview": "...", "overview_en": "...",          可选
       "publisher": "Microsoft", "license": "Apache-2.0", "version": "",
       "repository": "https://github.com/...", "homepage": "...",
-      "categories": ["web"], "icon": "lucide:Globe",
+      "categories": ["web"], "icon": "brand:playwright",   brand: 打包的官方 logo，见 icons/SOURCES.md
       "featured": true, "added": "2026-12",
       二选一：
       "source": "github:owner/repo[/子目录][@ref]",      从 GitHub 下载（仓库里的清单 + 目录里的元数据）

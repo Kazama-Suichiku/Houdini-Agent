@@ -87,6 +87,17 @@ def no_vault_sync(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_icon_fetch(monkeypatch):
+    """Registry 长尾的图标会在后台联网去取（plugins/icon_cache.py）；测试里不取，缓存索引每个用例重新读。
+    test_plugin_icons 自己换掉 _fetch 再调 warm。"""
+    from houdini_agent.plugins import icon_cache
+    monkeypatch.setattr(icon_cache, "warm_bg", lambda entries: None)
+    icon_cache._index.clear()
+    icon_cache._loaded[0] = False
+    icon_cache._pending.clear()
+
+
+@pytest.fixture(autouse=True)
 def _hou_stub():
     """提供一个最小 hou 桩，避免任何意外 `import hou` 在收集阶段失败。
     （被测的离线模块本身不需要 hou，这只是兜底。）"""

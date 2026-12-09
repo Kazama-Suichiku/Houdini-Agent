@@ -1,5 +1,5 @@
 // 插件目录的共用小部件：图标、卡片、已安装行、⋯ 菜单、文案。
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   ArrowLeft, BadgeCheck, BookOpen, Box, Brush, Bug, Camera, Clock, Cloud, Code, Cpu, Database, Download, FileText, Film,
   FolderOpen, Frame, Gamepad2, GitBranch, Globe, Image, Layers, ListChecks, ListTree, MessageSquare, MoreHorizontal,
@@ -76,15 +76,22 @@ const GLYPHS: Record<string, typeof Plus> = {
   Package, Palette, Plug, Puzzle, Search, Shapes, Sparkles, Terminal, Wand2, Workflow, Wrench,
 };
 
+/** 图标统一放在同尺寸的圆角方块里：官方 logo / 缓存的远程图标（后端都给 data URI，方图铺满）、
+ *  lucide 线条图标，或者首字母。图片坏了退回首字母。 */
 export function PluginIcon({ icon, name, size = 40 }: { icon: string; name: string; size?: number }) {
+  const [broken, setBroken] = useState("");
   const style = { width: size, height: size, borderRadius: Math.round(size * 0.26) };
   if (icon.startsWith("lucide:")) {
     const Ico = GLYPHS[icon.slice(7)];
     if (Ico) {
       return <span className="pg-icon is-glyph" style={style}><Ico size={Math.round(size * 0.5)} strokeWidth={1.7} /></span>;
     }
-  } else if (icon.startsWith("data:") || icon.startsWith("https:")) {
-    return <span className="pg-icon is-img" style={style}><img src={icon} alt="" draggable={false} /></span>;
+  } else if (icon.startsWith("data:image/") && broken !== icon) {
+    return (
+      <span className="pg-icon is-img" style={style}>
+        <img src={icon} alt="" draggable={false} onError={() => setBroken(icon)} />
+      </span>
+    );
   }
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;

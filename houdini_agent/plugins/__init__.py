@@ -18,7 +18,7 @@
       "author": {"name": "...", "url": "..."},   或字符串
       "homepage": "https://...", "repository": "https://github.com/...",
       "categories": ["modeling", "pipeline"],
-      "icon": "icon.png" | "lucide:Box",
+      "icon": "icon.png" | "lucide:Box" | "brand:github",   brand: 打包的官方 logo（plugins/icons/）
       "skills": "skills",                   SKILL.md 文件夹所在目录（缺省 skills/）
       "mcpServers": {...} | ".mcp.json",    与 mcp_servers.json 同格式（缺省读 .mcp.json）
       "hooks": {...} | "hooks/hooks.json",  与 hooks.json 同格式，也认 Claude Code 的嵌套格式（缺省 hooks/hooks.json）
@@ -687,10 +687,12 @@ def category_label(c: str, lang: str) -> str:
 
 
 def icon_uri(p: Plugin) -> str:
-    """icon 字段 → 界面能直接用的值：lucide:Name 原样；插件内图片转成 data URI（≤256 KB）；https 原样。"""
+    """icon 字段 → 界面能直接用的值：lucide:Name 原样；brand:名字 和 https 地址见 icon_cache；
+    插件内图片转成 data URI（≤256 KB）。"""
+    from houdini_agent.plugins import icon_cache
     ic = p.icon.strip()
-    if not ic or ic.startswith(("lucide:", "https://", "data:image/")):
-        return ic
+    if not ic or ic.startswith(("lucide:", "brand:", "https://", "data:image/")):
+        return icon_cache.uri(ic)
     try:
         f = _inside(p.path, ic)
         mime = {".png": "image/png", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",

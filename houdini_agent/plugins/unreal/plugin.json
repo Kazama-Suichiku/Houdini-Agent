@@ -20,7 +20,7 @@
     "game",
     "rendering"
   ],
-  "icon": "lucide:Gamepad2",
+  "icon": "brand:epic",
   "tools": "agent_tools",
   "skills": "skills",
   "prompt": "prompt.md",

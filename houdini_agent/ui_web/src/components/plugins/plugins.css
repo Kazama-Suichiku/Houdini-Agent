@@ -47,10 +47,13 @@
 .pg-back svg { width: 14px; height: 14px; }
 
 /* ---- icon ---- */
-.pg-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
+.pg-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
 .pg-icon.is-glyph { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
-.pg-icon.is-img { background: var(--surface-2); border: 1px solid var(--border); }
+/* logo 是不透明方图（自带底色，透明的垫了白底）：铺满方块，再压一圈细描边，深色 / 浅色底上的黑、白 logo 都有边界 */
+.pg-icon.is-img { background: #fff; }
 .pg-icon.is-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pg-icon.is-img::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1); }
+:root[data-theme="dark"] .pg-icon.is-img::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .pg-icon.is-letter { color: #fff; font-weight: 600; font-family: var(--font-ui); }
 
 .pg-check { display: inline-flex; flex-shrink: 0; }

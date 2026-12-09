@@ -13,7 +13,7 @@
   "repository": "https://github.com/Kazama-Suichiku/Houdini-Agent",
   "license": "MIT",
   "categories": ["app", "modeling", "fx", "rendering"],
-  "icon": "lucide:Orbit",
+  "icon": "brand:houdini",
   "skills": "skills",
   "default_enabled": true
 }

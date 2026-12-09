@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from houdini_agent import plugins
-from houdini_agent.plugins import catalog, install
+from houdini_agent.plugins import catalog, icon_cache, install
 
 PUBLISHER = "Houdini Agent"
 REPO_BLOB = "https://github.com/Kazama-Suichiku/Houdini-Agent/blob/main/houdini_agent/plugins/%s/%s"
@@ -111,7 +111,8 @@ def _card_installed(p: plugins.Plugin, entry: Optional[dict], lang: str) -> dict
         publisher = gh["owner"] if gh else ""
     return {
         "id": p.id, "name": _loc(p, "name", en), "description": _loc(p, "description", en),
-        "icon": plugins.icon_uri(p), "publisher": publisher, "trust": _trust(p, entry),
+        "icon": (_entry_icon(entry) if entry else "") or plugins.icon_uri(p),
+        "publisher": publisher, "trust": _trust(p, entry),
         "kinds": plugins.kinds(p), "categories": [plugins.category_label(c, lang) for c in p.categories],
         "installed": True, "enabled": plugins.is_enabled(p.id), "builtin": p.builtin, "required": p.required,
         "featured": bool((entry or {}).get("featured")), "added": str((entry or {}).get("added") or ""),
@@ -119,6 +120,11 @@ def _card_installed(p: plugins.Plugin, entry: Optional[dict], lang: str) -> dict
         "verify": {"status": "builtin"} if p.builtin else _verify(entry) if entry else {"status": "na" if not p.mcp else "unverified"},
         "needs_setup": bool(p.inputs) and bool(plugins.resolve_inputs(p)[1]),
     }
+
+
+def _entry_icon(e: dict) -> str:
+    """目录条目的图标：精选目录是打包的官方 logo（brand:），Registry 条目是缓存的远程图标（没缓存时后台去取）。"""
+    return icon_cache.uri(e.get("icon"), e.get("icon_alts") or ())
 
 
 def _entry_kinds(e: dict) -> List[str]:
@@ -138,7 +144,7 @@ def _card_entry(e: dict, lang: str) -> dict:
     en = lang == "en"
     return {
         "id": e["id"], "name": _loc(e, "name", en) or e["id"], "description": _loc(e, "description", en),
-        "icon": str(e.get("icon") or ""), "publisher": str(e.get("publisher") or ""), "trust": _trust(None, e),
+        "icon": _entry_icon(e), "publisher": str(e.get("publisher") or ""), "trust": _trust(None, e),
         "kinds": _entry_kinds(e), "categories": [plugins.category_label(c, lang) for c in (e.get("categories") or [])],
         "installed": False, "enabled": False, "builtin": False, "required": False,
         "featured": bool(e.get("featured")), "added": str(e.get("added") or ""), "version": str(e.get("version") or ""),

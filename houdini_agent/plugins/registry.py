@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.request
 from typing import Dict, List, Optional, Tuple
 
+from houdini_agent.plugins import icon_cache
 from houdini_agent.utils.app_dirs import data_path
 
 API = "https://registry.modelcontextprotocol.io/v0.1/servers"
@@ -190,13 +191,14 @@ def convert(item: dict, curated: set) -> Optional[dict]:
     if {key, repo.lower().rstrip("/")} & curated:
         return None
     title = str(v.get("title") or name.split("/")[-1])
+    icons = icon_cache.candidates(v.get("icons"), repo, str(v.get("websiteUrl") or ""))
     e = {"id": "reg-" + _slug(name, 56), "name": title, "name_en": title, "description": desc[:240],
          "description_en": desc[:240], "publisher": _publisher(name), "repository": repo,
          "homepage": str(v.get("websiteUrl") or ""), "version": str(v.get("version") or ""), "registry": name,
-         "categories": [], "icon": "", "manifest": {"mcpServers": {_slug(name.split("/")[-1], 24) or "server": cfg}}}
+         "categories": [], "icon": icons[0] if icons else "", "icon_alts": icons[1:], "manifest": {"mcpServers": {_slug(name.split("/")[-1], 24) or "server": cfg}}}
     if inputs:
         e["manifest"]["inputs"] = inputs
-    return {k: x for k, x in e.items() if x not in ("", None)}
+    return {k: x for k, x in e.items() if x not in ("", None, [])}
 
 
 # ─────────────────────────── 查询 ───────────────────────────

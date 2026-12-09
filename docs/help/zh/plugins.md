@@ -142,7 +142,7 @@ Houdini、Unreal Engine 这类软件插件的详情页还会显示连接状态�
 | `overview` / `overview_en` | 详情页的长说明（Markdown），不写就显示 `README.md` |
 | `version`、`license`、`author`、`homepage`、`repository` | 显示在详情页右侧栏 |
 | `categories` | 类别，可用 `modeling`、`fx`、`rendering`、`animation`、`pipeline`、`game`、`ai3d`、`dev`、`web`、`data`、`productivity`、`design`，也可以写任意文字 |
-| `icon` | 插件里的图片（png / svg / jpg / webp，不超过 256 KB），或 `lucide:图标名`，图标名可选 Box、Brush、Camera、Clock、Cloud、Code、Cpu、Database、Download、FileText、Film、Frame、Gamepad2、GitBranch、Globe、Image、Layers、ListTree、Mountain、Network、Orbit、Package、Palette、Plug、Puzzle、Shapes、Sparkles、Terminal、Wand2、Wrench；不写就显示名称首字母 |
+| `icon` | 插件里的图片（png / svg / jpg / webp，不超过 256 KB），或 `https://` 图片地址（第一次显示时下载并缓存到本机），或 `lucide:图标名`，图标名可选 Box、Brush、Camera、Clock、Cloud、Code、Cpu、Database、Download、FileText、Film、Frame、Gamepad2、GitBranch、Globe、Image、Layers、ListTree、Mountain、Network、Orbit、Package、Palette、Plug、Puzzle、Shapes、Sparkles、Terminal、Wand2、Wrench；不写就显示名称首字母 |
 | `skills` | Skill 文件夹所在目录，默认 `skills/`。每个 Skill 是一个带 `SKILL.md` 的子文件夹，格式见 [使用和添加 Skill](help:skills) |
 | `mcpServers` | 连接器，格式与 `mcp_servers.json` 相同；也可以写成插件里某个 JSON 文件的路径，默认读 `.mcp.json` |
 | `hooks` | 钩子，格式与 `hooks.json` 相同；也可以写成文件路径，默认读 `hooks/hooks.json` |

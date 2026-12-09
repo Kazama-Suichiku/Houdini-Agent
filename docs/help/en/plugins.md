@@ -142,7 +142,7 @@ Fields:
 | `overview` / `overview_en` | Longer description for the details page (Markdown); `README.md` is shown if omitted |
 | `version`, `license`, `author`, `homepage`, `repository` | Shown in the details side panel |
 | `categories` | Categories: `modeling`, `fx`, `rendering`, `animation`, `pipeline`, `game`, `ai3d`, `dev`, `web`, `data`, `productivity`, `design`, or any text |
-| `icon` | An image in the plugin (png / svg / jpg / webp, up to 256 KB), or `lucide:IconName` where IconName is one of Box, Brush, Camera, Clock, Cloud, Code, Cpu, Database, Download, FileText, Film, Frame, Gamepad2, GitBranch, Globe, Image, Layers, ListTree, Mountain, Network, Orbit, Package, Palette, Plug, Puzzle, Shapes, Sparkles, Terminal, Wand2, Wrench; without one, the first letter of the name is shown |
+| `icon` | An image in the plugin (png / svg / jpg / webp, up to 256 KB), an `https://` image URL (downloaded once and cached on this machine), or `lucide:IconName` where IconName is one of Box, Brush, Camera, Clock, Cloud, Code, Cpu, Database, Download, FileText, Film, Frame, Gamepad2, GitBranch, Globe, Image, Layers, ListTree, Mountain, Network, Orbit, Package, Palette, Plug, Puzzle, Shapes, Sparkles, Terminal, Wand2, Wrench; without one, the first letter of the name is shown |
 | `skills` | The folder holding the skills, `skills/` by default. Each skill is a subfolder with a `SKILL.md`; see [Use and add skills](help:skills) |
 | `mcpServers` | Connectors, in the same format as `mcp_servers.json`; or a path to a JSON file in the plugin, `.mcp.json` by default |
 | `hooks` | Hooks, in the same format as `hooks.json`; or a path to a file, `hooks/hooks.json` by default |

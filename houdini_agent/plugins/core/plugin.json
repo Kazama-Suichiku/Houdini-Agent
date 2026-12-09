@@ -12,7 +12,7 @@
   "repository": "https://github.com/Kazama-Suichiku/Houdini-Agent",
   "license": "MIT",
   "categories": ["ai3d", "productivity"],
-  "icon": "lucide:Sparkles",
+  "icon": "brand:houdini-agent",
   "skills": "skills",
   "required": true
 }

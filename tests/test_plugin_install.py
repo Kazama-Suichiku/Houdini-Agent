@@ -265,13 +265,11 @@ def test_bundled_catalog_is_well_formed():
             assert (e.get("preview") or {}).get("skills"), e["id"]
         assert set(e.get("categories") or []) <= set(plugins.CATEGORIES), e["id"]
         assert not plugins.get(e["id"]) or not plugins.get(e["id"]).builtin
-    # 卡片图标：lucide:<名字> 必须在前端打包的那组图标里，否则显示成首字母
-    import re
-    from pathlib import Path
-    parts = (Path(plugins.__file__).parents[1] / "ui_web/src/components/plugins/parts.tsx").read_text(encoding="utf-8")
-    glyphs = set(re.search(r"const GLYPHS[^{]*\{(.*?)\};", parts, re.S).group(1).replace(",", " ").split())
-    icons = {e["icon"] for e in es} | {p.icon for p in plugins.all_plugins() if p.builtin}
-    assert {i[7:] for i in icons if i.startswith("lucide:")} <= glyphs
+    # 精选目录和内置插件一律用打包的官方 logo，卡片里是 webp 的 data URI
+    from houdini_agent.plugins import icon_cache
+    icons = {e["id"]: e["icon"] for e in es} | {p.id: p.icon for p in plugins.all_plugins() if p.builtin}
+    assert all(i.startswith("brand:") and icon_cache.brand_uri(i[6:]) for i in icons.values()), icons
+    assert all(c["icon"].startswith("data:image/webp;base64,") for c in views.cards("zh") if c["id"] in icons)
 
 
 def test_catalog_connector_installs_without_network(monkeypatch, fresh):

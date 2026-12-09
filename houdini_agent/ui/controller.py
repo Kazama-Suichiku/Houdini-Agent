@@ -362,6 +362,9 @@ class Controller(
         # 连接器凭据跟着社区账号走：启动时已登录就同步一次，同步完刷新连接器和插件页
         from houdini_agent.community import vault_sync
         vault_sync.on_change(self._vault_changed)
+        # Registry 长尾的图标在后台取，进了缓存就让插件页重读
+        from houdini_agent.plugins import icon_cache
+        icon_cache.on_change(self.pluginsChanged.emit)
         if vault_sync.active():
             vault_sync.run_bg(vault_sync.sync_all, "vault-sync")
         self._sigDeliverBg.connect(self._flush_bg_feedback)

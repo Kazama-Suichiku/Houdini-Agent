@@ -18,7 +18,7 @@
         "ai3d",
         "modeling"
       ],
-      "icon": "lucide:Box",
+      "icon": "brand:meshy",
       "featured": true,
       "added": "2026-12",
       "source": "github:meshy-dev/meshy-3d-agent",
@@ -50,7 +50,7 @@
         "modeling",
         "pipeline"
       ],
-      "icon": "lucide:Shapes",
+      "icon": "brand:blender",
       "featured": true,
       "added": "2026-12",
       "manifest": {
@@ -86,7 +86,7 @@
       "categories": [
         "web"
       ],
-      "icon": "lucide:Globe",
+      "icon": "brand:playwright",
       "featured": true,
       "added": "2026-12",
       "manifest": {
@@ -119,7 +119,7 @@
       "categories": [
         "web"
       ],
-      "icon": "lucide:Download",
+      "icon": "brand:mcp",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -151,7 +151,7 @@
       "categories": [
         "data"
       ],
-      "icon": "lucide:Network",
+      "icon": "brand:mcp",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -182,7 +182,7 @@
       "categories": [
         "productivity"
       ],
-      "icon": "lucide:ListTree",
+      "icon": "brand:mcp",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -216,7 +216,7 @@
         "dev",
         "pipeline"
       ],
-      "icon": "lucide:GitBranch",
+      "icon": "brand:git",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -246,7 +246,7 @@
       "categories": [
         "productivity"
       ],
-      "icon": "lucide:Clock",
+      "icon": "brand:mcp",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -277,7 +277,7 @@
         "dev",
         "productivity"
       ],
-      "icon": "lucide:Wand2",
+      "icon": "brand:anthropic",
       "featured": true,
       "added": "2026-12",
       "source": "github:anthropics/skills/skills/skill-creator",
@@ -302,7 +302,7 @@
       "categories": [
         "dev"
       ],
-      "icon": "lucide:Plug",
+      "icon": "brand:anthropic",
       "featured": false,
       "added": "2026-12",
       "source": "github:anthropics/skills/skills/mcp-builder",
@@ -327,7 +327,7 @@
       "categories": [
         "design"
       ],
-      "icon": "lucide:Palette",
+      "icon": "brand:anthropic",
       "featured": false,
       "added": "2026-12",
       "source": "github:anthropics/skills/skills/algorithmic-art",
@@ -352,7 +352,7 @@
       "categories": [
         "design"
       ],
-      "icon": "lucide:Frame",
+      "icon": "brand:anthropic",
       "featured": false,
       "added": "2026-12",
       "source": "github:anthropics/skills/skills/canvas-design",
@@ -379,7 +379,7 @@
       "categories": [
         "data"
       ],
-      "icon": "lucide:FolderOpen",
+      "icon": "brand:mcp",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -424,7 +424,7 @@
       "categories": [
         "game"
       ],
-      "icon": "lucide:Gamepad2",
+      "icon": "brand:godot",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -472,7 +472,7 @@
       "categories": [
         "game"
       ],
-      "icon": "lucide:Box",
+      "icon": "brand:unity",
       "added": "2026-12",
       "featured": true,
       "manifest": {
@@ -512,7 +512,7 @@
       "categories": [
         "game"
       ],
-      "icon": "lucide:Gamepad2",
+      "icon": "brand:epic",
       "added": "2026-12",
       "source": "github:EpicGames/unreal-engine-skills-for-claude-code-plugin",
       "featured": true,
@@ -559,7 +559,7 @@
         "ai3d",
         "pipeline"
       ],
-      "icon": "lucide:Workflow",
+      "icon": "brand:comfy",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -605,7 +605,7 @@
       "categories": [
         "dev"
       ],
-      "icon": "lucide:BookOpen",
+      "icon": "brand:context7",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -651,7 +651,7 @@
         "web",
         "dev"
       ],
-      "icon": "lucide:Globe",
+      "icon": "brand:chrome-devtools",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -685,7 +685,7 @@
       "categories": [
         "data"
       ],
-      "icon": "lucide:FileText",
+      "icon": "brand:microsoft",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -717,7 +717,7 @@
       "categories": [
         "web"
       ],
-      "icon": "lucide:Search",
+      "icon": "brand:duckduckgo",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -749,7 +749,7 @@
       "categories": [
         "dev"
       ],
-      "icon": "lucide:GitBranch",
+      "icon": "brand:github",
       "added": "2026-12",
       "featured": true,
       "manifest": {
@@ -794,7 +794,7 @@
       "categories": [
         "web"
       ],
-      "icon": "lucide:Search",
+      "icon": "brand:brave",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -842,7 +842,7 @@
       "categories": [
         "productivity"
       ],
-      "icon": "lucide:MessageSquare",
+      "icon": "brand:slack",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -890,7 +890,7 @@
       "categories": [
         "assets"
       ],
-      "icon": "lucide:Box",
+      "icon": "brand:sketchfab",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -935,7 +935,7 @@
       "categories": [
         "ai3d"
       ],
-      "icon": "lucide:Box",
+      "icon": "brand:meshy",
       "added": "2026-12",
       "featured": true,
       "manifest": {
@@ -965,7 +965,7 @@
         "productivity",
         "data"
       ],
-      "icon": "lucide:NotebookText",
+      "icon": "brand:notion",
       "added": "2026-12",
       "featured": true,
       "manifest": {
@@ -996,7 +996,7 @@
         "productivity",
         "dev"
       ],
-      "icon": "lucide:ListChecks",
+      "icon": "brand:linear",
       "added": "2026-12",
       "featured": true,
       "manifest": {
@@ -1027,7 +1027,7 @@
       "categories": [
         "web"
       ],
-      "icon": "lucide:Search",
+      "icon": "brand:tavily",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -1056,7 +1056,7 @@
       "categories": [
         "dev"
       ],
-      "icon": "lucide:Bug",
+      "icon": "brand:sentry",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -1085,7 +1085,7 @@
         "productivity",
         "data"
       ],
-      "icon": "lucide:ListChecks",
+      "icon": "brand:atlassian",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -1115,7 +1115,7 @@
         "ai3d",
         "dev"
       ],
-      "icon": "lucide:Sparkles",
+      "icon": "brand:huggingface",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -1145,7 +1145,7 @@
         "dev",
         "data"
       ],
-      "icon": "lucide:BookOpen",
+      "icon": "brand:cognition",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -1176,7 +1176,7 @@
         "dev",
         "data"
       ],
-      "icon": "lucide:BookOpen",
+      "icon": "brand:microsoft",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -1206,7 +1206,7 @@
         "dev",
         "data"
       ],
-      "icon": "lucide:Cloud",
+      "icon": "brand:cloudflare",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
@@ -1234,7 +1234,7 @@
       "categories": [
         "design"
       ],
-      "icon": "lucide:Palette",
+      "icon": "brand:figma",
       "added": "2026-12",
       "manifest": {
         "mcpServers": {
