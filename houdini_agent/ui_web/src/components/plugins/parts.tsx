@@ -76,7 +76,7 @@ const GLYPHS: Record<string, typeof Plus> = {
   Package, Palette, Plug, Puzzle, Search, Shapes, Sparkles, Terminal, Wand2, Workflow, Wrench,
 };
 
-/** 图标统一放在同尺寸的圆角方块里：官方 logo / 缓存的远程图标（后端都给 data URI，方图铺满）、
+/** 图标统一放在同尺寸的圆角方块里：官方 logo / 缓存的远程图标（后端给本机 file:/// 地址，方图铺满）、
  *  lucide 线条图标，或者首字母。图片坏了退回首字母。 */
 export function PluginIcon({ icon, name, size = 40 }: { icon: string; name: string; size?: number }) {
   const [broken, setBroken] = useState("");
@@ -86,7 +86,7 @@ export function PluginIcon({ icon, name, size = 40 }: { icon: string; name: stri
     if (Ico) {
       return <span className="pg-icon is-glyph" style={style}><Ico size={Math.round(size * 0.5)} strokeWidth={1.7} /></span>;
     }
-  } else if (icon.startsWith("data:image/") && broken !== icon) {
+  } else if ((icon.startsWith("file:") || icon.startsWith("data:image/")) && broken !== icon) {
     return (
       <span className="pg-icon is-img" style={style}>
         <img src={icon} alt="" draggable={false} onError={() => setBroken(icon)} />

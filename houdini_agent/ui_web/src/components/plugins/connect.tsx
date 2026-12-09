@@ -14,7 +14,8 @@ export function verifyLabel(lang: Lang, v: Verify) {
   switch (v.status) {
     case "connected": return t(lang, "已验证", "Verified");
     case "needs_key": return t(lang, "需 key 验证", "Needs key to verify");
-    case "needs_account": return t(lang, "需账号验证", "Needs account to verify");
+    case "needs_account": return t(lang, "登录即用", "Sign in to use");
+    case "needs_approval": return t(lang, "需服务方审批", "Needs provider approval");
     case "needs_app": return t(lang, "需先打开软件", "Needs the app open");
     case "unverified": return t(lang, "未验证", "Unverified");
     default: return "";
@@ -30,8 +31,12 @@ export function verifyHint(lang: Lang, v: Verify) {
         `Connection tested on ${v.date || "?"}${v.tools ? `: ${v.tools} tools listed` : ""}.`);
       case "needs_key": return t(lang, "能启动，但要你自己的 API key 才能完整测试。安装时填 key 后可在详情页点“测试连接”。",
         "Starts, but needs your own API key to finish testing. Fill the key when installing, then use Test connection.");
-      case "needs_account": return t(lang, "要登录你自己的账号才能完整测试。安装后在详情页登录。",
-        "Needs your own account to finish testing. Sign in from the details page after installing.");
+      case "needs_account": return t(lang,
+        `${v.date || ""} 实测：服务器在线，自动注册客户端和授权页都通过，登录你自己的账号就能用。安装后在详情页登录。`,
+        `Tested on ${v.date || "?"}: the server is up and client registration and the sign-in page both work; sign in with your own account to use it. Sign in from the details page after installing.`);
+      case "needs_approval": return t(lang,
+        "服务器在线，但服务方只接受预先审核过的应用（不支持自动注册客户端），Houdini Agent 还没获得授权，暂时登录不了。",
+        "The server is up, but the provider only accepts pre-approved apps (no automatic client registration); Houdini Agent isn't approved yet, so sign-in won't work for now.");
       case "needs_app": return t(lang, "服务器在你的软件里，打开软件并启动它的 MCP 服务器后才能连上（目录收录时没有这个软件，未能测完）。",
         "The server runs inside your app; it connects once the app is open with its MCP server started (not fully tested when listed).");
       case "unverified": return t(lang, "只是从公开目录收录，没有经过连接测试。只安装你信任的来源。",
@@ -45,7 +50,8 @@ export function verifyHint(lang: Lang, v: Verify) {
 export function VerifyBadge({ v, compact }: { v: Verify; compact?: boolean }) {
   const lang = useLang();
   if (v.status === "builtin" || v.status === "na") return null;
-  const Icon = v.status === "connected" ? CircleCheck : v.status === "unverified" ? CircleDashed : KeyRound;
+  const Icon = v.status === "connected" ? CircleCheck : v.status === "unverified" ? CircleDashed
+    : v.status === "needs_account" ? LogIn : v.status === "needs_approval" ? CircleAlert : KeyRound;
   return (
     <Tooltip label={verifyHint(lang, v)}>
       <span className={cx("pg-verify", `is-${v.status}`, compact && "is-compact")}>

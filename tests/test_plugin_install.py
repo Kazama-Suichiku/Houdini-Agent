@@ -265,11 +265,13 @@ def test_bundled_catalog_is_well_formed():
             assert (e.get("preview") or {}).get("skills"), e["id"]
         assert set(e.get("categories") or []) <= set(plugins.CATEGORIES), e["id"]
         assert not plugins.get(e["id"]) or not plugins.get(e["id"]).builtin
-    # 精选目录和内置插件一律用打包的官方 logo，卡片里是 webp 的 data URI
+    # 精选目录和内置插件用打包的官方 logo（取不到官方图标的条目不写 icon，界面显示首字母）
     from houdini_agent.plugins import icon_cache
-    icons = {e["id"]: e["icon"] for e in es} | {p.id: p.icon for p in plugins.all_plugins() if p.builtin}
+    icons = {e["id"]: e["icon"] for e in es if e.get("icon")} | {p.id: p.icon for p in plugins.all_plugins() if p.builtin}
     assert all(i.startswith("brand:") and icon_cache.brand_uri(i[6:]) for i in icons.values()), icons
-    assert all(c["icon"].startswith("data:image/webp;base64,") for c in views.cards("zh") if c["id"] in icons)
+    assert all((e.get("verify") or {}).get("status") in (None, "connected", "needs_key", "needs_account", "needs_approval",
+                                                          "needs_app") for e in es)
+    assert all(c["icon"].startswith("file:///") and c["icon"].endswith(".webp") for c in views.cards("zh") if c["id"] in icons)
 
 
 def test_catalog_connector_installs_without_network(monkeypatch, fresh):

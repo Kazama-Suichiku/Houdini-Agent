@@ -6,12 +6,12 @@
   运行时取第一个能用的，存进 <用户数据>/icon_cache/，之后从缓存读；取不到的记下来，一周内不再试。
 - 都没有时界面用通用图标（lucide 图标或首字母）。
 
-``uri()`` 只读本地（打包的或缓存的），不联网；联网由 ``warm()`` 在调用方的后台线程里做。
+``uri()`` 只读本地（打包的或缓存的），不联网，返回 file:/// 地址（界面本身从 file:// 加载，目录上千条时
+不必把图片塞进每次的列表数据）；联网由 ``warm()`` / ``warm_bg()`` 在后台线程里做。
 """
 
 from __future__ import annotations
 
-import base64
 import concurrent.futures as cf
 import hashlib
 import json
@@ -87,29 +87,27 @@ def _mime(b: bytes) -> str:
     return ""
 
 
-def _data_uri(mime: str, b: bytes) -> str:
-    return "data:%s;base64,%s" % (mime, base64.b64encode(b).decode("ascii"))
+_EXT = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp",
+        "image/x-icon": ".ico", "image/svg+xml": ".svg"}
 
 
 def brand_uri(name: str) -> str:
     f = ICONS / (name + ".webp")
     if not name or "/" in name or "\\" in name or not f.is_file():
         return ""
-    return _data_uri("image/webp", f.read_bytes())
+    return f.as_uri()
 
 
 def _cached(url: str) -> str:
     rec = _index.get(url)
     if not rec or not rec.get("file"):
         return ""
-    try:
-        return _data_uri(rec["mime"], (cache_dir() / rec["file"]).read_bytes())
-    except OSError:
-        return ""
+    f = cache_dir() / rec["file"]
+    return f.as_uri() if f.is_file() else ""
 
 
 def uri(icon, alts: Iterable[str] = ()) -> str:
-    """界面直接能用的图标：data URI、``lucide:<名字>`` 或空串（通用图标）。不联网。"""
+    """界面直接能用的图标：file:/// 地址、data URI、``lucide:<名字>`` 或空串（通用图标）。不联网。"""
     ic = str(icon or "").strip()
     if ic.startswith("brand:"):
         return brand_uri(ic[6:])
@@ -159,7 +157,7 @@ def _warm_one(urls: List[str]) -> None:
             got = None
         with _lock:
             if got:
-                name = hashlib.sha1(u.encode("utf-8")).hexdigest()[:20]
+                name = hashlib.sha1(u.encode("utf-8")).hexdigest()[:20] + _EXT[got[0]]
                 try:
                     cache_dir().mkdir(parents=True, exist_ok=True)
                     (cache_dir() / name).write_bytes(got[1])

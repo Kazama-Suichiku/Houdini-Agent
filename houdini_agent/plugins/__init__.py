@@ -78,7 +78,10 @@ CATEGORIES = {
     "pipeline": ("流程与工具", "Pipeline & tools"), "game": ("游戏开发", "Game development"),
     "ai3d": ("AI 生成", "AI generation"), "dev": ("开发", "Development"), "web": ("网页与浏览器", "Web & browser"),
     "data": ("数据与知识", "Data & knowledge"), "productivity": ("效率", "Productivity"), "design": ("设计", "Design"),
-    "assets": ("素材库", "Asset libraries"),
+    "assets": ("素材库", "Asset libraries"), "communication": ("沟通协作", "Communication"),
+    "sales": ("销售与营销", "Sales & marketing"), "finance": ("金融", "Finance"), "commerce": ("电商", "Commerce"),
+    "legal": ("法律", "Legal"), "health": ("医疗健康", "Health"), "education": ("教育", "Education"),
+    "media": ("媒体娱乐", "Media & entertainment"), "travel": ("旅行", "Travel"),
 }
 
 

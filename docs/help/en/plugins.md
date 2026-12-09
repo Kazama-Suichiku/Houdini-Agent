@@ -19,7 +19,8 @@ At the top of the page:
 Below that, plugins are grouped into sections:
 
 - **Your plugins**: everything installed, including the built-in ones. The ⋯ menu on the right enables or disables a plugin, updates it, opens its folder or uninstalls it.
-- **Featured**, **Connectors · verified**, **Connectors · need your key or account**, **Skills workflows**, **Recently added**: catalog entries you haven't installed. Each section shows a few cards; click **Show all** for the full list.
+- **Featured**, **Connectors · verified**, **Connectors · sign in to use**, **Connectors · need your key or app**, **Skills workflows**, **Recently added**: catalog entries you haven't installed. Each section shows a few cards; click **Show all** for the full list.
+- **Connectors · need provider approval**: the server is up, but the provider only accepts pre-approved apps and Houdini Agent isn't approved yet, so sign-in won't work. Hidden by default and left out of search results; click **View** to see them.
 - **Unverified · from the MCP Registry**: tens of thousands of community servers, searched live in the official MCP Registry and not connection-tested. Only servers that run directly are listed (a remote URL, or an npm or PyPI package), a few per publisher. They never mix into the sections above: plugin search lists them separately after the other results, or click **Search the Registry** to search them on their own. Needs an internet connection.
 
 Each card shows the icon, name, a one-line description, the plugin's kinds (App, Skills, Connector, Hooks) and its publisher. A check mark next to the name means it is official or listed in the catalog. Hover over a card and click **+** to install it.
@@ -30,7 +31,8 @@ Connector cards carry a connection-test label:
 |-------|---------|
 | **Verified** | Actually started or connected, and its tools were listed. Hover to see the test date and tool count |
 | **Needs key to verify** | Starts, but needs your own API key to finish testing |
-| **Needs account to verify** | Needs you to sign in to your own account to finish testing; sign in on the details page after installing |
+| **Sign in to use** | Tested: the server is up, and automatic client registration and the sign-in page both work. Sign in with your own account on the details page after installing |
+| **Needs provider approval** | The server is up, but the provider only accepts pre-approved apps, so sign-in won't work for now |
 | **Needs the app open** | The server runs inside your app (Unreal Editor, Figma desktop); it connects once the app is open with its MCP server started |
 | **Unverified** | Listed only, not tested. Only install sources you trust |
 
@@ -141,7 +143,7 @@ Fields:
 | `name` / `name_en`, `description` / `description_en` | Display name and one-line description in Chinese and English |
 | `overview` / `overview_en` | Longer description for the details page (Markdown); `README.md` is shown if omitted |
 | `version`, `license`, `author`, `homepage`, `repository` | Shown in the details side panel |
-| `categories` | Categories: `modeling`, `fx`, `rendering`, `animation`, `pipeline`, `game`, `ai3d`, `dev`, `web`, `data`, `productivity`, `design`, or any text |
+| `categories` | Categories: `modeling`, `fx`, `rendering`, `animation`, `pipeline`, `game`, `ai3d`, `dev`, `web`, `data`, `productivity`, `design`, `assets`, `communication`, `sales`, `finance`, `commerce`, `legal`, `health`, `education`, `media`, `travel`, or any text |
 | `icon` | An image in the plugin (png / svg / jpg / webp, up to 256 KB), an `https://` image URL (downloaded once and cached on this machine), or `lucide:IconName` where IconName is one of Box, Brush, Camera, Clock, Cloud, Code, Cpu, Database, Download, FileText, Film, Frame, Gamepad2, GitBranch, Globe, Image, Layers, ListTree, Mountain, Network, Orbit, Package, Palette, Plug, Puzzle, Shapes, Sparkles, Terminal, Wand2, Wrench; without one, the first letter of the name is shown |
 | `skills` | The folder holding the skills, `skills/` by default. Each skill is a subfolder with a `SKILL.md`; see [Use and add skills](help:skills) |
 | `mcpServers` | Connectors, in the same format as `mcp_servers.json`; or a path to a JSON file in the plugin, `.mcp.json` by default |

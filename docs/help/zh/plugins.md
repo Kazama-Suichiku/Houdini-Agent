@@ -19,7 +19,8 @@
 下面按分区排列：
 
 - **您的插件**：已经装好的插件，包括内置的。右侧 ⋯ 菜单里可以启用、停用、更新、打开文件夹、卸载。
-- **推荐**、**连接器 · 已验证**、**连接器 · 需要你的 key 或账号**、**Skills 工作流**、**最新添加**：插件目录里还没装的条目。每个分区先显示几个，点 **显示全部** 看完整列表。
+- **推荐**、**连接器 · 已验证**、**连接器 · 登录即用**、**连接器 · 需要你的 key 或软件**、**Skills 工作流**、**最新添加**：插件目录里还没装的条目。每个分区先显示几个，点 **显示全部** 看完整列表。
+- **连接器 · 需要服务方审批**：服务器在线，但服务方只接受预先审核过的应用，Houdini Agent 还没获得授权，暂时登录不了。默认不列出、也不出现在搜索结果里，点 **查看** 才显示。
 - **未验证 · MCP Registry 收录**：在线查询官方 MCP Registry 里的几万个社区服务器，没有经过连接测试。只列能直接运行的（远程地址，或 npm / PyPI 包），同一发布者最多显示几个。它们不会混进上面的分区：搜索插件时单独列在结果后面，也可以点 **搜索 Registry** 单独搜。需要联网。
 
 每张卡片显示图标、名称、一行简介、类型（软件、Skills、连接器、钩子）和提供方。名称旁的对勾表示来源是官方或已收录进目录。鼠标移到卡片上会出现 **+**，点一下开始安装。
@@ -30,7 +31,8 @@
 |------|------|
 | **已验证** | 实际启动或连接过，列出了工具。鼠标移上去能看到测试日期和工具数 |
 | **需 key 验证** | 能启动，但要你自己的 API key 才能完整测试 |
-| **需账号验证** | 要登录你自己的账号才能完整测试，安装后在详情页登录 |
+| **登录即用** | 实测过：服务器在线，自动注册客户端和登录页都通过。安装后在详情页登录你自己的账号就能用 |
+| **需服务方审批** | 服务器在线，但服务方只接受预先审核过的应用，暂时登录不了 |
 | **需先打开软件** | 服务器在你的软件里（Unreal 编辑器、Figma 桌面版），打开软件并启动它的 MCP 服务器后才能连上 |
 | **未验证** | 只是收录，没有测过。只安装你信任的来源 |
 
@@ -141,7 +143,7 @@ Houdini、Unreal Engine 这类软件插件的详情页还会显示连接状态�
 | `name` / `name_en`、`description` / `description_en` | 中英文的显示名和一行简介 |
 | `overview` / `overview_en` | 详情页的长说明（Markdown），不写就显示 `README.md` |
 | `version`、`license`、`author`、`homepage`、`repository` | 显示在详情页右侧栏 |
-| `categories` | 类别，可用 `modeling`、`fx`、`rendering`、`animation`、`pipeline`、`game`、`ai3d`、`dev`、`web`、`data`、`productivity`、`design`，也可以写任意文字 |
+| `categories` | 类别，可用 `modeling`、`fx`、`rendering`、`animation`、`pipeline`、`game`、`ai3d`、`dev`、`web`、`data`、`productivity`、`design`、`assets`、`communication`、`sales`、`finance`、`commerce`、`legal`、`health`、`education`、`media`、`travel`，也可以写任意文字 |
 | `icon` | 插件里的图片（png / svg / jpg / webp，不超过 256 KB），或 `https://` 图片地址（第一次显示时下载并缓存到本机），或 `lucide:图标名`，图标名可选 Box、Brush、Camera、Clock、Cloud、Code、Cpu、Database、Download、FileText、Film、Frame、Gamepad2、GitBranch、Globe、Image、Layers、ListTree、Mountain、Network、Orbit、Package、Palette、Plug、Puzzle、Shapes、Sparkles、Terminal、Wand2、Wrench；不写就显示名称首字母 |
 | `skills` | Skill 文件夹所在目录，默认 `skills/`。每个 Skill 是一个带 `SKILL.md` 的子文件夹，格式见 [使用和添加 Skill](help:skills) |
 | `mcpServers` | 连接器，格式与 `mcp_servers.json` 相同；也可以写成插件里某个 JSON 文件的路径，默认读 `.mcp.json` |

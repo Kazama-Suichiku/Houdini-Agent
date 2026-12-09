@@ -72,7 +72,8 @@
 <p>下面按分区排列：</p>
 <ul>
 <li><strong>您的插件</strong>：已经装好的插件，包括内置的。右侧 ⋯ 菜单里可以启用、停用、更新、打开文件夹、卸载。</li>
-<li><strong>推荐</strong>、<strong>连接器 · 已验证</strong>、<strong>连接器 · 需要你的 key 或账号</strong>、<strong>Skills 工作流</strong>、<strong>最新添加</strong>：插件目录里还没装的条目。每个分区先显示几个，点 <strong>显示全部</strong> 看完整列表。</li>
+<li><strong>推荐</strong>、<strong>连接器 · 已验证</strong>、<strong>连接器 · 登录即用</strong>、<strong>连接器 · 需要你的 key 或软件</strong>、<strong>Skills 工作流</strong>、<strong>最新添加</strong>：插件目录里还没装的条目。每个分区先显示几个，点 <strong>显示全部</strong> 看完整列表。</li>
+<li><strong>连接器 · 需要服务方审批</strong>：服务器在线，但服务方只接受预先审核过的应用，Houdini Agent 还没获得授权，暂时登录不了。默认不列出、也不出现在搜索结果里，点 <strong>查看</strong> 才显示。</li>
 <li><strong>未验证 · MCP Registry 收录</strong>：在线查询官方 MCP Registry 里的几万个社区服务器，没有经过连接测试。只列能直接运行的（远程地址，或 npm / PyPI 包），同一发布者最多显示几个。它们不会混进上面的分区：搜索插件时单独列在结果后面，也可以点 <strong>搜索 Registry</strong> 单独搜。需要联网。</li>
 </ul>
 <p>每张卡片显示图标、名称、一行简介、类型（软件、Skills、连接器、钩子）和提供方。名称旁的对勾表示来源是官方或已收录进目录。鼠标移到卡片上会出现 <strong>+</strong>，点一下开始安装。</p>
@@ -94,8 +95,12 @@
 <td>能启动，但要你自己的 API key 才能完整测试</td>
 </tr>
 <tr>
-<td><strong>需账号验证</strong></td>
-<td>要登录你自己的账号才能完整测试，安装后在详情页登录</td>
+<td><strong>登录即用</strong></td>
+<td>实测过：服务器在线，自动注册客户端和登录页都通过。安装后在详情页登录你自己的账号就能用</td>
+</tr>
+<tr>
+<td><strong>需服务方审批</strong></td>
+<td>服务器在线，但服务方只接受预先审核过的应用，暂时登录不了</td>
 </tr>
 <tr>
 <td><strong>需先打开软件</strong></td>
@@ -216,7 +221,7 @@
 </tr>
 <tr>
 <td><code>categories</code></td>
-<td>类别，可用 <code>modeling</code>、<code>fx</code>、<code>rendering</code>、<code>animation</code>、<code>pipeline</code>、<code>game</code>、<code>ai3d</code>、<code>dev</code>、<code>web</code>、<code>data</code>、<code>productivity</code>、<code>design</code>，也可以写任意文字</td>
+<td>类别，可用 <code>modeling</code>、<code>fx</code>、<code>rendering</code>、<code>animation</code>、<code>pipeline</code>、<code>game</code>、<code>ai3d</code>、<code>dev</code>、<code>web</code>、<code>data</code>、<code>productivity</code>、<code>design</code>、<code>assets</code>、<code>communication</code>、<code>sales</code>、<code>finance</code>、<code>commerce</code>、<code>legal</code>、<code>health</code>、<code>education</code>、<code>media</code>、<code>travel</code>，也可以写任意文字</td>
 </tr>
 <tr>
 <td><code>icon</code></td>

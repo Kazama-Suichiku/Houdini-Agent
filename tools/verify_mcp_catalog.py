@@ -3,13 +3,16 @@
 
     python tools/verify_mcp_catalog.py                 # 全部带 MCP 的目录项，只打印
     python tools/verify_mcp_catalog.py fetch git --write
+    python tools/verify_mcp_catalog.py --candidates new.json --json out.json   # 还没进目录的候选条目（同目录项格式）
 
 每个服务器真的启动 / 连接一次：initialize → tools/list。
 - 不要 key 的：连上并列出工具 → verify.status = "connected"。
 - 要 key 的：没有 key 时用占位值启动；能列出工具 → "needs_key"（工具数照记），调用要用户自己的 key。
   环境变量里有真 key（与 inputs 同名）时用真 key，连上就是 "connected"。
-- 远程 OAuth 的：连接拿到 401 后跑一遍 OAuth 发现（受保护资源元数据 → 授权服务器元数据 → 有没有动态注册），
-  走通 → "needs_account"（要用户在浏览器登录才能测完）。
+- 远程 OAuth 的：连接拿到 401 后跑一遍 OAuth 发现（受保护资源元数据 → 授权服务器元数据），再用客户端登录时
+  同一套代码真的动态注册一次（回调地址 http://127.0.0.1:<端口>/callback），并请求授权页确认没有当场拒绝。
+  都走通 → "needs_account"（登录即用，要用户在浏览器登录才能测完）；没有动态注册或注册 / 授权页被拒 →
+  "needs_approval"（服务方只接受预先审核过的客户端，界面默认不展示）。
 - 服务器在用户软件里的（地址是本机，比如 UE 编辑器的 http://127.0.0.1:8000/mcp）：连不上 → "needs_app"。
 - 非机密的必填项（比如允许访问的目录）用临时目录填。
 失败的不改 verify，只在输出里报错。首次运行 npx / uvx 要下载包，超时给得长。
@@ -23,17 +26,31 @@ import json
 import os
 import re
 import sys
+import secrets
 import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+# 只用干净的临时用户数据：不读本机已登录的连接器 token、插件 key，也不向社区账号要凭据
+# （npx / uvx 的包缓存仍用原来的位置，否则每次都重新下载，uv 在空缓存目录下还会装包失败）
+_SANDBOX = tempfile.mkdtemp(prefix="mcp-verify-data-")
+_local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/AppData/Local")
+os.environ.setdefault("UV_CACHE_DIR", os.path.join(_local, "uv", "cache"))
+os.environ.setdefault("npm_config_cache", os.path.join(_local, "npm-cache"))
+os.environ["LOCALAPPDATA"] = os.environ["APPDATA"] = _SANDBOX
 
 from houdini_agent import plugins                                   # noqa: E402
 from houdini_agent.core import mcp_oauth                             # noqa: E402
 from houdini_agent.core.app_tools import mcp_external as mx          # noqa: E402
 
+from houdini_agent.community import vault_sync                     # noqa: E402
+
+vault_sync.active = lambda: False
 CATALOG = ROOT / "houdini_agent" / "plugins" / "catalog.json"
 PLACEHOLDER = "verify-placeholder-key"
 
@@ -63,6 +80,51 @@ def _local_url(cfg: dict) -> bool:
     return bool(cfg.get("url")) and urlparse(str(cfg["url"])).hostname in ("127.0.0.1", "localhost", "::1")
 
 
+REDIRECT = "http://127.0.0.1:53682/callback"
+
+
+def _protected_resource(url: str):
+    for u in mcp_oauth._wellknown(url, "oauth-protected-resource"):
+        d = mcp_oauth._get_json(u)
+        if d and d.get("authorization_servers"):
+            return d
+    return None
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def _try_client(meta: dict) -> dict:
+    """像客户端登录那样动态注册一次，再打开授权页（不跟随跳转）：注册失败或授权页 4xx 说明要服务方审批。"""
+    try:
+        client = mcp_oauth._register(meta, REDIRECT)
+    except Exception as e:
+        return {"client_ok": False, "client_error": str(e)[:300]}
+    q = {"response_type": "code", "client_id": client["client_id"], "redirect_uri": REDIRECT,
+         "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method": "S256",
+         "state": secrets.token_urlsafe(24), "resource": meta["resource"]}
+    if meta.get("scopes"):
+        q["scope"] = meta["scopes"]
+    ep = meta["authorization_endpoint"]
+    req = urllib.request.Request(ep + ("&" if "?" in ep else "?") + urllib.parse.urlencode(q),
+                                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131",
+                                          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"})
+    try:
+        code = urllib.request.build_opener(_NoRedirect).open(req, timeout=20).status
+    except urllib.error.HTTPError as e:
+        code = e.code
+        loc = e.headers.get("Location") or ""
+        if 300 <= code < 400 and "error=" in loc and loc.startswith(REDIRECT):
+            return {"client_ok": False, "client_error": "授权页拒绝: " + loc[len(REDIRECT):][:200]}
+    except Exception as e:
+        return {"client_ok": True, "authorize": "unreachable: %s" % str(e)[:80]}
+    if 400 <= code < 500 and code not in (401, 403, 406, 429):
+        return {"client_ok": False, "client_error": "授权页 HTTP %d" % code}
+    return {"client_ok": True, "authorize": code}
+
+
 def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
     inputs, servers = _servers(entry)
     vals, placeholder = {}, False
@@ -85,17 +147,28 @@ def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
                "tool_names": [t["name"] for t in s.tools][:40] if ok else [], "error": s.last_error[:600],
                "key_rejected": bool(placeholder and _KEY_REJECTED.search(_all_errors(s))),
                "server": (s.server_info or {}).get("name", "")}
+        prm = _protected_resource(str(cfg["url"])) if s.status == "已连接" and cfg.get("url") else None
+        if prm:
+            # 不登录也能列工具，但公布了受保护资源元数据：调用要账号（比如 Google Drive），按 OAuth 的检查
+            try:
+                meta = mcp_oauth.discover(str(cfg["url"]), "")
+                row["oauth"] = {"issuer": meta["issuer"], "dcr": bool(meta["registration_endpoint"]),
+                                "scopes": meta["scopes"], "listed_without_login": True}
+                row["oauth"].update(_try_client(meta))
+            except Exception as e:
+                row["oauth_error"] = str(e)[:300]
         if s.status == "需要登录" and cfg.get("url"):
             try:
                 meta = mcp_oauth.discover(str(cfg["url"]), s.auth_www)
                 row["oauth"] = {"issuer": meta["issuer"], "dcr": bool(meta["registration_endpoint"]),
                                 "scopes": meta["scopes"]}
+                row["oauth"].update(_try_client(meta))
             except Exception as e:
-                row["oauth_error"] = str(e)
+                row["oauth_error"] = str(e)[:300]
         s.close()
         out["servers"].append(row)
     rows = out["servers"]
-    if rows and all(r["status"] == "已连接" for r in rows):
+    if rows and all(r["status"] == "已连接" for r in rows) and not any(r.get("oauth") or r.get("oauth_error") for r in rows):
         out["status"] = "needs_key" if placeholder else "connected"
         out["tools"] = sum(r["tools"] for r in rows)
     elif placeholder and rows and all(r["status"] in ("已连接", "需要登录") or r["key_rejected"]
@@ -104,8 +177,12 @@ def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
         out["status"] = "needs_key"
         out["tools"] = sum(r["tools"] for r in rows)
     elif rows and all(r["status"] in ("已连接", "需要登录") for r in rows) and any(r.get("oauth") for r in rows):
-        out["status"] = "needs_account"
+        auth = [r["oauth"] for r in rows if r.get("oauth")]
+        out["status"] = "needs_account" if all(a.get("client_ok") for a in auth) else "needs_approval"
         out["tools"] = sum(r["tools"] for r in rows)
+        out["error"] = "; ".join(a.get("client_error") or "" for a in auth if not a.get("client_ok"))
+    elif rows and all(r["status"] in ("已连接", "需要登录") for r in rows) and any(r.get("oauth_error") for r in rows):
+        out["error"] = "; ".join("%s: OAuth 发现失败 %s" % (r["name"], r.get("oauth_error")) for r in rows if r.get("oauth_error"))
     elif rows and all(r["status"] == "已连接" or _local_url(servers[r["name"]]) for r in rows):
         # 服务器在用户的软件里（UE 编辑器、Figma 桌面版…）：软件没开就连不上，要用户打开后才能测完
         out["status"] = "needs_app"
@@ -123,10 +200,14 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=240.0)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--json", help="把完整结果另存到这个文件")
+    ap.add_argument("--candidates", help="验证这个文件里的候选条目（JSON 数组，同目录项格式），不碰 catalog.json")
     a = ap.parse_args()
 
     cat = json.loads(CATALOG.read_text(encoding="utf-8"))
-    entries = [e for e in cat["plugins"] if (not a.ids or e["id"] in a.ids) and _servers(e)[1]]
+    pool_entries = json.loads(Path(a.candidates).read_text(encoding="utf-8")) if a.candidates else cat["plugins"]
+    if a.candidates and a.write:
+        ap.error("--candidates 不能和 --write 一起用")
+    entries = [e for e in pool_entries if (not a.ids or e["id"] in a.ids) and _servers(e)[1]]
     scratch = Path(tempfile.mkdtemp(prefix="mcp-verify-"))
     with ThreadPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         results = list(pool.map(lambda e: verify_entry(e, a.timeout, scratch), entries))

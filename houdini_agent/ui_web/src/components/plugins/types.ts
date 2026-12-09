@@ -1,9 +1,11 @@
 // 插件目录的前后端类型（契约见 controller 的 pluginCatalog / pluginDetail / stagePlugin …）。
 export type PluginKind = "app" | "skills" | "mcp" | "hooks";
 export type Trust = "official" | "catalog" | "local";   // 官方（随程序附带）/ 目录收录 / 本地或未收录的 GitHub
-// 目录项的实测：connected = 实际连上并列出了工具；needs_key / needs_account = 要用户的 key / 账号才能测完；
+// 目录项的实测：connected = 实际连上并列出了工具；needs_key = 要用户的 key 才能测完；
+// needs_account = 登录即用（OAuth 发现、动态注册客户端、授权页都实测通过，差用户登录）；
+// needs_approval = 服务方只接受预先审核过的客户端（不支持动态注册），默认不展示；
 // unverified = 只收录没测过（MCP Registry 长尾）；builtin = 内置插件
-export type VerifyStatus = "connected" | "needs_key" | "needs_account" | "needs_app" | "unverified" | "builtin" | "na";   // na = 只有 Skills，无需连接
+export type VerifyStatus = "connected" | "needs_key" | "needs_account" | "needs_approval" | "needs_app" | "unverified" | "builtin" | "na";   // na = 只有 Skills，无需连接
 export interface Verify { status: VerifyStatus; date?: string; tools?: number; note?: string; note_en?: string }
 
 export interface PluginCard {

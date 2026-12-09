@@ -26,31 +26,38 @@ function sectionTitle(lang: Lang, s: PluginSection) {
     case "official": return t(lang, "官方", "Official");
     case "featured": return t(lang, "推荐", "Featured");
     case "mcp": return t(lang, "连接器 · 已验证", "Connectors · verified");
-    case "mcp_key": return t(lang, "连接器 · 需要你的 key、账号或软件", "Connectors · need your key, account or app");
+    case "mcp_login": return t(lang, "连接器 · 登录即用", "Connectors · sign in to use");
+    case "mcp_key": return t(lang, "连接器 · 需要你的 key 或软件", "Connectors · need your key or app");
+    case "approval": return t(lang, "连接器 · 需要服务方审批", "Connectors · need provider approval");
     case "unverified": return t(lang, "未验证 · MCP Registry 收录", "Unverified · from the MCP Registry");
     case "skills": return t(lang, "Skills 工作流", "Skills workflows");
     case "latest": return t(lang, "最新添加", "Recently added");
   }
 }
 
-// 未验证的（MCP Registry 长尾）只出现在自己的分区和搜索结果里，不混进推荐 / 已验证 / 最新
+// 未验证的（MCP Registry 长尾）只出现在自己的分区和搜索结果里，不混进推荐 / 已验证 / 最新；
+// 需要服务方审批的（登录不了）默认不展示，只在自己的分区里
+const hidden = (p: PluginCard) => p.verify.status === "needs_approval" && !p.installed;
+
 function sectionItems(all: PluginCard[], s: PluginSection): PluginCard[] {
   const fresh = all.filter((p) => !p.installed);
-  const listed = fresh.filter((p) => p.verify.status !== "unverified");
+  const listed = fresh.filter((p) => p.verify.status !== "unverified" && !hidden(p));
   const vs = (p: PluginCard) => p.verify.status;
   switch (s) {
     case "installed": return all.filter((p) => p.installed);
     case "official": return listed.filter((p) => p.trust === "official");
     case "featured": return listed.filter((p) => p.featured);
     case "mcp": return listed.filter((p) => p.kinds.includes("mcp") && vs(p) === "connected");
-    case "mcp_key": return listed.filter((p) => p.kinds.includes("mcp") && ["needs_key", "needs_account", "needs_app"].includes(vs(p)));
+    case "mcp_login": return listed.filter((p) => p.kinds.includes("mcp") && vs(p) === "needs_account");
+    case "mcp_key": return listed.filter((p) => p.kinds.includes("mcp") && ["needs_key", "needs_app"].includes(vs(p)));
+    case "approval": return fresh.filter(hidden);
     case "skills": return listed.filter((p) => p.kinds.includes("skills") && !p.kinds.includes("mcp"));
     case "latest": return [...listed].sort((a, b) => (b.added || "").localeCompare(a.added || ""));
     case "unverified": return [];       // 单独的 RegistrySection / RegistryPage
   }
 }
 
-const SECTIONS: PluginSection[] = ["installed", "official", "featured", "mcp", "mcp_key", "skills", "latest"];
+const SECTIONS: PluginSection[] = ["installed", "official", "featured", "mcp", "mcp_login", "mcp_key", "skills", "latest"];
 
 interface RegistryPage { items: PluginCard[]; more: boolean; error?: string }
 const NO_REG: RegistryPage = { items: [], more: false };
@@ -116,7 +123,7 @@ function Home({ catalog, loading, onOpen, onSection }: {
   const ql = q.trim().toLowerCase();
   const anyFlag = flags.installed || flags.official || flags.updates || flags.verified;
   const flat = !!ql || anyFlag;
-  const results = useMemo(() => byKind.filter((p) =>
+  const results = useMemo(() => byKind.filter((p) => !hidden(p) &&
     (!flags.installed || p.installed) && (!flags.official || p.trust === "official") && (!flags.updates || p.update_available) &&
     (!flags.verified || p.verify.status !== "unverified") &&
     (!ql || [p.name, p.description, p.publisher, p.id, ...p.categories].join(" ").toLowerCase().includes(ql))),
@@ -213,6 +220,18 @@ function Home({ catalog, loading, onOpen, onSection }: {
           </section>
         );
       })}
+      {!flat && (() => {
+        const n = sectionItems(byKind, "approval").length;
+        return n > 0 && (
+          <section className="pg-sec">
+            <SectionHead title={sectionTitle(lang, "approval")} more={<>{t(lang, `查看 ${n} 个`, `View ${n}`)} →</>}
+              onMore={() => onSection("approval")} />
+            <div className="kit-note pg-note">{t(lang,
+              "这些服务器在线，但服务方只接受预先审核过的应用，Houdini Agent 还没获得授权，暂时登录不了，所以默认不列出。",
+              "These servers are up, but their providers only accept pre-approved apps. Houdini Agent isn't approved yet, so sign-in won't work and they're hidden by default.")}</div>
+          </section>
+        );
+      })()}
       {!flat && regOn && (
         <section className="pg-sec">
           <SectionHead title={sectionTitle(lang, "unverified")}

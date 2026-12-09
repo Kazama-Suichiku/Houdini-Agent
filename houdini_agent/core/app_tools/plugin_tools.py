@@ -21,8 +21,9 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "search_plugins",
         "description": "在插件目录里搜索插件和连接器（MCP 服务器），包括还没安装的。结果带 installed / enabled、"
-                       "连接测试结果 verify（connected=实测连通，needs_key / needs_account / needs_app=要用户的 key、账号或先打开软件，"
-                       "unverified=只是收录没测过），以及已安装连接器此刻是否连上。用户想接某个服务而 connectors_status 里没有时用它。",
+                       "连接测试结果 verify（connected=实测连通；needs_account=登录即用，实测过自动注册客户端，用户登录自己的账号就能用；"
+                       "needs_key / needs_app=要用户的 key 或先打开软件；needs_approval=服务方只接受预先审核过的应用，暂时登录不了，"
+                       "不要推荐；unverified=只是收录没测过），以及已安装连接器此刻是否连上。用户想接某个服务而 connectors_status 里没有时用它。",
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string", "description": "关键词，如 \"linear\"、\"github\"、\"blender\"、\"搜索\""},
             "kind": {"type": "string", "enum": ["any", "mcp", "skills", "app"], "description": "只看某类，默认 any"},
@@ -30,7 +31,7 @@ TOOLS = [
         }, "required": ["query"]}}},
     {"type": "function", "function": {
         "name": "suggest_plugins",
-        "description": "在对话里给用户放一张插件安装卡片（可放 1-4 个）。优先推荐 verify=connected 的；"
+        "description": "在对话里给用户放一张插件安装卡片（可放 1-4 个）。优先推荐 verify=connected / needs_account 的，不推荐 needs_approval 的；"
                        "unverified 的（来自 MCP Registry、没测过）要在 reason 里说明未验证。用户点卡片上的“添加”后会看到审核框（要运行的命令、"
                        "需要填的 key）并自己确认安装；你不能替用户安装。只推荐 search_plugins 返回的未安装 id；"
                        "已安装但停用的也可以推荐，卡片上会显示“启用”。",
@@ -89,11 +90,13 @@ def _search(ctx, kw: dict) -> dict:
         if kind != "any" and kind not in c["kinds"]:
             continue
         hay = " ".join([c["id"], c["name"], c["description"], c["publisher"], *c["categories"]]).lower()
-        s = sum(3 if t in c["id"].lower() or t in c["name"].lower() else 1 if t in hay else 0 for t in toks)
+        exact = {c["id"].lower(), c["name"].lower()}
+        s = sum(6 if t in exact else 3 if t in c["id"].lower() or t in c["name"].lower() else 1 if t in hay else 0
+                for t in toks)
         if toks and s == 0:
             continue
         # 已验证的排在前面，未验证（社区收录）的排最后
-        rank = {"connected": 2, "builtin": 2, "na": 2, "needs_key": 1, "needs_account": 1, "needs_app": 1}.get(c["verify"]["status"], 0)
+        rank = {"connected": 2, "builtin": 2, "na": 2, "needs_account": 2, "needs_key": 1, "needs_app": 1}.get(c["verify"]["status"], 0)
         scored.append((s, rank, c))
     scored.sort(key=lambda x: (-x[0], -x[1], x[2]["name"]))
     picked = [c for _, _, c in scored[:limit]]

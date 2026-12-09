@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """插件图标：打包的官方 logo、Registry 长尾的候选地址、运行时缓存（plugins/icon_cache.py）。"""
 
-import base64
-
 from houdini_agent.plugins import icon_cache, registry, views
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
@@ -13,7 +11,7 @@ def test_brand_icons_are_bundled_and_small():
     assert len(files) >= 29
     assert all(f.stat().st_size <= 32 * 1024 for f in files)
     uri = icon_cache.uri("brand:github")
-    assert uri.startswith("data:image/webp;base64,") and base64.b64decode(uri.split(",", 1)[1])[8:12] == b"WEBP"
+    assert uri.startswith("file:///") and uri.endswith("/icons/github.webp")
     assert icon_cache.uri("brand:nope") == "" and icon_cache.uri("brand:../catalog") == ""
     assert icon_cache.uri("lucide:Box") == "lucide:Box" and icon_cache.uri("") == ""
 
@@ -48,12 +46,16 @@ def test_registry_entry_fetches_once_caches_and_falls_back(monkeypatch):
     monkeypatch.setattr(icon_cache, "_fetch", fetch)
     assert icon_cache.warm([[e["icon"], *e["icon_alts"]]]) is True
     assert calls == ["https://github.com/acme.png?size=128", "https://acme.dev/favicon.ico"]
-    assert views._card_entry(e, "zh")["icon"] == "data:image/png;base64," + base64.b64encode(PNG).decode()
+    uri = views._card_entry(e, "zh")["icon"]
+    assert uri.startswith("file:///") and uri.endswith(".png")
+    from urllib.request import url2pathname
+    from urllib.parse import urlparse
+    assert open(url2pathname(urlparse(uri).path), "rb").read() == PNG
 
     # 缓存落盘：重新读索引也在；失败的地址一周内不再试
     icon_cache._index.clear()
     icon_cache._loaded[0] = False
-    assert views._card_entry(e, "zh")["icon"].startswith("data:image/png")
+    assert views._card_entry(e, "zh")["icon"] == uri
     assert icon_cache.warm([[e["icon"], *e["icon_alts"]]]) is False and len(calls) == 2
 
 
