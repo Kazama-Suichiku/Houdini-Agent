@@ -2,6 +2,22 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.1", "date": "2026-12-10",
+      "badge": "CONNECTORS",
+      "summary": {"zh": "连接器从 31 个增加到 1000 多个：875 个已实测可用（91 个直接连通，784 个登录即用），都换上了各家官方图标。原来只接受事先审批客户端的服务里，又有 75 个现在能直接登录。", "en": "Connectors grow from 31 to over 1,000: 875 are tested and ready (91 connect directly, 784 work once you sign in), all with official logos. 75 services that only accepted pre-approved clients now let you sign in directly."},
+      "added": [
+        {"zh": "连接器目录扩充到 1042 个，覆盖办公、设计、开发、数据、财务、营销等常用服务。每条都按实测结果标注：已验证、登录即用、需要你的 key、需先打开软件。", "en": "The connector catalog grows to 1,042, covering common work, design, development, data, finance and marketing services. Each is labelled from a real test: Verified, Sign in to use, Needs your key, or Open the app first."},
+        {"zh": "插件和连接器显示各家官方图标，深色主题下也看得清。", "en": "Plugins and connectors show their official logos, readable in dark mode too."},
+        {"zh": "更多服务可以直接登录：支持 OAuth 客户端描述文件（CIMD）、https 回调中转和服务方公开的共用客户端 ID，Calendly、Gong、FreshBooks 等 75 个服务因此可用。", "en": "More services let you sign in directly: OAuth Client ID Metadata Documents, an https callback relay and published shared client IDs make 75 more services such as Calendly, Gong and FreshBooks usable."}
+      ],
+      "improved": [
+        {"zh": "只接受服务方事先审批客户端的连接器单独标为「需服务方审批」，默认不显示，Agent 也不会推荐。", "en": "Connectors that only accept clients the provider approved in advance are labelled Needs provider approval, hidden by default and never suggested by the agent."}
+      ],
+      "fixed": [
+        {"zh": "官网访问日志不再记录登录过程中的授权码等凭据。", "en": "The website's access logs no longer record sign-in codes or other credentials."}
+      ]
+    },
+    {
       "version": "3.1.0", "date": "2026-12-09",
       "badge": "PLUGINS",
       "summary": {"zh": "新的插件页：一键安装 Blender、Unity、Godot、ComfyUI、GitHub、Linear、Notion 等 31 个连接器，其中 19 个已实测连通，还能搜索官方 MCP Registry 里的 8 万多个服务器。连接器的登录授权和 key 跟着社区账号走，换电脑登录就恢复。Agent 能自己查看连接状态、在当前对话里启用或停用连接器。", "en": "A new Plugins page: install 31 connectors such as Blender, Unity, Godot, ComfyUI, GitHub, Linear and Notion in one click (19 connection-tested), and search 80,000+ servers from the official MCP Registry. Connector sign-ins and keys follow your community account, so they come back when you sign in on another computer. The agent can check connector status and turn connectors on or off for the current chat."},
