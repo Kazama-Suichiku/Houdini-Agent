@@ -101,8 +101,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _try_client(meta: dict) -> dict:
-    """先动态注册，不行再 CIMD，再不行用 https 中转回调动态注册（见模块说明）。"""
+def _try_client(meta: dict, oauth_cfg: dict) -> dict:
+    """配置里有服务方公开的 client_id 就只测它；否则先动态注册，不行再 CIMD，再不行用 https 中转回调动态注册。"""
+    if oauth_cfg.get("client_id"):
+        return _try_one(meta, "fixed", str(oauth_cfg["client_id"]))
     res = _try_one(meta, "dcr") if meta.get("registration_endpoint") else None
     if (res is None or not res["client_ok"]) and meta.get("cimd"):
         res = _try_one(meta, "cimd")
@@ -112,10 +114,12 @@ def _try_client(meta: dict) -> dict:
     return res or {"client_ok": False, "reason": "no_public_client", "client_error": "既不支持 CIMD 也不支持动态注册"}
 
 
-def _try_one(meta: dict, via: str) -> dict:
+def _try_one(meta: dict, via: str, client_id: str = "") -> dict:
     """用一种客户端身份打开授权页（不跟随跳转）：注册失败或授权页 4xx 说明要服务方审批。"""
     if via == "cimd":
         client, redirect = {"client_id": mcp_oauth.CLIENT_METADATA_URL}, CIMD_REDIRECT
+    elif via == "fixed":
+        client, redirect = {"client_id": client_id}, REDIRECT
     else:
         redirect = mcp_oauth.RELAY_REDIRECT if via == "relay" else REDIRECT
         try:
@@ -175,7 +179,7 @@ def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
                 meta = mcp_oauth.discover(str(cfg["url"]), "")
                 row["oauth"] = {"issuer": meta["issuer"], "dcr": bool(meta["registration_endpoint"]),
                                 "scopes": meta["scopes"], "listed_without_login": True}
-                row["oauth"].update(_try_client(meta))
+                row["oauth"].update(_try_client(meta, cfg.get("oauth") if isinstance(cfg.get("oauth"), dict) else {}))
             except Exception as e:
                 row["oauth_error"] = str(e)[:300]
         if s.status == "需要登录" and cfg.get("url"):
@@ -183,7 +187,7 @@ def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
                 meta = mcp_oauth.discover(str(cfg["url"]), s.auth_www)
                 row["oauth"] = {"issuer": meta["issuer"], "dcr": bool(meta["registration_endpoint"]),
                                 "scopes": meta["scopes"]}
-                row["oauth"].update(_try_client(meta))
+                row["oauth"].update(_try_client(meta, cfg.get("oauth") if isinstance(cfg.get("oauth"), dict) else {}))
             except Exception as e:
                 row["oauth_error"] = str(e)[:300]
         s.close()

@@ -17097,15 +17097,17 @@
         "mcpServers": {
           "harness": {
             "type": "http",
-            "url": "https://mcp.harness.io/mcp"
+            "url": "https://mcp.harness.io/mcp",
+            "oauth": {
+              "client_id": "mcp-client"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
-        "tools": 0,
-        "reason": "register_rejected"
+        "tools": 0
       }
     },
     {
@@ -28146,15 +28148,17 @@
         "mcpServers": {
           "cloudbees-unify-mcp-serv": {
             "type": "http",
-            "url": "https://mcp.cloudbees.io/v1/mcp?toolset=all"
+            "url": "https://mcp.cloudbees.io/v1/mcp?toolset=all",
+            "oauth": {
+              "client_id": "public-mcp-client"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
-        "tools": 0,
-        "reason": "register_rejected"
+        "tools": 0
       }
     },
     {
