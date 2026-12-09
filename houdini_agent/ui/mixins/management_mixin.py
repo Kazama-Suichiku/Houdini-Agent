@@ -4,6 +4,8 @@
 import json
 import os
 import re
+import threading
+import time
 from pathlib import Path
 from PySide6.QtCore import Slot
 
@@ -87,11 +89,14 @@ class ControllerManagementMixin:
     @Slot(result="QVariantList")
     def appItems(self):
         """每个软件：说明、开关、状态（connected / running / stopped）、工具与 skill 数、能否从这里打开。
-        running 要查一次进程表（几十到一两百毫秒），只在打开设置页和点刷新时调。"""
+        running 要查进程表（每个软件几百毫秒），不在界面线程里查：这里用上次的结果，
+        同时在后台重查，结果变了发 appStatusChanged 让页面重新读取。"""
         from houdini_agent import plugins
         from houdini_agent.core import apps
         en = getattr(self, "_lang", "zh") == "en"
         connected = {a.get("id") for a in (self._connected_apps or [])}
+        running_cache = getattr(self, "_app_running", {})
+        self._probe_apps_running([a["id"] for a in apps.all_apps() if apps.is_enabled(a["id"])])
         out = []
         for a in apps.all_apps():
             on = apps.is_enabled(a["id"])
@@ -101,27 +106,57 @@ class ControllerManagementMixin:
                     "tools": 0, "skills": 0}
             try:
                 if a["id"] == apps.HOUDINI:
-                    from houdini_agent.launcher.houdini_discovery import is_houdini_running
                     item["tools"] = len(apps.houdini_tool_names())
                     from houdini_agent.skills import list_skills
                     item["skills"] = sum(1 for s in list_skills()
                                          if s.get("source") == "builtin" and s.get("name") not in apps.GENERIC_SKILLS)
                     item["detail"] = [str(i.get("label") or "") for i in self._houdini_instances]
-                    running = on and is_houdini_running()
                 else:
                     item["tools"] = len(plugins.tool_names(a["id"]))
                     item["skills"] = len(plugins.skill_names(a["id"]))
                     item["detail"] = plugins.host_status(a["id"]) if on else []
-                    running = on and bool(plugins.host_call(a["id"], "running", default=False))
             except Exception as e:
                 print("[apps] status of %s failed: %s" % (a["id"], e))
-                running = False
+            running = on and running_cache.get(a["id"], False)
             if on and a["id"] in connected:
                 item["status"] = "connected"
             elif running:
                 item["status"] = "running"
             out.append(item)
         return out
+
+    def _probe_apps_running(self, ids):
+        """后台查一次各软件是否在运行；刚查过（2 秒内）或正在查就不再查。"""
+        if getattr(self, "_app_probe_busy", False) or time.time() - getattr(self, "_app_probe_at", 0) < 2:
+            return
+        self._app_probe_busy = True
+
+        def work():
+            from houdini_agent import plugins
+            from houdini_agent.core import apps
+            res = {}
+            for app_id in ids:
+                try:
+                    if app_id == apps.HOUDINI:
+                        from houdini_agent.launcher.houdini_discovery import is_houdini_running
+                        res[app_id] = bool(is_houdini_running())
+                    else:
+                        res[app_id] = bool(plugins.host_call(app_id, "running", default=False))
+                except Exception as e:
+                    print("[apps] running check of %s failed: %s" % (app_id, e))
+            self._sigAppRunning.emit(json.dumps(res))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_app_running(self, payload):
+        self._app_probe_busy = False
+        self._app_probe_at = time.time()
+        try:
+            res = json.loads(payload) or {}
+        except ValueError:
+            return
+        if res != getattr(self, "_app_running", {}):
+            self._app_running = res
+            self.appStatusChanged.emit()
 
     @Slot(str, bool)
     def setAppEnabled(self, app_id, on):

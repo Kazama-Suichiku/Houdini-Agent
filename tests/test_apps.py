@@ -174,9 +174,36 @@ def test_app_items_rpc(monkeypatch):
     monkeypatch.setattr(houdini_discovery, "is_houdini_running", lambda: True)
     monkeypatch.setattr(plugins, "host_call", lambda pid, fn, *a, default=None: False if fn == "running" else default)
     monkeypatch.setattr(plugins, "host_status", lambda pid: [])
-    ctl = types.SimpleNamespace(_lang="zh", _connected_apps=[], _houdini_instances=[])
+    import houdini_agent.ui.mixins.management_mixin as mm
+
+    class _Sig:
+        def __init__(self, fn=lambda *a: None):
+            self.fn, self.n = fn, 0
+
+        def emit(self, *a):
+            self.n += 1
+            self.fn(*a)
+
+    class _Thread:                        # 后台查进程表：测试里同步跑
+        def __init__(self, target=None, daemon=None):
+            self.target = target
+
+        def start(self):
+            self.target()
+    monkeypatch.setattr(mm.threading, "Thread", _Thread)
+
+    class _Ctl(M):
+        def __init__(self):
+            self._lang, self._connected_apps, self._houdini_instances = "zh", [], []
+            self.appStatusChanged = _Sig()
+            self._sigAppRunning = _Sig(self._on_app_running)
+    ctl = _Ctl()
+    items = {a["id"]: a for a in M.appItems(ctl)}
+    # 第一次读不等进程表（不卡界面）：先按未打开返回，后台查到 Houdini 在运行后通知页面重读
+    assert items["houdini"]["status"] == "stopped" and ctl.appStatusChanged.n == 1
     items = {a["id"]: a for a in M.appItems(ctl)}
     assert items["houdini"]["status"] == "running" and items["houdini"]["tools"] > 30 and items["houdini"]["skills"] > 20
+    assert ctl.appStatusChanged.n == 1    # 2 秒内不重复查
     assert items["unreal"]["status"] == "stopped" and items["unreal"]["skills"] > 10
     ctl._connected_apps = [{"id": "houdini"}]
     assert M.appItems(ctl)[0]["status"] == "connected"

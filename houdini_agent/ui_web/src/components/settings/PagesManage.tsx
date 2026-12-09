@@ -231,7 +231,7 @@ export function OpenAppButton({ app, size = "sm", variant = "secondary" }: {
 export function AppsPage() {
   const lang = useLang();
   const { data: items, reload } = useRpc<AppItem[]>("appItems", [], [],
-    { signals: ["managementChanged", "appsChanged", "houdiniInstancesChanged"] });
+    { signals: ["managementChanged", "appsChanged", "houdiniInstancesChanged", "appStatusChanged"] });
   return (
     <>
       <div className="st-apps-intro">

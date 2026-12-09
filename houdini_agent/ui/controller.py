@@ -111,6 +111,8 @@ class Controller(
     houdiniEnabledChanged = Signal(bool)  # 设置「软件」页开关 Houdini：协调器开始 / 停止探测 Houdini
     houdiniInstancesChanged = Signal()    # 在线 Houdini 实例列表或当前活跃实例变化
     appsChanged = Signal()                # 已连接的软件（Houdini + 插件的 UE…）变化
+    appStatusChanged = Signal()           # 设置「软件」页：后台查到的运行状态变了
+    _sigAppRunning = Signal(str)          # worker -> main: 各软件是否在运行 (json)
     _sigInstances = Signal(str)           # worker -> main: 扫描到的实例列表 JSON
     openFontDialog = Signal()             # request the font-size slider popup
     openTokenDialog = Signal()            # request the token analytics popup
@@ -360,6 +362,7 @@ class Controller(
         self._sigSub.connect(self._on_sub_event)
         self._sigModels.connect(self._on_models_refreshed)
         self._sigProbe.connect(self._on_provider_probed)
+        self._sigAppRunning.connect(self._on_app_running)
         self._sigOptimizeDone.connect(self._on_optimize_done)
         self._sigCompaction.connect(self._ui_compaction)
         self._optimizing = False
