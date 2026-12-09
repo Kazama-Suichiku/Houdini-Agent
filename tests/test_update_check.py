@@ -739,3 +739,57 @@ def test_swap_updates_only_the_uninstall_entry_of_this_folder(tmp_path):
         assert "not updated" not in log and "updated HKCU DisplayVersion=9.9.9" in log
     finally:
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
+
+
+def _hold_without_write_share(path):
+    """像 UE 加载插件 DLL 那样占着文件：别的程序只能读、不能写。返回句柄（用 CloseHandle 关）。"""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    h = k32.CreateFileW(str(path), 0x80000000, 0x1, None, 3, 0x80, None)   # GENERIC_READ, FILE_SHARE_READ
+    assert h and h != wintypes.HANDLE(-1).value
+    return k32, h
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")
+def test_patch_with_file_in_use_changes_nothing_and_records_reason(tmp_path):
+    """补丁里有文件被别的程序占着（UE 锁着插件 DLL）：一个文件都不改，留下失败原因给界面显示，
+    而不是改到一半再回滚失败（3.0.10 之前会让安装目录新旧混杂，并且每次重启都再试一遍）。"""
+    app, staged = tmp_path / "app", tmp_path / "patch"
+    _fake_app(app, "old")
+    (staged / "_internal").mkdir(parents=True)
+    for name in ("VERSION", "m1.pyd", "m3.pyd", "new_only.py"):
+        (staged / "_internal" / name).write_text("new")
+    failed = tmp_path / "update_failed.json"
+    k32, h = _hold_without_write_share(app / "_internal" / "m3.pyd")
+    try:
+        log = _run_swap_script(tmp_path, app, staged, mode="patch",
+                               extra=("-FailedFile", str(failed), "-RollbackDir", str(tmp_path / "rb")))
+    finally:
+        k32.CloseHandle(h)
+    assert "in use, nothing changed" in log and "patch succeeded" not in log
+    assert (app / "_internal" / "VERSION").read_text() == "old"
+    assert (app / "_internal" / "m1.pyd").read_text() == "old"
+    assert not (app / "_internal" / "new_only.py").exists()
+    assert (staged / "_internal" / "VERSION").read_text() == "new"          # 暂存保留，关掉占用的程序后重试
+    rec = json.loads(failed.read_text(encoding="utf-8"))
+    assert rec["version"] == "9.9.9" and "m3.pyd" in rec["reason"] and "重启以重试更新" in rec["reason"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")
+def test_patch_succeeds_and_writes_no_failure_record(tmp_path):
+    app, staged = tmp_path / "app", tmp_path / "patch"
+    _fake_app(app, "old")
+    (staged / "_internal").mkdir(parents=True)
+    for name in ("VERSION", "m3.pyd", "new_only.py"):
+        (staged / "_internal" / name).write_text("new")
+    failed = tmp_path / "update_failed.json"
+    log = _run_swap_script(tmp_path, app, staged, mode="patch",
+                           extra=("-FailedFile", str(failed), "-RollbackDir", str(tmp_path / "rb")))
+    assert "patch succeeded (3 files)" in log
+    assert (app / "_internal" / "m3.pyd").read_text() == "new" and (app / "_internal" / "new_only.py").is_file()
+    assert (tmp_path / "rb" / "_internal" / "m3.pyd").read_text() == "old"
+    assert not failed.exists()

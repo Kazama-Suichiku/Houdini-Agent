@@ -86,6 +86,17 @@ def test_staged_still_current_no_download(env):
     assert not env["stage_calls"] and c._update_state == "staged"
 
 
+def test_failed_install_of_staged_shows_reason_not_restart(env, monkeypatch):
+    """上次装暂存版本失败（例如文件被 UE 占用）：重启后显示原因和"重启以重试更新"，不再是"重启以更新"。"""
+    env["staged"] = {"version": "2.1.9", "mode": "patch"}
+    env["check"] = {"has_update": True, "remote_version": "2.1.9", "source": "manifest", "local_version": "2.1.8"}
+    monkeypatch.setattr(up, "failed_update", lambda: {"version": "2.1.9", "reason": "文件正被 UnrealEditor 占用"})
+    c = _Ctl()
+    c._run_update_check(manual=False)
+    assert not env["stage_calls"] and c._update_state == "failed"
+    assert "UnrealEditor" in c._update_detail and c._update_version == "2.1.9"
+
+
 def test_background_download_failure_is_silent(env):
     env["check"] = {"has_update": True, "remote_version": "2.1.9", "source": "manifest", "local_version": "2.1.8"}
     env["stage"] = {"success": False, "error": "timeout"}

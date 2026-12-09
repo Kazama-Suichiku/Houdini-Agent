@@ -264,3 +264,24 @@ def test_dangerous_console_commands_refused(monkeypatch):
         assert not r["success"] and "已拒绝" in r["error"], cmd
     assert sent == []
     assert agent_tools.handle(None, "ue_run_console_command", {"command": "stat fps"})["success"] and len(sent) == 1
+
+
+def test_ue_loads_helper_plugin_from_a_copy_outside_the_install(tmp_path, monkeypatch):
+    """UE 运行时锁着插件 DLL；从安装目录直接加载会让应用更新替换不了它，所以 launch 用用户目录里的副本。"""
+    from houdini_agent.plugins.unreal import setup
+    import houdini_agent.utils.app_dirs as app_dirs
+    src = tmp_path / "bundle" / "HoudiniAgentUE"
+    (src / "Binaries" / "Win64").mkdir(parents=True)
+    (src / "HoudiniAgentUE.uplugin").write_text('{"VersionName": "1"}')
+    (src / "Binaries" / "Win64" / "x.dll").write_bytes(b"v1")
+    monkeypatch.setattr(setup, "helper_plugin", lambda engine: src / "HoudiniAgentUE.uplugin")
+    monkeypatch.setattr(app_dirs, "data_root", lambda: tmp_path / "data")
+    eng = {"version": "5.7.1"}
+    p1 = setup.runtime_helper_plugin(eng)
+    assert p1.is_file() and (tmp_path / "data" / "ue_plugin") in p1.parents
+    assert (p1.parent / "Binaries" / "Win64" / "x.dll").read_bytes() == b"v1"
+    assert setup.runtime_helper_plugin(eng) == p1                     # 内容没变：复用同一份
+    (src / "Binaries" / "Win64" / "x.dll").write_bytes(b"v2")
+    p2 = setup.runtime_helper_plugin(eng)
+    assert p2 != p1 and (p2.parent / "Binaries" / "Win64" / "x.dll").read_bytes() == b"v2"
+    assert not p1.parent.parent.exists()                              # 没被占用的旧副本清掉

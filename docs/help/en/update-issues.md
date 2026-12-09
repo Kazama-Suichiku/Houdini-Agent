@@ -7,8 +7,9 @@ Use this article when a background update didn't install, the new version won't 
 
 If the last update didn't finish, the update card at the bottom of the sidebar shows **Relaunch to retry update**, along with the reason.
 
-1. Save your work.
-2. Click **Relaunch to retry update** on the card, or click **Relaunch to retry** in **Settings › Updates**.
+1. If the reason says a file is in use by another program (for example UnrealEditor), close that program first. In that case no installed file was changed, and the current version keeps working.
+2. Save your work.
+3. Click **Relaunch to retry update** on the card, or click **Relaunch to retry** in **Settings › Updates**.
 
 ## The new version won't start
 

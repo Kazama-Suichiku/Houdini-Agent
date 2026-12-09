@@ -168,6 +168,9 @@ class ControllerUpdaterMixin:
                         # 暂存的版本已经落后：下载更新的版本替换它（和 Claude 一样）
                         _update_log("replacing_staged", staged=staged.get("version"), latest=rver)
                         self._download_update(rver)
+                    elif failed and failed.get("version") == staged.get("version"):
+                        # 上次装这个版本没成功（例如文件被 UE 占用）：显示原因，等用户点"重启以重试"
+                        self._sigUpdateState.emit("failed", 0, json.dumps(failed, ensure_ascii=False))
                     else:
                         self._sigUpdateState.emit("staged", 100, json.dumps(staged, ensure_ascii=False))
                     return

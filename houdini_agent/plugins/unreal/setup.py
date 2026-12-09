@@ -184,6 +184,46 @@ def helper_plugin(engine: dict) -> Optional[Path]:
     return p if p.is_file() else None
 
 
+def runtime_helper_plugin(engine: dict) -> Optional[Path]:
+    """UE 实际加载的辅助插件：随 Agent 带的那份复制到用户数据目录（按内容哈希分目录）后的路径。
+    UE 运行时会锁住插件 DLL；直接从安装目录加载会让应用更新替换不了这个文件。
+    复制失败时返回 None（这次启动不带辅助插件，也不去锁安装目录）。"""
+    src = helper_plugin(engine)
+    if src is None:
+        return None
+    import hashlib
+    import shutil
+    from houdini_agent.utils.app_dirs import data_root
+    src_dir = src.parent
+    h = hashlib.sha256()
+    try:
+        for f in sorted(p for p in src_dir.rglob("*") if p.is_file()):
+            h.update(f.relative_to(src_dir).as_posix().encode("utf-8"))
+            h.update(f.read_bytes())
+    except OSError:
+        return None
+    root = data_root() / "ue_plugin"
+    name = "%s-%s" % (plugin_key(engine.get("version", "")), h.hexdigest()[:12])
+    dest = root / name / src_dir.name
+    if not (dest / src.name).is_file():
+        tmp = root / (name + ".tmp%d" % os.getpid())
+        try:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.copytree(src_dir, tmp / src_dir.name)
+            shutil.rmtree(root / name, ignore_errors=True)       # 上次没复制完整的
+            os.replace(tmp, root / name)
+        except OSError:
+            shutil.rmtree(tmp, ignore_errors=True)
+            if not (dest / src.name).is_file():
+                return None
+    # 旧版本留下的副本：没被正在运行的 UE 锁住的删掉
+    prefix = plugin_key(engine.get("version", "")) + "-"
+    for old in root.iterdir():
+        if old.is_dir() and old.name.startswith(prefix) and old.name != name:
+            shutil.rmtree(old, ignore_errors=True)
+    return dest / src.name
+
+
 def bundled_helper_version(engine_version: str) -> str:
     """随 Agent 带的辅助插件版本（.uplugin 的 VersionName，与 C++ GetVersion 一致）；没有这个引擎的编译版时为空。"""
     p = helper_plugin({"version": engine_version})
@@ -216,7 +256,7 @@ def launch(project: str = "", engine: Optional[dict] = None, level: str = ""):
     args = [engine["editor"]] + ([str(Path(project).resolve())] if project else [])
     if project and level:
         args.append(level)
-    helper = helper_plugin(engine)
+    helper = runtime_helper_plugin(engine)
     if helper is not None:
         args.append("-PLUGIN=%s" % helper)      # 只对这次启动加载辅助插件，不改引擎和工程
     proc = subprocess.Popen(args, cwd=str(Path(engine["editor"]).parent), env=env)

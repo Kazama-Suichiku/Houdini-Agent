@@ -1141,6 +1141,7 @@ _SWAP_SCRIPT_TEMPLATE = r"""param(
     [string]$RollbackDir = "",
     [string]$FromVer = "",
     [string]$ToVer = "",
+    [string]$FailedFile = "",
     [string]$UninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E4B9C2-3A6D-4F18-9C2E-1D5A7F0E9C44}_is1"
 )
 $ErrorActionPreference = "Stop"
@@ -1260,6 +1261,43 @@ function UpdateRegistryVersion($ver) {
     }
 }
 
+# Install files another program still has open (UE holding a plugin DLL, antivirus, an editor).
+# Checked before anything is touched, for up to ~10 s, so a patch never stops halfway.
+function LockedTargets($paths) {
+    $locked = @($paths)
+    for ($retry = 0; $retry -lt 20 -and $locked.Count -gt 0; $retry++) {
+        if ($retry -gt 0) { Start-Sleep -Milliseconds 500 }
+        $locked = @($locked | Where-Object {
+            try {
+                $fs = [System.IO.File]::Open($_, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Write, [System.IO.FileShare]'ReadWrite, Delete')
+                $fs.Close()
+                $false
+            } catch { $true }
+        })
+    }
+    $locked
+}
+
+# Names of the processes that have $path loaded (DLLs); empty when it cannot be told.
+function HolderNames($path) {
+    $names = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        try { @($_.Modules | Where-Object { $_.FileName -ieq $path }).Count -gt 0 } catch { $false }
+    } | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
+    $names -join ", "
+}
+
+$script:FailReason = ""
+
+function WriteFailed($reason) {
+    if (-not $FailedFile -or -not $ToVer) { return }
+    try {
+        $obj = @{ version = $ToVer; reason = $reason; time = [int][double]::Parse((Get-Date -UFormat %s)) }
+        [System.IO.File]::WriteAllText($FailedFile, ($obj | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false))
+    } catch {
+        Log ("write failed record error: " + $_.Exception.Message)
+    }
+}
+
 function WriteVerifyMeta($bakPath) {
     if (-not $VerifyFile -or -not $bakPath) { return }
     try {
@@ -1313,6 +1351,7 @@ try {
         $busy = @(AppProcs)
         if ($busy.Count -gt 0) {
             # Nothing has been touched yet; the staged update stays and is tried again next time.
+            $script:FailReason = "安装目录里还有程序在运行（" + (($busy | ForEach-Object { $_.Name }) -join ", ") + "），这次没有改动任何文件。关掉它后点「重启以重试更新」。"
             throw ("still running from the install folder: " + (($busy | ForEach-Object { $_.Name + " #" + $_.ProcessId }) -join ", "))
         }
     }
@@ -1328,6 +1367,24 @@ try {
 
         $stagedNorm = (Resolve-Path -LiteralPath $StagedDir).Path.TrimEnd('\', '/')
         $files = Get-ChildItem -LiteralPath $stagedNorm -Recurse -File -Force
+        $existing = @($files | ForEach-Object {
+            Join-Path $AppDir $_.FullName.Substring($stagedNorm.Length).TrimStart('\', '/')
+        } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+        $locked = @(LockedTargets $existing)
+        if ($locked.Count -gt 0) {
+            $first = $locked[0]
+            $holders = HolderNames $first
+            $relFirst = $first.Substring($AppDir.TrimEnd('\').Length).TrimStart('\')
+            Log ("in use, nothing changed: " + ($locked -join "; ") + $(if ($holders) { " (held by " + $holders + ")" } else { "" }))
+            if ($holders) {
+                $script:FailReason = "安装目录里的文件正被 " + $holders + " 占用（" + $relFirst + "），这次没有改动任何文件。关掉它后点「重启以重试更新」。"
+            } else {
+                $script:FailReason = "安装目录里的文件正被其它程序占用（" + $relFirst + "），这次没有改动任何文件。关掉占用它的程序后点「重启以重试更新」。"
+            }
+            throw ("files in use: " + $locked.Count)
+        }
+        $written = New-Object System.Collections.Generic.List[string]
+        $created = New-Object System.Collections.Generic.List[string]
         foreach ($f in $files) {
             $rel = $f.FullName.Substring($stagedNorm.Length).TrimStart('\', '/')
             $dstFile = Join-Path $AppDir $rel
@@ -1342,6 +1399,9 @@ try {
                     New-Item -ItemType Directory -Path $rbParent -Force | Out-Null
                 }
                 Copy-Item -LiteralPath $dstFile -Destination $rbFile -Force
+                $written.Add($rel)
+            } else {
+                $created.Add($rel)
             }
             $ok = $false
             $lastErr = $null
@@ -1414,20 +1474,29 @@ try {
         Log "swap succeeded"
     }
 } catch {
-    Log ("update failed: " + $_.Exception.Message)
+    $err = $_.Exception.Message
+    Log ("update failed: " + $err)
+    if (-not $script:FailReason) {
+        $script:FailReason = "更新没有装上（" + $err + "），已保持原来的版本。点「重启以重试更新」。"
+    }
     try {
-        if ($Mode -eq "patch") {
+        if ($Mode -eq "patch" -and $written) {
+            # Put back only what this run overwrote; one file failing must not stop the rest.
             $rbPath = if ($RollbackDir) { $RollbackDir } else { $bakDir }
-            if (Test-Path -LiteralPath $rbPath) {
-                $rbNorm = (Resolve-Path -LiteralPath $rbPath).Path.TrimEnd('\', '/')
-                foreach ($f in (Get-ChildItem -LiteralPath $rbNorm -Recurse -File -Force)) {
-                    $rel = $f.FullName.Substring($rbNorm.Length).TrimStart('\', '/')
-                    $dstFile = Join-Path $AppDir $rel
-                    Copy-Item -LiteralPath $f.FullName -Destination $dstFile -Force
-                }
-                Remove-Item -LiteralPath $rbPath -Recurse -Force -ErrorAction SilentlyContinue
+            $bad = 0
+            foreach ($rel in $written) {
+                try { Copy-Item -LiteralPath (Join-Path $rbPath $rel) -Destination (Join-Path $AppDir $rel) -Force }
+                catch { $bad++; Log ("cannot restore " + $rel + ": " + $_.Exception.Message) }
             }
-            Log "patch rolled back"
+            foreach ($rel in $created) {
+                Remove-Item -LiteralPath (Join-Path $AppDir $rel) -Force -ErrorAction SilentlyContinue
+            }
+            if ($bad -eq 0) {
+                Remove-Item -LiteralPath $rbPath -Recurse -Force -ErrorAction SilentlyContinue
+                Log "patch rolled back"
+            } else {
+                Log ("patch rolled back except " + $bad + " files; originals kept in " + $rbPath)
+            }
         } elseif ($Mode -eq "swap" -and (Test-Path -LiteralPath $newDir)) {
             # Only the pre-copied new version; SwapIn already put the installed version back.
             Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -1435,6 +1504,8 @@ try {
     } catch {
         Log ("rollback error: " + $_.Exception.Message)
     }
+    # The relaunched app shows this on the update card instead of offering the same restart again.
+    if ($Mode -ne "restore") { WriteFailed $script:FailReason }
 } finally {
     if ($LockFile -and (Test-Path -LiteralPath $LockFile)) {
         Remove-Item -LiteralPath $LockFile -Force -ErrorAction SilentlyContinue
@@ -1500,6 +1571,7 @@ def _launch_swap_helper(staged_dir, relaunch=True, mode="swap", to_version=""):
         "-RollbackDir", str(_rollback_dir()),
         "-FromVer", str(get_local_version()),
         "-ToVer", str(to_version or ""),
+        "-FailedFile", str(_failed_file()),
     ]
     flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
              | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
