@@ -78,6 +78,15 @@ def clean_meshy_env(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_vault_sync(monkeypatch):
+    """社区登录 / 退出会在后台同步连接器凭据（community/vault_sync.py）；别的测试里不发这些请求。
+    test_vault_sync 自己把 run_bg 换成同步执行。"""
+    from houdini_agent.community import vault_sync
+    monkeypatch.setattr(vault_sync, "run_bg", lambda fn, name="": None)
+    vault_sync._state.update(listing=None, time=0.0, error="", busy=False)
+
+
+@pytest.fixture(autouse=True)
 def _hou_stub():
     """提供一个最小 hou 桩，避免任何意外 `import hou` 在收集阶段失败。
     （被测的离线模块本身不需要 hou，这只是兜底。）"""

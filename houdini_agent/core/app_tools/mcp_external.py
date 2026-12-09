@@ -1007,7 +1007,26 @@ def _row(s: Server, off: set) -> dict:
         row["error"] = st["error"][:300]
     if code == "needs_setup":
         row["missing"] = st["missing"]
+    if st["account"]:
+        row["account"] = st["account"]
     return row
+
+
+def account_only_rows() -> List[dict]:
+    """社区账号里有授权 / key、但本机没装对应插件的连接器。"""
+    from houdini_agent.community import vault_sync
+    lst = vault_sync.listing()
+    if not lst:
+        return []
+    from houdini_agent.core import mcp_oauth
+    with _lock:
+        servers = list(_servers.values())
+    urls = {mcp_oauth.canonical(str(s.cfg["url"])) for s in servers if s.cfg.get("url")}
+    pids = {s.cfg.get("plugin") for s in servers if s.cfg.get("plugin")}
+    rows = [{"url": u, "account": "authorized", "installed_here": False} for u in sorted(lst["oauth"] - urls)]
+    rows += [{"plugin": p, "account": "authorized", "keys": k, "installed_here": False}
+             for p, k in sorted(lst["inputs"].items()) if p not in pids]
+    return rows
 
 
 def connector_rows(session=None, wait: float = 0.0) -> List[dict]:
@@ -1049,7 +1068,9 @@ _RECONNECT_SCHEMA = {"type": "function", "function": {
         "name": {"type": "string", "description": "connectors_status 返回的 name"},
     }, "required": ["name"]}}}
 
-_GUIDE = ("needs_auth：只能由用户登录——请用户打开「插件」页里这个连接器所在的插件，点“登录”（agent 不能代为授权）。"
+_GUIDE = ("account=authorized：社区账号里已有授权或 key（换电脑也在）；account=none：账号里没有。"
+          "needs_auth 且 account=authorized：账号已授权但这台电脑还没连上，先 reconnect_connector。"
+          "needs_auth：只能由用户登录——请用户打开「插件」页里这个连接器所在的插件，点“登录”（agent 不能代为授权）。"
           "needs_setup：请用户在同一处的“配置”里填 key。disabled：插件或配置里停用了，请用户在「插件」页启用。"
           "enabled_in_session=false：本会话停用了，可以用 set_connector_enabled 打开。"
           "连接器的工具是延迟工具：用 tool_search(query=\"select:mcp__<name>__<tool>\") 或关键词加载后调用，每次调用都要用户确认。"
@@ -1117,7 +1138,23 @@ def _state(s: Server) -> dict:
         "missing": s.missing,
         "oauth": remote and _uses_oauth(s.cfg),
         "signed_in": remote and _uses_oauth(s.cfg) and mcp_oauth.signed_in(str(s.cfg["url"])),
+        "account": _account_state(s),
     }
+
+
+def _account_state(s: "Server") -> str:
+    """社区账号里有没有这个连接器的凭据："authorized" / "none" / ""（没登录社区账号，只存本机）。
+    只看要用户授权或填 key 的连接器。"""
+    from houdini_agent.community import vault_sync
+    if s.cfg.get("url") and _uses_oauth(s.cfg):
+        return vault_sync.account_state(url=str(s.cfg["url"]))
+    pid = s.cfg.get("plugin") or ""
+    if pid:
+        from houdini_agent import plugins
+        p = plugins.get(pid)
+        if p is not None and p.inputs:
+            return vault_sync.account_state(plugin=pid)
+    return ""
 
 
 def server_states(plugin: str = "", connect: bool = False) -> List[dict]:
@@ -1182,10 +1219,22 @@ def _tool_list(name: str, limit: int = 40) -> List[str]:
 
 def _status_tool(ctx) -> dict:
     sess = getattr(ctx, "app_session", None)
+    from houdini_agent.community import vault_sync
+    if vault_sync.active() and vault_sync.listing_snapshot() is None:
+        vault_sync.refresh_listing()
     rows = connector_rows(sess, wait=12.0)
     lines = [json.dumps(r, ensure_ascii=False) for r in rows]
     if not rows:
         lines.append("没有安装任何连接器。用 search_plugins 找合适的，再用 suggest_plugins 推荐给用户安装。")
+    from houdini_agent.community import vault_sync
+    if not vault_sync.active():
+        lines.append("社区账号未登录：授权和 key 只存在这台电脑；登录后会同步到账号，换电脑自动带上。")
+    else:
+        extra = account_only_rows()
+        for r in extra:
+            lines.append(json.dumps(r, ensure_ascii=False))
+        if extra:
+            lines.append("installed_here=false：账号里已授权 / 存了 key，但这台电脑没装对应插件——装上就能直接用，不用重新登录或填 key。")
     if _cache.get("config_error"):
         lines.append("用户配置文件 %s 有错：%s" % (config_path(), _cache["config_error"]))
     lines.append(_GUIDE)

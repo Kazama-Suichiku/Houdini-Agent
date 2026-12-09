@@ -225,9 +225,22 @@ export function ServersBlock({ d }: { d: PluginDetail }) {
               ))}
             </div>
             {s.status === "需要登录" && busy !== s.name && (
-              <div className="kit-muted pd-small">{t(lang, "点“登录”会打开浏览器完成授权，token 加密保存在本机。",
-                "Sign in opens your browser to authorize; the token is stored encrypted on this computer.")}</div>
+              <div className="kit-muted pd-small">{s.account
+                ? t(lang, "点“登录”会打开浏览器完成授权，授权加密存到你的社区账号，换电脑登录账号后自动可用。",
+                  "Sign in opens your browser to authorize; the grant is stored encrypted in your community account and follows you to other computers.")
+                : t(lang, "点“登录”会打开浏览器完成授权，token 加密保存在本机。",
+                  "Sign in opens your browser to authorize; the token is stored encrypted on this computer.")}</div>
             )}
+            {(s.oauth || d.inputs.length > 0) && (s.account === "authorized" ? (
+              <div className="kit-muted pd-small">{s.status === "已连接"
+                ? t(lang, "授权和 key 已存在社区账号里，换电脑或重装后登录账号自动可用。",
+                  "Grants and keys are saved to your community account and come back after you sign in on another computer.")
+                : t(lang, "社区账号里已有授权，这台电脑还没连上，点“测试连接”重试。",
+                  "Your community account already has a grant; this computer hasn't connected yet. Try “Test connection”.")}</div>
+            ) : s.account === "" && (
+              <div className="kit-muted pd-small">{t(lang, "登录后同步：现在授权和 key 只存在这台电脑，登录社区账号后会存到账号，换电脑自动带上。",
+                "Sign in to sync: grants and keys are only on this computer; sign in to your community account to carry them to other computers.")}</div>
+            ))}
             {s.missing.length > 0 && <div className="kit-muted pd-small">{t(lang, "还没填写：", "Not filled in: ")}{s.missing.join(t(lang, "、", ", "))}</div>}
             {s.error && s.status === "失败" && <code className="pd-cmd pc-err">{s.error}</code>}
             {s.tools.length > 0 && (

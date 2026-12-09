@@ -109,6 +109,8 @@ def store_login(token: str, user: Dict[str, Any]) -> None:
     cfg["token"] = token
     cfg["user"] = json.dumps(user or {}, ensure_ascii=False, separators=(",", ":"))
     _save(cfg)
+    from houdini_agent.community import vault_sync
+    vault_sync.after_login()
 
 
 def store_user(user: Dict[str, Any]) -> None:
@@ -119,9 +121,13 @@ def store_user(user: Dict[str, Any]) -> None:
 
 def clear_login() -> None:
     cfg = _load()
+    had = bool(cfg.get("token"))
     cfg.pop("token", None)
     cfg.pop("user", None)
     _save(cfg)
+    if had:
+        from houdini_agent.community import vault_sync
+        vault_sync.after_logout()
 
 
 def is_logged_in() -> bool:
@@ -369,3 +375,30 @@ def get_post(post_id: str) -> Dict[str, Any]:
 
 def my_posts(page: int = 1, per: int = 50) -> Dict[str, Any]:
     return _request("GET", "/posts", params={"author": "me", "sort": "new", "page": page, "per": per})
+
+
+# ---------------- 连接器凭据（跟着账号走，同步逻辑在 vault_sync.py） ----------------
+
+def connectors_list() -> Dict[str, Any]:
+    """{oauth: [{url, issuer}], inputs: [{plugin, keys}]}，不含密钥。"""
+    return _request("GET", "/connectors")
+
+
+def connector_oauth_put(url: str, record: Dict[str, Any]) -> Dict[str, Any]:
+    return _request("POST", "/connectors/oauth", json_body={"url": url, "record": record})
+
+
+def connector_oauth_token(url: str, force: bool = False) -> Dict[str, Any]:
+    return _request("POST", "/connectors/oauth/token", json_body={"url": url, "force": bool(force)})
+
+
+def connector_oauth_delete(url: str) -> None:
+    _request("POST", "/connectors/oauth/delete", json_body={"url": url})
+
+
+def connector_inputs() -> Dict[str, Dict[str, str]]:
+    return _request("GET", "/connectors/inputs").get("inputs") or {}
+
+
+def connector_inputs_put(plugin: str, values: Dict[str, Any]) -> Dict[str, Any]:
+    return _request("POST", "/connectors/inputs", json_body={"plugin": plugin, "values": values})

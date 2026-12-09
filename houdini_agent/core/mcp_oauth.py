@@ -8,6 +8,8 @@
 2. 没有预置 client_id 时做动态客户端注册（RFC 7591），回调地址是本机回环 http://127.0.0.1:<端口>/callback。
 3. 浏览器打开授权页（PKCE S256 + state + resource），本机小服务器收回调里的 code，换 token。
 4. token 用 secret_store（Windows DPAPI）加密保存；快过期时用 refresh_token 自动续。
+5. 登录了社区账号时授权跟着账号走（community/vault_sync.py）：拿到 token 后整条记录交给账号，
+   本机只留 client 注册信息和短期 access token，过期向账号要新的；换电脑登录账号即可用。
 
 一个 MCP 地址一条记录（键是规范化后的地址）。
 """
@@ -230,9 +232,16 @@ def _save(url: str, rec: dict) -> None:
     secret_store.put(NS, canonical(url), rec)
 
 
-def logout(url: str) -> None:
-    """删掉 token（保留注册好的 client，下次登录不用重新注册）。"""
+def _vault():
+    from houdini_agent.community import vault_sync
+    return vault_sync
+
+
+def logout(url: str, local_only: bool = False) -> None:
+    """删掉 token（保留注册好的 client，下次登录不用重新注册）。local_only=False 时账号里的授权一起删。"""
     rec = record(url)
+    if not local_only:
+        _vault().drop_oauth(url)
     if not rec:
         return
     for k in ("access_token", "refresh_token", "expires_at", "scope"):
@@ -244,9 +253,17 @@ def forget(url: str) -> None:
     secret_store.drop(NS, canonical(url))
 
 
-def signed_in(url: str) -> bool:
+def drop_refresh_token(url: str) -> None:
+    """授权已交给账号：本机不再留 refresh token。"""
     rec = record(url)
-    return bool(rec.get("access_token") or rec.get("refresh_token"))
+    if rec.pop("refresh_token", None) is not None:
+        _save(url, rec)
+
+
+def signed_in(url: str) -> bool:
+    """本机有 token，或社区账号里有这个连接器的授权（本机第一次用时会向账号要 token）。"""
+    rec = record(url)
+    return bool(rec.get("access_token") or rec.get("refresh_token")) or _vault().account_state(url) == "authorized"
 
 
 def _store_tokens(url: str, rec: dict, tok: dict) -> dict:
@@ -261,8 +278,22 @@ def _store_tokens(url: str, rec: dict, tok: dict) -> dict:
         rec["expires_at"] = 0
     if tok.get("scope"):
         rec["scope"] = tok["scope"]
+    if rec.get("refresh_token") and _vault().push_oauth(url, rec):
+        rec.pop("refresh_token", None)
     _save(url, rec)
     return rec
+
+
+def _from_account(url: str, force: bool = False) -> str:
+    """向社区账号要 access token，存进本机缓存；拿不到返回空串。"""
+    t = _vault().fetch_token(url, force=force)
+    if not t or not t.get("access_token"):
+        return ""
+    rec = record(url)
+    rec["access_token"] = str(t["access_token"])
+    rec["expires_at"] = float(t.get("expires_at") or 0)
+    _save(url, rec)
+    return rec["access_token"]
 
 
 def _client_auth(rec: dict, data: dict) -> Optional[tuple]:
@@ -275,9 +306,16 @@ def _client_auth(rec: dict, data: dict) -> Optional[tuple]:
 
 
 def refresh(url: str) -> bool:
+    """当前 token 被拒了：本机有 refresh token 就自己续，否则向账号要一个强制刷新过的。"""
     with _lock:
         rec = record(url)
-        if not rec.get("refresh_token") or not rec.get("token_endpoint"):
+        if not rec.get("refresh_token"):
+            if _vault().active() and _from_account(url, force=True):
+                return True
+            if rec.get("access_token"):
+                logout(url, local_only=True)
+            return False
+        if not rec.get("token_endpoint"):
             return False
         data = {"grant_type": "refresh_token", "refresh_token": rec["refresh_token"],
                 "client_id": rec.get("client_id"), "resource": rec.get("resource")}
@@ -287,21 +325,19 @@ def refresh(url: str) -> bool:
             return True
         except OAuthError as e:
             print("[mcp-oauth] 续期失败 %s: %s" % (canonical(url), e))
-            logout(url)
+            logout(url, local_only=True)
             return False
 
 
 def access_token(url: str) -> str:
-    """当前可用的 access token；快过期先续，续不了返回空串。"""
+    """当前可用的 access token；快过期先续（本机续或向账号要），拿不到返回空串。"""
     rec = record(url)
-    if not rec.get("access_token"):
-        return ""
     exp = float(rec.get("expires_at") or 0)
-    if exp and exp - time.time() < 60:
-        if not refresh(url):
-            return ""
-        rec = record(url)
-    return str(rec.get("access_token") or "")
+    if rec.get("access_token") and not (exp and exp - time.time() < 60):
+        return str(rec["access_token"])
+    if rec.get("refresh_token"):
+        return str(record(url).get("access_token") or "") if refresh(url) else ""
+    return _from_account(url) if _vault().active() else ""
 
 
 # ─────────────────────────── 登录 ───────────────────────────

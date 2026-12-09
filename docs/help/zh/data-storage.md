@@ -34,7 +34,7 @@ Houdini Agent 的对话、记忆和设置都保存在你的电脑上；只有完
 | 外部 MCP 和 hooks 配置 | `mcp_servers.json`、`hooks.json` |
 | 已安装的插件 | `plugins\` |
 | 插件目录缓存；看过的 MCP Registry 条目 | `plugin_catalog.json`、`plugin_registry.json` |
-| 插件的 API key、连接器登录 token（按 Windows 账户加密） | `secrets.bin` |
+| 插件的 API key、连接器登录 token（按 Windows 账户加密；登录社区账号时同时加密存到账号，见「插件」） | `secrets.bin` |
 | 日志 | `chat.log`、`launcher.log`、`bridge.log`、`agent_events.log` |
 | 卡顿记录与线程现场 | `diagnostics\` |
 | 视频预览（转码后的副本） | `video_preview\`；超过 2 GB 时先删最久没看的 |

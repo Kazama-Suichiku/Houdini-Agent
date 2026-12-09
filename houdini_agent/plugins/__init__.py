@@ -571,7 +571,7 @@ def input_values(pid: str) -> Dict[str, str]:
 
 
 def set_inputs(pid: str, values: Dict[str, Any]) -> None:
-    """保存用户填的值（空串 = 清掉）。只收清单里声明过的键。"""
+    """保存用户填的值（空串 = 清掉）。只收清单里声明过的键。登录了社区账号时同步到账号（换电脑自动带上）。"""
     from houdini_agent.utils import secret_store
     p = get(pid)
     if p is None:
@@ -581,9 +581,12 @@ def set_inputs(pid: str, values: Dict[str, Any]) -> None:
     if clean:
         secret_store.update(_secret_ns(pid), clean)
         bump()
+        from houdini_agent.community import vault_sync
+        vault_sync.push_inputs(pid, clean)
 
 
 def drop_inputs(pid: str) -> None:
+    """卸载时删本机的值；账号里的保留（重装或换电脑后自动带上）。"""
     from houdini_agent.utils import secret_store
     secret_store.drop(_secret_ns(pid))
 

@@ -359,6 +359,11 @@ class Controller(
         self._sigCommunityCard.connect(self._ui_community_card)
         self._sigCommunityUpdate.connect(self._ui_community_update)
         self._sigCommunity.connect(self._ui_community_event)
+        # 连接器凭据跟着社区账号走：启动时已登录就同步一次，同步完刷新连接器和插件页
+        from houdini_agent.community import vault_sync
+        vault_sync.on_change(self._vault_changed)
+        if vault_sync.active():
+            vault_sync.run_bg(vault_sync.sync_all, "vault-sync")
         self._sigDeliverBg.connect(self._flush_bg_feedback)
         self._sigShell.connect(self._ui_shell)
         self._sigStatus.connect(self._ui_status)

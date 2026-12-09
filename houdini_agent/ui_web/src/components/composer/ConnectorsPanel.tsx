@@ -10,6 +10,8 @@ export interface SessionConnector {
   name: string; kind: "plugin" | "user_config"; plugin: string; transport: string;
   status: "connected" | "needs_auth" | "needs_setup" | "failed" | "pending" | "disabled";
   tool_count: number; enabled_in_session: boolean; error?: string;
+  /** 社区账号里已有授权 / key（换电脑也在）或没有；没登录社区账号时不带 */
+  account?: "authorized" | "none";
 }
 
 const SIGNALS = ["connectorsChanged", "pluginsChanged", "managementChanged"];
@@ -21,7 +23,9 @@ export function useSessionConnectors(enabled = true) {
 function statusText(lang: Lang, c: SessionConnector) {
   switch (c.status) {
     case "connected": return t(lang, `${c.tool_count} 个工具`, `${c.tool_count} tools`);
-    case "needs_auth": return t(lang, "需要登录", "Sign-in required");
+    case "needs_auth": return c.account === "authorized"
+      ? t(lang, "账号已授权，本机未连接", "Authorized on account, not connected here")
+      : t(lang, "需要登录", "Sign-in required");
     case "needs_setup": return t(lang, "需要填写 key", "Needs a key");
     case "failed": return t(lang, "连接失败", "Failed");
     case "disabled": return t(lang, "插件已停用", "Plugin disabled");

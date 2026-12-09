@@ -41,6 +41,8 @@ export type ServerStatus = "未连接" | "已连接" | "失败" | "需要登录"
 export interface PluginServerState {
   name: string; plugin: string; kind: string; status: ServerStatus; error: string;
   tools: string[]; server: string; missing: string[]; oauth: boolean; signed_in: boolean;
+  /** 社区账号里有没有这个连接器的授权 / key；""：没登录社区账号（只存本机）或不需要凭据 */
+  account: "authorized" | "none" | "";
 }
 export interface PluginServersResult { rid: string; pid: string; servers: PluginServerState[]; error: string }
 export interface PluginFile { path: string; size: number }

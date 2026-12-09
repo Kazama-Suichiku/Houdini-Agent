@@ -135,7 +135,16 @@
 <li>需要 API key 的连接器，确认框里会列出要填的项，旁边的 <strong>去获取</strong> 打开申请 key 的网页。可以先不填，装好后在详情页的 <strong>配置</strong> 里补上；必填项填好之前，这个连接器不会启动。</li>
 </ul>
 <p>确认后才会真正安装。点 <strong>取消</strong> 会丢掉下载的内容。</p>
-<p>填写的 key 和登录得到的 token 保存在本机 <code>%LOCALAPPDATA%\HoudiniAgent\secrets.bin</code>，用你的 Windows 账户加密，换一个 Windows 账户或换一台电脑都读不出来。卸载插件时，它的 key 一起删除。</p>
+<p>填写的 key 和登录得到的 token 保存在本机 <code>%LOCALAPPDATA%\HoudiniAgent\secrets.bin</code>，用你的 Windows 账户加密，换一个 Windows 账户就读不出来。</p>
+<p>登录了社区账号时，这些凭据会跟着账号走：</p>
+<ul>
+<li>连接器登录得到的授权加密存到你的社区账号，长期凭据（refresh token）只在服务器上；这台电脑只缓存短期 token，过期时向账号换新的。</li>
+<li>填写的 key 也加密存到账号，同时在本机缓存一份。</li>
+<li>换电脑或重装后登录同一个社区账号，已授权的连接器直接可用，key 自动填好，不用重新登录或再填一遍。</li>
+<li>没登录社区账号时，凭据只存在这台电脑，插件页会提示“登录后同步”；之后登录时会自动存到账号。</li>
+<li>退出社区账号会清掉这台电脑上来自账号的凭据，账号里的保留，下次登录再回来。</li>
+<li>在插件页点“退出登录”会同时删掉账号里这个连接器的授权；清空某个 key 也会从账号删除。卸载插件只删这台电脑上的 key，账号里的保留，重装后自动带上。</li>
+</ul>
 <p>装好的插件存放在 <code>%LOCALAPPDATA%\HoudiniAgent\plugins\&lt;插件 id&gt;\</code>，从下一条消息起生效，不需要新建对话或重启。</p>
 <div class="hc-callout is-warning"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>注意</div><p>连接器和钩子会以你的身份运行命令。只安装你信任的插件，安装前看一遍确认框里列出的命令。</p></div>
 <h2 id="启用停用更新卸载">启用、停用、更新、卸载</h2>

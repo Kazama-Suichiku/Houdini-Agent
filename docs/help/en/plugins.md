@@ -66,7 +66,16 @@ Whatever the source, the app first downloads or copies the plugin to a temporary
 
 Nothing is installed until you confirm. **Cancel** throws the download away.
 
-Keys you enter and tokens from signing in are stored on this computer in `%LOCALAPPDATA%\HoudiniAgent\secrets.bin`, encrypted to your Windows account, so another Windows account or another computer can't read them. Uninstalling a plugin deletes its keys too.
+Keys you enter and tokens from signing in are stored on this computer in `%LOCALAPPDATA%\HoudiniAgent\secrets.bin`, encrypted to your Windows account, so another Windows account can't read them.
+
+When you're signed in to your community account, these credentials follow the account:
+
+- Connector sign-ins are stored encrypted in your community account, and the long-lived credential (the refresh token) stays only on the server. This computer caches a short-lived token and gets a new one from your account when it expires.
+- Keys you enter are also stored encrypted in your account, with a copy cached on this computer.
+- On a new computer, or after reinstalling, sign in to the same community account: connectors you've authorized work right away and your keys are filled in, with no need to sign in again or re-enter them.
+- Not signed in to the community account: credentials stay on this computer only, and the plugin page shows a "sign in to sync" note. They're saved to your account when you sign in.
+- Signing out of the community account removes account-synced credentials from this computer; they stay in your account and come back when you sign in again.
+- Clicking **Sign out** on a connector also removes its grant from your account, and clearing a key removes it from your account too. Uninstalling a plugin removes its keys from this computer only; your account keeps them for when you reinstall.
 
 Installed plugins live in `%LOCALAPPDATA%\HoudiniAgent\plugins\<plugin id>\` and take effect from your next message, with no need to start a new chat or restart.
 

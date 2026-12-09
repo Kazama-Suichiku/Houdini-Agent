@@ -135,7 +135,16 @@
 <li>For connectors that need an API key, the fields to fill in, each with a <strong>Get one</strong> link to where you request the key. You can leave them empty and fill them in later under <strong>Setup</strong> on the details page; a connector doesn't start until its required fields are filled.</li>
 </ul>
 <p>Nothing is installed until you confirm. <strong>Cancel</strong> throws the download away.</p>
-<p>Keys you enter and tokens from signing in are stored on this computer in <code>%LOCALAPPDATA%\HoudiniAgent\secrets.bin</code>, encrypted to your Windows account, so another Windows account or another computer can't read them. Uninstalling a plugin deletes its keys too.</p>
+<p>Keys you enter and tokens from signing in are stored on this computer in <code>%LOCALAPPDATA%\HoudiniAgent\secrets.bin</code>, encrypted to your Windows account, so another Windows account can't read them.</p>
+<p>When you're signed in to your community account, these credentials follow the account:</p>
+<ul>
+<li>Connector sign-ins are stored encrypted in your community account, and the long-lived credential (the refresh token) stays only on the server. This computer caches a short-lived token and gets a new one from your account when it expires.</li>
+<li>Keys you enter are also stored encrypted in your account, with a copy cached on this computer.</li>
+<li>On a new computer, or after reinstalling, sign in to the same community account: connectors you've authorized work right away and your keys are filled in, with no need to sign in again or re-enter them.</li>
+<li>Not signed in to the community account: credentials stay on this computer only, and the plugin page shows a "sign in to sync" note. They're saved to your account when you sign in.</li>
+<li>Signing out of the community account removes account-synced credentials from this computer; they stay in your account and come back when you sign in again.</li>
+<li>Clicking <strong>Sign out</strong> on a connector also removes its grant from your account, and clearing a key removes it from your account too. Uninstalling a plugin removes its keys from this computer only; your account keeps them for when you reinstall.</li>
+</ul>
 <p>Installed plugins live in <code>%LOCALAPPDATA%\HoudiniAgent\plugins\&lt;plugin id&gt;\</code> and take effect from your next message, with no need to start a new chat or restart.</p>
 <div class="hc-callout is-warning"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>Warning</div><p>Connectors and hooks run commands as you. Only install plugins you trust, and read the commands in the confirmation before you install.</p></div>
 <h2 id="enable-disable-update-uninstall">Enable, disable, update, uninstall</h2>

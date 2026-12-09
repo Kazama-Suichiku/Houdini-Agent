@@ -143,7 +143,7 @@ const serverState = (d: PluginDetail, patch: Partial<PluginServerState> = {}): P
   d.mcp.map((m) => {
     const need = d.inputs.filter((i) => i.required && !i.set).map((i) => i.label);
     return {
-      name: m.name, plugin: d.id, kind: m.transport, server: "", oauth: m.oauth, signed_in: false, missing: need, error: "",
+      name: m.name, plugin: d.id, kind: m.transport, server: "", oauth: m.oauth, signed_in: false, account: "" as const, missing: need, error: "",
       status: need.length ? "需要配置" : m.oauth ? "需要登录" : "未连接", tools: [], ...patch,
     };
   });

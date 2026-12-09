@@ -82,6 +82,11 @@ def _save(d: Dict[str, Dict[str, Any]]) -> None:
     tmp.replace(f)
 
 
+def namespaces(prefix: str = "") -> list:
+    with _lock:
+        return sorted(k for k in _load() if k.startswith(prefix))
+
+
 def get_all(ns: str) -> Dict[str, Any]:
     with _lock:
         return dict(_load().get(ns) or {})

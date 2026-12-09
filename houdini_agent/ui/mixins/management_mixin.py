@@ -366,6 +366,14 @@ class ControllerManagementMixin:
         except Exception:
             pass
 
+    def _vault_changed(self):
+        """任意线程：账号凭据同步完 / 退出社区账号。"""
+        try:
+            self.connectorsChanged.emit()
+            self.pluginsChanged.emit()
+        except Exception:
+            pass
+
     def app_add_block(self, block):
         """agent 线程：往当前回复里放一个界面块（plugin_suggest 安装卡片等）。"""
         self._sigAddBlock.emit(json.dumps(block, ensure_ascii=False, default=str))
