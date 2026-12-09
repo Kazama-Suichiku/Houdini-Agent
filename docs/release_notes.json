@@ -2,6 +2,27 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.0", "date": "2026-12-09",
+      "badge": "PLUGINS",
+      "summary": {"zh": "新的插件页：一键安装 Blender、Unity、Godot、ComfyUI、GitHub、Linear、Notion 等 31 个连接器，其中 19 个已实测连通，还能搜索官方 MCP Registry 里的 8 万多个服务器。连接器的登录授权和 key 跟着社区账号走，换电脑登录就恢复。Agent 能自己查看连接状态、在当前对话里启用或停用连接器。", "en": "A new Plugins page: install 31 connectors such as Blender, Unity, Godot, ComfyUI, GitHub, Linear and Notion in one click (19 connection-tested), and search 80,000+ servers from the official MCP Registry. Connector sign-ins and keys follow your community account, so they come back when you sign in on another computer. The agent can check connector status and turn connectors on or off for the current chat."},
+      "added": [
+        {"zh": "插件页：浏览、安装、启用、停用、卸载插件。Houdini、UE 和核心技能也改为插件管理。", "en": "Plugins page: browse, install, enable, disable and uninstall plugins. Houdini, Unreal and core skills are now managed as plugins."},
+        {"zh": "31 个连接器：19 个已实测连通（Blender、Unity、Godot、ComfyUI、Chrome DevTools、Playwright、Git、文件系统、Context7、Hugging Face 等）；GitHub、Brave、Slack、Sketchfab 填 key 即用；Meshy、Notion、Linear、Tavily、Sentry、Atlassian 点「登录」授权；UE 官方插件和 Figma 打开软件后连接。", "en": "31 connectors: 19 connection-tested (Blender, Unity, Godot, ComfyUI, Chrome DevTools, Playwright, Git, Filesystem, Context7, Hugging Face and more); GitHub, Brave, Slack and Sketchfab work once you enter a key; Meshy, Notion, Linear, Tavily, Sentry and Atlassian connect with Sign in; Epic's Unreal plugin and Figma connect while the app is open."},
+        {"zh": "搜索官方 MCP Registry：8 万多个服务器实时搜索，标为「未验证」，排在已验证结果之后。", "en": "Search the official MCP Registry live: 80,000+ servers, labelled unverified and listed after verified results."},
+        {"zh": "连接器的 OAuth 授权和 key 保存到社区账号（服务器端加密），换电脑或重装后登录即自动恢复；本机缓存改用 Windows 系统加密。未登录时只存本机，登录后自动同步。", "en": "Connector OAuth sign-ins and keys are saved to your community account (encrypted on the server) and restored when you sign in on another computer or after reinstalling; the local copy uses Windows encryption. Without an account they stay on this computer and sync once you sign in."},
+        {"zh": "Agent 新增连接器工具：查看各连接器状态和工具数、在当前对话里启用或停用、重连、搜索插件并给出安装卡片（安装和授权仍由你确认）。工具多的连接器按需加载，不占上下文。输入框的 + 菜单可以逐个开关连接器。", "en": "New connector tools for the agent: check each connector's status and tool count, turn it on or off for the current chat, reconnect, and search plugins with an install card (you still confirm installs and sign-ins). Connectors with many tools load them on demand. The composer's + menu switches connectors one by one."},
+        {"zh": "MCP 客户端支持旧版 SSE 和 OAuth 登录；命令行新增 `hagent completion powershell|bash` 生成 Tab 补全脚本。", "en": "The MCP client supports legacy SSE and OAuth sign-in. The CLI adds `hagent completion powershell|bash` for tab completion."}
+      ],
+      "improved": [
+        {"zh": "MCP 服务器启动失败时显示真正的错误（比如 Slack 的 Authentication failed），不再只有一段堆栈。", "en": "When an MCP server fails to start, the error shows the real cause (such as Slack's Authentication failed) instead of only a stack trace."}
+      ],
+      "fixed": [
+        {"zh": "图片加载后对话不再停在半截，会继续跟随到最新消息。", "en": "The chat keeps following the newest message after images load instead of stopping partway."},
+        {"zh": "设置 › 应用检查正在运行的软件时界面会卡一下：现在在后台检查。", "en": "Settings › Apps briefly froze while checking running apps; the check now runs in the background."},
+        {"zh": "Sentry、Atlassian 等远程连接器被 Cloudflare 拦截（错误 1010）而连不上。", "en": "Remote connectors such as Sentry and Atlassian were blocked by Cloudflare (error 1010) and could not connect."}
+      ]
+    },
+    {
       "version": "3.0.11", "date": "2026-12-09",
       "badge": "PROVIDERS",
       "summary": {"zh": "添加自定义供应商时，点「测试连接并获取模型」就能列出接口提供的模型，勾选即可加入。输入框的模型列表只显示已经能用的供应商。UE 开着时也能正常更新，订阅登录失败会说出真实原因。", "en": "When you add a custom provider, Test connection & fetch models lists the endpoint's models so you can check the ones you want. The composer's model list only shows providers you can use now. Updates no longer fail while Unreal is open, and failed subscription sign-ins say what actually went wrong."},
