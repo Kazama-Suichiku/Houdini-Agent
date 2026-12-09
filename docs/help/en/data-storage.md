@@ -33,6 +33,7 @@ Most data lives in `%LOCALAPPDATA%\HoudiniAgent` (for the CLI on Linux, `~/.loca
 | Plugin on/off states | `plugins.json` |
 | External MCP and hooks settings | `mcp_servers.json`, `hooks.json` |
 | Installed plugins | `plugins\` |
+| Plugin catalog cache; MCP Registry entries you have viewed | `plugin_catalog.json`, `plugin_registry.json` |
 | Plugin API keys and connector sign-in tokens (encrypted to your Windows account) | `secrets.bin` |
 | Logs | `chat.log`, `launcher.log`, `bridge.log`, `agent_events.log` |
 | Freeze reports and thread dumps | `diagnostics\` |

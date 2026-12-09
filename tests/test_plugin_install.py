@@ -394,3 +394,75 @@ def test_controller_slots_stage_review_commit(tmp_path, monkeypatch, fresh):
 
     ctl.uninstallPlugin("demo")
     assert plugins.get("demo") is None
+
+
+# ─────────────────────────── MCP Registry 长尾 ───────────────────────────
+
+def _reg_item(name, desc="A useful server for testing.", **server):
+    return {"server": {"name": name, "description": desc, "version": "1.0.0", **server},
+            "_meta": {"io.modelcontextprotocol.registry/official": {"status": "active"}}}
+
+
+def fake_registry(monkeypatch, items):
+    """假的 Registry API：按名字子串过滤，一页 2 条，游标是下一页的起点。"""
+    from houdini_agent.plugins import registry
+    calls = []
+
+    def page(cursor, search):
+        calls.append((cursor, search))
+        hits = [x for x in items if search.lower() in x["server"]["name"].lower()]
+        i = int(cursor or 0)
+        return hits[i:i + 2], (str(i + 2) if i + 2 < len(hits) else "")
+    monkeypatch.setattr(registry, "_page", page)
+    registry._browse.update(rows=[], cursor="", done=False)
+    registry._queries.clear()
+    registry._seen.clear()
+    registry._loaded[0] = False
+    return calls
+
+
+def test_registry_long_tail_is_live_separate_and_unverified(fresh, monkeypatch):
+    from houdini_agent.plugins import registry
+    remote = {"remotes": [{"type": "streamable-http", "url": "https://acme.example/mcp",
+                           "headers": [{"name": "Authorization", "value": "Bearer {token}", "isSecret": True}]}]}
+    npm = {"packages": [{"registryType": "npm", "identifier": "@zeta/notes", "version": "2.0.0", "transport": {"type": "stdio"},
+                         "environmentVariables": [{"name": "ZETA_KEY", "isSecret": True, "isRequired": True}]}]}
+    fake_registry(monkeypatch, [
+        _reg_item("com.acme/render", **remote),
+        _reg_item("io.github.zeta/notes-render", **npm),
+        _reg_item("io.github.bulk/render-1", **remote), _reg_item("io.github.bulk/render-2", **remote),
+        _reg_item("io.github.bulk/render-3", **remote), _reg_item("io.github.bulk/render-4", **remote),
+        _reg_item("io.github.x/no-desc-render", desc="", **remote),
+        _reg_item("io.github.x/oci-render", packages=[{"registryType": "oci", "identifier": "x", "transport": {"type": "stdio"}}]),
+        _reg_item("io.github.x/dup-render", packages=[{"registryType": "npm", "identifier": "@playwright/mcp",
+                                                       "transport": {"type": "stdio"}}]),
+    ])
+    page = views.registry_cards("render", "zh", 30)
+    ids = [c["id"] for c in page["items"]]
+    assert "reg-com-acme-render" in ids and "reg-io-github-zeta-notes-render" in ids
+    assert sum(i.startswith("reg-io-github-bulk") for i in ids) == registry.PER_PUBLISHER      # 批量发布的限量
+    assert not any(x in " ".join(ids) for x in ("no-desc", "oci", "dup-render"))           # 没说明 / 不能直接跑 / 与精选重复
+    c = page["items"][0]
+    assert c["verify"]["status"] == "unverified" and c["trust"] == "local" and c["kinds"] == ["mcp"]
+    # 不混进精选目录的卡片列表；按 id 能取到（详情、安装）
+    assert not any(c["id"].startswith("reg-") for c in views.cards("zh"))
+    e = catalog.get("reg-io-github-zeta-notes-render")
+    srv = e["manifest"]["mcpServers"]["notes-render"]
+    assert srv == {"command": "npx", "args": ["-y", "@zeta/notes@2.0.0"], "env": {"ZETA_KEY": "${ZETA_KEY}"}}
+    assert e["manifest"]["inputs"][0]["secret"] and e["manifest"]["inputs"][0]["required"]
+    acme = catalog.get("reg-com-acme-render")["manifest"]
+    assert acme["mcpServers"]["render"]["headers"] == {"Authorization": "Bearer ${AUTHORIZATION}"}
+    assert views.detail("reg-com-acme-render", "zh")["verify"]["status"] == "unverified"
+    # 多个词：Registry 用最长的词搜，其余在本地过滤
+    assert [c["id"] for c in views.registry_cards("zeta render", "zh")["items"]] == ["reg-io-github-zeta-notes-render"]
+
+
+def test_registry_network_error_is_reported(fresh, monkeypatch):
+    from houdini_agent.plugins import registry
+    fake_registry(monkeypatch, [])
+
+    def boom(cursor, search):
+        raise OSError("offline")
+    monkeypatch.setattr(registry, "_page", boom)
+    r = views.registry_cards("x", "zh")
+    assert r["items"] == [] and "offline" in r["error"]

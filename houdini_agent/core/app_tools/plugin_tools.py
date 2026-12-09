@@ -30,7 +30,8 @@ TOOLS = [
         }, "required": ["query"]}}},
     {"type": "function", "function": {
         "name": "suggest_plugins",
-        "description": "在对话里给用户放一张插件安装卡片（可放 1-4 个）。用户点卡片上的“添加”后会看到审核框（要运行的命令、"
+        "description": "在对话里给用户放一张插件安装卡片（可放 1-4 个）。优先推荐 verify=connected 的；"
+                       "unverified 的（来自 MCP Registry、没测过）要在 reason 里说明未验证。用户点卡片上的“添加”后会看到审核框（要运行的命令、"
                        "需要填的 key）并自己确认安装；你不能替用户安装。只推荐 search_plugins 返回的未安装 id；"
                        "已安装但停用的也可以推荐，卡片上会显示“启用”。",
         "parameters": {"type": "object", "properties": {
@@ -95,8 +96,12 @@ def _search(ctx, kw: dict) -> dict:
         rank = {"connected": 2, "builtin": 2, "na": 2, "needs_key": 1, "needs_account": 1, "needs_app": 1}.get(c["verify"]["status"], 0)
         scored.append((s, rank, c))
     scored.sort(key=lambda x: (-x[0], -x[1], x[2]["name"]))
+    picked = [c for _, _, c in scored[:limit]]
+    if toks and kind in ("any", "mcp") and len(picked) < limit:
+        # 精选目录不够时补上 MCP Registry 长尾（未验证，在线查）
+        picked += views.registry_cards(q, _lang(ctx), limit - len(picked))["items"]
     rows = []
-    for _, _, c in scored[:limit]:
+    for c in picked:
         row = {"id": c["id"], "name": c["name"], "description": c["description"][:160], "kinds": c["kinds"],
                "installed": c["installed"], "enabled": c["enabled"], "verify": c["verify"]["status"]}
         if c["installed"]:
@@ -112,7 +117,11 @@ def _search(ctx, kw: dict) -> dict:
 def _suggest(ctx, kw: dict) -> dict:
     from houdini_agent.plugins import views
     ids: List[str] = [str(x) for x in (kw.get("ids") or [])][:4]
+    from houdini_agent.plugins import registry
     by_id = {c["id"]: c for c in views.cards(_lang(ctx))}
+    reg = {i: registry.get(i) for i in ids if i not in by_id and registry.get(i)}
+    for i, e in reg.items():
+        by_id[i] = views._card_entry(e, _lang(ctx))
     bad = [i for i in ids if i not in by_id]
     if bad:
         return {"success": False, "error": "目录里没有这些 id：%s（先用 search_plugins）" % ", ".join(bad)}
@@ -121,7 +130,12 @@ def _suggest(ctx, kw: dict) -> dict:
     add = getattr(ctx, "app_add_block", None)
     if add is None:
         return {"success": False, "error": "当前界面不能显示卡片，请让用户到「插件」页安装：" + ", ".join(ids)}
-    add({"kind": "plugin_suggest", "ids": ids, "reason": str(kw.get("reason") or "")[:200]})
+    # Registry 长尾不在界面的目录列表里：卡片数据随块一起带上
+    extra = [by_id[i] for i in ids if i in reg]
+    block = {"kind": "plugin_suggest", "ids": ids, "reason": str(kw.get("reason") or "")[:200]}
+    if extra:
+        block["cards"] = extra
+    add(block)
     return {"success": True, "result": "已在对话里放了安装卡片（%s）。等用户点“添加”并在审核框确认；装好后用 connectors_status 确认连上。"
             % ", ".join(by_id[i]["name"] for i in ids)}
 

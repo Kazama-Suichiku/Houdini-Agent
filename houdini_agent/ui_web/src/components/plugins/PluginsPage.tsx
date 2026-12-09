@@ -1,6 +1,7 @@
 // 插件目录（主区整页，Claude 桌面端「插件」页式）：首页分区 / 某分区全部 / 搜索结果 / 详情。
-// 数据：pluginCatalog（已安装 + 目录，前端自己分区）；安装走 stagePlugin → pluginStaged → 审核弹窗（InstallHost）。
-import { useMemo, useState } from "react";
+// 数据：pluginCatalog（已安装 + 精选目录，前端自己分区）；MCP Registry 长尾（未验证）量大，走 pluginRegistry 按需搜索 / 翻页。
+// 安装走 stagePlugin → pluginStaged → 审核弹窗（InstallHost）。
+import { useEffect, useMemo, useState } from "react";
 import { Blocks, ChevronDown, FolderOpen, Github, ListFilter, PanelLeft, Plus, RefreshCw, Search, X } from "lucide-react";
 import { useApp } from "../../store";
 import { t, useLang } from "../../hooks";
@@ -26,7 +27,7 @@ function sectionTitle(lang: Lang, s: PluginSection) {
     case "featured": return t(lang, "推荐", "Featured");
     case "mcp": return t(lang, "连接器 · 已验证", "Connectors · verified");
     case "mcp_key": return t(lang, "连接器 · 需要你的 key、账号或软件", "Connectors · need your key, account or app");
-    case "unverified": return t(lang, "未验证 · 社区收录", "Unverified · community listings");
+    case "unverified": return t(lang, "未验证 · MCP Registry 收录", "Unverified · from the MCP Registry");
     case "skills": return t(lang, "Skills 工作流", "Skills workflows");
     case "latest": return t(lang, "最新添加", "Recently added");
   }
@@ -45,12 +46,24 @@ function sectionItems(all: PluginCard[], s: PluginSection): PluginCard[] {
     case "mcp_key": return listed.filter((p) => p.kinds.includes("mcp") && ["needs_key", "needs_account", "needs_app"].includes(vs(p)));
     case "skills": return listed.filter((p) => p.kinds.includes("skills") && !p.kinds.includes("mcp"));
     case "latest": return [...listed].sort((a, b) => (b.added || "").localeCompare(a.added || ""));
-    case "unverified": return fresh.filter((p) => vs(p) === "unverified")
-      .sort((a, b) => a.name.localeCompare(b.name));
+    case "unverified": return [];       // 单独的 RegistrySection / RegistryPage
   }
 }
 
-const SECTIONS: PluginSection[] = ["installed", "official", "featured", "mcp", "mcp_key", "skills", "latest", "unverified"];
+const SECTIONS: PluginSection[] = ["installed", "official", "featured", "mcp", "mcp_key", "skills", "latest"];
+
+interface RegistryPage { items: PluginCard[]; more: boolean; error?: string }
+const NO_REG: RegistryPage = { items: [], more: false };
+
+/** MCP Registry 长尾（未验证，在线查）：输入停顿 400ms 后再搜 */
+function useRegistry(query: string, limit: number, enabled: boolean) {
+  const [q, setQ] = useState(query);
+  useEffect(() => {
+    const h = setTimeout(() => setQ(query), 400);
+    return () => clearTimeout(h);
+  }, [query]);
+  return useRpc<RegistryPage>("pluginRegistry", [q, limit, 0], NO_REG, { signals: PLUGIN_SIGNALS, enabled });
+}
 
 export function PluginsPage({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onToggleSidebar: () => void }) {
   const lang = useLang();
@@ -89,7 +102,7 @@ export function PluginsPage({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boo
 /* ---------------- 首页 ---------------- */
 
 function Home({ catalog, loading, onOpen, onSection }: {
-  catalog: PluginCatalog; loading: boolean; onOpen: (id: string) => void; onSection: (s: PluginSection) => void;
+  catalog: PluginCatalog; loading: boolean; onOpen: (id: string) => void; onSection: (s: PluginSection, q?: string) => void;
 }) {
   const lang = useLang();
   const [q, setQ] = useState("");
@@ -109,6 +122,10 @@ function Home({ catalog, loading, onOpen, onSection }: {
     (!ql || [p.name, p.description, p.publisher, p.id, ...p.categories].join(" ").toLowerCase().includes(ql))),
   [byKind, flags, ql]);
 
+  // 只按关键词搜时才带上 Registry 长尾；勾了“已安装 / 官方 / 有更新 / 隐藏未验证”就不带
+  const regOn = (kind === "all" || kind === "mcp") && !anyFlag;
+  const { data: reg, loading: regLoading } = useRegistry(ql, 24, regOn && !!ql);
+  const regItems = regOn && ql ? reg.items : [];
   const flag = (k: keyof Flags) => () => setFlags((f) => ({ ...f, [k]: !f[k] }));
   const pickFolder = async () => {
     const p = await rpc<string>("pickFolder", t(lang, "选择插件文件夹", "Choose a plugin folder"));
@@ -159,15 +176,20 @@ function Home({ catalog, loading, onOpen, onSection }: {
 
       {flat ? (
         <section className="pg-sec">
-          <SectionHead title={t(lang, `${results.length} 个结果`, `${results.length} result${results.length === 1 ? "" : "s"}`)}
+          <SectionHead title={t(lang, `${results.length + regItems.length}${reg.more && regItems.length ? "+" : ""} 个结果`,
+            `${results.length + regItems.length}${reg.more && regItems.length ? "+" : ""} results`)}
             more={t(lang, "清除筛选", "Clear filters")}
             onMore={() => { setQ(""); setFlags({ installed: false, official: false, updates: false, verified: false }); }} />
-          {results.length ? <>
+          {results.length || regItems.length || regLoading ? <>
             {results.some((p) => p.verify.status !== "unverified") &&
               <CardGrid items={results.filter((p) => p.verify.status !== "unverified")} onOpen={onOpen} />}
-            {results.some((p) => p.verify.status === "unverified") && <>
-              <SectionHead title={sectionTitle(lang, "unverified")} />
-              <CardGrid items={results.filter((p) => p.verify.status === "unverified")} onOpen={onOpen} />
+            {(results.some((p) => p.verify.status === "unverified") || regItems.length > 0) && <>
+              <SectionHead title={sectionTitle(lang, "unverified")}
+                more={reg.more ? <>{t(lang, "显示更多", "Show more")} →</> : undefined}
+                onMore={reg.more ? () => onSection("unverified", ql) : undefined} />
+              <div className="kit-note pg-note">{t(lang, "这些服务器来自官方 MCP Registry，没有经过连接测试。只安装你信任的来源。",
+                "These servers come from the official MCP Registry and haven't been connection-tested. Only install sources you trust.")}</div>
+              <CardGrid items={[...results.filter((p) => p.verify.status === "unverified"), ...regItems]} onOpen={onOpen} />
             </>}
           </> : (
             <Empty icon={<Search />} title={t(lang, "没有匹配的插件", "No matching plugins")}
@@ -191,6 +213,15 @@ function Home({ catalog, loading, onOpen, onSection }: {
           </section>
         );
       })}
+      {!flat && regOn && (
+        <section className="pg-sec">
+          <SectionHead title={sectionTitle(lang, "unverified")}
+            more={<>{t(lang, "搜索 Registry", "Search the Registry")} →</>} onMore={() => onSection("unverified")} />
+          <div className="kit-note pg-note">{t(lang,
+            "官方 MCP Registry 里还有几万个社区服务器，没有经过连接测试。上面搜索插件时会一起查；也可以点右边单独搜索。",
+            "The official MCP Registry lists tens of thousands more community servers that haven't been connection-tested. Plugin search above includes them, or search them on their own.")}</div>
+        </section>
+      )}
       <GithubDialog open={ghOpen} onClose={() => setGhOpen(false)} />
     </>
   );
@@ -203,6 +234,7 @@ function SectionPage({ section, all, onBack, onOpen }: {
 }) {
   const lang = useLang();
   const items = sectionItems(all, section);
+  if (section === "unverified") return <RegistryPage onBack={onBack} onOpen={onOpen} />;
   return (
     <>
       <BackLink onClick={onBack} />
@@ -212,6 +244,48 @@ function SectionPage({ section, all, onBack, onOpen }: {
   );
 }
 
+
+/* ---------------- MCP Registry 长尾（未验证）全部 ---------------- */
+
+const PAGE = 60;
+
+function RegistryPage({ onBack, onOpen }: { onBack: () => void; onOpen: (id: string) => void }) {
+  const lang = useLang();
+  const [q, setQ] = useState(() => useMainView.getState().query || "");
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [q]);
+  const qq = q.trim().toLowerCase();
+  const { data, loading } = useRegistry(qq, limit, !!qq);
+  return (
+    <>
+      <BackLink onClick={onBack} />
+      <h1 className="pg-title">{sectionTitle(lang, "unverified")}</h1>
+      <div className="kit-note pg-note">{t(lang,
+        "在线查询官方 MCP Registry（registry.modelcontextprotocol.io），只列能直接运行的（远程地址或 npm / PyPI 包），同一发布者最多显示几个。没有经过连接测试，安装前看清它要运行的命令，只安装你信任的来源。",
+        "Searched live in the official MCP Registry (registry.modelcontextprotocol.io), listing only servers that run directly (a remote URL or an npm / PyPI package), a few per publisher. They haven't been connection-tested: check the commands before installing, and only install sources you trust.")}</div>
+      {data.error && <div className="kit-note is-warn pg-note">{data.error}</div>}
+      <div className="pg-toolbar">
+        <label className="pg-search">
+          <Search />
+          <input value={q} autoFocus placeholder={t(lang, "搜索 MCP Registry（按名字）", "Search the MCP Registry (by name)")}
+            onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} />
+          {q && <button className="pg-search-clear" aria-label={t(lang, "清除", "Clear")} onClick={() => setQ("")}><X /></button>}
+        </label>
+      </div>
+      {!qq ? <Empty icon={<Search />} title={t(lang, "输入关键词搜索", "Type to search")}
+        desc={t(lang, "比如 blender、unity、render、notion。", "For example blender, unity, render, notion.")} />
+        : data.items.length ? <CardGrid items={data.items} onOpen={onOpen} /> : !loading &&
+        <Empty icon={<Search />} title={t(lang, "没有匹配的服务器", "No matching servers")} />}
+      {qq && data.more && (
+        <div className="pg-load-more">
+          <Button size="sm" variant="secondary" disabled={loading} onClick={() => setLimit((n) => n + PAGE)}>
+            {loading ? t(lang, "加载中…", "Loading…") : t(lang, "显示更多", "Show more")}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
 
 /* ---------------- 从 GitHub 添加 ---------------- */
 

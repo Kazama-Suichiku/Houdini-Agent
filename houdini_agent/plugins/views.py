@@ -95,7 +95,8 @@ def _trust(p: Optional[plugins.Plugin], entry: Optional[dict]) -> str:
     if p is not None and p.builtin:
         return "official"
     if p is None or p.install.get("catalog"):
-        return "catalog" if entry is not None else "local"
+        # Registry 长尾没有经过审核：和本地 / 未收录的 GitHub 插件一样，不给目录的勾
+        return "catalog" if entry is not None and not entry.get("registry") else "local"
     return "local"
 
 
@@ -137,7 +138,7 @@ def _card_entry(e: dict, lang: str) -> dict:
     en = lang == "en"
     return {
         "id": e["id"], "name": _loc(e, "name", en) or e["id"], "description": _loc(e, "description", en),
-        "icon": str(e.get("icon") or ""), "publisher": str(e.get("publisher") or ""), "trust": "catalog",
+        "icon": str(e.get("icon") or ""), "publisher": str(e.get("publisher") or ""), "trust": _trust(None, e),
         "kinds": _entry_kinds(e), "categories": [plugins.category_label(c, lang) for c in (e.get("categories") or [])],
         "installed": False, "enabled": False, "builtin": False, "required": False,
         "featured": bool(e.get("featured")), "added": str(e.get("added") or ""), "version": str(e.get("version") or ""),
@@ -147,16 +148,27 @@ def _card_entry(e: dict, lang: str) -> dict:
 
 def cards(lang: str = "zh") -> List[dict]:
     """内置（核心、Houdini、UE…）在前，然后是安装的插件，最后是目录里还没装的。"""
-    by_cat = {e["id"]: e for e in catalog.entries()}
     out, seen = [], set()
     for p in plugins.all_plugins():
-        entry = by_cat.get(p.install.get("catalog") or "") if not p.builtin else None
+        entry = catalog.get(p.install.get("catalog") or "") if not p.builtin and p.install.get("catalog") else None
         out.append(_card_installed(p, entry, lang))
         seen.add(p.id)
     for e in catalog.entries():
         if e["id"] not in seen:
             out.append(_card_entry(e, lang))
     return out
+
+
+def registry_cards(query: str, lang: str = "zh", limit: int = 30, offset: int = 0) -> dict:
+    """MCP Registry 长尾（未验证）的卡片：在线按需搜索 / 翻页，不跟着 cards() 发给界面。
+    {"items", "more"（后面还有）, "error"（联网失败时）}"""
+    from houdini_agent.plugins import registry
+    try:
+        rows, more = registry.search(query, limit, offset)
+    except Exception as e:
+        return {"items": [], "more": False, "error": "查询 MCP Registry 失败：%s" % e}
+    installed = {p.install.get("catalog") for p in plugins.all_plugins() if not p.builtin}
+    return {"items": [_card_entry(e, lang) for e in rows if e["id"] not in installed], "more": more, "error": ""}
 
 
 # ─────────────────────────── 详情 ───────────────────────────

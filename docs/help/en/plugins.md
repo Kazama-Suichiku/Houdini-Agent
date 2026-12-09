@@ -20,7 +20,7 @@ Below that, plugins are grouped into sections:
 
 - **Your plugins**: everything installed, including the built-in ones. The ⋯ menu on the right enables or disables a plugin, updates it, opens its folder or uninstalls it.
 - **Featured**, **Connectors · verified**, **Connectors · need your key or account**, **Skills workflows**, **Recently added**: catalog entries you haven't installed. Each section shows a few cards; click **Show all** for the full list.
-- **Unverified · community listings**: entries picked up from public MCP registries that haven't been connection-tested. They sit in their own section at the end and never mix into the sections above; search results show them separately too.
+- **Unverified · from the MCP Registry**: tens of thousands of community servers, searched live in the official MCP Registry and not connection-tested. Only servers that run directly are listed (a remote URL, or an npm or PyPI package), a few per publisher. They never mix into the sections above: plugin search lists them separately after the other results, or click **Search the Registry** to search them on their own. Needs an internet connection.
 
 Each card shows the icon, name, a one-line description, the plugin's kinds (App, Skills, Connector, Hooks) and its publisher. A check mark next to the name means it is official or listed in the catalog. Hover over a card and click **+** to install it.
 

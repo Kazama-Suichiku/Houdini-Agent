@@ -17,7 +17,10 @@ export function PluginSuggestCard({ block }: { block: Block }) {
   const lang = useLang();
   const { data } = useRpc<PluginCatalog>("pluginCatalog", [], EMPTY, { signals: PLUGIN_SIGNALS });
   const ids = Array.isArray(block.ids) ? (block.ids as string[]) : [];
-  const items = ids.map((id) => data.plugins.find((p) => p.id === id)).filter(Boolean) as PluginCatalog["plugins"];
+  // Registry 长尾（未验证）不在目录列表里，卡片数据随块带来；装好后以目录列表里的为准
+  const extra = Array.isArray(block.cards) ? (block.cards as PluginCatalog["plugins"]) : [];
+  const items = ids.map((id) => data.plugins.find((p) => p.id === id) || extra.find((p) => p.id === id))
+    .filter(Boolean) as PluginCatalog["plugins"];
   return (
     <div className="ps-card">
       <div className="ps-head">

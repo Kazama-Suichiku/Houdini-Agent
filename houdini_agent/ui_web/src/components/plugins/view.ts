@@ -9,8 +9,9 @@ interface ViewState {
   view: MainView;
   detailId: string | null;
   section: PluginSection | null;
+  query: string;                      // 进分区时带过去的搜索词（未验证分区用）
   openPlugins: (detailId?: string | null) => void;
-  openSection: (s: PluginSection | null) => void;
+  openSection: (s: PluginSection | null, query?: string) => void;
   openDetail: (id: string | null) => void;
   backToChat: () => void;
 }
@@ -19,8 +20,9 @@ export const useMainView = create<ViewState>((set) => ({
   view: "chat",
   detailId: null,
   section: null,
+  query: "",
   openPlugins: (detailId = null) => set({ view: "plugins", detailId, section: null }),
-  openSection: (section) => set({ section, detailId: null }),
+  openSection: (section, query = "") => set({ section, query, detailId: null }),
   openDetail: (detailId) => set({ detailId }),
   backToChat: () => set({ view: "chat", detailId: null, section: null }),
 }));

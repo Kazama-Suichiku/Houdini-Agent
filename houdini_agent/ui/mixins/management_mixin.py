@@ -171,6 +171,15 @@ class ControllerManagementMixin:
         except Exception as e:
             return {"plugins": [], "updated": "", "error": str(e)}
 
+    @Slot(str, int, int, result="QVariantMap")
+    def pluginRegistry(self, query, limit, offset):
+        """MCP Registry 长尾（未验证）：按关键词搜 / 翻页。"""
+        from houdini_agent.plugins import views
+        try:
+            return views.registry_cards(str(query or ""), self._plugin_lang(), max(1, min(int(limit), 200)), max(0, int(offset)))
+        except Exception as e:
+            return {"items": [], "more": False, "error": str(e)}
+
     @Slot(str, result="QVariant")
     def pluginDetail(self, pid):
         from houdini_agent.plugins import views

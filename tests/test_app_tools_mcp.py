@@ -302,3 +302,15 @@ def test_plugin_tools_search_and_suggest(mcp_env):
     r = app_tools.dispatch(ctx, "suggest_plugins", {"ids": ["fetch"], "reason": "读网页"})
     assert r["success"] and ctx.blocks == [{"kind": "plugin_suggest", "ids": ["fetch"], "reason": "读网页"}]
     assert app_tools.dispatch(ctx, "suggest_plugins", {"ids": ["no-such"]})["success"] is False
+
+
+def test_plugin_tools_include_registry(mcp_env, monkeypatch):
+    from houdini_agent.core import app_tools
+    from test_plugin_install import _reg_item, fake_registry
+    fake_registry(monkeypatch, [_reg_item("io.github.qq/qq-render-farm",
+                                          remotes=[{"type": "streamable-http", "url": "https://qq.example/mcp"}])])
+    ctx = _Ctx()
+    rows = [json.loads(l) for l in app_tools.dispatch(ctx, "search_plugins", {"query": "qq render"})["result"].splitlines()]
+    assert rows[-1]["id"] == "reg-io-github-qq-qq-render-farm" and rows[-1]["verify"] == "unverified"
+    r = app_tools.dispatch(ctx, "suggest_plugins", {"ids": ["reg-io-github-qq-qq-render-farm"], "reason": "未验证"})
+    assert r["success"] and ctx.blocks[0]["cards"][0]["id"] == "reg-io-github-qq-qq-render-farm"

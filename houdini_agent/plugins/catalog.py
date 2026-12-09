@@ -97,7 +97,12 @@ def updated() -> str:
 
 
 def get(cid: str) -> Optional[dict]:
-    return next((e for e in entries() if e.get("id") == cid), None)
+    """目录项；不在精选目录里的再到见过的 MCP Registry 条目里找（见 registry.py）。"""
+    e = next((e for e in entries() if e.get("id") == cid), None)
+    if e is None and str(cid).startswith("reg-"):
+        from houdini_agent.plugins import registry
+        e = registry.get(cid)
+    return e
 
 
 def match(source: str) -> str:

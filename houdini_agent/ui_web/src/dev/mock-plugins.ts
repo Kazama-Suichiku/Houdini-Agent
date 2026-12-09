@@ -154,6 +154,19 @@ const card = (d: PluginDetail) => {
   return c;
 };
 const find = (id: string) => plugins.find((p) => p.id === id);
+
+// MCP Registry 长尾（未验证）：虚构的若干条，按名字排序
+const REG = Array.from({ length: 137 }, (_, i) => {
+  const names = ["Acme Docs", "Blender Asset Hub", "Cloud Render Queue", "Deadline Farm", "Easy Textures", "Frame.io Review",
+    "glTF Validator", "Hex Notes", "Image Upscale", "Jira Lite", "Kitsu Pipeline", "Lighting Presets"];
+  const n = `${names[i % names.length]}${i >= names.length ? ` ${Math.floor(i / names.length) + 1}` : ""}`;
+  return card(mk({ id: `reg-demo-${i}`, name: n, description: `Registry 收录的示例服务器 ${i + 1}（虚构）。`, kinds: ["mcp"],
+    publisher: `dev${i % 9}`, trust: "local", verify: { status: "unverified" } }));
+}).sort((a, b) => a.name.localeCompare(b.name));
+const searchReg = (q: string, limit: number, offset: number) => {
+  const hits = REG.filter((c) => !q || `${c.name} ${c.description} ${c.id}`.toLowerCase().includes(q.toLowerCase()));
+  return { items: hits.slice(offset, offset + limit), more: hits.length > offset + limit };
+};
 const update = (id: string, patch: Partial<PluginDetail>) => {
   plugins = plugins.map((p) => (p.id === id ? { ...p, ...patch } : p));
   signal("pluginsChanged");
@@ -187,6 +200,7 @@ function stageFrom(source: string): PluginStage {
 }
 
 export const pluginHandlers: Record<string, (...a: any[]) => any> = {
+  pluginRegistry: (q, limit, offset) => searchReg(String(q || ""), Number(limit) || 30, Number(offset) || 0),
   pluginCatalog: () => ({ plugins: plugins.map(card), updated: "2026-12-09 10:12", error: "" }),
   pluginDetail: (id) => {
     const d = find(id);

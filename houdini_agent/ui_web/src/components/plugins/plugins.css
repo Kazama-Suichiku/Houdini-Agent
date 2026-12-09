@@ -273,3 +273,4 @@
 .ps-main { flex: 1; min-width: 0; cursor: pointer; }
 .ps-main .pg-card-desc { -webkit-line-clamp: 1; }
 .ps-empty, .ps-foot { font-size: 11px; color: var(--text-faint); }
+.pg-load-more { display: flex; justify-content: center; margin: 18px 0 8px; }
