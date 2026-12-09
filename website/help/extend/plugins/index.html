@@ -61,7 +61,7 @@
 </tr>
 <tr>
 <td>筛选按钮</td>
-<td>只看已安装、只看官方、有更新</td>
+<td>只看已安装、只看官方、有更新、隐藏未验证的</td>
 </tr>
 <tr>
 <td><strong>添加</strong></td>
@@ -72,15 +72,44 @@
 <p>下面按分区排列：</p>
 <ul>
 <li><strong>您的插件</strong>：已经装好的插件，包括内置的。右侧 ⋯ 菜单里可以启用、停用、更新、打开文件夹、卸载。</li>
-<li><strong>推荐</strong>、<strong>连接器</strong>、<strong>Skills 工作流</strong>、<strong>最新添加</strong>：插件目录里还没装的条目。每个分区先显示几个，点 <strong>显示全部</strong> 看完整列表。</li>
+<li><strong>推荐</strong>、<strong>连接器 · 已验证</strong>、<strong>连接器 · 需要你的 key 或账号</strong>、<strong>Skills 工作流</strong>、<strong>最新添加</strong>：插件目录里还没装的条目。每个分区先显示几个，点 <strong>显示全部</strong> 看完整列表。</li>
+<li><strong>未验证 · 社区收录</strong>：从公开的 MCP 目录收录、没有经过连接测试的条目，单独放在最后，不会混进上面的分区。搜索结果里也分开显示。</li>
 </ul>
 <p>每张卡片显示图标、名称、一行简介、类型（软件、Skills、连接器、钩子）和提供方。名称旁的对勾表示来源是官方或已收录进目录。鼠标移到卡片上会出现 <strong>+</strong>，点一下开始安装。</p>
+<p>连接器卡片上的连接测试标记：</p>
+<table>
+<thead>
+<tr>
+<th>标记</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>已验证</strong></td>
+<td>实际启动或连接过，列出了工具。鼠标移上去能看到测试日期和工具数</td>
+</tr>
+<tr>
+<td><strong>需 key 验证</strong></td>
+<td>能启动，但要你自己的 API key 才能完整测试</td>
+</tr>
+<tr>
+<td><strong>需账号验证</strong></td>
+<td>要登录你自己的账号才能完整测试，安装后在详情页登录</td>
+</tr>
+<tr>
+<td><strong>未验证</strong></td>
+<td>只是收录，没有测过。只安装你信任的来源</td>
+</tr>
+</tbody>
+</table>
 <h2 id="插件详情">插件详情</h2>
 <p>点卡片打开详情页：</p>
 <ul>
 <li><strong>概览</strong>：插件的说明，以及它包含的内容：</li>
 <li><strong>Skills</strong>：每个 Skill 的名称和用途。点开能直接读 <code>SKILL.md</code>，未安装的插件会跳到 GitHub 上的原文。</li>
-<li><strong>连接器</strong>：要启动的 MCP 服务器和完整命令。</li>
+<li><strong>连接器</strong>：要启动的 MCP 服务器和完整命令，或者要连接的网址。</li>
+<li>已安装的连接器上方有 <strong>配置</strong> 和 <strong>连接状态</strong>：在 <strong>配置</strong> 里填写或修改 API key；<strong>连接状态</strong> 显示每个服务器是否连上、提供哪些工具，点 <strong>测试连接</strong> 立即重连一次。需要账号的远程服务器会显示 <strong>登录</strong> 按钮，点了在浏览器里授权，授权后自动连接；<strong>退出登录</strong> 删除本机保存的 token。</li>
 <li><strong>钩子</strong>：在什么时候运行什么命令，例如「在会话开始时运行命令」。</li>
 <li><strong>文件</strong>：已安装插件目录里的所有文件，点文本文件可以查看。</li>
 <li><strong>右侧栏</strong>：开发者（官方 / 目录收录 / 未收录）、安全与访问权限、源代码链接、类别、版本、许可证、上架时间。</li>
@@ -99,8 +128,10 @@
 <li>来源、版本，以及这个插件是官方、已收录进目录，还是未收录。</li>
 <li>包含几个 Skill。</li>
 <li><strong>它会在你的电脑上运行哪些命令</strong>，包括每个连接器和钩子的完整命令行，以及要连接的网络服务。</li>
+<li>需要 API key 的连接器，确认框里会列出要填的项，旁边的 <strong>去获取</strong> 打开申请 key 的网页。可以先不填，装好后在详情页的 <strong>配置</strong> 里补上；必填项填好之前，这个连接器不会启动。</li>
 </ul>
 <p>确认后才会真正安装。点 <strong>取消</strong> 会丢掉下载的内容。</p>
+<p>填写的 key 和登录得到的 token 保存在本机 <code>%LOCALAPPDATA%\HoudiniAgent\secrets.bin</code>，用你的 Windows 账户加密，换一个 Windows 账户或换一台电脑都读不出来。卸载插件时，它的 key 一起删除。</p>
 <p>装好的插件存放在 <code>%LOCALAPPDATA%\HoudiniAgent\plugins\&lt;插件 id&gt;\</code>，从下一条消息起生效，不需要新建对话或重启。</p>
 <div class="hc-callout is-warning"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>注意</div><p>连接器和钩子会以你的身份运行命令。只安装你信任的插件，安装前看一遍确认框里列出的命令。</p></div>
 <h2 id="启用停用更新卸载">启用、停用、更新、卸载</h2>
@@ -176,7 +207,7 @@
 </tr>
 <tr>
 <td><code>icon</code></td>
-<td>插件里的图片（png / svg / jpg / webp，不超过 256 KB），或 <code>lucide:图标名</code></td>
+<td>插件里的图片（png / svg / jpg / webp，不超过 256 KB），或 <code>lucide:图标名</code>，图标名可选 Box、Brush、Camera、Clock、Cloud、Code、Cpu、Database、Download、FileText、Film、Frame、Gamepad2、GitBranch、Globe、Image、Layers、ListTree、Mountain、Network、Orbit、Package、Palette、Plug、Puzzle、Shapes、Sparkles、Terminal、Wand2、Wrench；不写就显示名称首字母</td>
 </tr>
 <tr>
 <td><code>skills</code></td>
@@ -190,9 +221,23 @@
 <td><code>hooks</code></td>
 <td>钩子，格式与 <code>hooks.json</code> 相同；也可以写成文件路径，默认读 <code>hooks/hooks.json</code></td>
 </tr>
+<tr>
+<td><code>inputs</code></td>
+<td>安装时让用户填的值，见下文</td>
+</tr>
 </tbody>
 </table>
-<p>命令和路径里的 <code>${PLUGIN_ROOT}</code> 会换成插件所在目录，其他 <code>${变量名}</code> 取同名的环境变量。钩子命令在插件目录里运行。连接器和钩子的写法见 <a href="/help/extend/mcp-hooks/">接入外部 MCP 服务器与 hooks</a>。</p>
+<p>命令和路径里的 <code>${PLUGIN_ROOT}</code> 会换成插件所在目录，<code>inputs</code> 里声明过的 <code>${KEY}</code> 换成用户填的值，其他 <code>${变量名}</code> 取同名的环境变量。</p>
+<p>需要 API key 的连接器用 <code>inputs</code> 声明要填的项，在 <code>mcpServers</code> 里用 <code>${KEY}</code> 引用：</p>
+<pre><code class="language-json">{
+  &quot;inputs&quot;: [{&quot;key&quot;: &quot;BRAVE_API_KEY&quot;, &quot;label&quot;: &quot;Brave Search API Key&quot;,
+              &quot;url&quot;: &quot;https://api-dashboard.search.brave.com/app/keys&quot;,
+              &quot;description&quot;: &quot;在 Brave Search API 控制台免费申请。&quot;}],
+  &quot;mcpServers&quot;: {&quot;brave&quot;: {&quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;-y&quot;, &quot;@brave/brave-search-mcp-server&quot;],
+                           &quot;env&quot;: {&quot;BRAVE_API_KEY&quot;: &quot;${BRAVE_API_KEY}&quot;}}}
+}
+</code></pre>
+<p>每一项可写 <code>key</code>、<code>label</code> / <code>label_en</code>、<code>description</code> / <code>description_en</code>、<code>url</code>（去哪里拿）、<code>secret</code>（默认 <code>true</code>，输入时打码）、<code>required</code>（默认 <code>true</code>）、<code>default</code>、<code>placeholder</code>。取值顺序：用户填的值、同名环境变量、<code>default</code>。钩子命令在插件目录里运行。连接器和钩子的写法见 <a href="/help/extend/mcp-hooks/">接入外部 MCP 服务器与 hooks</a>。</p>
 <h3 id="和-claude-code-插件兼容">和 Claude Code 插件兼容</h3>
 <p>带 <code>.claude-plugin/plugin.json</code> 的 Claude Code 插件仓库可以直接添加。<code>skills/</code>、<code>.mcp.json</code>、<code>hooks/hooks.json</code> 都能识别，<code>${CLAUDE_PLUGIN_ROOT}</code> 同样会被替换。钩子只支持上面表格里列出的五种事件，其他事件会被忽略；Claude Code 的斜杠命令和子代理不会加载。</p>
 <p>没有 <code>plugin.json</code> 的文件夹或仓库也能添加：</p>

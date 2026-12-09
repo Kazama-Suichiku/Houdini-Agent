@@ -246,17 +246,75 @@ class ControllerManagementMixin:
             return
         self.stagePlugin(src, rid)
 
-    @Slot(str)
-    def commitPlugin(self, token):
+    @Slot(str, str)
+    def commitPlugin(self, token, values):
+        """安装审核框点“安装”：落盘，再把框里填的 key 等（json {KEY: 值}）加密存起来。"""
+        from houdini_agent import plugins
         from houdini_agent.plugins import install
         try:
             p = install.commit(str(token))
+            vals = json.loads(values or "{}") or {}
+            if vals:
+                plugins.set_inputs(p.id, vals)
         except Exception as e:
             self.toast.emit(self.tr("安装失败") + ": %s" % e)
             self.pluginsChanged.emit()
             return
         self._apply_apps_change()
         self.toast.emit(self.tr("已安装 %s") % (p.name_en if self._plugin_lang() == "en" else p.name))
+
+    @Slot(str, str)
+    def setPluginInputs(self, pid, values):
+        """插件详情页改 key 等配置（json {KEY: 值}，空串 = 清掉）。"""
+        from houdini_agent import plugins
+        try:
+            plugins.set_inputs(str(pid), json.loads(values or "{}") or {})
+        except Exception as e:
+            self.toast.emit(self.tr("保存失败") + ": %s" % e)
+            return
+        self._apply_apps_change()
+        self.toast.emit(self.tr("已保存"))
+
+    def _mcp_job(self, rid, pid, fn):
+        def work():
+            from houdini_agent.core.app_tools import mcp_external as mx
+            err = ""
+            try:
+                fn(mx)
+            except Exception as e:
+                err = str(e)
+            try:
+                servers = mx.server_states(pid)
+            except Exception as e:
+                servers, err = [], err or str(e)
+            self._sigPluginJob.emit("servers", json.dumps(
+                {"rid": rid, "pid": pid, "servers": servers, "error": err}, ensure_ascii=False, default=str))
+        threading.Thread(target=work, daemon=True, name="plugin-mcp").start()
+
+    @Slot(str, str)
+    def testPluginServers(self, pid, rid):
+        """详情页“测试连接”：重连这个插件的全部 MCP 服务器，回报状态和工具。"""
+        pid = str(pid)
+        self._mcp_job(str(rid), pid, lambda mx: mx.server_states(pid, connect=True))
+
+    @Slot(str, str, str)
+    def loginMcpServer(self, pid, name, rid):
+        """远程 MCP 服务器的 OAuth 登录：打开浏览器，等回调（最多 5 分钟），成功后重连。"""
+        self._mcp_job(str(rid), str(pid), lambda mx: mx.login(str(name)))
+
+    @Slot(str)
+    def cancelMcpLogin(self, name):
+        from houdini_agent.core.app_tools import mcp_external as mx
+        from houdini_agent.core import mcp_oauth
+        s = mx._servers.get(str(name))
+        if s is not None and s.cfg.get("url"):
+            mcp_oauth.cancel(str(s.cfg["url"]))
+
+    @Slot(str, str)
+    def logoutMcpServer(self, pid, name):
+        from houdini_agent.core.app_tools import mcp_external as mx
+        mx.logout(str(name))
+        self._apply_apps_change()
 
     @Slot(str)
     def discardPlugin(self, token):
@@ -278,6 +336,11 @@ class ControllerManagementMixin:
     def _on_plugin_job(self, kind, payload):
         if kind == "staged":
             self.pluginStaged.emit(payload)
+        elif kind == "servers":
+            self.pluginServers.emit(payload)
+            from houdini_agent import plugins
+            plugins.bump()                # 工具集合可能变了：当前会话重建工具（MCP 走缓存，已连上的不重连）
+            self._apply_apps_change()
         elif kind == "refreshed":
             try:
                 d = json.loads(payload) or {}

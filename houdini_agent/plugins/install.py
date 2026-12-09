@@ -268,7 +268,7 @@ def apply_catalog_meta(root: Path, entry: dict) -> None:
         if entry.get(k) and not raw.get(k):
             raw[k] = entry[k]
     # 目录里的中英文说明比上游清单更贴近界面语言：显示名和简介以目录为准
-    for k in ("name", "name_en", "description", "description_en", "categories", "icon"):
+    for k in ("name", "name_en", "description", "description_en", "categories", "icon", "inputs", "mcpServers"):
         if entry.get(k):
             raw[k] = entry[k]
     (root / "plugin.json").write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -394,6 +394,7 @@ def uninstall(pid: str) -> None:
         raise InstallError("插件目录不在 %s 下，没有删除" % root)
     shutil.rmtree(target)
     plugins.forget(pid)
+    plugins.drop_inputs(pid)
     _latest.pop(pid, None)
     plugins.bump()
 

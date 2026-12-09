@@ -72,16 +72,15 @@ class BaseAgentSession:
         self.system_prompt = _make_system_prompt() + system_note
 
     def rebuild_tools(self):
-        """软件开关变化后重建工具列表：基础工具 → 延迟拆分 → 插件工具。外部 MCP 工具保留。"""
+        """插件开关 / 安装 / 登录变化后重建工具列表：基础工具 → 延迟拆分 → 插件工具；
+        外部 MCP 工具按新配置在后台重新加载后并入（已连上的服务器走缓存，很快）。"""
         from houdini_agent.core.app_tools import tool_search as _ts
         from houdini_agent.core.app_tools import mcp_external as _mcp_ext
-        ext = set(_mcp_ext.deferred_candidates())
-        keep = {n: t for n, t in (getattr(self, "deferred_tools", None) or {}).items() if n in ext}
         self.tools = _base_tools(self.__class__.__name__)
         self._deferral_applied = False
         _ts.apply(self)
-        self.deferred_tools = dict(self.deferred_tools or {}, **keep)
         _ts.refresh_plugins(self)
+        _mcp_ext.load_external_async(self._inject_external_tools)
 
     # ---- history：换掉整段历史（切换 / 分叉 / 读取对话、压缩）时，重新固定系统上下文 ----
     @property

@@ -57,7 +57,8 @@
 </ol>
 <p>Configuration notes:</p>
 <ul>
-<li>Both local command servers (<code>command</code>, <code>args</code>, optional <code>env</code> and <code>cwd</code>) and Streamable HTTP servers (<code>url</code>, optional <code>headers</code>) are supported.</li>
+<li>Both local command servers (<code>command</code>, <code>args</code>, optional <code>env</code> and <code>cwd</code>) and remote servers (<code>url</code>, optional <code>headers</code>) are supported. Remote servers connect over Streamable HTTP; a URL ending in <code>/sse</code>, <code>"type": "sse"</code>, or a server that rejects Streamable HTTP uses the older HTTP+SSE transport.</li>
+<li>Remote servers that need sign-in: an <code>Authorization</code> entry in <code>headers</code> is used as is. Without one, the standard MCP OAuth flow applies: the server shows <strong>Sign-in required</strong>, and you click <strong>Sign in</strong> on its plugin's page under <strong>Plugins</strong> to authorize in your browser. The token is stored encrypted on this computer and refreshed before it expires. For a server that doesn't support automatic client registration, add <code>"oauth": {"client_id": "…", "client_secret": "…", "scopes": ["…"]}</code>; <code>"oauth": false</code> turns OAuth off.</li>
 <li><code>"disabled": true</code> switches a server off for now.</li>
 <li>A server's tools appear as <code>mcp__&lt;server&gt;__&lt;tool&gt;</code> and load only when needed, so they don't sit in the context.</li>
 </ul>

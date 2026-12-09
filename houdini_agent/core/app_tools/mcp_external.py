@@ -13,6 +13,12 @@
 - stdio：JSON-RPC 2.0，按行分隔；后台读线程 + 每请求 id 的等待槽。
 - Streamable HTTP：POST JSON-RPC，响应可为 application/json 或 text/event-stream，
   保持 Mcp-Session-Id。
+- 旧式 HTTP+SSE：GET 事件流拿 endpoint，再往 endpoint POST。"type": "sse" 指定；没写 type 时
+  地址以 /sse 结尾按 SSE，Streamable HTTP 回 400/404/405 也退回 SSE。
+
+远程服务器的认证：headers 里写死 Authorization 就用它；否则走 OAuth（core/mcp_oauth.py，
+回 401 时状态变“需要登录”，用户在插件页登录）。"oauth": {"client_id", "client_secret", "scopes",
+"callback_port"} 给不支持动态注册的服务器；"oauth": false 关掉。
 
 工具名：mcp__<server>__<tool>（只含 [A-Za-z0-9_-]，≤64 字符）。全部需确认（外部副作用）。
 """
@@ -31,6 +37,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, wait as _fwait
 from pathlib import Path
@@ -295,6 +302,53 @@ def _unwrap(msg: Optional[dict]) -> dict:
     return res if isinstance(res, dict) else {}
 
 
+# ─────────────────────────── 远程服务器的认证 ───────────────────────────
+
+class McpAuthRequired(McpError):
+    """服务器回 401：需要登录（OAuth）或者 token 不对。www 是 WWW-Authenticate 头。"""
+
+    def __init__(self, msg: str, www: str = ""):
+        super().__init__(msg)
+        self.www = www
+
+
+def _http_error(e: urllib.error.HTTPError) -> McpError:
+    body = ""
+    try:
+        body = e.read().decode("utf-8", "replace")[:500]
+    except Exception:
+        pass
+    www = (e.headers.get("WWW-Authenticate") if e.headers else "") or ""
+    if e.code == 401 or (e.code == 403 and "insufficient_scope" in www):
+        return McpAuthRequired("HTTP %s：需要登录或 token 无效 %s" % (e.code, body[:200]), www)
+    err = McpError("HTTP %s %s" % (e.code, body))
+    err.status = e.code
+    return err
+
+
+def remote_headers(cfg: dict) -> dict:
+    """配置里的 headers（丢掉没填的空值，如未填 key 时的 "Bearer "）；没写 Authorization 时带上 OAuth token。"""
+    h = {}
+    for k, v in (cfg.get("headers") or {}).items():
+        v = str(v).strip()
+        if v and v.lower() not in ("bearer", "token", "basic"):
+            h[str(k)] = v
+    if _uses_oauth(cfg) and not any(k.lower() == "authorization" for k in h):
+        from houdini_agent.core import mcp_oauth
+        tok = mcp_oauth.access_token(str(cfg["url"]))
+        if tok:
+            h["Authorization"] = "Bearer " + tok
+    return h
+
+
+def _uses_oauth(cfg: dict) -> bool:
+    """没在 headers 里写死 Authorization（且没写 "oauth": false）的远程服务器走 OAuth。"""
+    if cfg.get("oauth") is False:
+        return False
+    return not any(k.lower() == "authorization" and str(v).strip().lower() not in ("", "bearer", "token")
+                   for k, v in (cfg.get("headers") or {}).items())
+
+
 # ─────────────────────────── 传输：Streamable HTTP ───────────────────────────
 
 class HttpTransport:
@@ -319,29 +373,29 @@ class HttpTransport:
     def _headers(self) -> dict:
         h = {"Content-Type": "application/json",
              "Accept": "application/json, text/event-stream"}
-        for k, v in (self.cfg.get("headers") or {}).items():
-            h[str(k)] = str(v)
+        h.update(remote_headers(self.cfg))
         if self.session_id:
             h["Mcp-Session-Id"] = self.session_id
         if self.protocol:
             h["MCP-Protocol-Version"] = self.protocol
         return h
 
-    def _post(self, obj: dict, timeout: float, want_id=None) -> Optional[dict]:
+    def _post(self, obj: dict, timeout: float, want_id=None, _retry: bool = True) -> Optional[dict]:
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(self.url, data=data, headers=self._headers(), method="POST")
+        headers = self._headers()
+        req = urllib.request.Request(self.url, data=data, headers=headers, method="POST")
         try:
             resp = urllib.request.urlopen(req, timeout=timeout)
         except urllib.error.HTTPError as e:
-            body = ""
-            try:
-                body = e.read().decode("utf-8", "replace")[:500]
-            except Exception:
-                pass
+            err = _http_error(e)
+            if isinstance(err, McpAuthRequired) and _retry and _uses_oauth(self.cfg):
+                from houdini_agent.core import mcp_oauth
+                if mcp_oauth.refresh(self.url):        # token 过期：续一次再试
+                    return self._post(obj, timeout, want_id, _retry=False)
             if e.code == 404 and self.session_id:
                 self.session_id = ""   # 会话过期：下次需重新 initialize
                 self._expired = True
-            raise McpError("HTTP %s %s" % (e.code, body))
+            raise err
         except Exception as e:
             raise McpError("连接失败: %s" % e)
         with resp:
@@ -415,6 +469,183 @@ class HttpTransport:
         self.session_id = ""
 
 
+# ─────────────────────────── 传输：旧式 HTTP+SSE（2024-11-05） ───────────────────────────
+
+class SseTransport:
+    """GET 打开事件流，第一条 endpoint 事件给出 POST 地址；响应都从事件流回来。"""
+
+    def __init__(self, name: str, cfg: dict):
+        self.name = name
+        self.cfg = cfg
+        self.url = str(cfg["url"])
+        self.endpoint = ""
+        self._resp = None
+        self._ids = itertools.count(1)
+        self._pending: Dict[int, _Waiter] = {}
+        self._plock = threading.Lock()
+        self._ready = threading.Event()
+        self._closed = False
+        self._error = ""
+
+    def start(self):
+        h = {"Accept": "text/event-stream", "Cache-Control": "no-cache"}
+        h.update(remote_headers(self.cfg))
+        req = urllib.request.Request(self.url, headers=h, method="GET")
+        try:
+            self._resp = urllib.request.urlopen(req, timeout=INIT_TIMEOUT)
+        except urllib.error.HTTPError as e:
+            raise _http_error(e)
+        except Exception as e:
+            raise McpError("连接失败: %s" % e)
+        ctype = (self._resp.headers.get("Content-Type") or "").lower()
+        if "text/event-stream" not in ctype:
+            self._resp.close()
+            raise McpError("不是 SSE 端点（Content-Type: %s）" % ctype)
+        try:   # 事件流可能长时间没数据：去掉读超时
+            self._resp.fp.raw._sock.settimeout(None)
+        except Exception:
+            pass
+        threading.Thread(target=self._read_loop, daemon=True, name="mcp-%s-sse" % self.name).start()
+        if not self._ready.wait(INIT_TIMEOUT):
+            self.close()
+            raise McpError("SSE 流没有发来 endpoint 事件")
+        if not self.endpoint:
+            raise McpError(self._error or "SSE 流已关闭")
+
+    def alive(self) -> bool:
+        return not self._closed and bool(self.endpoint)
+
+    def stderr_tail(self) -> str:
+        return self._error
+
+    def _read_loop(self):
+        event, buf = "message", []
+        try:
+            for raw in self._resp:
+                line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                if line.startswith(":"):
+                    continue
+                if line.startswith("event:"):
+                    event = line[6:].strip()
+                elif line.startswith("data:"):
+                    buf.append(line[5:].lstrip(" "))
+                elif line == "":
+                    if buf:
+                        self._dispatch(event, "\n".join(buf))
+                    event, buf = "message", []
+        except Exception as e:
+            self._error = str(e)
+        finally:
+            self._closed = True
+            self._ready.set()
+            with self._plock:
+                waiters = list(self._pending.values())
+                self._pending.clear()
+            for w in waiters:
+                w.msg = {"error": {"code": -32000, "message": "SSE 连接已断开"}}
+                w.event.set()
+
+    def _dispatch(self, event: str, data: str):
+        if event == "endpoint":
+            self.endpoint = urllib.parse.urljoin(self.url, data.strip())
+            self._ready.set()
+            return
+        try:
+            msg = json.loads(data)
+        except Exception:
+            return
+        for m in (msg if isinstance(msg, list) else [msg]):
+            if not isinstance(m, dict):
+                continue
+            if "method" in m:
+                if "id" in m:
+                    reply = {"jsonrpc": "2.0", "id": m["id"], "result": {}} if m.get("method") == "ping" else \
+                        {"jsonrpc": "2.0", "id": m["id"],
+                         "error": {"code": -32601, "message": "client does not support %s" % m.get("method")}}
+                    threading.Thread(target=self._safe_post, args=(reply,), daemon=True).start()
+                continue
+            with self._plock:
+                w = self._pending.pop(m.get("id"), None)
+            if w is not None:
+                w.msg = m
+                w.event.set()
+
+    def _post(self, obj: dict, timeout: float = 30.0):
+        h = {"Content-Type": "application/json"}
+        h.update(remote_headers(self.cfg))
+        req = urllib.request.Request(self.endpoint, data=json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+                                     headers=h, method="POST")
+        try:
+            urllib.request.urlopen(req, timeout=timeout).close()
+        except urllib.error.HTTPError as e:
+            raise _http_error(e)
+        except Exception as e:
+            raise McpError("发送失败: %s" % e)
+
+    def _safe_post(self, obj: dict):
+        try:
+            self._post(obj)
+        except Exception:
+            pass
+
+    def request(self, method: str, params: Optional[dict], timeout: float) -> dict:
+        if not self.alive():
+            raise McpError("SSE 连接已断开")
+        mid = next(self._ids)
+        w = _Waiter()
+        with self._plock:
+            self._pending[mid] = w
+        msg = {"jsonrpc": "2.0", "id": mid, "method": method}
+        if params is not None:
+            msg["params"] = params
+        try:
+            self._post(msg, min(timeout, 30.0))
+        except McpError:
+            with self._plock:
+                self._pending.pop(mid, None)
+            raise
+        if not w.event.wait(timeout):
+            with self._plock:
+                self._pending.pop(mid, None)
+            raise McpError("%s 超时（%.0fs）" % (method, timeout))
+        return _unwrap(w.msg)
+
+    def notify(self, method: str, params: Optional[dict] = None):
+        msg = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            msg["params"] = params
+        try:
+            self._post(msg, 15.0)
+        except McpError:
+            pass
+
+    def close(self):
+        self._closed = True
+        r, self._resp = self._resp, None
+        if r is not None:
+            try:
+                import socket as _socket
+                r.fp.raw._sock.shutdown(_socket.SHUT_RDWR)
+            except Exception:
+                pass
+            try:
+                r.close()
+            except Exception:
+                pass
+
+
+def _transport_type(cfg: dict) -> str:
+    """stdio / http（Streamable HTTP）/ sse（旧式）。type 没写时：地址以 /sse 结尾按 sse，否则先试 http。"""
+    if not cfg.get("url"):
+        return "stdio"
+    t = str(cfg.get("type") or cfg.get("transport") or "").lower().replace("_", "-")
+    if t == "sse":
+        return "sse"
+    if t in ("http", "streamable-http", "streamablehttp"):
+        return "http"
+    return "sse" if urllib.parse.urlsplit(str(cfg["url"])).path.rstrip("/").endswith("/sse") else "http"
+
+
 # ─────────────────────────── 服务器 ───────────────────────────
 
 class Server:
@@ -423,8 +654,9 @@ class Server:
         self.cfg = cfg
         self.transport = None
         self.tools: List[dict] = []
-        self.status = "未连接"
+        self.status = "未连接"       # 未连接 / 已连接 / 失败 / 需要登录 / 需要配置
         self.last_error = ""
+        self.auth_www = ""           # 需要登录时服务器给的 WWW-Authenticate（OAuth 发现用）
         self.server_info: dict = {}
         self.last_attempt = 0.0
         self._lock = threading.RLock()
@@ -435,37 +667,66 @@ class Server:
 
     @property
     def kind(self) -> str:
-        return "http" if self.cfg.get("url") else "stdio"
+        return _transport_type(self.cfg)
+
+    @property
+    def missing(self) -> List[str]:
+        """插件里还没填的必填项（这时不连接）。"""
+        return list(self.cfg.get("_missing") or [])
 
     def connected(self) -> bool:
         return self.status == "已连接" and self.transport is not None and self.transport.alive()
+
+    def _open(self, kind: str, timeout: float):
+        t = {"http": HttpTransport, "sse": SseTransport}.get(kind, StdioTransport)(self.name, self.cfg)
+        self.transport = t
+        t.start()
+        init = t.request("initialize", {
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {},
+            "clientInfo": CLIENT_INFO,
+        }, timeout)
+        if isinstance(t, HttpTransport):
+            t.protocol = str(init.get("protocolVersion") or PROTOCOL_VERSION)
+        return init
 
     def ensure(self, timeout: float = INIT_TIMEOUT, retry_after: float = 0.0) -> bool:
         with self._lock:
             if self.connected():
                 return True
-            if retry_after and self.status == "失败" and time.time() - self.last_attempt < retry_after:
+            if self.missing:
+                self.status = "需要配置"
+                self.last_error = "还没填写：" + "、".join(self.missing)
+                return False
+            if retry_after and self.status in ("失败", "需要登录") and time.time() - self.last_attempt < retry_after:
                 return False
             self.last_attempt = time.time()
             self.close()
+            kind = self.kind
             try:
-                t = HttpTransport(self.name, self.cfg) if self.kind == "http" else \
-                    StdioTransport(self.name, self.cfg)
-                self.transport = t
-                t.start()
-                init = t.request("initialize", {
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "capabilities": {},
-                    "clientInfo": CLIENT_INFO,
-                }, timeout)
-                if isinstance(t, HttpTransport):
-                    t.protocol = str(init.get("protocolVersion") or PROTOCOL_VERSION)
+                try:
+                    init = self._open(kind, timeout)
+                except McpError as e:
+                    # 没写 type 的远程地址：Streamable HTTP 不认（400/404/405）时按旧式 SSE 再试一次
+                    explicit = self.cfg.get("type") or self.cfg.get("transport")
+                    if kind != "http" or explicit or getattr(e, "status", 0) not in (400, 404, 405):
+                        raise
+                    self.close()
+                    init = self._open("sse", timeout)
                 self.server_info = init.get("serverInfo") or {}
-                t.notify("notifications/initialized")
+                self.transport.notify("notifications/initialized")
                 self.tools = self._list_tools()
                 self.status = "已连接"
                 self.last_error = ""
+                self.auth_www = ""
                 return True
+            except McpAuthRequired as e:
+                self.status = "需要登录"
+                self.auth_www = e.www
+                self.last_error = str(e)
+                self.tools = []
+                self.close(keep_status=True)
+                return False
             except Exception as e:
                 tail = ""
                 try:
@@ -709,6 +970,75 @@ def reconnect() -> list:
     return mcp_schemas(force=True)
 
 
+def _state(s: Server) -> dict:
+    from houdini_agent.core import mcp_oauth
+    remote = bool(s.cfg.get("url"))
+    return {
+        "name": s.name, "plugin": s.cfg.get("plugin") or "", "kind": s.kind,
+        "status": "已禁用" if s.disabled else s.status,
+        "error": "" if s.connected() else s.last_error[:800],
+        "tools": [t["name"] for t in s.tools] if s.connected() else [],
+        "server": (s.server_info or {}).get("name", ""),
+        "missing": s.missing,
+        "oauth": remote and _uses_oauth(s.cfg),
+        "signed_in": remote and _uses_oauth(s.cfg) and mcp_oauth.signed_in(str(s.cfg["url"])),
+    }
+
+
+def server_states(plugin: str = "", connect: bool = False) -> List[dict]:
+    """服务器状态（插件详情页用）。connect=True 时先强制重连这些服务器（“测试连接”）。"""
+    with _lock:
+        mcp_schemas()
+        targets = [s for s in _servers.values() if not plugin or s.cfg.get("plugin") == plugin]
+    if connect:
+        for s in targets:
+            with s._lock:
+                s.close()
+                s.status, s.last_attempt = "未连接", 0.0
+        pool = ThreadPoolExecutor(max_workers=max(1, min(8, len(targets))), thread_name_prefix="mcp-test")
+        _fwait([pool.submit(s.ensure, INIT_TIMEOUT) for s in targets if not s.disabled], timeout=CONNECT_BUDGET + 20)
+        pool.shutdown(wait=False)
+        with _lock:
+            _cache.update(schemas=_build_schemas(), time=time.time())
+    return [_state(s) for s in targets]
+
+
+def login(name: str, open_url=None) -> dict:
+    """浏览器 OAuth 登录一个远程服务器，成功后立即重连。阻塞（最多 5 分钟），在后台线程里调。"""
+    from houdini_agent.core import mcp_oauth
+    with _lock:
+        mcp_schemas()
+        s = _servers.get(name)
+    if s is None or not s.cfg.get("url"):
+        raise McpError("没有这个远程 MCP 服务器: %s" % name)
+    oauth_cfg = s.cfg.get("oauth") if isinstance(s.cfg.get("oauth"), dict) else {}
+    kw = {"open_url": open_url} if open_url else {}
+    try:
+        mcp_oauth.login(str(s.cfg["url"]), s.auth_www, oauth_cfg, **kw)
+    except mcp_oauth.OAuthError as e:
+        raise McpError(str(e))
+    with s._lock:
+        s.close()
+        s.status, s.last_attempt = "未连接", 0.0
+    s.ensure()
+    with _lock:
+        _cache.update(schemas=_build_schemas(), time=time.time())
+    return _state(s)
+
+
+def logout(name: str) -> None:
+    from houdini_agent.core import mcp_oauth
+    s = _servers.get(name)
+    if s is None or not s.cfg.get("url"):
+        return
+    mcp_oauth.logout(str(s.cfg["url"]))
+    with s._lock:
+        s.close()
+        s.status, s.last_attempt, s.tools = "需要登录", time.time(), []
+    with _lock:
+        _cache.update(schemas=_build_schemas(), time=time.time())
+
+
 def _list_servers(kw: dict) -> dict:
     if kw.get("reconnect"):
         reconnect()
@@ -732,7 +1062,12 @@ def _list_servers(kw: dict) -> dict:
         if s.connected() and s.tools:
             names = [make_tool_name(s.name, t["name"]) for t in s.tools[:30]]
             lines.append("  工具: " + ", ".join(names) + (" …" if len(s.tools) > 30 else ""))
-        if s.last_error and not s.connected():
+        if s.status == "需要登录":
+            lines.append("  需要登录：请用户在「插件」页打开 %s 插件点“登录”，或在配置里写 headers.Authorization。"
+                         % (s.cfg.get("plugin") or s.name))
+        elif s.status == "需要配置":
+            lines.append("  %s：请用户在「插件」页打开 %s 插件填写。" % (s.last_error, s.cfg.get("plugin") or s.name))
+        elif s.last_error and not s.connected():
             lines.append("  最近错误: %s" % s.last_error[:800])
     lines.append("\n添加方法：编辑上面的配置文件（与 Claude Desktop 的 mcpServers 格式相同），"
                  "stdio 服务器写 command/args/env/cwd，远程服务器写 url/headers，"

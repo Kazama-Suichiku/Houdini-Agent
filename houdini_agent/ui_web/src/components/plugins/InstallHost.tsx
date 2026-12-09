@@ -9,6 +9,7 @@ import { Modal } from "../dialogs/kit";
 import { rpc } from "../dialogs/rpc";
 import { PluginIcon, TrustCheck, sourceText, trustHint, trustLabel } from "./parts";
 import { hookText } from "./PluginDetail";
+import { InputsForm, VerifyBadge, changedValues, missingRequired, type InputValues } from "./connect";
 import type { PluginStage } from "./types";
 
 export function PluginInstallHost() {
@@ -16,12 +17,14 @@ export function PluginInstallHost() {
   const [pending, setPending] = useState<string | null>(null);
   const [st, setSt] = useState<PluginStage | null>(null);
   const [busy, setBusy] = useState(false);
+  const [values, setValues] = useState<InputValues>({});
   const waiting = useRef("");      // 正在等的请求 id；不是它的结果（取消后才到的、被新请求顶掉的）直接丢弃
 
   useEffect(() => onEvent((ev) => {
     if (ev.kind === "ui:plugin-staging") {
       waiting.current = String((ev.data as any)?.rid || "");
       setSt(null);
+      setValues({});
       setBusy(false);
       setPending(String((ev.data as any)?.label || ""));
     } else if (ev.kind === "ui:plugin-staging-failed") {
@@ -56,7 +59,7 @@ export function PluginInstallHost() {
     if (!st?.token) return;
     setBusy(true);
     try {
-      await rpc("commitPlugin", st.token);
+      await rpc("commitPlugin", st.token, JSON.stringify(changedValues(st.detail?.inputs || [], values)));
     } finally {
       setBusy(false);
       waiting.current = "";
@@ -71,7 +74,8 @@ export function PluginInstallHost() {
     ...d.mcp.filter((m) => m.transport === "stdio").map((m) => ({ k: "m:" + m.name, label: t(lang, `连接器 ${m.name}`, `Connector ${m.name}`), cmd: m.command })),
     ...d.hooks.map((h, i) => ({ k: "h:" + i, label: hookText(lang, h) + (h.matcher ? ` (${h.matcher})` : ""), cmd: h.command })),
   ] : [];
-  const urls = d ? d.mcp.filter((m) => m.transport === "http") : [];
+  const urls = d ? d.mcp.filter((m) => m.transport !== "stdio") : [];
+  const missing = d ? missingRequired(d.inputs, values) : [];
 
   return (
     <Modal open={open} onClose={close} width={540} className="pi"
@@ -92,7 +96,7 @@ export function PluginInstallHost() {
           <div className="pi-head">
             <PluginIcon icon={d.icon} name={d.name} size={44} />
             <div className="pi-head-main">
-              <div className="pi-name"><span>{d.name}</span><TrustCheck trust={d.trust} />{d.version && <span className="pg-tag">v{d.version}</span>}</div>
+              <div className="pi-name"><span>{d.name}</span><TrustCheck trust={d.trust} /><VerifyBadge v={d.verify} />{d.version && <span className="pg-tag">v{d.version}</span>}</div>
               <div className="pi-src">{sourceText(lang, d.source, d.repository)}</div>
             </div>
           </div>
@@ -121,6 +125,20 @@ export function PluginInstallHost() {
               <div className="pi-warn-title"><Globe />{t(lang, "会连接以下网络服务：", "Connects to these network services:")}</div>
               {urls.map((m) => <div key={m.name} className="pi-cmd"><div className="pi-cmd-label">{m.name}</div><code>{m.command}</code></div>)}
             </div>
+          )}
+          {d.inputs.length > 0 && (
+            <div className="pi-setup">
+              <div className="pi-warn-title">{t(lang, "这个连接器需要你的 key：", "This connector needs your key:")}</div>
+              <InputsForm inputs={d.inputs} values={values} onChange={setValues} />
+              <div className="kit-muted pd-small">
+                {missing.length
+                  ? t(lang, "也可以先安装，之后在插件详情页填写；填好之前连接器不会启动。", "You can also install now and fill these in later on the plugin page; the connector won't start until then.")
+                  : t(lang, "保存在本机，按 Windows 账户加密。", "Stored on this computer, encrypted to your Windows account.")}
+              </div>
+            </div>
+          )}
+          {urls.some((m) => m.oauth) && (
+            <div className="kit-note">{t(lang, "安装后在插件详情页点“登录”，用浏览器授权你的账号。", "After installing, click Sign in on the plugin page to authorize your account in the browser.")}</div>
           )}
           {!d.runs_commands && urls.length === 0 && !(d.kinds.includes("app") && d.tools > 0) && (
             <div className="kit-note">{t(lang, "只包含文本 Skill，不运行代码。", "Text skills only — runs no code.")}</div>

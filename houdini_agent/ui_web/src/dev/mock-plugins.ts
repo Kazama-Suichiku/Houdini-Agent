@@ -1,12 +1,15 @@
 // 插件目录的 mock（pluginCatalog / pluginDetail / stagePlugin …），有状态：启用、卸载、安装会反映到列表。
 // 由 mock-panels.ts 的 mockHandlers 展开引入。
 import { emitLocal } from "../bridge";
-import type { PluginDetail, PluginStage } from "../components/plugins/types";
+import type { PluginDetail, PluginInput, PluginMcp, PluginServerState, PluginStage } from "../components/plugins/types";
 
 const signal = (name: string, ...args: unknown[]) => emitLocal("signal", { target: "controller", name, args });
 const toast = (s: string) => signal("toast", s);
 
-type Seed = Partial<PluginDetail> & Pick<PluginDetail, "id" | "name" | "description" | "kinds">;
+type Seed = Partial<Omit<PluginDetail, "mcp" | "inputs">> & Pick<PluginDetail, "id" | "name" | "description" | "kinds"> & {
+  mcp?: (Omit<PluginMcp, "oauth"> & { oauth?: boolean })[];
+  inputs?: Partial<PluginInput>[];
+};
 
 function mk(s: Seed): PluginDetail {
   const base: PluginDetail = {
@@ -14,8 +17,15 @@ function mk(s: Seed): PluginDetail {
     categories: [], installed: false, enabled: false, builtin: false, required: false, featured: false, added: "", version: "1.0.0",
     source: "catalog", update_available: false, overview: "", author: "", author_url: "", license: "MIT", homepage: "", repository: "",
     skills: [], hooks: [], mcp: [], tools: 0, runs_commands: false, network: false, files: [], related: [], path: "",
+    inputs: [], servers: [], needs_setup: false,
+    verify: s.kinds.includes("mcp") ? { status: "connected", date: "2026-12-09", tools: 6 } : { status: "na" },
   };
-  const d = { ...base, ...s };
+  const d: PluginDetail = {
+    ...base, ...s, verify: s.verify || base.verify,
+    mcp: (s.mcp || []).map((m) => ({ oauth: false, ...m })),
+    inputs: (s.inputs || []).map((i) => ({ key: "", label: "", description: "", url: "", secret: true, required: true,
+      placeholder: "", set: false, from_env: false, value: "", hint: "", ...i })),
+  };
   d.runs_commands = d.mcp.some((m) => m.transport === "stdio") || d.hooks.length > 0;
   d.network = d.network || d.mcp.some((m) => m.transport === "http");
   return d;
@@ -108,12 +118,31 @@ let plugins: PluginDetail[] = [
   mk({ id: "github-mcp", name: "GitHub", description: "读写 Issue、PR 与仓库文件。", kinds: ["mcp"], icon: "lucide:Github", publisher: "GitHub",
     installed: true, enabled: true, update_available: true, added: "2026-07", version: "0.9.0", categories: ["开发"],
     repository: "https://github.com/github/github-mcp-server", path: "C:/Users/demo/.houdini_agent/plugins/github-mcp",
-    mcp: [{ name: "github", transport: "http", command: "https://api.githubcopilot.com/mcp/" }], files: [{ path: "plugin.json", size: 350 }] }),
+    mcp: [{ name: "github", transport: "http", command: "https://api.githubcopilot.com/mcp/", oauth: true }], files: [{ path: "plugin.json", size: 350 }],
+    verify: { status: "needs_account" } }),
+  mk({ id: "brave-search", name: "Brave Search", description: "用 Brave 搜索引擎查网页、新闻和图片。", kinds: ["mcp"], icon: "lucide:Globe",
+    publisher: "Brave", added: "2026-12", categories: ["网络"], repository: "https://github.com/brave/brave-search-mcp-server",
+    mcp: [{ name: "brave-search", transport: "stdio", command: "npx -y @brave/brave-search-mcp-server" }],
+    inputs: [{ key: "BRAVE_API_KEY", label: "Brave Search API Key", url: "https://api-dashboard.search.brave.com/app/keys",
+      description: "在 Brave Search API 控制台免费申请（每月有免费额度）。" }],
+    verify: { status: "needs_key", note: "不填 key 也能启动并列出 2 个工具；搜索要 key。" } }),
+  mk({ id: "io.github.example/houdini-docs", name: "houdini-docs", description: "社区做的 Houdini 文档检索服务器。", kinds: ["mcp"],
+    publisher: "example", trust: "catalog", added: "2026-11", verify: { status: "unverified" },
+    mcp: [{ name: "houdini-docs", transport: "stdio", command: "npx -y houdini-docs-mcp" }] }),
 ];
+
+const serverState = (d: PluginDetail, patch: Partial<PluginServerState> = {}): PluginServerState[] =>
+  d.mcp.map((m) => {
+    const need = d.inputs.filter((i) => i.required && !i.set).map((i) => i.label);
+    return {
+      name: m.name, plugin: d.id, kind: m.transport, server: "", oauth: m.oauth, signed_in: false, missing: need, error: "",
+      status: need.length ? "需要配置" : m.oauth ? "需要登录" : "未连接", tools: [], ...patch,
+    };
+  });
 
 const card = (d: PluginDetail) => {
   const { overview: _o, author: _a, author_url: _u, license: _l, homepage: _h, repository: _r, skills: _s, hooks: _k, mcp: _m, tools: _t,
-    runs_commands: _rc, network: _n, files: _f, related: _rel, path: _p, ...c } = d;
+    runs_commands: _rc, network: _n, files: _f, related: _rel, path: _p, inputs: _i, servers: _sv, ...c } = d;
   return c;
 };
 const find = (id: string) => plugins.find((p) => p.id === id);
@@ -153,8 +182,38 @@ export const pluginHandlers: Record<string, (...a: any[]) => any> = {
   pluginCatalog: () => ({ plugins: plugins.map(card), updated: "2026-12-09 10:12", error: "" }),
   pluginDetail: (id) => {
     const d = find(id);
-    return d ? { ...d, files: d.installed ? d.files : [] } : null;
+    return d ? { ...d, files: d.installed ? d.files : [], servers: d.installed ? (d.servers.length ? d.servers : serverState(d)) : [],
+      needs_setup: d.installed && d.inputs.some((i) => i.required && !i.set) } : null;
   },
+  setPluginInputs: (id, json) => {
+    const vals = JSON.parse(json || "{}");
+    const d = find(id);
+    if (!d) return;
+    update(id, { inputs: d.inputs.map((i) => (i.key in vals ? { ...i, set: !!vals[i.key], hint: vals[i.key] ? "…" + String(vals[i.key]).slice(-4) : "", value: i.secret ? "" : vals[i.key] } : i)), servers: [] });
+    toast("已保存");
+  },
+  testPluginServers: (id, rid) => {
+    const d = find(id);
+    if (!d) return;
+    window.setTimeout(() => {
+      const servers = serverState(d).map((s) => (s.status === "未连接" ? { ...s, status: "已连接" as const, server: s.name + "-server",
+        tools: ["search", "read_file", "list_dir", "write_file", "move_file", "get_info"] } : s));
+      update(id, { servers });
+      signal("pluginServers", JSON.stringify({ rid, pid: id, servers, error: "" }));
+    }, 1200);
+  },
+  loginMcpServer: (id, name, rid) => {
+    window.setTimeout(() => {
+      const d = find(id);
+      if (!d) return;
+      const servers = serverState(d).map((s) => (s.name === name ? { ...s, status: "已连接" as const, signed_in: true,
+        tools: ["get_me", "list_issues", "create_issue", "search_code"] } : s));
+      update(id, { servers });
+      signal("pluginServers", JSON.stringify({ rid, pid: id, servers, error: "" }));
+    }, 2000);
+  },
+  cancelMcpLogin: () => {},
+  logoutMcpServer: (id) => update(id, { servers: [] }),
   readPluginFile: (id, rel) => {
     const d = find(id);
     if (!d?.installed) return { ok: false, text: "", error: "插件未安装" };
@@ -179,11 +238,13 @@ export const pluginHandlers: Record<string, (...a: any[]) => any> = {
   },
   stagePlugin: (source, rid) => { window.setTimeout(() => signal("pluginStaged", JSON.stringify({ ...stageFrom(String(source)), rid })), 900); },
   updatePlugin: (id, rid) => { window.setTimeout(() => signal("pluginStaged", JSON.stringify({ ...stageFrom("catalog:" + id), rid })), 900); },
-  commitPlugin: (token) => {
+  commitPlugin: (token, json) => {
     const d = staged.get(token);
     staged.delete(token);
     if (!d) return;
-    const installed = { ...d, installed: true, enabled: true, update_available: false,
+    const vals = JSON.parse(json || "{}");
+    const inputs = d.inputs.map((i) => (vals[i.key] ? { ...i, set: true, hint: "…" + String(vals[i.key]).slice(-4) } : i));
+    const installed = { ...d, inputs, servers: [], installed: true, enabled: true, update_available: false,
       path: d.path || `C:/Users/demo/.houdini_agent/plugins/${d.id}`,
       files: d.files.length ? d.files : [{ path: "plugin.json", size: 300 }, ...d.skills.map((s) => ({ path: s.path, size: 1800 }))] };
     plugins = find(d.id) ? plugins.map((p) => (p.id === d.id ? installed : p)) : [...plugins, installed];

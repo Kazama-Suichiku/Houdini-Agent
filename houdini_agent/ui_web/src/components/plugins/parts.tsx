@@ -10,6 +10,7 @@ import { t, useLang } from "../../hooks";
 import { IconButton, MenuButton, Tooltip, cx, type MenuItem } from "../ui";
 import { rpc } from "../dialogs/rpc";
 import type { PluginCard, PluginKind, Trust } from "./types";
+import { VerifyBadge } from "./connect";
 
 export type Lang = "zh" | "en";
 
@@ -152,6 +153,7 @@ export function MoreMenu({ p, size = "sm" }: { p: PluginCard; size?: "sm" | "md"
 function StateTag({ p }: { p: PluginCard }) {
   const lang = useLang();
   if (!p.installed) return null;
+  if (p.needs_setup) return <span className="pg-tag is-warn">{t(lang, "待配置", "Needs setup")}</span>;
   if (p.update_available) return <span className="pg-tag is-accent">{t(lang, "有更新", "Update")}</span>;
   return <span className="pg-tag">{p.enabled ? t(lang, "已安装", "Installed") : t(lang, "已停用", "Disabled")}</span>;
 }
@@ -165,7 +167,7 @@ export function PluginCardView({ p, onOpen }: { p: PluginCard; onOpen: (id: stri
       <div className="pg-card-main">
         <div className="pg-card-name"><span>{p.name}</span><TrustCheck trust={p.trust} /></div>
         <div className="pg-card-desc">{p.description}</div>
-        <div className="pg-card-meta">{metaLine(lang, p)}</div>
+        <div className="pg-card-meta"><VerifyBadge v={p.verify} /><span>{metaLine(lang, p)}</span></div>
       </div>
       <div className="pg-card-side">
         {p.installed ? <StateTag p={p} /> : (
@@ -188,7 +190,9 @@ export function PluginRow({ p, onOpen }: { p: PluginCard; onOpen: (id: string) =
       <div className="pg-row-main">
         <div className="pg-card-name">
           <span>{p.name}</span><TrustCheck trust={p.trust} />
+          <VerifyBadge v={p.verify} compact />
           {!p.enabled && <span className="pg-tag">{t(lang, "已停用", "Disabled")}</span>}
+          {p.needs_setup && <span className="pg-tag is-warn">{t(lang, "待配置", "Needs setup")}</span>}
           {p.update_available && <span className="pg-tag is-accent">{t(lang, "有更新", "Update")}</span>}
         </div>
         <div className="pg-card-desc">{p.description}</div>

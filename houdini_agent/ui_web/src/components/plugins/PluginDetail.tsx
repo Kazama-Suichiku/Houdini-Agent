@@ -12,6 +12,7 @@ import { appStatusText, OpenAppButton, type AppItem } from "../settings/PagesMan
 import {
   BackLink, CardGrid, MoreMenu, PLUGIN_SIGNALS, PluginIcon, SectionHead, TrustCheck, fmtSize, sourceText, stage, trustHint, trustLabel, type Lang,
 } from "./parts";
+import { ServersBlock, SetupBlock, VerifyBadge, verifyHint, verifyLabel } from "./connect";
 import type { PluginCard, PluginDetail, PluginFileText, PluginHook, PluginSkill } from "./types";
 
 const HOOK_TEXT: Record<string, [string, string]> = {
@@ -55,7 +56,7 @@ export function PluginDetailView({ id, catalog, onBack, onOpen }: {
       <header className="pd-head">
         <PluginIcon icon={d.icon} name={d.name} size={56} />
         <div className="pd-head-main">
-          <h1 className="pd-title"><span>{d.name}</span><TrustCheck trust={d.trust} /></h1>
+          <h1 className="pd-title"><span>{d.name}</span><TrustCheck trust={d.trust} /><VerifyBadge v={d.verify} /></h1>
           <div className="pd-sub">
             <span className={cx("pd-src", d.source !== "builtin" && "is-mono")}>{sourceText(lang, d.source, d.repository)}</span>
             {d.description && <> · {d.description}</>}
@@ -127,7 +128,14 @@ function Overview({ d }: { d: PluginDetail }) {
   const lang = useLang();
   return (
     <div className="pd-overview">
+      {d.installed && d.inputs.length > 0 && <SetupBlock d={d} />}
+      {d.installed && d.mcp.length > 0 && <ServersBlock d={d} />}
       <Markdown text={d.overview || d.description} className="pd-md" />
+      {!d.installed && d.inputs.length > 0 && (
+        <div className="kit-note pd-gap">
+          {t(lang, "安装时需要填写：", "You'll be asked for: ")}{d.inputs.map((i) => i.label + (i.required ? "" : t(lang, "（可选）", " (optional)"))).join(t(lang, "、", ", "))}
+        </div>
+      )}
 
       {d.skills.length > 0 && (
         <section className="pd-block">
@@ -146,7 +154,8 @@ function Overview({ d }: { d: PluginDetail }) {
               <div key={m.name} className="pd-item">
                 <div className="pd-item-head">
                   <span className="pd-item-name">{m.name}</span>
-                  <span className="pg-tag">{m.transport === "http" ? "HTTP" : "stdio"}</span>
+                  <span className="pg-tag">{m.transport === "http" ? "HTTP" : m.transport === "sse" ? "SSE" : "stdio"}</span>
+                  {m.oauth && <span className="pg-tag">{t(lang, "OAuth 登录", "OAuth sign-in")}</span>}
                 </div>
                 <code className="pd-cmd">{m.command}</code>
               </div>
@@ -291,6 +300,13 @@ function Aside({ d }: { d: PluginDetail }) {
           <Tooltip label={trustHint(lang, d.trust)}><span className="pd-info"><Info /></span></Tooltip>
         </div>
       </div>
+      {d.verify.status !== "builtin" && d.verify.status !== "na" && (
+        <div className="pd-meta">
+          <div className="pd-meta-label">{t(lang, "连接测试", "Connection test")}</div>
+          <div className="pd-meta-val">{verifyLabel(lang, d.verify)}</div>
+          <div className="kit-muted pd-small">{verifyHint(lang, d.verify)}</div>
+        </div>
+      )}
       <div className="pd-meta">
         <div className="pd-meta-label">{t(lang, "安全与访问权限", "Safety & access")}</div>
         {d.runs_commands && <div className="pd-perm is-warn"><Terminal />{t(lang, "会在你的电脑上运行命令", "Runs commands on your computer")}</div>}

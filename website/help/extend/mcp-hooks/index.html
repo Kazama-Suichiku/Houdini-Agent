@@ -57,7 +57,8 @@
 </ol>
 <p>配置说明：</p>
 <ul>
-<li>支持本地命令启动的服务器（<code>command</code>、<code>args</code>，可选 <code>env</code>、<code>cwd</code>）和 Streamable HTTP 服务器（<code>url</code>，可选 <code>headers</code>）。</li>
+<li>支持本地命令启动的服务器（<code>command</code>、<code>args</code>，可选 <code>env</code>、<code>cwd</code>）和远程服务器（<code>url</code>，可选 <code>headers</code>）。远程服务器默认按 Streamable HTTP 连接；地址以 <code>/sse</code> 结尾、写了 <code>"type": "sse"</code>，或者服务器不认 Streamable HTTP 时，按旧式 HTTP+SSE 连接。</li>
+<li>远程服务器要登录时：<code>headers</code> 里写了 <code>Authorization</code> 就用它；没写的话按 MCP 标准走 OAuth，连接状态显示“需要登录”，到 <strong>插件</strong> 页这个服务器所在插件的详情里点 <strong>登录</strong>，在浏览器里授权。token 加密保存在本机，过期前自动续期。服务器不支持自动注册客户端时，可以写 <code>"oauth": {"client_id": "…", "client_secret": "…", "scopes": ["…"]}</code>；写 <code>"oauth": false</code> 关掉 OAuth。</li>
 <li><code>"disabled": true</code> 暂时停用某个服务器。</li>
 <li>服务器的工具以 <code>mcp__&lt;服务器名&gt;__&lt;工具名&gt;</code> 的名字出现，用到时才加载，不常驻上下文。</li>
 </ul>

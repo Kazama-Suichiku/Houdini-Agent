@@ -78,7 +78,8 @@
 .pg-card-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
 .pg-card-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .pg-card-desc { font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pg-card-meta { font-size: 11px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-card-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-faint); overflow: hidden; white-space: nowrap; }
+.pg-card-meta > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .pg-card-side { flex-shrink: 0; display: flex; align-items: center; min-width: 28px; justify-content: flex-end; }
 .pg-card-add { opacity: 0; transition: opacity var(--dur-fast); }
 .pg-card:hover .pg-card-add, .pg-card:focus-within .pg-card-add { opacity: 1; }
@@ -242,3 +243,24 @@
   .pd-skill-text { flex-direction: column; gap: 2px; }
   .pd-skill-text .pd-item-name { max-width: 100%; }
 }
+
+/* ---------- 连接器：实测标记 / key 表单 / 连接状态 ---------- */
+.pg-tag.is-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 13%, transparent); border-color: transparent; }
+.pg-verify { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: 11px; font-weight: 500; line-height: 1; }
+.pg-verify svg { width: 12px; height: 12px; }
+.pg-verify.is-connected { color: var(--ok); }
+.pg-verify.is-needs_key, .pg-verify.is-needs_account { color: var(--warn); }
+.pg-verify.is-unverified { color: var(--text-faint); }
+.pd-title .pg-verify { font-size: 12px; margin-left: 4px; }
+.pc-inputs { display: flex; flex-direction: column; gap: 10px; }
+.pc-input-label { display: inline-flex; align-items: center; gap: 4px; }
+.pc-req { color: var(--danger); }
+.pc-getkey { margin-left: 6px; font-weight: 400; }
+.pc-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.pc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pc-head .pd-block-title { margin: 0; }
+.pc-gap { margin: 6px 0; }
+.pc-err { white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow: auto; }
+.pc-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.pc-tools code { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--bg-2, rgba(127,127,127,.12)); color: var(--text-2); }
+.pi-setup { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }

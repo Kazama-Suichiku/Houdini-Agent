@@ -62,6 +62,11 @@
             ]
           }
         }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 12
       }
     },
     {
@@ -90,6 +95,11 @@
             ]
           }
         }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 25
       }
     },
     {
@@ -117,6 +127,11 @@
             ]
           }
         }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 1
       }
     },
     {
@@ -145,6 +160,11 @@
             ]
           }
         }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 9
       }
     },
     {
@@ -171,6 +191,11 @@
             ]
           }
         }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 1
       }
     },
     {
@@ -199,6 +224,11 @@
             ]
           }
         }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 14
       }
     },
     {
@@ -224,6 +254,11 @@
             ]
           }
         }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 3
       }
     },
     {

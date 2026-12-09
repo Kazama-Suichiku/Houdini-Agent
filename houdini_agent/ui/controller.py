@@ -115,6 +115,7 @@ class Controller(
     _sigAppRunning = Signal(str)          # worker -> main: 各软件是否在运行 (json)
     pluginsChanged = Signal()             # 「插件」页：安装 / 卸载 / 启停 / 目录刷新后重新读取
     pluginStaged = Signal(str)            # 插件下载到暂存区，等用户审核 (json: PluginStage)
+    pluginServers = Signal(str)           # 插件 MCP 服务器测试连接 / 登录的结果 (json: {rid, pid, servers, error})
     _sigPluginJob = Signal(str, str)      # worker -> main: (kind, json)，见 management_mixin
     _sigInstances = Signal(str)           # worker -> main: 扫描到的实例列表 JSON
     openFontDialog = Signal()             # request the font-size slider popup

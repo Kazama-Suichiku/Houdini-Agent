@@ -13,15 +13,25 @@ At the top of the page:
 |---------|--------------|
 | Search box | Search by name, description, publisher or category |
 | All / Apps / Connectors / Skills | Show one kind of plugin |
-| Filter button | Installed only, official only, has updates |
+| Filter button | Installed only, official only, has updates, hide unverified |
 | **Add** | Add from GitHub, add from a local folder, refresh the catalog |
 
 Below that, plugins are grouped into sections:
 
 - **Your plugins**: everything installed, including the built-in ones. The ⋯ menu on the right enables or disables a plugin, updates it, opens its folder or uninstalls it.
-- **Featured**, **Connectors**, **Skills workflows**, **Recently added**: catalog entries you haven't installed. Each section shows a few cards; click **Show all** for the full list.
+- **Featured**, **Connectors · verified**, **Connectors · need your key or account**, **Skills workflows**, **Recently added**: catalog entries you haven't installed. Each section shows a few cards; click **Show all** for the full list.
+- **Unverified · community listings**: entries picked up from public MCP registries that haven't been connection-tested. They sit in their own section at the end and never mix into the sections above; search results show them separately too.
 
 Each card shows the icon, name, a one-line description, the plugin's kinds (App, Skills, Connector, Hooks) and its publisher. A check mark next to the name means it is official or listed in the catalog. Hover over a card and click **+** to install it.
+
+Connector cards carry a connection-test label:
+
+| Label | Meaning |
+|-------|---------|
+| **Verified** | Actually started or connected, and its tools were listed. Hover to see the test date and tool count |
+| **Needs key to verify** | Starts, but needs your own API key to finish testing |
+| **Needs account to verify** | Needs you to sign in to your own account to finish testing; sign in on the details page after installing |
+| **Unverified** | Listed only, not tested. Only install sources you trust |
 
 ## Plugin details
 
@@ -29,7 +39,8 @@ Click a card to open its details:
 
 - **Overview**: what the plugin does and what it contains:
   - **Skills**: each skill's name and purpose. Expand one to read its `SKILL.md`; for plugins you haven't installed, the link opens the file on GitHub.
-  - **Connectors**: the MCP servers it starts, with the full command.
+  - **Connectors**: the MCP servers it starts, with the full command, or the address it connects to.
+  - Installed connectors also show **Setup** and **Connection** at the top. Fill in or change API keys under **Setup**. **Connection** shows whether each server is connected and which tools it offers; **Test connection** reconnects right away. Remote servers that need an account show **Sign in**, which opens your browser to authorize and connects once you're done; **Sign out** deletes the token stored on this computer.
   - **Hooks**: which command runs when, for example "Runs a command when a session starts".
 - **Files**: every file in an installed plugin's folder. Click a text file to read it.
 - **Side panel**: developer (Official / In catalog / Not listed), security and access, source code link, categories, version, license and date added.
@@ -50,8 +61,11 @@ Whatever the source, the app first downloads or copies the plugin to a temporary
 - The source and version, and whether the plugin is official, in the catalog, or not listed.
 - How many skills it contains.
 - **Every command it will run on your computer**: the full command line of each connector and hook, plus any network services it connects to.
+- For connectors that need an API key, the fields to fill in, each with a **Get one** link to where you request the key. You can leave them empty and fill them in later under **Setup** on the details page; a connector doesn't start until its required fields are filled.
 
 Nothing is installed until you confirm. **Cancel** throws the download away.
+
+Keys you enter and tokens from signing in are stored on this computer in `%LOCALAPPDATA%\HoudiniAgent\secrets.bin`, encrypted to your Windows account, so another Windows account or another computer can't read them. Uninstalling a plugin deletes its keys too.
 
 Installed plugins live in `%LOCALAPPDATA%\HoudiniAgent\plugins\<plugin id>\` and take effect from your next message, with no need to start a new chat or restart.
 
@@ -122,8 +136,23 @@ Fields:
 | `skills` | The folder holding the skills, `skills/` by default. Each skill is a subfolder with a `SKILL.md`; see [Use and add skills](help:skills) |
 | `mcpServers` | Connectors, in the same format as `mcp_servers.json`; or a path to a JSON file in the plugin, `.mcp.json` by default |
 | `hooks` | Hooks, in the same format as `hooks.json`; or a path to a file, `hooks/hooks.json` by default |
+| `inputs` | Values the user fills in when installing; see below |
 
-`${PLUGIN_ROOT}` in commands and paths is replaced with the plugin's folder; any other `${NAME}` is read from the environment variable of that name. Hook commands run in the plugin's folder. For how connectors and hooks are written, see [Connect external MCP servers and hooks](help:mcp-hooks).
+`${PLUGIN_ROOT}` in commands and paths is replaced with the plugin's folder, a `${KEY}` declared in `inputs` with the value the user filled in, and any other `${NAME}` with the environment variable of that name. Hook commands run in the plugin's folder. For how connectors and hooks are written, see [Connect external MCP servers and hooks](help:mcp-hooks).
+
+A connector that needs an API key declares it in `inputs` and refers to it as `${KEY}` in `mcpServers`:
+
+```json
+{
+  "inputs": [{"key": "BRAVE_API_KEY", "label": "Brave Search API Key",
+              "url": "https://api-dashboard.search.brave.com/app/keys",
+              "description": "Free from the Brave Search API dashboard."}],
+  "mcpServers": {"brave": {"command": "npx", "args": ["-y", "@brave/brave-search-mcp-server"],
+                           "env": {"BRAVE_API_KEY": "${BRAVE_API_KEY}"}}}
+}
+```
+
+Each entry can have `key`, `label` / `label_en`, `description` / `description_en`, `url` (where to get it), `secret` (default `true`, masked while typing), `required` (default `true`), `default` and `placeholder`. Values are taken from what the user entered, then an environment variable of the same name, then `default`.
 
 ### Claude Code plugins work too
 

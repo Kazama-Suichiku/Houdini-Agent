@@ -22,7 +22,8 @@ Both files live in `%LOCALAPPDATA%\HoudiniAgent\`. **Developer › Open logs fol
 
 Configuration notes:
 
-- Both local command servers (`command`, `args`, optional `env` and `cwd`) and Streamable HTTP servers (`url`, optional `headers`) are supported.
+- Both local command servers (`command`, `args`, optional `env` and `cwd`) and remote servers (`url`, optional `headers`) are supported. Remote servers connect over Streamable HTTP; a URL ending in `/sse`, `"type": "sse"`, or a server that rejects Streamable HTTP uses the older HTTP+SSE transport.
+- Remote servers that need sign-in: an `Authorization` entry in `headers` is used as is. Without one, the standard MCP OAuth flow applies: the server shows **Sign-in required**, and you click **Sign in** on its plugin's page under **Plugins** to authorize in your browser. The token is stored encrypted on this computer and refreshed before it expires. For a server that doesn't support automatic client registration, add `"oauth": {"client_id": "…", "client_secret": "…", "scopes": ["…"]}`; `"oauth": false` turns OAuth off.
 - `"disabled": true` switches a server off for now.
 - A server's tools appear as `mcp__<server>__<tool>` and load only when needed, so they don't sit in the context.
 

@@ -22,6 +22,8 @@
       "skills": "skills",                   SKILL.md 文件夹所在目录（缺省 skills/）
       "mcpServers": {...} | ".mcp.json",    与 mcp_servers.json 同格式（缺省读 .mcp.json）
       "hooks": {...} | "hooks/hooks.json",  与 hooks.json 同格式，也认 Claude Code 的嵌套格式（缺省 hooks/hooks.json）
+      "inputs": [{"key": "API_KEY", "label": "...", "url": "去哪拿", "secret": true, "required": true}],
+                                            安装时让用户填的值，MCP 配置里写 ${API_KEY}；存本机加密（secret_store）
 
       以下只对内置插件生效：
       "kind": "app",                        软件：在首页 / 首次选择里出现，可打开、显示连接状态
@@ -116,7 +118,8 @@ class Plugin:
     categories: List[str] = field(default_factory=list)
     icon: str = ""
     skills: str = ""
-    mcp: Dict[str, dict] = field(default_factory=dict)       # 已替换 ${PLUGIN_ROOT}
+    mcp: Dict[str, dict] = field(default_factory=dict)       # 已替换 ${PLUGIN_ROOT}；inputs 的 ${KEY} 留到启动时
+    inputs: List[dict] = field(default_factory=list)
     hooks: Dict[str, List[dict]] = field(default_factory=dict)
     default_enabled: bool = True
     required: bool = False               # 内置且不能停用（核心 Skills）
@@ -146,20 +149,49 @@ def find_manifest(d: Path) -> Optional[Path]:
     return None
 
 
-def _expand(s: Any, root: Path) -> Any:
-    """${PLUGIN_ROOT} / ${CLAUDE_PLUGIN_ROOT} → 插件目录；其它 ${VAR} → 环境变量（没有则留空串）。"""
+_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _expand(s: Any, root: Path, keep: tuple = ()) -> Any:
+    """${PLUGIN_ROOT} / ${CLAUDE_PLUGIN_ROOT} → 插件目录；keep 里的（插件的 inputs）原样留到启动时再换；
+    其它 ${VAR} → 环境变量（没有则留空串）。"""
     if isinstance(s, str):
         def sub(m):
             k = m.group(1)
             if k in ("PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"):
                 return str(root)
+            if k in keep:
+                return m.group(0)
             return os.environ.get(k, "")
-        return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", sub, s)
+        return _VAR.sub(sub, s)
     if isinstance(s, list):
-        return [_expand(x, root) for x in s]
+        return [_expand(x, root, keep) for x in s]
     if isinstance(s, dict):
-        return {k: _expand(v, root) for k, v in s.items()}
+        return {k: _expand(v, root, keep) for k, v in s.items()}
     return s
+
+
+INPUT_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+
+
+def parse_inputs(v: Any) -> List[dict]:
+    """清单的 inputs：用户安装时填的值（API key、目录…），MCP 配置里用 ${KEY} 引用。
+    [{"key", "label", "label_en", "description", "description_en", "url"（去哪拿 key）,
+      "secret"（默认 true，界面打码）, "required"（默认 true）, "default", "placeholder"}]"""
+    out = []
+    for x in v if isinstance(v, list) else []:
+        if not isinstance(x, dict) or not INPUT_KEY.match(str(x.get("key") or "")):
+            continue
+        label = str(x.get("label") or x["key"])
+        desc = str(x.get("description") or "")
+        out.append({
+            "key": str(x["key"]), "label": label, "label_en": str(x.get("label_en") or label),
+            "description": desc, "description_en": str(x.get("description_en") or desc),
+            "url": _url(x.get("url")), "secret": bool(x.get("secret", True)),
+            "required": bool(x.get("required", True)), "default": str(x.get("default") or ""),
+            "placeholder": str(x.get("placeholder") or ""),
+        })
+    return out
 
 
 def _read_json(f: Path) -> Any:
@@ -182,12 +214,12 @@ def _section(raw: dict, key: str, default_file: str, root: Path) -> Any:
     return _read_json(f) if f.is_file() else {}
 
 
-def parse_mcp(obj: Any, root: Path) -> Dict[str, dict]:
+def parse_mcp(obj: Any, root: Path, keep: tuple = ()) -> Dict[str, dict]:
     servers = obj.get("mcpServers", obj) if isinstance(obj, dict) else {}
     out = {}
     for name, cfg in (servers or {}).items():
         if isinstance(cfg, dict) and (cfg.get("command") or cfg.get("url")):
-            out[str(name)] = _expand(dict(cfg), root)
+            out[str(name)] = _expand(dict(cfg), root, keep)
     return out
 
 
@@ -264,7 +296,8 @@ def load_manifest(root: Path, builtin: bool = False) -> Plugin:
     if skills:
         _inside(root, skills)
     try:
-        mcp = parse_mcp(_section(raw, "mcpServers", ".mcp.json", root), root)
+        inputs = parse_inputs(raw.get("inputs"))
+        mcp = parse_mcp(_section(raw, "mcpServers", ".mcp.json", root), root, tuple(i["key"] for i in inputs))
         hooks = parse_hooks(_section(raw, "hooks", "hooks/hooks.json", root), root)
     except ValueError:
         raise
@@ -279,7 +312,7 @@ def load_manifest(root: Path, builtin: bool = False) -> Plugin:
         license=str(raw.get("license") or ""), author=author, author_url=author_url,
         homepage=_url(raw.get("homepage")), repository=_url(raw.get("repository")),
         categories=[str(x) for x in cats] if isinstance(cats, list) else [],
-        icon=str(raw.get("icon") or ""), skills=skills, mcp=mcp, hooks=hooks,
+        icon=str(raw.get("icon") or ""), skills=skills, mcp=mcp, hooks=hooks, inputs=inputs,
     )
     if builtin:
         p.kind = str(raw.get("kind") or "")
@@ -527,13 +560,88 @@ def server_name(pid: str, name: str) -> str:
     return pid if name == pid else "%s-%s" % (pid, name)
 
 
+def _secret_ns(pid: str) -> str:
+    return "plugin:" + pid
+
+
+def input_values(pid: str) -> Dict[str, str]:
+    from houdini_agent.utils import secret_store
+    return {k: str(v) for k, v in secret_store.get_all(_secret_ns(pid)).items()}
+
+
+def set_inputs(pid: str, values: Dict[str, Any]) -> None:
+    """保存用户填的值（空串 = 清掉）。只收清单里声明过的键。"""
+    from houdini_agent.utils import secret_store
+    p = get(pid)
+    if p is None:
+        raise ValueError("没有插件 %s" % pid)
+    keys = {i["key"] for i in p.inputs}
+    clean = {k: (str(v).strip() or None) for k, v in (values or {}).items() if k in keys and v is not None}
+    if clean:
+        secret_store.update(_secret_ns(pid), clean)
+        bump()
+
+
+def drop_inputs(pid: str) -> None:
+    from houdini_agent.utils import secret_store
+    secret_store.drop(_secret_ns(pid))
+
+
+def resolve_inputs(p: Plugin) -> tuple:
+    """({KEY: 值}, [没填的必填项的显示名])。值依次取：用户填的 → 同名环境变量 → 清单里的 default。"""
+    saved = input_values(p.id) if p.inputs else {}
+    vals, missing = {}, []
+    for i in p.inputs:
+        v = saved.get(i["key"]) or os.environ.get(i["key"], "") or i["default"]
+        vals[i["key"]] = v
+        if not v and i["required"]:
+            missing.append(i["label"])
+    return vals, missing
+
+
+def input_state(p: Plugin, lang: str = "zh") -> List[dict]:
+    """给界面：每项的说明、是否已填；不是机密的项带上当前值，机密项只给末 4 位。"""
+    saved = input_values(p.id) if p.inputs else {}
+    en = lang == "en"
+    out = []
+    for i in p.inputs:
+        v = saved.get(i["key"], "")
+        env = bool(not v and os.environ.get(i["key"]))
+        out.append({
+            "key": i["key"], "label": i["label_en"] if en else i["label"],
+            "description": i["description_en"] if en else i["description"],
+            "url": i["url"], "secret": i["secret"], "required": i["required"],
+            "placeholder": i["placeholder"] or i["default"],
+            "set": bool(v), "from_env": env,
+            "value": "" if i["secret"] else v,
+            "hint": ("…" + v[-4:]) if (i["secret"] and len(v) >= 8) else "",
+        })
+    return out
+
+
 def mcp_servers() -> Dict[str, dict]:
-    """启用的插件带的 MCP 服务器 {服务器名: 配置}（配置里多一个 "plugin" 键）。"""
+    """启用的插件带的 MCP 服务器 {服务器名: 配置}（配置里多一个 "plugin" 键）。
+    inputs 的 ${KEY} 在这里换成用户填的值；必填项没填的服务器带 "_missing"，不会去连接。"""
     out = {}
     for p in enabled_plugins():
+        vals, missing = resolve_inputs(p) if p.inputs else ({}, [])
         for name, cfg in p.mcp.items():
-            out[server_name(p.id, name)] = {**cfg, "plugin": p.id}
+            cfg = _fill(cfg, vals) if p.inputs else cfg
+            row = {**cfg, "plugin": p.id}
+            if missing:
+                row["_missing"] = missing
+            out[server_name(p.id, name)] = row
     return out
+
+
+def _fill(v: Any, vals: Dict[str, str]) -> Any:
+    if isinstance(v, str):
+        return _VAR.sub(lambda m: vals.get(m.group(1), os.environ.get(m.group(1), "")), v)
+    if isinstance(v, list):
+        return [_fill(x, vals) for x in v]
+    if isinstance(v, dict):
+        return {k: _fill(x, vals) for k, x in v.items()}
+    return v
 
 
 def hooks() -> Dict[str, List[dict]]:

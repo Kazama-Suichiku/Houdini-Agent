@@ -22,7 +22,8 @@
 
 配置说明：
 
-- 支持本地命令启动的服务器（`command`、`args`，可选 `env`、`cwd`）和 Streamable HTTP 服务器（`url`，可选 `headers`）。
+- 支持本地命令启动的服务器（`command`、`args`，可选 `env`、`cwd`）和远程服务器（`url`，可选 `headers`）。远程服务器默认按 Streamable HTTP 连接；地址以 `/sse` 结尾、写了 `"type": "sse"`，或者服务器不认 Streamable HTTP 时，按旧式 HTTP+SSE 连接。
+- 远程服务器要登录时：`headers` 里写了 `Authorization` 就用它；没写的话按 MCP 标准走 OAuth，连接状态显示“需要登录”，到 **插件** 页这个服务器所在插件的详情里点 **登录**，在浏览器里授权。token 加密保存在本机，过期前自动续期。服务器不支持自动注册客户端时，可以写 `"oauth": {"client_id": "…", "client_secret": "…", "scopes": ["…"]}`；写 `"oauth": false` 关掉 OAuth。
 - `"disabled": true` 暂时停用某个服务器。
 - 服务器的工具以 `mcp__<服务器名>__<工具名>` 的名字出现，用到时才加载，不常驻上下文。
 

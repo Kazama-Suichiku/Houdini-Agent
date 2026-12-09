@@ -1,6 +1,10 @@
 // 插件目录的前后端类型（契约见 controller 的 pluginCatalog / pluginDetail / stagePlugin …）。
 export type PluginKind = "app" | "skills" | "mcp" | "hooks";
 export type Trust = "official" | "catalog" | "local";   // 官方（随程序附带）/ 目录收录 / 本地或未收录的 GitHub
+// 目录项的实测：connected = 实际连上并列出了工具；needs_key / needs_account = 要用户的 key / 账号才能测完；
+// unverified = 只收录没测过（MCP Registry 长尾）；builtin = 内置插件
+export type VerifyStatus = "connected" | "needs_key" | "needs_account" | "unverified" | "builtin" | "na";   // na = 只有 Skills，无需连接
+export interface Verify { status: VerifyStatus; date?: string; tools?: number; note?: string; note_en?: string }
 
 export interface PluginCard {
   id: string;
@@ -20,11 +24,25 @@ export interface PluginCard {
   version: string;
   source: string;             // "builtin" | "github:owner/repo[/sub][@ref]" | "local:D:\path" | "catalog"
   update_available: boolean;
+  verify: Verify;
+  needs_setup: boolean;       // 已安装但必填的 key 还没填
 }
 
 export interface PluginSkill { name: string; description: string; path: string; url: string }   // path: 相对插件目录（已安装时），直接给 readPluginFile
 export interface PluginHook { event: string; matcher: string; command: string }
-export interface PluginMcp { name: string; transport: "stdio" | "http"; command: string }
+export interface PluginMcp { name: string; transport: "stdio" | "http" | "sse"; command: string; oauth: boolean }
+/** 安装时让用户填的值（API key 等）。value 只对非机密项给；机密项已填时 hint 是末 4 位 */
+export interface PluginInput {
+  key: string; label: string; description: string; url: string;
+  secret: boolean; required: boolean; placeholder: string;
+  set: boolean; from_env: boolean; value: string; hint: string;
+}
+export type ServerStatus = "未连接" | "已连接" | "失败" | "需要登录" | "需要配置" | "已禁用";
+export interface PluginServerState {
+  name: string; plugin: string; kind: string; status: ServerStatus; error: string;
+  tools: string[]; server: string; missing: string[]; oauth: boolean; signed_in: boolean;
+}
+export interface PluginServersResult { rid: string; pid: string; servers: PluginServerState[]; error: string }
 export interface PluginFile { path: string; size: number }
 
 export interface PluginDetail extends PluginCard {
@@ -40,6 +58,8 @@ export interface PluginDetail extends PluginCard {
   files: PluginFile[];
   related: string[];
   path: string;
+  inputs: PluginInput[];
+  servers: PluginServerState[];   // 已安装插件的 MCP 服务器当前状态（不触发连接）
 }
 
 export interface PluginStage {

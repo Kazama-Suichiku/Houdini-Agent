@@ -3,7 +3,7 @@
 import { create } from "zustand";
 
 export type MainView = "chat" | "plugins";
-export type PluginSection = "installed" | "official" | "featured" | "mcp" | "skills" | "latest";
+export type PluginSection = "installed" | "official" | "featured" | "mcp" | "mcp_key" | "skills" | "latest" | "unverified";
 
 interface ViewState {
   view: MainView;

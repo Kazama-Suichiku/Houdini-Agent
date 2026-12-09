@@ -277,7 +277,7 @@ def test_catalog_connector_installs_without_network(monkeypatch, fresh):
     c = next(c for c in views.cards("en") if c["id"] == "playwright")
     assert c == {**c, "installed": False, "trust": "catalog", "kinds": ["mcp"], "publisher": "Microsoft"}
     d = views.detail("playwright", "zh")
-    assert d["mcp"] == [{"name": "playwright", "transport": "stdio", "command": "npx @playwright/mcp@latest"}]
+    assert d["mcp"] == [{"name": "playwright", "transport": "stdio", "command": "npx @playwright/mcp@latest", "oauth": False}]
     assert d["runs_commands"] and d["license"] == "Apache-2.0"
     st = install.stage("catalog:playwright")
     p = install.commit(st["token"])
@@ -375,7 +375,7 @@ def test_controller_slots_stage_review_commit(tmp_path, monkeypatch, fresh):
     ctl.stagePlugin(str(src), "r1")
     st = json.loads(ctl.pluginStaged.args[-1][0])
     assert st["rid"] == "r1" and st["token"] and st["detail"]["hooks"][0]["command"] == "echo hi"
-    ctl.commitPlugin(st["token"])
+    ctl.commitPlugin(st["token"], "{}")
     assert plugins.get("demo") and ctl.pluginsChanged.args and ctl.toast.args[-1][0] == "已安装 Demo"
     assert ctl.pluginDetail("demo")["installed"]
 

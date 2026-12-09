@@ -17,32 +17,40 @@ const EMPTY: PluginCatalog = { plugins: [], updated: "", error: "" };
 const HOME_MAX = 6;
 
 type KindFilter = "all" | Exclude<PluginKind, "hooks">;
-interface Flags { installed: boolean; official: boolean; updates: boolean }
+interface Flags { installed: boolean; official: boolean; updates: boolean; verified: boolean }
 
 function sectionTitle(lang: Lang, s: PluginSection) {
   switch (s) {
     case "installed": return t(lang, "您的插件", "Your plugins");
     case "official": return t(lang, "官方", "Official");
     case "featured": return t(lang, "推荐", "Featured");
-    case "mcp": return t(lang, "连接器", "Connectors");
+    case "mcp": return t(lang, "连接器 · 已验证", "Connectors · verified");
+    case "mcp_key": return t(lang, "连接器 · 需要你的 key 或账号", "Connectors · need your key or account");
+    case "unverified": return t(lang, "未验证 · 社区收录", "Unverified · community listings");
     case "skills": return t(lang, "Skills 工作流", "Skills workflows");
     case "latest": return t(lang, "最新添加", "Recently added");
   }
 }
 
+// 未验证的（MCP Registry 长尾）只出现在自己的分区和搜索结果里，不混进推荐 / 已验证 / 最新
 function sectionItems(all: PluginCard[], s: PluginSection): PluginCard[] {
   const fresh = all.filter((p) => !p.installed);
+  const listed = fresh.filter((p) => p.verify.status !== "unverified");
+  const vs = (p: PluginCard) => p.verify.status;
   switch (s) {
     case "installed": return all.filter((p) => p.installed);
-    case "official": return fresh.filter((p) => p.trust === "official");
-    case "featured": return fresh.filter((p) => p.featured);
-    case "mcp": return fresh.filter((p) => p.kinds.includes("mcp"));
-    case "skills": return fresh.filter((p) => p.kinds.includes("skills"));
-    case "latest": return [...fresh].sort((a, b) => (b.added || "").localeCompare(a.added || ""));
+    case "official": return listed.filter((p) => p.trust === "official");
+    case "featured": return listed.filter((p) => p.featured);
+    case "mcp": return listed.filter((p) => p.kinds.includes("mcp") && vs(p) === "connected");
+    case "mcp_key": return listed.filter((p) => p.kinds.includes("mcp") && (vs(p) === "needs_key" || vs(p) === "needs_account"));
+    case "skills": return listed.filter((p) => p.kinds.includes("skills") && !p.kinds.includes("mcp"));
+    case "latest": return [...listed].sort((a, b) => (b.added || "").localeCompare(a.added || ""));
+    case "unverified": return fresh.filter((p) => vs(p) === "unverified")
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 }
 
-const SECTIONS: PluginSection[] = ["installed", "official", "featured", "mcp", "skills", "latest"];
+const SECTIONS: PluginSection[] = ["installed", "official", "featured", "mcp", "mcp_key", "skills", "latest", "unverified"];
 
 export function PluginsPage({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onToggleSidebar: () => void }) {
   const lang = useLang();
@@ -86,17 +94,18 @@ function Home({ catalog, loading, onOpen, onSection }: {
   const lang = useLang();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
-  const [flags, setFlags] = useState<Flags>({ installed: false, official: false, updates: false });
+  const [flags, setFlags] = useState<Flags>({ installed: false, official: false, updates: false, verified: false });
   const [ghOpen, setGhOpen] = useState(false);
 
   const byKind = useMemo(
     () => (kind === "all" ? catalog.plugins : catalog.plugins.filter((p) => p.kinds.includes(kind))),
     [catalog.plugins, kind]);
   const ql = q.trim().toLowerCase();
-  const anyFlag = flags.installed || flags.official || flags.updates;
+  const anyFlag = flags.installed || flags.official || flags.updates || flags.verified;
   const flat = !!ql || anyFlag;
   const results = useMemo(() => byKind.filter((p) =>
     (!flags.installed || p.installed) && (!flags.official || p.trust === "official") && (!flags.updates || p.update_available) &&
+    (!flags.verified || p.verify.status !== "unverified") &&
     (!ql || [p.name, p.description, p.publisher, p.id, ...p.categories].join(" ").toLowerCase().includes(ql))),
   [byKind, flags, ql]);
 
@@ -127,6 +136,7 @@ function Home({ catalog, loading, onOpen, onSection }: {
           { key: "i", label: t(lang, "只看已安装", "Installed only"), checked: flags.installed, onSelect: flag("installed") },
           { key: "o", label: t(lang, "只看官方", "Official only"), checked: flags.official, onSelect: flag("official") },
           { key: "u", label: t(lang, "有更新", "Has updates"), checked: flags.updates, onSelect: flag("updates") },
+          { key: "v", label: t(lang, "隐藏未验证的", "Hide unverified"), checked: flags.verified, onSelect: flag("verified") },
         ]} trigger={({ onClick, ref, open }) => (
           <span ref={ref} className="pg-filter-btn">
             <IconButton icon={<ListFilter />} label={t(lang, "筛选", "Filter")} active={open || anyFlag} onClick={onClick} />
@@ -151,8 +161,15 @@ function Home({ catalog, loading, onOpen, onSection }: {
         <section className="pg-sec">
           <SectionHead title={t(lang, `${results.length} 个结果`, `${results.length} result${results.length === 1 ? "" : "s"}`)}
             more={t(lang, "清除筛选", "Clear filters")}
-            onMore={() => { setQ(""); setFlags({ installed: false, official: false, updates: false }); }} />
-          {results.length ? <CardGrid items={results} onOpen={onOpen} /> : (
+            onMore={() => { setQ(""); setFlags({ installed: false, official: false, updates: false, verified: false }); }} />
+          {results.length ? <>
+            {results.some((p) => p.verify.status !== "unverified") &&
+              <CardGrid items={results.filter((p) => p.verify.status !== "unverified")} onOpen={onOpen} />}
+            {results.some((p) => p.verify.status === "unverified") && <>
+              <SectionHead title={sectionTitle(lang, "unverified")} />
+              <CardGrid items={results.filter((p) => p.verify.status === "unverified")} onOpen={onOpen} />
+            </>}
+          </> : (
             <Empty icon={<Search />} title={t(lang, "没有匹配的插件", "No matching plugins")}
               desc={t(lang, "换个关键词，或从 GitHub / 本地文件夹添加。", "Try another keyword, or add one from GitHub or a local folder.")} />
           )}

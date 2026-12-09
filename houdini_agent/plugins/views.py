@@ -39,8 +39,51 @@ def _command_line(cfg: dict) -> str:
 
 
 def _mcp_rows(servers: Dict[str, dict]) -> List[dict]:
-    return [{"name": n, "transport": "http" if c.get("url") else "stdio", "command": _command_line(c)}
+    from houdini_agent.core.app_tools import mcp_external as mx
+    return [{"name": n, "transport": mx._transport_type(c), "command": _command_line(c),
+             "oauth": bool(c.get("url")) and mx._uses_oauth(c)}
             for n, c in sorted(servers.items())]
+
+
+def _server_states(pid: str) -> List[dict]:
+    """已安装插件的 MCP 服务器此刻的状态（不触发连接；没连过的显示“未连接”）。"""
+    from houdini_agent.core.app_tools import mcp_external as mx
+    from houdini_agent.core import mcp_oauth
+    out = []
+    for name, cfg in sorted(plugins.mcp_servers().items()):
+        if cfg.get("plugin") != pid:
+            continue
+        s = mx._servers.get(name)
+        if s is not None and s.cfg == cfg:
+            out.append(mx._state(s))
+            continue
+        remote = bool(cfg.get("url"))
+        oauth = remote and mx._uses_oauth(cfg)
+        out.append({"name": name, "plugin": pid, "kind": mx._transport_type(cfg),
+                    "status": "需要配置" if cfg.get("_missing") else "未连接", "error": "", "tools": [],
+                    "server": "", "missing": list(cfg.get("_missing") or []), "oauth": oauth,
+                    "signed_in": oauth and mcp_oauth.signed_in(str(cfg["url"]))})
+    return out
+
+
+def _verify(entry: Optional[dict]) -> Dict[str, Any]:
+    """目录项的实测记录：{"status": connected / needs_key / needs_account / unverified, "date", "tools", "note"}。"""
+    if entry is not None and "mcp" not in _entry_kinds(entry):
+        return {"status": "na"}                 # 只有 Skills：没有要连的东西
+    v = (entry or {}).get("verify")
+    if not isinstance(v, dict) or not v.get("status"):
+        return {"status": "unverified"}
+    return {"status": str(v["status"]), "date": str(v.get("date") or ""), "tools": int(v.get("tools") or 0),
+            "note": str(v.get("note") or ""), "note_en": str(v.get("note_en") or v.get("note") or "")}
+
+
+def _input_rows_preview(raw: Any, lang: str) -> List[dict]:
+    en = lang == "en"
+    return [{"key": i["key"], "label": i["label_en"] if en else i["label"],
+             "description": i["description_en"] if en else i["description"], "url": i["url"],
+             "secret": i["secret"], "required": i["required"], "placeholder": i["placeholder"] or i["default"],
+             "set": False, "from_env": False, "value": "", "hint": ""}
+            for i in plugins.parse_inputs(raw)]
 
 
 def _hook_rows(hooks: Dict[str, List[dict]]) -> List[dict]:
@@ -72,6 +115,8 @@ def _card_installed(p: plugins.Plugin, entry: Optional[dict], lang: str) -> dict
         "installed": True, "enabled": plugins.is_enabled(p.id), "builtin": p.builtin, "required": p.required,
         "featured": bool((entry or {}).get("featured")), "added": str((entry or {}).get("added") or ""),
         "version": p.version, "source": src, "update_available": install.update_available(p),
+        "verify": {"status": "builtin"} if p.builtin else _verify(entry) if entry else {"status": "na" if not p.mcp else "unverified"},
+        "needs_setup": bool(p.inputs) and bool(plugins.resolve_inputs(p)[1]),
     }
 
 
@@ -96,7 +141,7 @@ def _card_entry(e: dict, lang: str) -> dict:
         "kinds": _entry_kinds(e), "categories": [plugins.category_label(c, lang) for c in (e.get("categories") or [])],
         "installed": False, "enabled": False, "builtin": False, "required": False,
         "featured": bool(e.get("featured")), "added": str(e.get("added") or ""), "version": str(e.get("version") or ""),
-        "source": "catalog", "update_available": False,
+        "source": "catalog", "update_available": False, "verify": _verify(e), "needs_setup": False,
     }
 
 
@@ -166,7 +211,7 @@ def _related(pid: str, cats: List[str], lang: str) -> List[str]:
 
 def _common(card: dict, lang: str) -> dict:
     return {**card, "overview": "", "author": "", "author_url": "", "license": "", "homepage": "", "repository": "",
-            "skills": [], "hooks": [], "mcp": [], "tools": 0, "files": [], "path": "",
+            "skills": [], "hooks": [], "mcp": [], "tools": 0, "files": [], "path": "", "inputs": [], "servers": [],
             "related": _related(card["id"], card["categories"], lang)}
 
 
@@ -184,7 +229,8 @@ def detail(pid: str, lang: str = "zh") -> Optional[dict]:
         d.update(overview=overview, author=p.author, author_url=p.author_url, license=p.license,
                  homepage=p.homepage, repository=p.repository or (entry or {}).get("repository", ""),
                  skills=_skill_rows(p), hooks=_hook_rows(p.hooks), mcp=_mcp_rows(p.mcp),
-                 tools=len(plugins.tool_names(p.id)), files=_files(p), path=str(p.path))
+                 tools=len(plugins.tool_names(p.id)), files=_files(p), path=str(p.path),
+                 inputs=plugins.input_state(p, lang), servers=_server_states(p.id) if p.mcp else [])
         if p.id == "houdini":
             from houdini_agent.core import apps
             d["tools"] = len(apps.houdini_tool_names())
@@ -208,11 +254,12 @@ def detail(pid: str, lang: str = "zh") -> Optional[dict]:
                  license=str(entry.get("license") or ""), homepage=str(entry.get("homepage") or ""),
                  repository=str(entry.get("repository") or ""), skills=skills,
                  mcp=_mcp_rows(plugins.parse_mcp(man.get("mcpServers") or pre.get("mcpServers") or {}, root)),
+                 inputs=_input_rows_preview(man.get("inputs") or entry.get("inputs"), lang),
                  hooks=_hook_rows(plugins.parse_hooks(man.get("hooks") or pre.get("hooks") or {}, root)))
     else:
         return None
     d["runs_commands"] = bool(d["hooks"]) or any(m["transport"] == "stdio" for m in d["mcp"])
-    d["network"] = any(m["transport"] == "http" for m in d["mcp"]) or not d["builtin"]
+    d["network"] = any(m["transport"] != "stdio" for m in d["mcp"]) or not d["builtin"]
     return d
 
 
@@ -228,7 +275,8 @@ def staged_detail(st: Dict[str, Any], lang: str = "zh") -> dict:
     d.update(overview=_loc(p, "overview", en) or plugins._readme(p.path), author=p.author, author_url=p.author_url,
              license=p.license, homepage=p.homepage, repository=p.repository, files=_files(p),
              skills=[{**r, "path": ""} for r in _skill_rows(p)],
-             hooks=_hook_rows(p.hooks), mcp=_mcp_rows(p.mcp))
+             hooks=_hook_rows(p.hooks), mcp=_mcp_rows(p.mcp),
+             inputs=plugins.input_state(p, lang))
     d["runs_commands"] = bool(d["hooks"]) or any(m["transport"] == "stdio" for m in d["mcp"])
     d["network"] = True
     return d
