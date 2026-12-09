@@ -36,6 +36,8 @@ export function Transcript() {
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const smoothing = useRef(false);
+  // 上一次的 scrollTop：只有真的往上滚才取消贴底；内容变高后迟到的 scroll 事件不算
+  const lastTop = useRef(0);
   // 设置 › 通用 ›「流式时自动滚动」（本地偏好，默认开）；关闭时流式期间不跟随到底部
   const autoScroll = useRef(readPrefs().autoScroll !== false);
   const [showJump, setShowJump] = useState(false);
@@ -123,7 +125,10 @@ export function Transcript() {
       if (dist <= 2) smoothing.current = false;
       return;
     }
-    stick.current = dist <= NEAR;
+    const up = el.scrollTop < lastTop.current - 1;
+    lastTop.current = el.scrollTop;
+    if (dist <= NEAR) stick.current = true;
+    else if (up) stick.current = false;
     const sj = dist > 200;
     setShowJump((v) => (v === sj ? v : sj));
   };

@@ -13,6 +13,14 @@ import chest3 from "./demo-assets/chest_3.jpg?url";
 import chest3d from "./demo-assets/chest_3d.jpg?url";
 import vpAll from "./demo-assets/vp_all.jpg?url";
 import vpTerrain from "./demo-assets/vp_terrain.jpg?url";
+import mtConcept1 from "./demo-assets/mt_concept1.jpg?url";
+import mtConcept2 from "./demo-assets/mt_concept2.jpg?url";
+import mtR1 from "./demo-assets/mt_r1.jpg?url";
+import mtR3 from "./demo-assets/mt_r3.jpg?url";
+import mtPuff from "./demo-assets/mt_puff.jpg?url";
+import mtR5 from "./demo-assets/mt_r5.jpg?url";
+import mtR7 from "./demo-assets/mt_r7.jpg?url";
+import mtR9 from "./demo-assets/mt_r9.jpg?url";
 
 /** ?lang=en 录英文版：界面语言、对话内容、会话标题都换成英文 */
 const EN = new URLSearchParams(location.search).get("lang") === "en";
@@ -257,11 +265,129 @@ async function plan(text: string) {
   end();
 }
 
-const DEMOS: Record<string, (t: string) => Promise<void>> = { build, meshy, plan };
+/* ---------------- 演示 4：UE 魔法拖尾（真实会话 MagicTrailFX 的压缩回放） ---------------- */
+// 用户的话、工具名、Agent 的结论和截图都取自 2026-12-08 在 UE 5.7 里的真实会话；时长压缩过，每轮真实耗时见视频字幕。
+const ueOp = (opId: string, badge: string, text: string, paths: string) => ({ kind: "nodeop", opId, app: "unreal", badge, text, paths });
+
+async function ueTurn(r: ReturnType<typeof ai>, steps: [string, string, number, string?][], label: string) {
+  const ex = r.add({ kind: "exec", label: "", tools: [], shells: [] });
+  for (const [name, arg, ms, detail] of steps) {
+    if (name === "think") await think(r, ex, arg, ms);
+    else await tool(r, ex, name, arg, ms, detail || "ok");
+  }
+  ex.label = label;
+  r.upd();
+}
+
+async function trail(text: string) {
+  user(text);
+  begin();
+  await sleep(600);
+  const r = ai();
+  await ueTurn(r, [
+    ["think", L("先连上 Unreal：现在没有开着的编辑器，新建一个工程来做", "Connect to Unreal first: no editor is open, so create a fresh project"), 900],
+    ["run_skill", "ue-niagara", 350, L("已加载 Skill：Niagara 特效", "Loaded skill: Niagara")],
+    ["run_skill", "meshy-3d-workflow", 300, L("已加载 Skill：Meshy 3D 资产", "Loaded skill: Meshy 3D assets")],
+    ["ue_setup", "MagicTrailFX", 700, L("已新建并打开工程 MagicTrailFX（UE 5.7）", "Created and opened MagicTrailFX (UE 5.7)")],
+  ], L("已运行 4 个工具", "Ran 4 tools"));
+  const img = r.add({ kind: "meshy", op: "mt-img", tool: "meshy_text_to_image", stage: L("生成图片", "Generating images"), progress: 0, status: "IN_PROGRESS", done: false, ok: true, count: 2, images: [] as any[] });
+  for (const [i, src] of [mtConcept1, mtConcept2].entries()) {
+    await sleep(1000);
+    img.images.push({ index: i, path: abs(src), prompt: L("奇幻楼阁背景 ", "Fantasy temple backdrop ") + (i + 1) });
+    r.upd();
+  }
+  Object.assign(img, { done: true, status: "SUCCEEDED", summary: L("已生成 2 张", "Generated 2 images") });
+  r.upd();
+  await ueTurn(r, [
+    ["ue_import_files", "SourceArt/T_FantasyTemple.png", 400, L("已导入 /Game/MagicFX/Textures/T_FantasyTemple", "Imported /Game/MagicFX/Textures/T_FantasyTemple")],
+    ["ue_execute_python", L("搭建 NS_MagicTrail：Trail、Fill、Splats、Sparkles 四层", "Build NS_MagicTrail: Trail, Fill, Splats, Sparkles"), 900],
+    ["ue_material_edit", "M_MagicTrail", 600, L("已编辑材质并重新编译，0 个错误", "Edited and recompiled, 0 errors")],
+    ["ue_capture_viewport", "CAM_MagicTrail", 600, L("已截图 1280×720", "Captured 1280×720")],
+  ], L("已运行 150 个工具", "Ran 150 tools"));
+  r.add({ kind: "image", src: abs(mtR1) });
+  await stream(r, L("效果在 UE 5.7 里做完了：背景用 Meshy 生成的第一张图，`NS_MagicTrail` 四层粒子，拖尾里透出原色更亮的背景，像用水彩把画面擦亮。关卡已保存。",
+    "Done in UE 5.7: the backdrop is the first Meshy image, `NS_MagicTrail` has four layers, and the trail shows the backdrop brighter, like watercolor wiping the picture clean. Level saved."), 110);
+  r.finish(150, 412000);
+  end();
+  (window as any).__turns = ((window as any).__turns || 0) + 1;
+
+  user(await reply());
+  begin();
+  await sleep(500);
+  const r2 = ai();
+  await ueTurn(r2, [
+    ["think", L("改成按画笔移动距离生成，不动就不出粒子；背景亮度归零，尾迹按屏幕位置采样背景图", "Spawn by brush distance, nothing when still; backdrop at zero, the trail samples it in screen space"), 900],
+    ["ue_blueprint_edit", "BP_MagicBrush", 700, L("已编辑并编译，0 个错误", "Edited and compiled, 0 errors")],
+    ["ue_material_edit", "M_MagicTrail", 500, L("已编辑材质并重新编译，0 个错误", "Edited and recompiled, 0 errors")],
+    ["ue_play", "L_MagicTrail", 600, L("PIE 已启动，日志无错误", "PIE started, no errors in the log")],
+    ["ue_capture_viewport", "CAM_MagicTrail", 500, L("已截图 1280×720", "Captured 1280×720")],
+  ], L("已运行 57 个工具", "Ran 57 tools"));
+  r2.add({ kind: "nodeop_group", ops: [ueOp("7", "~", L("改了蓝图", "Changed a Blueprint"), "/Game/MagicFX/Blueprints/BP_MagicBrush"), ueOp("8", "+1", L("新建了 1 个 actor", "Spawned 1 actor"), "BP_MagicBrush")] });
+  r2.add({ kind: "image", src: abs(mtR3) });
+  await stream(r2, L("改了两处：尾迹现在跟着鼠标拖动生成；背景默认全黑，只有尾迹扫过的地方才显出那张图。",
+    "Two changes: the trail now follows the mouse while you drag, and the backdrop stays black except where the trail passes."), 110);
+  r2.finish(57, 168000);
+  end();
+  (window as any).__turns = ((window as any).__turns || 0) + 1;
+
+  user(await reply());
+  begin();
+  await sleep(500);
+  const r3 = ai();
+  await ueTurn(r3, [
+    ["think", L("参考里是一团团带扇贝边的云朵；把条带换成大量交叠的云团精灵", "The reference is scalloped puffs; replace the ribbon with many overlapping puff sprites"), 900],
+    ["execute_python", L("生成云团贴图集 T_CloudPuff（2×2，4 种轮廓）", "Generate the T_CloudPuff atlas (2×2, 4 shapes)"), 600],
+  ], L("已运行 2 个工具", "Ran 2 tools"));
+  r3.add({ kind: "image", src: abs(mtPuff) });
+  await ueTurn(r3, [
+    ["ue_material_edit", "M_MagicPuff", 600, L("已编辑材质并重新编译，0 个错误", "Edited and recompiled, 0 errors")],
+    ["ue_execute_python", L("Fill / Splats 换成云团精灵，修复尺寸不生效", "Switch Fill / Splats to puff sprites, fix the size not applying"), 700],
+    ["ue_capture_viewport", "CAM_MagicTrail", 500, L("已截图 1280×720", "Captured 1280×720")],
+  ], L("已运行 46 个工具", "Ran 46 tools"));
+  r3.add({ kind: "image", src: abs(mtR5) });
+  await stream(r3, L("尾迹从条带换成了一团团交叠的羽毛状软团，边缘始终是圆弧，不会出现方角。之前的小方点是因为旧初始化模块里的尺寸没生效，已经修好。",
+    "The ribbon is now overlapping feathery puffs with round edges, never square corners. The squares came from an old init module whose size never applied; fixed."), 110);
+  r3.finish(46, 121000);
+  end();
+  (window as any).__turns = ((window as any).__turns || 0) + 1;
+
+  user(await reply());
+  begin();
+  await sleep(500);
+  const r4 = ai();
+  await ueTurn(r4, [
+    ["think", L("按距离生成的模块有 Max Movement Threshold，默认 5000，一帧移动超过它就当成瞬移、不生成粒子", "The distance spawner has Max Movement Threshold (5000); beyond it a frame counts as a teleport and spawns nothing"), 1000],
+    ["ue_execute_python", L("Fill、Splats、Sparkles 三层的上限调到 10000000", "Raise the limit to 10000000 on Fill, Splats, Sparkles"), 600],
+    ["ue_capture_viewport", L("模拟 16 帧快速甩动", "Simulated 16-frame fast flick"), 600, L("已截图 1280×720", "Captured 1280×720")],
+  ], L("已运行 32 个工具", "Ran 32 tools"));
+  r4.add({ kind: "image", src: abs(mtR7) });
+  await stream(r4, L("修好了。原因是 Max Movement Threshold：画笔一帧移动太远会被当成瞬移，这一帧就不生成粒子。用 16 帧画完一整条 S 形测过，从头到尾都连着。",
+    "Fixed. The cause was Max Movement Threshold: a big move in one frame counted as a teleport and spawned nothing. A full S stroke drawn in 16 frames now stays connected."), 110);
+  r4.finish(32, 96000);
+  end();
+  (window as any).__turns = ((window as any).__turns || 0) + 1;
+
+  user(await reply());
+  begin();
+  await sleep(500);
+  const r5 = ai();
+  await ueTurn(r5, [
+    ["think", L("让新生成的云团从 12% 大小起步、随寿命长到全宽，笔头就自然变尖", "Start new puffs at 12% size and grow them with age, so the head tapers"), 900],
+    ["ue_material_edit", "M_MagicPuff", 600, L("已编辑材质并重新编译，0 个错误", "Edited and recompiled, 0 errors")],
+    ["ue_capture_viewport", "CAM_MagicTrail", 500, L("已截图 1280×720", "Captured 1280×720")],
+  ], L("已运行 9 个工具", "Ran 9 tools"));
+  r5.add({ kind: "image", src: abs(mtR9) });
+  await stream(r5, L("笔头现在是尖的，往后逐渐变宽。可以在 `M_MagicPuff` 里用 HeadScale、HeadGrowAge 调笔尖有多尖、尖头拖多长。",
+    "The head is pointed now and widens behind it. Tune it in `M_MagicPuff` with HeadScale and HeadGrowAge."), 110);
+  r5.finish(9, 38000);
+  end();
+}
+
+const DEMOS: Record<string, (t: string) => Promise<void>> = { build, meshy, plan, trail };
 
 const TITLES: Record<string, string> = EN
-  ? { build: "Valley forest scene", meshy: "Fantasy chest asset", plan: "Check each output layer" }
-  : { build: "河谷森林场景", meshy: "奇幻宝箱资产", plan: "逐层检查输出图层" };
+  ? { build: "Valley forest scene", meshy: "Fantasy chest asset", plan: "Check each output layer", trail: "Magic trail in UE" }
+  : { build: "河谷森林场景", meshy: "奇幻宝箱资产", plan: "逐层检查输出图层", trail: "在UE中做魔法拖尾" };
 
 export function installDemo(name: string) {
   if ((window as any).__demoReady) return;   // StrictMode 下 effect 会跑两次
@@ -270,7 +396,7 @@ export function installDemo(name: string) {
   demoCommunityLogin(L("林墨", "Alex Lin"), "artist@example.com");
   useApp.setState({ rows: [] });
   setCtl({ running: false, statusPhase: "", promptSuggestion: "", pendingOps: 0, updateState: "", ctxText: "12.4k / 200.0k",
-    activeInstanceLabel: "H21.0 · forest_scene_v2.hip", lang: EN ? "en" : "zh",
+    activeInstanceLabel: name === "trail" ? "UE 5.7 · MagicTrailFX" : "H21.0 · forest_scene_v2.hip", lang: EN ? "en" : "zh",
     reasoningEffortLabel: L("思考强度 · 中", "Effort · Medium") });
   const w = window as any;
   w.__demoSend = (t: string) => {
@@ -280,6 +406,7 @@ export function installDemo(name: string) {
     setTimeout(() => void (DEMOS[name] || build)(t).then(() => { w.__demoDone = true; }), 60);
     return true;
   };
+  if (name === "trail") setCtl({ connectedApps: [{ id: "unreal", name: "Unreal Engine", label: "UE 5.7 · MagicTrailFX" }] });
   const theme = new URLSearchParams(location.search).get("theme");
   if (theme) setCtl({ appTheme: theme });
   w.__demoCue = (n: string) => { cues.get(n)?.(); cues.delete(n); };
