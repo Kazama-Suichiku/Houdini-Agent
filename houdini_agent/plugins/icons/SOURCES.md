@@ -33,3 +33,7 @@
 | slack | github.com/slackapi 组织头像 |
 | tavily | tavily.com apple-icon |
 | unity | github.com/Unity-Technologies 组织头像 |
+
+## 目录里其他连接器
+
+文件名是目录条目的 id（`<id>.webp`）。来源是该服务官网首页声明的 apple-touch-icon / icon（取最大的一个），没有就用网站的 favicon.ico；主页是 GitHub 仓库的，用仓库所有者的头像。统一裁成 96×96 的不透明方图（透明底的垫白底，白色 logo 垫深色底），存成 WebP。官网图标小于 48 像素或取不到的条目不带图标，界面显示首字母。
