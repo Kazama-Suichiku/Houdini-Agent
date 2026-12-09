@@ -25,7 +25,7 @@ function sectionTitle(lang: Lang, s: PluginSection) {
     case "official": return t(lang, "官方", "Official");
     case "featured": return t(lang, "推荐", "Featured");
     case "mcp": return t(lang, "连接器 · 已验证", "Connectors · verified");
-    case "mcp_key": return t(lang, "连接器 · 需要你的 key 或账号", "Connectors · need your key or account");
+    case "mcp_key": return t(lang, "连接器 · 需要你的 key、账号或软件", "Connectors · need your key, account or app");
     case "unverified": return t(lang, "未验证 · 社区收录", "Unverified · community listings");
     case "skills": return t(lang, "Skills 工作流", "Skills workflows");
     case "latest": return t(lang, "最新添加", "Recently added");
@@ -42,7 +42,7 @@ function sectionItems(all: PluginCard[], s: PluginSection): PluginCard[] {
     case "official": return listed.filter((p) => p.trust === "official");
     case "featured": return listed.filter((p) => p.featured);
     case "mcp": return listed.filter((p) => p.kinds.includes("mcp") && vs(p) === "connected");
-    case "mcp_key": return listed.filter((p) => p.kinds.includes("mcp") && (vs(p) === "needs_key" || vs(p) === "needs_account"));
+    case "mcp_key": return listed.filter((p) => p.kinds.includes("mcp") && ["needs_key", "needs_account", "needs_app"].includes(vs(p)));
     case "skills": return listed.filter((p) => p.kinds.includes("skills") && !p.kinds.includes("mcp"));
     case "latest": return [...listed].sort((a, b) => (b.added || "").localeCompare(a.added || ""));
     case "unverified": return fresh.filter((p) => vs(p) === "unverified")

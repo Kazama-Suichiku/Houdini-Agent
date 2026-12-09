@@ -256,7 +256,9 @@ def test_bundled_catalog_is_well_formed():
     assert len(es) >= 10 and len({e["id"] for e in es}) == len(es)
     for e in es:
         assert plugins.ID_RE.match(e["id"]) and e["name"] and e["description"] and e["description_en"]
-        assert e.get("publisher") and e.get("repository", "").startswith("https://github.com/")
+        # 开源的给 GitHub 仓库；只有远程服务、没有公开仓库的（Notion、Linear…）给官方文档页
+        assert e.get("publisher") and (e.get("repository", "").startswith("https://github.com/")
+                                       or (not e.get("repository") and e.get("homepage", "").startswith("https://")))
         assert bool(e.get("source")) != bool(e.get("manifest")), e["id"]
         if e.get("source"):
             assert install.parse_source(e["source"])["type"] == "github"

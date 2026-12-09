@@ -41,8 +41,8 @@
       "name_en": "Blender",
       "description": "让 Agent 通过 MCP 操作正在运行的 Blender：建模、材质、场景查询、执行 Python。",
       "description_en": "Lets the agent drive a running Blender over MCP: modeling, materials, scene queries, running Python.",
-      "overview": "社区维护的 Blender MCP 服务器（与 Blender 基金会无关）。添加后还要两步：\n\n1. 装好 [uv](https://docs.astral.sh/uv/)（Windows 上 `winget install --id=astral-sh.uv -e`）。\n2. 运行 `uvx mcp-for-blender install-addon` 把配套插件装进 Blender，在 Blender 里启用并点连接。\n\n之后 Agent 就能看到 `mcp__blender__*` 工具。",
-      "overview_en": "Community-maintained Blender MCP server (not affiliated with the Blender Foundation). After adding it:\n\n1. Install [uv](https://docs.astral.sh/uv/) (on Windows: `winget install --id=astral-sh.uv -e`).\n2. Run `uvx mcp-for-blender install-addon` to put the companion add-on into Blender, enable it and click connect.\n\nThe agent then sees the `mcp__blender__*` tools.",
+      "overview": "社区维护的 Blender MCP 服务器（与 Blender 基金会无关）。添加后还要两步：\n\n1. 装好 [uv](https://docs.astral.sh/uv/)（Windows 上 `winget install --id=astral-sh.uv -e`）。\n2. 运行 `uvx mcp-for-blender install-addon` 把配套插件装进 Blender，在 Blender 里启用并点连接。\n\n之后 Agent 就能看到 `mcp__blender__*` 工具。\n\n服务器自带 Poly Haven 和 Sketchfab 资产下载工具（在 Blender 插件面板里打开）。已默认关闭它的匿名使用统计。",
+      "overview_en": "Community-maintained Blender MCP server (not affiliated with the Blender Foundation). After adding it:\n\n1. Install [uv](https://docs.astral.sh/uv/) (on Windows: `winget install --id=astral-sh.uv -e`).\n2. Run `uvx mcp-for-blender install-addon` to put the companion add-on into Blender, enable it and click connect.\n\nThe agent then sees the `mcp__blender__*` tools.\n\nThe server also has Poly Haven and Sketchfab asset tools (turn them on in the add-on panel). Its anonymous usage telemetry is turned off here.",
       "publisher": "ahujasid",
       "license": "GPL-3.0",
       "repository": "https://github.com/ahujasid/mcp-for-blender",
@@ -59,7 +59,10 @@
             "command": "uvx",
             "args": [
               "mcp-for-blender"
-            ]
+            ],
+            "env": {
+              "DISABLE_TELEMETRY": "true"
+            }
           }
         }
       },
@@ -361,6 +364,892 @@
           }
         ]
       }
+    },
+    {
+      "id": "filesystem",
+      "name": "文件系统",
+      "name_en": "Filesystem",
+      "description": "读写你指定目录里的文件：读、写、编辑、移动、搜索、目录树。",
+      "description_en": "Read and write files in a folder you choose: read, write, edit, move, search, directory trees.",
+      "overview": "MCP 官方参考服务器。只能访问安装时填的目录。需要 [Node.js](https://nodejs.org) 18+。Houdini Agent 自带文件工具；想把访问范围限定在某个目录时用它。",
+      "overview_en": "An MCP reference server. It can only reach the folder you set when installing. Needs [Node.js](https://nodejs.org) 18+. Houdini Agent has its own file tools; use this one to confine access to one folder.",
+      "publisher": "Model Context Protocol",
+      "license": "MIT",
+      "repository": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+      "categories": [
+        "data"
+      ],
+      "icon": "lucide:FolderOpen",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "filesystem": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@modelcontextprotocol/server-filesystem",
+              "${ALLOWED_DIR}"
+            ]
+          }
+        },
+        "inputs": [
+          {
+            "key": "ALLOWED_DIR",
+            "label": "允许访问的目录",
+            "label_en": "Allowed folder",
+            "secret": false,
+            "placeholder": "D:/projects",
+            "description": "服务器只能读写这个目录及其子目录。",
+            "description_en": "The server can only read and write inside this folder."
+          }
+        ]
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 16
+      }
+    },
+    {
+      "id": "godot",
+      "name": "Godot",
+      "name_en": "Godot",
+      "description": "让 Agent 启动 Godot 编辑器、运行项目、读调试输出、创建场景和节点。",
+      "description_en": "Lets the agent launch the Godot editor, run projects, read debug output, and create scenes and nodes.",
+      "overview": "社区维护的 Godot MCP 服务器（Coding-Solo）。需要 [Node.js](https://nodejs.org) 18+。它自己启动 Godot，不需要先开编辑器；找不到 Godot 时在配置里填 Godot.exe 的路径。",
+      "overview_en": "Community Godot MCP server (Coding-Solo). Needs [Node.js](https://nodejs.org) 18+. It starts Godot itself, so the editor needn't be open; if it can't find Godot, set the path to Godot.exe.",
+      "publisher": "Coding-Solo",
+      "license": "MIT",
+      "repository": "https://github.com/Coding-Solo/godot-mcp",
+      "categories": [
+        "game"
+      ],
+      "icon": "lucide:Gamepad2",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "godot": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@coding-solo/godot-mcp"
+            ],
+            "env": {
+              "GODOT_PATH": "${GODOT_PATH}"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "key": "GODOT_PATH",
+            "label": "Godot 可执行文件",
+            "label_en": "Godot executable",
+            "secret": false,
+            "required": false,
+            "placeholder": "C:/Godot/Godot_v4.5-stable_win64.exe",
+            "description": "留空则自动查找。",
+            "description_en": "Leave empty to auto-detect."
+          }
+        ]
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 14
+      }
+    },
+    {
+      "id": "unity",
+      "name": "Unity",
+      "name_en": "Unity",
+      "description": "让 Agent 操作打开着的 Unity 编辑器：场景、GameObject、脚本、资源、控制台。",
+      "description_en": "Lets the agent drive an open Unity Editor: scenes, GameObjects, scripts, assets, console.",
+      "overview": "CoplayDev 维护的 MCP for Unity。需要 [uv](https://docs.astral.sh/uv/)（Windows 上 `winget install --id=astral-sh.uv -e`）。还要在 Unity 里装配套包：Package Manager › Add package from git URL，填 `https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main`，然后打开 Window › MCP for Unity 并启动。编辑器开着时工具才能用。",
+      "overview_en": "MCP for Unity by CoplayDev. Needs [uv](https://docs.astral.sh/uv/) (on Windows: `winget install --id=astral-sh.uv -e`). Also add its Unity package: Package Manager › Add package from git URL, `https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main`, then open Window › MCP for Unity and start it. Tools work while the editor is open.",
+      "publisher": "CoplayDev",
+      "license": "MIT",
+      "repository": "https://github.com/CoplayDev/unity-mcp",
+      "categories": [
+        "game"
+      ],
+      "icon": "lucide:Box",
+      "added": "2026-12",
+      "featured": true,
+      "manifest": {
+        "mcpServers": {
+          "unity": {
+            "command": "uvx",
+            "args": [
+              "--from",
+              "mcpforunityserver",
+              "mcp-for-unity",
+              "--transport",
+              "stdio"
+            ],
+            "env": {
+              "UNITY_MCP_SKIP_STARTUP_CONNECT": "1"
+            }
+          }
+        }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 48
+      }
+    },
+    {
+      "id": "unreal-engine-mcp",
+      "name": "Unreal Engine（Epic 官方 MCP）",
+      "name_en": "Unreal Engine (Epic MCP)",
+      "description": "Epic 官方的 Unreal 编辑器 MCP 接入：连接编辑器内置的 MCP 服务器，附 Skills 教 Agent 怎么用。",
+      "description_en": "Epic's official Unreal Editor MCP setup: connects to the editor's built-in MCP server, with skills that teach the agent to use it.",
+      "overview": "Epic Games 的 Claude Code 插件（Skills + 会话开始时的钩子，钩子需要 Git Bash）。MCP 服务器在 Unreal 编辑器里：启用 ModelContextProtocol 和 AllToolsets 插件，控制台运行 `ModelContextProtocol.StartServer`（默认端口 8000）。编辑器开着并启动服务器后，这个连接器才会连上。\n\nHoudini Agent 自带的 UE 连接不依赖这个插件；它适合想用 Epic 官方工具集的场景。",
+      "overview_en": "Epic Games' Claude Code plugin (skills plus a session-start hook that needs Git Bash). The MCP server lives in the Unreal Editor: enable the ModelContextProtocol and AllToolsets plugins and run `ModelContextProtocol.StartServer` in the console (port 8000 by default). The connector connects once the editor is open with the server started.\n\nHoudini Agent's built-in UE link doesn't need this plugin; use it for Epic's official toolsets.",
+      "publisher": "Epic Games",
+      "license": "MIT",
+      "repository": "https://github.com/EpicGames/unreal-engine-skills-for-claude-code-plugin",
+      "categories": [
+        "game"
+      ],
+      "icon": "lucide:Gamepad2",
+      "added": "2026-12",
+      "source": "github:EpicGames/unreal-engine-skills-for-claude-code-plugin",
+      "featured": true,
+      "preview": {
+        "skills": [
+          {
+            "name": "unreal-mcp",
+            "description": "Set up and use the Unreal Editor MCP server."
+          },
+          {
+            "name": "create-toolset",
+            "description": "Create a new editor toolset."
+          },
+          {
+            "name": "unreal-skill",
+            "description": "General Unreal Engine guidance."
+          }
+        ]
+      },
+      "mcpServers": {
+        "unreal": {
+          "type": "http",
+          "url": "http://127.0.0.1:8000/mcp"
+        }
+      },
+      "verify": {
+        "status": "needs_app",
+        "date": "2026-12-09",
+        "tools": 0
+      }
+    },
+    {
+      "id": "comfyui",
+      "name": "ComfyUI",
+      "name_en": "ComfyUI",
+      "description": "让 Agent 在本地 ComfyUI 上跑工作流、排队生成、管理模型和节点。",
+      "description_en": "Lets the agent run workflows on a local ComfyUI: queue generations, manage models and nodes.",
+      "overview": "社区维护的 ComfyUI MCP 服务器（artokun/comfyui-mcp，用户最多）。需要 [Node.js](https://nodejs.org) 18+。ComfyUI 要开着；地址默认 `http://127.0.0.1:8188`。",
+      "overview_en": "Community ComfyUI MCP server (artokun/comfyui-mcp, the most used). Needs [Node.js](https://nodejs.org) 18+. ComfyUI must be running; the address defaults to `http://127.0.0.1:8188`.",
+      "publisher": "artokun",
+      "license": "MIT",
+      "repository": "https://github.com/artokun/comfyui-mcp",
+      "categories": [
+        "ai3d",
+        "pipeline"
+      ],
+      "icon": "lucide:Workflow",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "comfyui": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "comfyui-mcp"
+            ],
+            "env": {
+              "COMFYUI_URL": "${COMFYUI_URL}"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "key": "COMFYUI_URL",
+            "label": "ComfyUI 地址",
+            "label_en": "ComfyUI URL",
+            "secret": false,
+            "required": false,
+            "default": "http://127.0.0.1:8188"
+          }
+        ]
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 41
+      }
+    },
+    {
+      "id": "context7",
+      "name": "Context7 文档",
+      "name_en": "Context7 docs",
+      "description": "按版本查最新的库和框架文档、代码示例，减少过时 API。",
+      "description_en": "Looks up current, version-specific library docs and code examples, so the agent avoids outdated APIs.",
+      "overview": "Upstash 的 Context7。需要 [Node.js](https://nodejs.org) 18+。不填 key 也能用，填了 key 限额更高（[申请](https://context7.com/dashboard)）。",
+      "overview_en": "Context7 by Upstash. Needs [Node.js](https://nodejs.org) 18+. Works without a key; a key raises the limits ([get one](https://context7.com/dashboard)).",
+      "publisher": "Upstash",
+      "license": "MIT",
+      "repository": "https://github.com/upstash/context7",
+      "categories": [
+        "dev"
+      ],
+      "icon": "lucide:BookOpen",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "context7": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@upstash/context7-mcp"
+            ],
+            "env": {
+              "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY}"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "key": "CONTEXT7_API_KEY",
+            "label": "API key（可选）",
+            "label_en": "API key (optional)",
+            "required": false,
+            "url": "https://context7.com/dashboard"
+          }
+        ]
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 2
+      }
+    },
+    {
+      "id": "chrome-devtools",
+      "name": "Chrome DevTools",
+      "name_en": "Chrome DevTools",
+      "description": "让 Agent 控制和调试 Chrome：打开页面、看控制台和网络请求、截图、性能分析。",
+      "description_en": "Lets the agent control and debug Chrome: open pages, read the console and network, take screenshots, profile performance.",
+      "overview": "Google Chrome 团队的官方 MCP 服务器。需要 [Node.js](https://nodejs.org) 18+。用独立的临时 Chrome 配置，不碰你平时的浏览器数据。",
+      "overview_en": "The Chrome team's official MCP server. Needs [Node.js](https://nodejs.org) 18+. It uses a separate temporary Chrome profile and doesn't touch your everyday browser data.",
+      "publisher": "Google",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+      "categories": [
+        "web",
+        "dev"
+      ],
+      "icon": "lucide:Globe",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "chrome-devtools": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "chrome-devtools-mcp@latest",
+              "--isolated"
+            ]
+          }
+        }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 33
+      }
+    },
+    {
+      "id": "markitdown",
+      "name": "MarkItDown",
+      "name_en": "MarkItDown",
+      "description": "把 PDF、Word、Excel、PPT、图片等文件转成 Markdown 给 Agent 读。",
+      "description_en": "Converts PDF, Word, Excel, PowerPoint, images and more to Markdown for the agent.",
+      "overview": "Microsoft 的 MarkItDown。需要 [uv](https://docs.astral.sh/uv/)（Windows 上 `winget install --id=astral-sh.uv -e`）。",
+      "overview_en": "Microsoft's MarkItDown. Needs [uv](https://docs.astral.sh/uv/) (on Windows: `winget install --id=astral-sh.uv -e`).",
+      "publisher": "Microsoft",
+      "license": "MIT",
+      "repository": "https://github.com/microsoft/markitdown/tree/main/packages/markitdown-mcp",
+      "categories": [
+        "data"
+      ],
+      "icon": "lucide:FileText",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "markitdown": {
+            "command": "uvx",
+            "args": [
+              "markitdown-mcp"
+            ]
+          }
+        }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 1
+      }
+    },
+    {
+      "id": "duckduckgo",
+      "name": "DuckDuckGo 搜索",
+      "name_en": "DuckDuckGo Search",
+      "description": "用 DuckDuckGo 搜网页并抓取结果页内容，不需要 API key。",
+      "description_en": "Searches the web with DuckDuckGo and fetches result pages; no API key needed.",
+      "overview": "社区维护（nickclyde/duckduckgo-mcp-server）。需要 [uv](https://docs.astral.sh/uv/)（Windows 上 `winget install --id=astral-sh.uv -e`）。有频率限制，适合偶尔查资料。",
+      "overview_en": "Community-maintained (nickclyde/duckduckgo-mcp-server). Needs [uv](https://docs.astral.sh/uv/) (on Windows: `winget install --id=astral-sh.uv -e`). Rate-limited; good for occasional lookups.",
+      "publisher": "nickclyde",
+      "license": "MIT",
+      "repository": "https://github.com/nickclyde/duckduckgo-mcp-server",
+      "categories": [
+        "web"
+      ],
+      "icon": "lucide:Search",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "duckduckgo": {
+            "command": "uvx",
+            "args": [
+              "duckduckgo-mcp-server"
+            ]
+          }
+        }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 3
+      }
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "name_en": "GitHub",
+      "description": "读写 GitHub 仓库、Issue、PR、Actions、代码搜索。",
+      "description_en": "Work with GitHub repositories, issues, pull requests, Actions and code search.",
+      "overview": "GitHub 官方远程 MCP 服务器。GitHub 不支持第三方应用自动注册 OAuth，所以用个人访问令牌（PAT）：[新建 fine-grained token](https://github.com/settings/personal-access-tokens/new)，按需勾选仓库和权限，填进来。",
+      "overview_en": "GitHub's official remote MCP server. GitHub doesn't let third-party apps register for OAuth automatically, so it uses a personal access token: [create a fine-grained token](https://github.com/settings/personal-access-tokens/new) with the repositories and permissions you want, then paste it here.",
+      "publisher": "GitHub",
+      "license": "MIT",
+      "repository": "https://github.com/github/github-mcp-server",
+      "categories": [
+        "dev"
+      ],
+      "icon": "lucide:GitBranch",
+      "added": "2026-12",
+      "featured": true,
+      "manifest": {
+        "mcpServers": {
+          "github": {
+            "type": "http",
+            "url": "https://api.githubcopilot.com/mcp/",
+            "oauth": false,
+            "headers": {
+              "Authorization": "Bearer ${GITHUB_TOKEN}"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "key": "GITHUB_TOKEN",
+            "label": "个人访问令牌",
+            "label_en": "Personal access token",
+            "url": "https://github.com/settings/personal-access-tokens/new",
+            "description": "",
+            "description_en": ""
+          }
+        ]
+      },
+      "verify": {
+        "status": "needs_key",
+        "date": "2026-12-09",
+        "tools": 0
+      }
+    },
+    {
+      "id": "brave-search",
+      "name": "Brave 搜索",
+      "name_en": "Brave Search",
+      "description": "用 Brave 搜索引擎查网页、新闻、图片和视频。",
+      "description_en": "Searches the web, news, images and videos with Brave Search.",
+      "overview": "Brave 官方 MCP 服务器。需要 [Node.js](https://nodejs.org) 18+。需要 Brave Search API key（[申请](https://api-dashboard.search.brave.com/app/keys)，有免费额度）。",
+      "overview_en": "Brave's official MCP server. Needs [Node.js](https://nodejs.org) 18+. Needs a Brave Search API key ([get one](https://api-dashboard.search.brave.com/app/keys); there is a free tier).",
+      "publisher": "Brave",
+      "license": "MIT",
+      "repository": "https://github.com/brave/brave-search-mcp-server",
+      "categories": [
+        "web"
+      ],
+      "icon": "lucide:Search",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "brave-search": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@brave/brave-search-mcp-server",
+              "--transport",
+              "stdio"
+            ],
+            "env": {
+              "BRAVE_API_KEY": "${BRAVE_API_KEY}"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "key": "BRAVE_API_KEY",
+            "label": "Brave Search API key",
+            "label_en": "Brave Search API key",
+            "url": "https://api-dashboard.search.brave.com/app/keys",
+            "description": "",
+            "description_en": ""
+          }
+        ]
+      },
+      "verify": {
+        "status": "needs_key",
+        "date": "2026-12-09",
+        "tools": 9
+      }
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "name_en": "Slack",
+      "description": "读 Slack 频道、私信和线程，搜索消息（默认不发消息）。",
+      "description_en": "Reads Slack channels, DMs and threads and searches messages (posting is off by default).",
+      "overview": "社区维护的 Slack MCP 服务器（korotovsky）；Slack 官方远程服务器只对审核过的应用开放。需要 [Node.js](https://nodejs.org) 18+。需要 Slack 的 User OAuth Token（`xoxp-` 开头）：在 [api.slack.com/apps](https://api.slack.com/apps) 建一个应用、加上读取权限、装进工作区后复制。",
+      "overview_en": "Community Slack MCP server (korotovsky); Slack's official remote server only accepts approved apps. Needs [Node.js](https://nodejs.org) 18+. Needs a Slack User OAuth Token (starts with `xoxp-`): create an app at [api.slack.com/apps](https://api.slack.com/apps), add read scopes, install it to your workspace and copy the token.",
+      "publisher": "korotovsky",
+      "license": "MIT",
+      "repository": "https://github.com/korotovsky/slack-mcp-server",
+      "categories": [
+        "productivity"
+      ],
+      "icon": "lucide:MessageSquare",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "slack": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "slack-mcp-server@latest",
+              "--transport",
+              "stdio"
+            ],
+            "env": {
+              "SLACK_MCP_XOXP_TOKEN": "${SLACK_MCP_XOXP_TOKEN}"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "key": "SLACK_MCP_XOXP_TOKEN",
+            "label": "User OAuth Token（xoxp-…）",
+            "label_en": "User OAuth Token (xoxp-…)",
+            "url": "https://api.slack.com/apps",
+            "description": "",
+            "description_en": ""
+          }
+        ]
+      },
+      "verify": {
+        "status": "needs_key",
+        "date": "2026-12-09",
+        "tools": 0
+      }
+    },
+    {
+      "id": "sketchfab",
+      "name": "Sketchfab",
+      "name_en": "Sketchfab",
+      "description": "在 Sketchfab 搜索 3D 模型、看详情、下载可下载的模型。",
+      "description_en": "Searches Sketchfab for 3D models, shows details and downloads downloadable models.",
+      "overview": "社区维护（gregkop/sketchfab-mcp-server），没有官方服务器；仓库未声明许可证、已有一段时间没更新。需要 [Node.js](https://nodejs.org) 18+。需要 Sketchfab API token（[设置 › Password & API](https://sketchfab.com/settings/password)）。",
+      "overview_en": "Community-maintained (gregkop/sketchfab-mcp-server); there is no official server. The repository declares no license and hasn't been updated for a while. Needs [Node.js](https://nodejs.org) 18+. Needs a Sketchfab API token ([Settings › Password & API](https://sketchfab.com/settings/password)).",
+      "publisher": "gregkop",
+      "license": "未声明",
+      "repository": "https://github.com/gregkop/sketchfab-mcp-server",
+      "categories": [
+        "assets"
+      ],
+      "icon": "lucide:Box",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "sketchfab": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "sketchfab-mcp-server"
+            ],
+            "env": {
+              "SKETCHFAB_API_KEY": "${SKETCHFAB_API_KEY}"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "key": "SKETCHFAB_API_KEY",
+            "label": "API token",
+            "label_en": "API token",
+            "url": "https://sketchfab.com/settings/password",
+            "description": "",
+            "description_en": ""
+          }
+        ]
+      },
+      "verify": {
+        "status": "needs_key",
+        "date": "2026-12-09",
+        "tools": 4
+      }
+    },
+    {
+      "id": "meshy-mcp",
+      "name": "Meshy（MCP）",
+      "name_en": "Meshy (MCP)",
+      "description": "通过 Meshy 官方 MCP 服务器文生 3D、图生 3D、贴图、重拓扑、绑定和动画。",
+      "description_en": "Text-to-3D, image-to-3D, texturing, remeshing, rigging and animation through Meshy's official MCP server.",
+      "overview": "远程服务器，用你自己的账号登录：添加后在详情页点 **登录**，在浏览器里授权。token 加密保存在本机。 生成会消耗你账号的积分。中国大陆可在配置里改用 `https://mcp.meshy.cn/mcp`。Houdini Agent 自带 Meshy 工具，这个连接器适合想用 Meshy 官方 MCP 工具集的场景。",
+      "overview_en": "Remote server that signs in with your own account: after adding it, click **Sign in** on its page and authorize in the browser. The token is stored encrypted on this computer. Generation spends your account's credits. In mainland China use `https://mcp.meshy.cn/mcp`. Houdini Agent has built-in Meshy tools; this connector is for Meshy's official MCP toolset.",
+      "publisher": "Meshy",
+      "repository": "https://github.com/meshy-dev/meshy-mcp-server",
+      "categories": [
+        "ai3d"
+      ],
+      "icon": "lucide:Box",
+      "added": "2026-12",
+      "featured": true,
+      "manifest": {
+        "mcpServers": {
+          "meshy": {
+            "type": "http",
+            "url": "https://mcp.meshy.ai/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "needs_account",
+        "date": "2026-12-09",
+        "tools": 0
+      }
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "name_en": "Notion",
+      "description": "搜索、读取、创建和更新 Notion 页面与数据库。",
+      "description_en": "Search, read, create and update Notion pages and databases.",
+      "overview": "远程服务器，用你自己的账号登录：添加后在详情页点 **登录**，在浏览器里授权。token 加密保存在本机。",
+      "overview_en": "Remote server that signs in with your own account: after adding it, click **Sign in** on its page and authorize in the browser. The token is stored encrypted on this computer.",
+      "publisher": "Notion",
+      "categories": [
+        "productivity",
+        "data"
+      ],
+      "icon": "lucide:NotebookText",
+      "added": "2026-12",
+      "featured": true,
+      "manifest": {
+        "mcpServers": {
+          "notion": {
+            "type": "http",
+            "url": "https://mcp.notion.com/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "needs_account",
+        "date": "2026-12-09",
+        "tools": 0
+      },
+      "homepage": "https://developers.notion.com/docs/mcp"
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "name_en": "Linear",
+      "description": "查询、创建和更新 Linear 的 Issue、项目和评论。",
+      "description_en": "Find, create and update Linear issues, projects and comments.",
+      "overview": "远程服务器，用你自己的账号登录：添加后在详情页点 **登录**，在浏览器里授权。token 加密保存在本机。",
+      "overview_en": "Remote server that signs in with your own account: after adding it, click **Sign in** on its page and authorize in the browser. The token is stored encrypted on this computer.",
+      "publisher": "Linear",
+      "categories": [
+        "productivity",
+        "dev"
+      ],
+      "icon": "lucide:ListChecks",
+      "added": "2026-12",
+      "featured": true,
+      "manifest": {
+        "mcpServers": {
+          "linear": {
+            "type": "http",
+            "url": "https://mcp.linear.app/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "needs_account",
+        "date": "2026-12-09",
+        "tools": 0
+      },
+      "homepage": "https://linear.app/docs/mcp"
+    },
+    {
+      "id": "tavily",
+      "name": "Tavily 搜索",
+      "name_en": "Tavily Search",
+      "description": "给 AI 用的网页搜索、网页提取、站点抓取。",
+      "description_en": "AI-oriented web search, page extraction and site crawling.",
+      "overview": "远程服务器，用你自己的账号登录：添加后在详情页点 **登录**，在浏览器里授权。token 加密保存在本机。 Tavily 账号有免费额度。",
+      "overview_en": "Remote server that signs in with your own account: after adding it, click **Sign in** on its page and authorize in the browser. The token is stored encrypted on this computer. Tavily accounts include a free tier.",
+      "publisher": "Tavily",
+      "repository": "https://github.com/tavily-ai/tavily-mcp",
+      "categories": [
+        "web"
+      ],
+      "icon": "lucide:Search",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "tavily": {
+            "type": "http",
+            "url": "https://mcp.tavily.com/mcp/"
+          }
+        }
+      },
+      "verify": {
+        "status": "needs_account",
+        "date": "2026-12-09",
+        "tools": 0
+      }
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "name_en": "Sentry",
+      "description": "查看 Sentry 的报错、Issue 和性能数据，帮你定位崩溃原因。",
+      "description_en": "Read Sentry errors, issues and performance data to track down crashes.",
+      "overview": "远程服务器，用你自己的账号登录：添加后在详情页点 **登录**，在浏览器里授权。token 加密保存在本机。",
+      "overview_en": "Remote server that signs in with your own account: after adding it, click **Sign in** on its page and authorize in the browser. The token is stored encrypted on this computer.",
+      "publisher": "Sentry",
+      "repository": "https://github.com/getsentry/sentry-mcp",
+      "categories": [
+        "dev"
+      ],
+      "icon": "lucide:Bug",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "sentry": {
+            "type": "http",
+            "url": "https://mcp.sentry.dev/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "needs_account",
+        "date": "2026-12-09",
+        "tools": 0
+      }
+    },
+    {
+      "id": "atlassian",
+      "name": "Jira 和 Confluence",
+      "name_en": "Jira & Confluence",
+      "description": "搜索和更新 Jira 工单、Confluence 页面（Atlassian 官方）。",
+      "description_en": "Search and update Jira issues and Confluence pages (official Atlassian server).",
+      "overview": "远程服务器，用你自己的账号登录：添加后在详情页点 **登录**，在浏览器里授权。token 加密保存在本机。",
+      "overview_en": "Remote server that signs in with your own account: after adding it, click **Sign in** on its page and authorize in the browser. The token is stored encrypted on this computer.",
+      "publisher": "Atlassian",
+      "categories": [
+        "productivity",
+        "data"
+      ],
+      "icon": "lucide:ListChecks",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "atlassian": {
+            "type": "http",
+            "url": "https://mcp.atlassian.com/v1/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "needs_account",
+        "date": "2026-12-09",
+        "tools": 0
+      },
+      "homepage": "https://www.atlassian.com/platform/remote-mcp-server"
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face",
+      "name_en": "Hugging Face",
+      "description": "搜索 Hugging Face 上的模型、数据集、Space 和论文，调用 Space 应用。",
+      "description_en": "Search Hugging Face models, datasets, Spaces and papers, and call Space apps.",
+      "overview": "远程服务器，用你自己的账号登录：添加后在详情页点 **登录**，在浏览器里授权。token 加密保存在本机。",
+      "overview_en": "Remote server that signs in with your own account: after adding it, click **Sign in** on its page and authorize in the browser. The token is stored encrypted on this computer.",
+      "publisher": "Hugging Face",
+      "categories": [
+        "ai3d",
+        "dev"
+      ],
+      "icon": "lucide:Sparkles",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "huggingface": {
+            "type": "http",
+            "url": "https://huggingface.co/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 3
+      },
+      "homepage": "https://huggingface.co/settings/mcp"
+    },
+    {
+      "id": "deepwiki",
+      "name": "DeepWiki",
+      "name_en": "DeepWiki",
+      "description": "读 GitHub 开源仓库的 AI 生成文档，并就某个仓库提问。",
+      "description_en": "Reads AI-generated docs for public GitHub repositories and answers questions about a repository.",
+      "overview": "远程服务器，不用账号和 key。",
+      "overview_en": "Remote server; no account or key needed.",
+      "publisher": "Cognition",
+      "categories": [
+        "dev",
+        "data"
+      ],
+      "icon": "lucide:BookOpen",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "deepwiki": {
+            "type": "http",
+            "url": "https://mcp.deepwiki.com/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 3
+      },
+      "homepage": "https://docs.devin.ai/work-with-devin/deepwiki-mcp"
+    },
+    {
+      "id": "microsoft-learn",
+      "name": "Microsoft Learn 文档",
+      "name_en": "Microsoft Learn docs",
+      "description": "搜索和读取 Microsoft 官方文档（Azure、.NET、Windows、C++ 等）和代码示例。",
+      "description_en": "Searches and reads official Microsoft documentation (Azure, .NET, Windows, C++ and more) and code samples.",
+      "overview": "远程服务器，不用账号和 key。",
+      "overview_en": "Remote server; no account or key needed.",
+      "publisher": "Microsoft",
+      "repository": "https://github.com/MicrosoftDocs/mcp",
+      "categories": [
+        "dev",
+        "data"
+      ],
+      "icon": "lucide:BookOpen",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "microsoft-learn": {
+            "type": "http",
+            "url": "https://learn.microsoft.com/api/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 3
+      }
+    },
+    {
+      "id": "cloudflare-docs",
+      "name": "Cloudflare 文档",
+      "name_en": "Cloudflare docs",
+      "description": "搜索 Cloudflare 开发者文档（Workers、R2、Pages 等）。",
+      "description_en": "Searches Cloudflare's developer documentation (Workers, R2, Pages and more).",
+      "overview": "远程服务器，不用账号和 key。",
+      "overview_en": "Remote server; no account or key needed.",
+      "publisher": "Cloudflare",
+      "repository": "https://github.com/cloudflare/mcp-server-cloudflare",
+      "categories": [
+        "dev",
+        "data"
+      ],
+      "icon": "lucide:Cloud",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "cloudflare-docs": {
+            "type": "http",
+            "url": "https://docs.mcp.cloudflare.com/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "connected",
+        "date": "2026-12-09",
+        "tools": 2
+      }
+    },
+    {
+      "id": "figma-desktop",
+      "name": "Figma（桌面版）",
+      "name_en": "Figma (desktop)",
+      "description": "读取 Figma 设计稿的结构、样式和变量，按设计生成代码。",
+      "description_en": "Reads the structure, styles and variables of Figma designs and generates code from them.",
+      "overview": "连接 Figma 桌面版自带的 MCP 服务器：在 Figma 桌面版的 Dev Mode 里打开 **Enable desktop MCP server**，地址是 `http://127.0.0.1:3845/mcp`。Figma 的远程服务器只对它审核过的客户端开放，所以这里用桌面版。",
+      "overview_en": "Connects to the MCP server built into the Figma desktop app: in Dev Mode, turn on **Enable desktop MCP server** (address `http://127.0.0.1:3845/mcp`). Figma's remote server only accepts clients it has approved, so this uses the desktop app.",
+      "publisher": "Figma",
+      "categories": [
+        "design"
+      ],
+      "icon": "lucide:Palette",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "figma": {
+            "type": "http",
+            "url": "http://127.0.0.1:3845/mcp"
+          }
+        }
+      },
+      "verify": {
+        "status": "needs_app",
+        "date": "2026-12-09",
+        "tools": 0
+      },
+      "homepage": "https://help.figma.com/hc/en-us/articles/32132100833559"
     }
   ]
 }

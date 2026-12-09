@@ -10,6 +10,7 @@
   环境变量里有真 key（与 inputs 同名）时用真 key，连上就是 "connected"。
 - 远程 OAuth 的：连接拿到 401 后跑一遍 OAuth 发现（受保护资源元数据 → 授权服务器元数据 → 有没有动态注册），
   走通 → "needs_account"（要用户在浏览器登录才能测完）。
+- 服务器在用户软件里的（地址是本机，比如 UE 编辑器的 http://127.0.0.1:8000/mcp）：连不上 → "needs_app"。
 - 非机密的必填项（比如允许访问的目录）用临时目录填。
 失败的不改 verify，只在输出里报错。首次运行 npx / uvx 要下载包，超时给得长。
 """
@@ -20,6 +21,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +48,21 @@ def _servers(entry: dict):
     return inputs, servers
 
 
+# 服务器启动 / 连接时拿占位 key 去服务方校验并被拒：说明服务器能跑、能连到服务方，只差用户的真 key
+_KEY_REJECTED = re.compile(r"invalid_auth|authentication failed|unauthori[sz]ed|invalid (api )?(key|token)|"
+                           r"authorization header|HTTP 40[13]", re.I)
+
+
+def _all_errors(s) -> str:
+    tail = getattr(getattr(s, "transport", None), "stderr_tail", None)
+    return (s.last_error or "") + " | " + (tail() if callable(tail) else "")
+
+
+def _local_url(cfg: dict) -> bool:
+    from urllib.parse import urlparse
+    return bool(cfg.get("url")) and urlparse(str(cfg["url"])).hostname in ("127.0.0.1", "localhost", "::1")
+
+
 def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
     inputs, servers = _servers(entry)
     vals, placeholder = {}, False
@@ -66,6 +83,7 @@ def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
         ok = s.ensure(timeout=timeout)
         row = {"name": name, "status": s.status, "tools": len(s.tools) if ok else 0,
                "tool_names": [t["name"] for t in s.tools][:40] if ok else [], "error": s.last_error[:600],
+               "key_rejected": bool(placeholder and _KEY_REJECTED.search(_all_errors(s))),
                "server": (s.server_info or {}).get("name", "")}
         if s.status == "需要登录" and cfg.get("url"):
             try:
@@ -80,9 +98,18 @@ def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
     if rows and all(r["status"] == "已连接" for r in rows):
         out["status"] = "needs_key" if placeholder else "connected"
         out["tools"] = sum(r["tools"] for r in rows)
+    elif placeholder and rows and all(r["status"] in ("已连接", "需要登录") or r["key_rejected"]
+                                      for r in rows):
+        # 远程服务器认出了占位 key 并拒绝（401）：服务器在线，要用户自己的 key 才能测完
+        out["status"] = "needs_key"
+        out["tools"] = sum(r["tools"] for r in rows)
     elif rows and all(r["status"] in ("已连接", "需要登录") for r in rows) and any(r.get("oauth") for r in rows):
         out["status"] = "needs_account"
         out["tools"] = sum(r["tools"] for r in rows)
+    elif rows and all(r["status"] == "已连接" or _local_url(servers[r["name"]]) for r in rows):
+        # 服务器在用户的软件里（UE 编辑器、Figma 桌面版…）：软件没开就连不上，要用户打开后才能测完
+        out["status"] = "needs_app"
+        out["error"] = "; ".join("%s: %s" % (r["name"], r["error"] or r["status"]) for r in rows if r["status"] != "已连接")
     else:
         out["error"] = "; ".join("%s: %s" % (r["name"], r["error"] or r["status"]) for r in rows
                                  if r["status"] != "已连接") or "没有 MCP 服务器"

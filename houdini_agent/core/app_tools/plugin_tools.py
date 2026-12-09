@@ -21,7 +21,7 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "search_plugins",
         "description": "在插件目录里搜索插件和连接器（MCP 服务器），包括还没安装的。结果带 installed / enabled、"
-                       "连接测试结果 verify（connected=实测连通，needs_key / needs_account=要用户的 key 或账号，"
+                       "连接测试结果 verify（connected=实测连通，needs_key / needs_account / needs_app=要用户的 key、账号或先打开软件，"
                        "unverified=只是收录没测过），以及已安装连接器此刻是否连上。用户想接某个服务而 connectors_status 里没有时用它。",
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string", "description": "关键词，如 \"linear\"、\"github\"、\"blender\"、\"搜索\""},
@@ -92,7 +92,7 @@ def _search(ctx, kw: dict) -> dict:
         if toks and s == 0:
             continue
         # 已验证的排在前面，未验证（社区收录）的排最后
-        rank = {"connected": 2, "builtin": 2, "na": 2, "needs_key": 1, "needs_account": 1}.get(c["verify"]["status"], 0)
+        rank = {"connected": 2, "builtin": 2, "na": 2, "needs_key": 1, "needs_account": 1, "needs_app": 1}.get(c["verify"]["status"], 0)
         scored.append((s, rank, c))
     scored.sort(key=lambda x: (-x[0], -x[1], x[2]["name"]))
     rows = []

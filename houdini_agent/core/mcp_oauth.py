@@ -55,8 +55,18 @@ def _origin(url: str) -> str:
     return "%s://%s" % (u.scheme, u.netloc)
 
 
+def user_agent() -> str:
+    """远程 MCP / OAuth 请求的 User-Agent：urllib 默认的 Python-urllib 会被 Cloudflare 等当成机器人直接拒（1010）。"""
+    try:
+        from houdini_agent.meshy.telemetry import app_version
+        v = app_version() or "dev"
+    except Exception:
+        v = "dev"
+    return "HoudiniAgent/%s (MCP client)" % v
+
+
 def _get_json(url: str) -> Optional[dict]:
-    req = urllib.request.Request(url, headers={"Accept": "application/json",
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": user_agent(),
                                                "MCP-Protocol-Version": "2025-06-18"})
     try:
         with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
@@ -72,6 +82,7 @@ def _post_form(url: str, data: dict, auth: Optional[tuple] = None) -> dict:
         cred = "%s:%s" % (urllib.parse.quote(auth[0], safe=""), urllib.parse.quote(auth[1], safe=""))
         headers["Authorization"] = "Basic " + base64.b64encode(cred.encode()).decode()
     body = urllib.parse.urlencode({k: v for k, v in data.items() if v not in (None, "")}).encode()
+    headers["User-Agent"] = user_agent()
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
@@ -308,7 +319,8 @@ def _register(meta: dict, redirect_uri: str) -> dict:
     if meta.get("scopes"):
         body["scope"] = meta["scopes"]
     req = urllib.request.Request(ep, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json", "Accept": "application/json"})
+                                 headers={"Content-Type": "application/json", "Accept": "application/json",
+                                          "User-Agent": user_agent()})
     try:
         with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
             d = json.loads(r.read().decode("utf-8", "replace"))

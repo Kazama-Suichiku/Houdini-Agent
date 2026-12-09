@@ -67,7 +67,7 @@ def _server_states(pid: str) -> List[dict]:
 
 
 def _verify(entry: Optional[dict]) -> Dict[str, Any]:
-    """目录项的实测记录：{"status": connected / needs_key / needs_account / unverified, "date", "tools", "note"}。"""
+    """目录项的实测记录：{"status": connected / needs_key / needs_account / needs_app / unverified, "date", "tools", "note"}。"""
     if entry is not None and "mcp" not in _entry_kinds(entry):
         return {"status": "na"}                 # 只有 Skills：没有要连的东西
     v = (entry or {}).get("verify")

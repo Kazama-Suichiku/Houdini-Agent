@@ -268,8 +268,8 @@ def test_static_header_skips_oauth(mcp_env):
     cfg = {"url": "http://x/mcp", "headers": {"Authorization": "Bearer abc"}}
     assert not mx._uses_oauth(cfg)
     assert mx._uses_oauth({"url": "http://x/mcp", "headers": {"Authorization": "Bearer "}})
-    assert mx.remote_headers({"url": "http://x/mcp", "headers": {"Authorization": "Bearer ", "X": "1"},
-                              "oauth": False}) == {"X": "1"}
+    h = mx.remote_headers({"url": "http://x/mcp", "headers": {"Authorization": "Bearer ", "X": "1"}, "oauth": False})
+    assert h.pop("User-Agent").startswith("HoudiniAgent/") and h == {"X": "1"}
 
 
 def test_www_authenticate_parse():
@@ -327,3 +327,19 @@ def test_plugin_inputs_from_env(mcp_env, monkeypatch):
     cfg = plugins.mcp_servers()["keyed"]
     assert "_missing" not in cfg and cfg["env"]["API_KEY"] == "from-env"
     assert plugins.input_state(plugins.get("keyed"))[0]["from_env"]
+
+
+def test_optional_inputs_dropped_from_env():
+    from houdini_agent import plugins
+    cfg = {"command": "npx", "args": ["${DIR}"], "env": {"GODOT_PATH": "${GODOT_PATH}", "X": "1"},
+           "headers": {"Authorization": "Bearer ${TOK}"}}
+    out = plugins._fill(cfg, {"DIR": "D:/p", "GODOT_PATH": "", "TOK": ""})
+    assert out["args"] == ["D:/p"] and out["env"] == {"X": "1"} and out["headers"] == {}
+
+
+def test_exit_reason_keeps_first_error_line():
+    t = mx.StdioTransport.__new__(mx.StdioTransport)
+    t._stderr_tail = ('{"level":"fatal","message":"Authentication failed - check your Slack tokens"}\n'
+                      + "    at frame (x.js:1:1)\n" * 60)
+    r = t.exit_reason()
+    assert r.startswith('{"level":"fatal"') and "Authentication failed" in r and len(r) < 1000

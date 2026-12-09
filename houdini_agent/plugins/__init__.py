@@ -78,6 +78,7 @@ CATEGORIES = {
     "pipeline": ("流程与工具", "Pipeline & tools"), "game": ("游戏开发", "Game development"),
     "ai3d": ("AI 生成", "AI generation"), "dev": ("开发", "Development"), "web": ("网页与浏览器", "Web & browser"),
     "data": ("数据与知识", "Data & knowledge"), "productivity": ("效率", "Productivity"), "design": ("设计", "Design"),
+    "assets": ("素材库", "Asset libraries"),
 }
 
 
@@ -634,13 +635,22 @@ def mcp_servers() -> Dict[str, dict]:
     return out
 
 
-def _fill(v: Any, vals: Dict[str, str]) -> Any:
+def _fill(cfg: dict, vals: Dict[str, str]) -> dict:
+    """把服务器配置里的 ${KEY} 换成值；env / headers 里换完是空的（可选项没填）直接去掉，交给服务器自己的默认值。"""
+    out = _sub(cfg, vals)
+    for k in ("env", "headers"):
+        if isinstance(out.get(k), dict):
+            out[k] = {n: x for n, x in out[k].items() if not (isinstance(x, str) and x.strip() in ("", "Bearer"))}
+    return out
+
+
+def _sub(v: Any, vals: Dict[str, str]) -> Any:
     if isinstance(v, str):
         return _VAR.sub(lambda m: vals.get(m.group(1), os.environ.get(m.group(1), "")), v)
     if isinstance(v, list):
-        return [_fill(x, vals) for x in v]
+        return [_sub(x, vals) for x in v]
     if isinstance(v, dict):
-        return {k: _fill(x, vals) for k, x in v.items()}
+        return {k: _sub(x, vals) for k, x in v.items()}
     return v
 
 

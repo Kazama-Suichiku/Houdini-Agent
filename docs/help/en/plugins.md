@@ -31,6 +31,7 @@ Connector cards carry a connection-test label:
 | **Verified** | Actually started or connected, and its tools were listed. Hover to see the test date and tool count |
 | **Needs key to verify** | Starts, but needs your own API key to finish testing |
 | **Needs account to verify** | Needs you to sign in to your own account to finish testing; sign in on the details page after installing |
+| **Needs the app open** | The server runs inside your app (Unreal Editor, Figma desktop); it connects once the app is open with its MCP server started |
 | **Unverified** | Listed only, not tested. Only install sources you trust |
 
 ## Plugin details

@@ -1,9 +1,10 @@
 // 插件目录的共用小部件：图标、卡片、已安装行、⋯ 菜单、文案。
 import { createContext, useContext, type ReactNode } from "react";
 import {
-  ArrowLeft, BadgeCheck, Box, Brush, Camera, Clock, Cloud, Code, Cpu, Database, Download, FileText, Film, FolderOpen,
-  Frame, Gamepad2, GitBranch, Globe, Image, Layers, ListTree, MoreHorizontal, Mountain, Network, Orbit, Package,
-  Palette, Plug, Plus, Power, Puzzle, RefreshCw, Shapes, Sparkles, Terminal, Trash2, Wand2, Wrench,
+  ArrowLeft, BadgeCheck, BookOpen, Box, Brush, Bug, Camera, Clock, Cloud, Code, Cpu, Database, Download, FileText, Film,
+  FolderOpen, Frame, Gamepad2, GitBranch, Globe, Image, Layers, ListChecks, ListTree, MessageSquare, MoreHorizontal,
+  Mountain, Network, NotebookText, Orbit, Package, Palette, Plug, Plus, Power, Puzzle, RefreshCw, Search, Shapes,
+  Sparkles, Terminal, Trash2, Wand2, Workflow, Wrench,
 } from "lucide-react";
 import { emitLocal } from "../../bridge";
 import { t, useLang } from "../../hooks";
@@ -70,9 +71,9 @@ const HUES = [18, 38, 145, 175, 205, 230, 265, 300, 340];
 
 /** 清单里 "icon": "lucide:<名字>" 可用的图标（只打包这些；其它名字退回首字母图标） */
 const GLYPHS: Record<string, typeof Plus> = {
-  Box, Brush, Camera, Clock, Cloud, Code, Cpu, Database, Download, FileText, Film, Frame, Gamepad2, GitBranch, Globe,
-  Image, Layers, ListTree, Mountain, Network, Orbit, Package, Palette, Plug, Puzzle, Shapes, Sparkles, Terminal, Wand2,
-  Wrench,
+  BookOpen, Box, Brush, Bug, Camera, Clock, Cloud, Code, Cpu, Database, Download, FileText, Film, FolderOpen, Frame,
+  Gamepad2, GitBranch, Globe, Image, Layers, ListChecks, ListTree, MessageSquare, Mountain, Network, NotebookText, Orbit,
+  Package, Palette, Plug, Puzzle, Search, Shapes, Sparkles, Terminal, Wand2, Workflow, Wrench,
 };
 
 export function PluginIcon({ icon, name, size = 40 }: { icon: string; name: string; size?: number }) {

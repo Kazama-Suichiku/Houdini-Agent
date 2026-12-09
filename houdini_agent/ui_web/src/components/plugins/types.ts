@@ -3,7 +3,7 @@ export type PluginKind = "app" | "skills" | "mcp" | "hooks";
 export type Trust = "official" | "catalog" | "local";   // 官方（随程序附带）/ 目录收录 / 本地或未收录的 GitHub
 // 目录项的实测：connected = 实际连上并列出了工具；needs_key / needs_account = 要用户的 key / 账号才能测完；
 // unverified = 只收录没测过（MCP Registry 长尾）；builtin = 内置插件
-export type VerifyStatus = "connected" | "needs_key" | "needs_account" | "unverified" | "builtin" | "na";   // na = 只有 Skills，无需连接
+export type VerifyStatus = "connected" | "needs_key" | "needs_account" | "needs_app" | "unverified" | "builtin" | "na";   // na = 只有 Skills，无需连接
 export interface Verify { status: VerifyStatus; date?: string; tools?: number; note?: string; note_en?: string }
 
 export interface PluginCard {

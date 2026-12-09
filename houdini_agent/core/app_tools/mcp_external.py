@@ -198,7 +198,7 @@ class StdioTransport:
                 self._pending.clear()
             for w in waiters:
                 w.msg = {"error": {"code": -32000, "message": "服务器进程已退出。%s"
-                                   % self.stderr_tail()[-800:]}}
+                                   % self.exit_reason()}}
                 w.event.set()
 
     def _on_message(self, m: dict):
@@ -224,12 +224,23 @@ class StdioTransport:
         data = (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
         with self._wlock:
             if not self.alive():
-                raise McpError("服务器进程未运行。%s" % self.stderr_tail()[-800:])
+                raise McpError("服务器进程未运行。%s" % self.exit_reason())
             self.proc.stdin.write(data)
             self.proc.stdin.flush()
 
     def stderr_tail(self) -> str:
         return self._stderr_tail.strip()
+
+    def exit_reason(self) -> str:
+        """进程退出时给用户看的原因：stderr 末尾常是一大段调用栈，真正的原因（"Authentication failed"）在前面，
+        所以把第一条像错误的行放在最前面。"""
+        tail = self.stderr_tail()
+        if len(tail) <= 800:
+            return tail
+        first = next((ln.strip() for ln in tail.splitlines()
+                      if _ERR_LINE.search(ln) and not ln.strip().startswith("at ")), "")
+        end = tail[-600:]
+        return (first[:300] + " … " + end) if first and first not in end else tail[-800:]
 
     def request(self, method: str, params: Optional[dict], timeout: float) -> dict:
         mid = next(self._ids)
@@ -304,6 +315,9 @@ def _unwrap(msg: Optional[dict]) -> dict:
 
 # ─────────────────────────── 远程服务器的认证 ───────────────────────────
 
+_ERR_LINE = re.compile(r"fatal|error|failed|denied|invalid|not found|exception", re.I)
+
+
 class McpAuthRequired(McpError):
     """服务器回 401：需要登录（OAuth）或者 token 不对。www 是 WWW-Authenticate 头。"""
 
@@ -328,13 +342,13 @@ def _http_error(e: urllib.error.HTTPError) -> McpError:
 
 def remote_headers(cfg: dict) -> dict:
     """配置里的 headers（丢掉没填的空值，如未填 key 时的 "Bearer "）；没写 Authorization 时带上 OAuth token。"""
-    h = {}
+    from houdini_agent.core import mcp_oauth
+    h = {"User-Agent": mcp_oauth.user_agent()}
     for k, v in (cfg.get("headers") or {}).items():
         v = str(v).strip()
         if v and v.lower() not in ("bearer", "token", "basic"):
             h[str(k)] = v
     if _uses_oauth(cfg) and not any(k.lower() == "authorization" for k in h):
-        from houdini_agent.core import mcp_oauth
         tok = mcp_oauth.access_token(str(cfg["url"]))
         if tok:
             h["Authorization"] = "Bearer " + tok
