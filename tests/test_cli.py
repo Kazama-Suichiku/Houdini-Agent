@@ -176,3 +176,86 @@ def test_renderer_shows_diff_and_denials():
     assert "╭ x.py  +1 −1" in text
     assert "   2 − b" in text and "   2 + B" in text
     assert "⛔" not in text and "⊘ 已拦截 · 禁止用 hou.hipFile 加载" in text
+
+
+# ---------------- shell completion ----------------
+
+def _subcommands(parser):
+    import argparse
+    return [n for a in parser._actions if isinstance(a, argparse._SubParsersAction) for n in a.choices]
+
+
+def test_completion_scripts_cover_every_subcommand_and_mode():
+    from houdini_agent.cli import completion
+
+    parser = cli_app.build_parser(language="en")
+    subs = _subcommands(parser)
+    assert "completion" in subs and "tool" in subs
+    for shell in completion.SHELLS:
+        script = completion.script(shell, parser)
+        for name in subs:
+            assert name in script, (shell, name)
+        for mode in ("Agent", "Ask", "Plan"):
+            assert mode in script
+        assert "--port" in script and "--self-test" not in script
+        script.encode("ascii")    # a saved copy loads whatever encoding the shell assumes
+
+
+def test_completion_subcommand_prints_script(capsys):
+    assert cli_app.main(["completion", "bash"]) == 0
+    assert "complete -o default -F _hagent hagent" in capsys.readouterr().out
+
+
+def _shell_ok(exe, probe, expect):
+    import shutil
+    import subprocess
+
+    path = shutil.which(exe)
+    if not path:
+        return None
+    try:
+        r = subprocess.run([path] + probe, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return path if r.returncode == 0 and expect in r.stdout else None
+
+
+def test_powershell_completion_loads_and_completes(tmp_path):
+    import subprocess
+
+    import pytest
+    from houdini_agent.cli import completion
+
+    exe = _shell_ok("powershell", ["-NoProfile", "-Command", "'ps-ok'"], "ps-ok") or \
+        _shell_ok("pwsh", ["-NoProfile", "-Command", "'ps-ok'"], "ps-ok")
+    if not exe:
+        pytest.skip("PowerShell not available")
+    (tmp_path / "hagent.ps1").write_text(completion.script("powershell", cli_app.build_parser()), encoding="ascii")
+    (tmp_path / "check.ps1").write_text(
+        '. "$PSScriptRoot/hagent.ps1"\n'
+        "foreach ($line in @('hagent --mode ', 'hagent --model tools co', 'hagent tool --p')) {\n"
+        "  $r = TabExpansion2 -inputScript $line -cursorColumn $line.Length\n"
+        "  ($r.CompletionMatches | ForEach-Object { $_.CompletionText }) -join ' '\n"
+        "}\n", encoding="ascii")
+    r = subprocess.run([exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(tmp_path / "check.ps1")],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["Agent Ask Plan", "context completion", "--port"]
+
+
+def test_bash_completion_completes():
+    import subprocess
+
+    import pytest
+    from houdini_agent.cli import completion
+
+    exe = _shell_ok("bash", ["--version"], "GNU bash")
+    if not exe:
+        pytest.skip("bash not available")
+    check = (
+        't(){ COMP_WORDS=("$@"); COMP_CWORD=$((${#COMP_WORDS[@]}-1)); COMPREPLY=(); _hagent; echo "${COMPREPLY[*]}"; }\n'
+        't hagent --mode ""\nt hagent --model tools co\nt hagent tool --p\n')
+    r = subprocess.run([exe, "-s"], input=completion.script("bash", cli_app.build_parser()) + check,
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["Agent Ask Plan", "context completion", "--port"]

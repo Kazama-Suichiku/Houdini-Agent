@@ -51,8 +51,30 @@ hagent <子命令> [参数]            不经过 AI，直接和 Houdini 通信
 | `update` | 更新到最新版本，按安装方式选升级做法（也可以写 `--update`），见 [安装命令行版](help:cli-install) |
 | `tool <名字> [JSON|@文件]` | 直接调用一个 Houdini 侧工具，不经过 AI |
 | `py <代码|@文件>` | 在 Houdini 里执行 Python |
+| `completion powershell|bash` | 输出所用 shell 的 Tab 补全脚本，见下方「Tab 补全」 |
 
 `context`、`tool`、`py` 还支持 `--port <端口>`（默认最近启动的实例）和 `--timeout <秒>`（默认 180）。详见 [不经 AI 直接调用 Houdini 工具](help:cli-direct)。
+
+## Tab 补全
+
+`hagent completion` 会输出一段补全脚本：按 `Tab` 就能补全子命令、选项和取值（比如 `--mode Agent|Ask|Plan`）。保存一次，然后在 shell 配置文件里加载。
+
+PowerShell（Windows PowerShell 5.1 和 PowerShell 7）：
+
+```powershell
+hagent completion powershell > "$HOME\hagent-completion.ps1"
+if (-not (Test-Path $PROFILE)) { New-Item -ItemType File -Path $PROFILE -Force | Out-Null }
+Add-Content $PROFILE '. "$HOME\hagent-completion.ps1"'
+```
+
+bash：
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+hagent completion bash > ~/.local/share/bash-completion/completions/hagent
+```
+
+没装 `bash-completion` 的话，改为在 `~/.bashrc` 里加一行 `source ~/.local/share/bash-completion/completions/hagent`。打开新终端后生效。更新 hagent 后再运行一次，新选项也能补全。
 
 ## 常用组合
 

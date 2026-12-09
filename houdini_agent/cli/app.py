@@ -177,6 +177,8 @@ def build_parser(language: str | None = None):
     t.add_argument("args", nargs="?", default="", help="JSON object or @FILE" if en else "JSON 对象，或 @文件")
     py = sub.add_parser("py", help="Run Python in Houdini (execute_python)" if en else "在 Houdini 里执行 Python（execute_python）")
     py.add_argument("code", help="Code or @FILE" if en else "代码，或 @文件")
+    comp = sub.add_parser("completion", help="Print a shell tab-completion script" if en else "输出 shell 的 Tab 补全脚本")
+    comp.add_argument("shell", choices=("powershell", "bash"))
     for p in (sub.choices["context"], t, py):
         p.add_argument("--port", type=int, help="Bridge port (default: most recently started instance)" if en else
                        "Bridge 端口（默认：最近启动的实例）")
@@ -230,6 +232,10 @@ def main(argv=None):
     if a.cmd == "update":
         from . import update
         return update.run()
+    if a.cmd == "completion":
+        from . import completion
+        sys.stdout.write(completion.script(a.shell, build_parser()))
+        return 0
     if a.cmd:
         from . import direct
         return direct.run(a)
