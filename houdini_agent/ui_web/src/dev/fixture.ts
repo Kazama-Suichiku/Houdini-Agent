@@ -5,7 +5,7 @@ const ctl: Record<string, any> = {
   provider: "claude_sub", providerLabel: "Claude 订阅", model: "claude-opus-5-5",
   reasoningEffort: "medium", reasoningEffortLabel: "推理 · 中", running: false, confirmMode: false, compactAt: 0,
   askDeleteSession: true, canGoBack: false, canGoForward: false, autoSilentUpdate: true,
-  appVersion: "3.0.10", memoryEnabled: true, imageCount: 0, fontScale: 1, appTheme: "graphite",
+  appVersion: "3.0.11", memoryEnabled: true, imageCount: 0, fontScale: 1, appTheme: "graphite",
   accentKey: "clay", fontFamilyKey: "editorial", densityKey: "standard", defaultImageModel: "gpt-image-2-6-flare",
   codexLoggedIn: false, codexImageRefreshing: false, lang: "zh", ctxText: "18.2k / 200.0k",
   tokenText: "41.3k tokens", statusPhase: "", promptSuggestion: "截图看看效果", promptSuggestionEnabled: true, pendingOps: 0, updateState: "staged", updateVersion: "2.2.0", updateDetail: "", updateProgress: 100,
