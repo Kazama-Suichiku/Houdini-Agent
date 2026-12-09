@@ -1278,7 +1278,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 18
+        "tools": 18,
+        "reason": "no_public_client"
       }
     },
     {
@@ -1307,7 +1308,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 30
+        "tools": 30,
+        "reason": "no_public_client"
       }
     },
     {
@@ -1336,7 +1338,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 9
+        "tools": 9,
+        "reason": "no_public_client"
       }
     },
     {
@@ -1396,7 +1399,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -1484,7 +1488,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -1542,7 +1547,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -1600,7 +1606,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -1685,12 +1692,15 @@
         "mcpServers": {
           "elevenlabs": {
             "type": "http",
-            "url": "https://api.elevenlabs.io/v1/mcp-claude-marketplace"
+            "url": "https://api.elevenlabs.io/v1/mcp-claude-marketplace",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -1754,7 +1764,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 21
+        "tools": 21,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -1784,7 +1795,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -1870,7 +1882,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -2227,12 +2240,15 @@
         "mcpServers": {
           "indeed": {
             "type": "http",
-            "url": "https://mcp.indeed.com/claude/mcp"
+            "url": "https://mcp.indeed.com/claude/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -2322,7 +2338,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -2792,7 +2809,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 9
+        "tools": 9,
+        "reason": "no_public_client"
       }
     },
     {
@@ -2822,7 +2840,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -3141,12 +3160,15 @@
         "mcpServers": {
           "mcp-convex-dev": {
             "type": "http",
-            "url": "https://mcp.convex.dev/mcp"
+            "url": "https://mcp.convex.dev/mcp",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 5
       }
@@ -3179,7 +3201,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -3414,7 +3437,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -3436,12 +3460,15 @@
         "mcpServers": {
           "xero": {
             "type": "http",
-            "url": "https://mcp.xero.com/mcp"
+            "url": "https://mcp.xero.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -3682,7 +3709,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -3774,7 +3802,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -3927,7 +3956,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -4405,12 +4435,15 @@
         "mcpServers": {
           "calendly": {
             "type": "http",
-            "url": "https://mcp.calendly.com/"
+            "url": "https://mcp.calendly.com/",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -4531,7 +4564,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -4649,7 +4683,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -4673,12 +4708,15 @@
         "mcpServers": {
           "gong": {
             "type": "http",
-            "url": "https://mcp.gong.io/mcp"
+            "url": "https://mcp.gong.io/mcp",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -4916,7 +4954,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -4969,12 +5008,15 @@
         "mcpServers": {
           "getsearchablepdf": {
             "type": "http",
-            "url": "https://mcp.getsearchablepdf.com/mcp"
+            "url": "https://mcp.getsearchablepdf.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -5096,7 +5138,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -5595,12 +5638,15 @@
         "mcpServers": {
           "unsplash": {
             "type": "http",
-            "url": "https://mcp.unsplash.com/mcp"
+            "url": "https://mcp.unsplash.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -5984,7 +6030,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -6215,12 +6262,15 @@
         "mcpServers": {
           "merch-maker": {
             "type": "http",
-            "url": "https://merchmaker.ai/mcp"
+            "url": "https://merchmaker.ai/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 24
       }
@@ -6454,7 +6504,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -6561,12 +6612,15 @@
         "mcpServers": {
           "playmcp": {
             "type": "http",
-            "url": "https://playmcp.kakao.com/mcp"
+            "url": "https://playmcp.kakao.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -6590,12 +6644,15 @@
         "mcpServers": {
           "ironclad": {
             "type": "http",
-            "url": "https://mcp.na1.ironcladapp.com/mcp"
+            "url": "https://mcp.na1.ironcladapp.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -6626,7 +6683,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -6716,7 +6774,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 19
+        "tools": 19,
+        "reason": "no_public_client"
       }
     },
     {
@@ -6774,7 +6833,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -6803,7 +6863,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 22
+        "tools": 22,
+        "reason": "no_public_client"
       }
     },
     {
@@ -6827,12 +6888,15 @@
         "mcpServers": {
           "amazon-selling-partner": {
             "type": "http",
-            "url": "https://sellingpartner-ai.amazon.com/mcp"
+            "url": "https://sellingpartner-ai.amazon.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -6895,7 +6959,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -6946,12 +7011,15 @@
         "mcpServers": {
           "checkly-mcp": {
             "type": "http",
-            "url": "https://api.checklyhq.com/mcp"
+            "url": "https://api.checklyhq.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -6983,7 +7051,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -7155,12 +7224,15 @@
         "mcpServers": {
           "fiverr-mcp": {
             "type": "http",
-            "url": "https://mcp.fiverr.com/mcp"
+            "url": "https://mcp.fiverr.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 25
       }
@@ -7337,7 +7409,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -7426,7 +7499,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -7566,12 +7640,15 @@
         "mcpServers": {
           "affinity": {
             "type": "http",
-            "url": "https://mcp.affinity.co/mcp"
+            "url": "https://mcp.affinity.co/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 108
       }
@@ -7604,7 +7681,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -7662,7 +7740,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -7901,7 +7980,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -7923,12 +8003,15 @@
         "mcpServers": {
           "autodesk-product-help": {
             "type": "http",
-            "url": "https://developer.api.autodesk.com/knowledge/public/v1/mcp"
+            "url": "https://developer.api.autodesk.com/knowledge/public/v1/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 2
       }
@@ -8168,7 +8251,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 2
+        "tools": 2,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -8197,7 +8281,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -8673,7 +8758,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 3
+        "tools": 3,
+        "reason": "no_public_client"
       }
     },
     {
@@ -8727,12 +8813,15 @@
         "mcpServers": {
           "imanage": {
             "type": "http",
-            "url": "https://cloudimanage.com/mcp/work"
+            "url": "https://cloudimanage.com/mcp/work",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -8792,7 +8881,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 6
+        "tools": 6,
+        "reason": "no_public_client"
       }
     },
     {
@@ -9030,7 +9120,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -9059,7 +9150,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -9177,7 +9269,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 57
+        "tools": 57,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -9228,12 +9321,15 @@
         "mcpServers": {
           "bill": {
             "type": "http",
-            "url": "https://gateway.prod.bill.com/ai-mcp-server/v1"
+            "url": "https://gateway.prod.bill.com/ai-mcp-server/v1",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -9288,12 +9384,15 @@
         "mcpServers": {
           "jetpost": {
             "type": "http",
-            "url": "https://www.jetpost.com/mcp"
+            "url": "https://www.jetpost.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -9414,7 +9513,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 3
+        "tools": 3,
+        "reason": "register_rejected"
       }
     },
     {
@@ -9502,7 +9602,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -9613,12 +9714,15 @@
         "mcpServers": {
           "belvo": {
             "type": "http",
-            "url": "https://panorama-mcp.belvo.com/mcp"
+            "url": "https://panorama-mcp.belvo.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -9649,7 +9753,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -9759,12 +9864,15 @@
         "mcpServers": {
           "g2": {
             "type": "http",
-            "url": "https://mcp.g2.com/mcp"
+            "url": "https://mcp.g2.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -10001,7 +10109,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 8
+        "tools": 8,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -10030,7 +10139,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -10175,7 +10285,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -10408,12 +10519,15 @@
         "mcpServers": {
           "twilio": {
             "type": "http",
-            "url": "https://mcp.twilio.com/docs"
+            "url": "https://mcp.twilio.com/docs",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 2
       }
@@ -10468,12 +10582,15 @@
         "mcpServers": {
           "mongodb-atlas": {
             "type": "http",
-            "url": "https://mcp.mongodb.com/"
+            "url": "https://mcp.mongodb.com/",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -10562,7 +10679,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -10937,12 +11055,15 @@
         "mcpServers": {
           "dovetail": {
             "type": "http",
-            "url": "https://dovetail.com/api/mcp"
+            "url": "https://dovetail.com/api/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -11093,7 +11214,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 29
+        "tools": 29,
+        "reason": "no_public_client"
       }
     },
     {
@@ -11121,7 +11243,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -11202,12 +11325,15 @@
         "mcpServers": {
           "superlawyer": {
             "type": "http",
-            "url": "https://mcp.superlawyer.co.kr/api/mcp"
+            "url": "https://mcp.superlawyer.co.kr/api/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -11419,7 +11545,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -11953,7 +12080,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -12005,12 +12133,15 @@
         "mcpServers": {
           "synthesize-bio": {
             "type": "http",
-            "url": "https://app.synthesize.bio/api/mcp"
+            "url": "https://app.synthesize.bio/api/mcp",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -12034,12 +12165,15 @@
         "mcpServers": {
           "kahoot": {
             "type": "http",
-            "url": "https://mcp.kahoot.it/mcp"
+            "url": "https://mcp.kahoot.it/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -12157,7 +12291,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -12484,7 +12619,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -12633,7 +12769,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -13104,7 +13241,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -13186,12 +13324,15 @@
         "mcpServers": {
           "crunchbase-mcp": {
             "type": "http",
-            "url": "https://mcp.crunchbase.com/"
+            "url": "https://mcp.crunchbase.com/",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -13401,7 +13542,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -13817,7 +13959,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 18
+        "tools": 18,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -13967,7 +14110,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -14251,12 +14395,15 @@
         "mcpServers": {
           "menti": {
             "type": "http",
-            "url": "https://ai.mentimeter.com/api/mcp"
+            "url": "https://ai.mentimeter.com/api/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -14586,7 +14733,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -14637,12 +14785,15 @@
         "mcpServers": {
           "hubstaff": {
             "type": "http",
-            "url": "https://mcp.hubstaff.com/"
+            "url": "https://mcp.hubstaff.com/",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -14736,7 +14887,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -14765,7 +14917,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -15031,7 +15184,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -15060,7 +15214,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -15083,12 +15238,15 @@
         "mcpServers": {
           "sumo-logic": {
             "type": "http",
-            "url": "https://mcp.kr.sumologic.com/mcp"
+            "url": "https://mcp.kr.sumologic.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -15142,12 +15300,15 @@
         "mcpServers": {
           "signnow": {
             "type": "http",
-            "url": "https://mcp-server.signnow.com/mcp"
+            "url": "https://mcp-server.signnow.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -15178,7 +15339,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -15294,7 +15456,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -15473,7 +15636,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -15560,7 +15724,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -15995,12 +16160,15 @@
         "mcpServers": {
           "softr": {
             "type": "http",
-            "url": "https://mcp.softr.io/mcp"
+            "url": "https://mcp.softr.io/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -16151,7 +16319,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -16175,12 +16344,15 @@
         "mcpServers": {
           "reply-io-mcp-for-claude": {
             "type": "http",
-            "url": "https://claude.mcp.reply.io/"
+            "url": "https://claude.mcp.reply.io/",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -16326,12 +16498,15 @@
         "mcpServers": {
           "loops": {
             "type": "http",
-            "url": "https://mcp.loops.so/"
+            "url": "https://mcp.loops.so/",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -16385,12 +16560,15 @@
         "mcpServers": {
           "bubble-mcp": {
             "type": "http",
-            "url": "https://mcp.bubble.io/mcp"
+            "url": "https://mcp.bubble.io/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -16421,7 +16599,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -16539,7 +16718,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -16865,7 +17045,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -16923,7 +17104,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -16952,7 +17134,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -17061,12 +17244,15 @@
         "mcpServers": {
           "wealthbox": {
             "type": "http",
-            "url": "https://mcp.crmworkspace.com/mcp"
+            "url": "https://mcp.crmworkspace.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -17118,12 +17304,15 @@
         "mcpServers": {
           "jasper": {
             "type": "http",
-            "url": "https://mcp.jasper.ai/"
+            "url": "https://mcp.jasper.ai/",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -17213,7 +17402,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -17473,12 +17663,15 @@
         "mcpServers": {
           "freshbooks": {
             "type": "http",
-            "url": "https://mcp.freshbooks.com/v1"
+            "url": "https://mcp.freshbooks.com/v1",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -17536,7 +17729,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -17772,7 +17966,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -17800,7 +17995,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -17919,7 +18115,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -17950,7 +18147,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -18002,12 +18200,15 @@
         "mcpServers": {
           "loopio": {
             "type": "http",
-            "url": "https://mcp-server.loopio.com/v1/mcp"
+            "url": "https://mcp-server.loopio.com/v1/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -18059,12 +18260,15 @@
         "mcpServers": {
           "bitrise-mcp": {
             "type": "http",
-            "url": "https://mcp.bitrise.io/"
+            "url": "https://mcp.bitrise.io/",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -18096,7 +18300,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -18271,7 +18476,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -18421,7 +18627,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -18480,7 +18687,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -18508,7 +18716,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -18853,7 +19062,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -18877,12 +19087,15 @@
         "mcpServers": {
           "macrobond-ai-datafeed-mc": {
             "type": "http",
-            "url": "https://platform.macrobond.com/mcp"
+            "url": "https://platform.macrobond.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -18914,7 +19127,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -19210,7 +19424,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -19240,7 +19455,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -19301,7 +19517,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -19352,12 +19569,15 @@
         "mcpServers": {
           "qualia-connect": {
             "type": "http",
-            "url": "https://connect.qualia.com/mcp"
+            "url": "https://connect.qualia.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -19411,12 +19631,15 @@
         "mcpServers": {
           "files-com": {
             "type": "http",
-            "url": "https://app.files.com/api/ai/mcp/v1"
+            "url": "https://app.files.com/api/ai/mcp/v1",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -19446,7 +19669,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -19533,7 +19757,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -19709,7 +19934,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -19766,7 +19992,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -19879,12 +20106,15 @@
         "mcpServers": {
           "phoenix": {
             "type": "http",
-            "url": "https://phoenix.hginsights.com/api/ai/mcp"
+            "url": "https://phoenix.hginsights.com/api/ai/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -20036,7 +20266,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -20088,12 +20319,15 @@
         "mcpServers": {
           "cloze": {
             "type": "http",
-            "url": "https://api.cloze.com/v1/mcp"
+            "url": "https://api.cloze.com/v1/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -20124,7 +20358,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -20176,12 +20411,15 @@
         "mcpServers": {
           "black-diamond": {
             "type": "http",
-            "url": "https://bd3.bdreporting.com/mcp"
+            "url": "https://bd3.bdreporting.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -20240,7 +20478,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -20292,12 +20531,15 @@
         "mcpServers": {
           "bloomberg-law": {
             "type": "http",
-            "url": "https://gw.mcp.bindg.ai/blaw/mcp"
+            "url": "https://gw.mcp.bindg.ai/blaw/mcp",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -20595,7 +20837,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -20775,7 +21018,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -20827,12 +21071,15 @@
         "mcpServers": {
           "boldtrail-backoffice": {
             "type": "http",
-            "url": "https://my.brokermint.com/api/v1/mcp"
+            "url": "https://my.brokermint.com/api/v1/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -20923,7 +21170,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -20952,7 +21200,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 18
+        "tools": 18,
+        "reason": "register_rejected"
       }
     },
     {
@@ -21011,7 +21260,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -21042,7 +21292,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -21195,7 +21446,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -21401,7 +21653,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -21453,12 +21706,15 @@
         "mcpServers": {
           "cashfree": {
             "type": "http",
-            "url": "https://mcp.cashfree.com/mcp"
+            "url": "https://mcp.cashfree.com/mcp",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -21483,12 +21739,15 @@
         "mcpServers": {
           "boldtrail": {
             "type": "http",
-            "url": "https://api.boldtrail.com/crm/mcp"
+            "url": "https://api.boldtrail.com/crm/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -21638,7 +21897,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -21777,12 +22037,15 @@
         "mcpServers": {
           "atlar": {
             "type": "http",
-            "url": "https://mcp.atlar.com/mcp"
+            "url": "https://mcp.atlar.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -21839,7 +22102,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -22139,7 +22403,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -22167,7 +22432,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 3
+        "tools": 3,
+        "reason": "register_rejected"
       }
     },
     {
@@ -22344,7 +22610,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -22373,7 +22640,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -22460,7 +22728,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -22489,7 +22758,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -22520,7 +22790,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -22667,7 +22938,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -22696,7 +22968,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -22813,7 +23086,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -23051,7 +23325,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -23140,7 +23415,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -23229,7 +23505,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -23281,12 +23558,15 @@
         "mcpServers": {
           "cna-mcp": {
             "type": "http",
-            "url": "https://ask.cna.com.tw/mcp/connect"
+            "url": "https://ask.cna.com.tw/mcp/connect",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -23316,7 +23596,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -23432,7 +23713,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -23455,12 +23737,15 @@
         "mcpServers": {
           "logmein-resolve": {
             "type": "http",
-            "url": "https://mcp.console.gotoresolve.com/mcp"
+            "url": "https://mcp.console.gotoresolve.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -23486,12 +23771,15 @@
         "mcpServers": {
           "citellm": {
             "type": "http",
-            "url": "https://mcp.citellm.com/mcp"
+            "url": "https://mcp.citellm.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 16
       }
@@ -23521,7 +23809,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -23572,12 +23861,15 @@
         "mcpServers": {
           "chariot": {
             "type": "http",
-            "url": "https://api.givechariot.com/mcp"
+            "url": "https://api.givechariot.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -23659,12 +23951,15 @@
         "mcpServers": {
           "wealth-com": {
             "type": "http",
-            "url": "https://mcp.wealth.com/mcp"
+            "url": "https://mcp.wealth.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -24008,12 +24303,15 @@
         "mcpServers": {
           "stytch": {
             "type": "http",
-            "url": "https://mcp.stytch.dev/mcp"
+            "url": "https://mcp.stytch.dev/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -24042,7 +24340,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -24070,7 +24369,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -24623,7 +24923,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -25068,7 +25369,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -25249,7 +25551,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -25302,12 +25605,15 @@
         "mcpServers": {
           "ngrok-mcp": {
             "type": "http",
-            "url": "https://mcp.ngrok.com/mcp"
+            "url": "https://mcp.ngrok.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -25751,7 +26057,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -26102,7 +26409,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -26186,12 +26494,15 @@
         "mcpServers": {
           "cloverleaf": {
             "type": "http",
-            "url": "https://app.cloverleaf.me/api/mcp"
+            "url": "https://app.cloverleaf.me/api/mcp",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -26217,12 +26528,15 @@
         "mcpServers": {
           "synthflow": {
             "type": "http",
-            "url": "https://mcp.synthflow.ai/mcp"
+            "url": "https://mcp.synthflow.ai/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -26285,7 +26599,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -26402,7 +26717,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -26699,7 +27015,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -26959,12 +27276,15 @@
         "mcpServers": {
           "kepler": {
             "type": "http",
-            "url": "https://mcp.kepler.ai/api/mcp/v1"
+            "url": "https://mcp.kepler.ai/api/mcp/v1",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -26995,7 +27315,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -27024,7 +27345,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -27165,12 +27487,15 @@
         "mcpServers": {
           "keel": {
             "type": "http",
-            "url": "https://mcp.usekeel.io/mcp"
+            "url": "https://mcp.usekeel.io/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -27375,7 +27700,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 4
+        "tools": 4,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -27615,7 +27941,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -27826,7 +28153,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -27856,7 +28184,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -28242,7 +28571,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -28296,12 +28626,15 @@
         "mcpServers": {
           "guardz": {
             "type": "http",
-            "url": "https://mcp.eu.guardz.com/mcp"
+            "url": "https://mcp.eu.guardz.com/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -28388,12 +28721,15 @@
         "mcpServers": {
           "jedox": {
             "type": "http",
-            "url": "https://mcp.jedox.cloud/mcp"
+            "url": "https://mcp.jedox.cloud/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -28454,7 +28790,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -28633,7 +28970,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -28743,12 +29081,15 @@
         "mcpServers": {
           "general-translation": {
             "type": "http",
-            "url": "https://api.gtx.dev/mcp/claude-connector"
+            "url": "https://api.gtx.dev/mcp/claude-connector",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -28780,7 +29121,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "register_rejected"
       }
     },
     {
@@ -28800,12 +29142,15 @@
         "mcpServers": {
           "trustfull": {
             "type": "http",
-            "url": "https://mcp.trustfull.com/connector"
+            "url": "https://mcp.trustfull.com/connector",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -28868,7 +29213,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -28896,7 +29242,7 @@
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -29161,7 +29507,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -29243,12 +29590,15 @@
         "mcpServers": {
           "creparser-lease-abstract": {
             "type": "http",
-            "url": "https://mcp.creparser.com/leases/mcp"
+            "url": "https://mcp.creparser.com/leases/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -29757,7 +30107,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -29811,12 +30162,15 @@
         "mcpServers": {
           "creparser-deal-review": {
             "type": "http",
-            "url": "https://mcp.creparser.com/deals/mcp"
+            "url": "https://mcp.creparser.com/deals/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -29847,7 +30201,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -29878,7 +30233,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -29908,7 +30264,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -29960,12 +30317,15 @@
         "mcpServers": {
           "prism-mcp": {
             "type": "http",
-            "url": "https://revalidata.com/api/prism-mcp"
+            "url": "https://revalidata.com/api/prism-mcp",
+            "oauth": {
+              "redirect": "https"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -30018,12 +30378,15 @@
         "mcpServers": {
           "lifesight": {
             "type": "http",
-            "url": "https://ask.lifesight.io/mcp"
+            "url": "https://ask.lifesight.io/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 0
       }
@@ -30141,7 +30504,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -30230,7 +30594,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "authorize_rejected"
       }
     },
     {
@@ -30494,7 +30859,8 @@
       "verify": {
         "status": "needs_approval",
         "date": "2026-12-10",
-        "tools": 0
+        "tools": 0,
+        "reason": "no_public_client"
       }
     },
     {
@@ -31028,12 +31394,15 @@
         "mcpServers": {
           "autodesk-help": {
             "type": "http",
-            "url": "https://api.aps.autodesk.com/knowledge/public/v1/mcp"
+            "url": "https://api.aps.autodesk.com/knowledge/public/v1/mcp",
+            "oauth": {
+              "client": "cimd"
+            }
           }
         }
       },
       "verify": {
-        "status": "needs_approval",
+        "status": "needs_account",
         "date": "2026-12-10",
         "tools": 2
       }

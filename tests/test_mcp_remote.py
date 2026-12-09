@@ -4,6 +4,8 @@
 import base64
 import hashlib
 import json
+import re
+from pathlib import Path
 import queue
 import threading
 import time
@@ -149,6 +151,7 @@ class _OAuthServer(BaseHTTPRequestHandler):
     codes = {}            # code → (challenge, redirect_uri)
     tokens = {"tok1", "tok2"}
     issued = []
+    cimd = False          # True：只支持 CIMD，不支持动态注册
 
     def log_message(self, *a):
         pass
@@ -170,14 +173,22 @@ class _OAuthServer(BaseHTTPRequestHandler):
             return self._json(200, {"resource": b + "/mcp", "authorization_servers": [b],
                                     "scopes_supported": ["read"]})
         if u.path == "/.well-known/oauth-authorization-server":
-            return self._json(200, {"issuer": b, "authorization_endpoint": b + "/authorize",
-                                    "token_endpoint": b + "/token", "registration_endpoint": b + "/register",
-                                    "code_challenge_methods_supported": ["S256"],
-                                    "token_endpoint_auth_methods_supported": ["none"]})
+            meta = {"issuer": b, "authorization_endpoint": b + "/authorize", "token_endpoint": b + "/token",
+                    "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": ["none"]}
+            if type(self).cimd:
+                meta["client_id_metadata_document_supported"] = True
+            else:
+                meta["registration_endpoint"] = b + "/register"
+            return self._json(200, meta)
         if u.path == "/authorize":
             q = dict(urllib.parse.parse_qsl(u.query))
             assert q["code_challenge_method"] == "S256" and q["resource"] == b + "/mcp"
-            assert q["client_id"] == "cid-1" and q["scope"] == "read"
+            if type(self).cimd:
+                assert q["client_id"] == mcp_oauth.CLIENT_METADATA_URL
+                assert q["redirect_uri"] in mcp_oauth.client_metadata()["redirect_uris"]
+            else:
+                assert q["client_id"] == "cid-1"
+            assert q["scope"] == "read"
             code = "code-%d" % len(_OAuthServer.codes)
             _OAuthServer.codes[code] = (q["code_challenge"], q["redirect_uri"])
             self.send_response(302)
@@ -199,7 +210,7 @@ class _OAuthServer(BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         if u.path == "/register":
             body = json.loads(raw)
-            assert body["redirect_uris"][0].startswith("http://127.0.0.1:")
+            assert body["redirect_uris"][0].startswith(("http://127.0.0.1:", mcp_oauth.RELAY_REDIRECT))
             return self._json(201, {"client_id": "cid-1", "token_endpoint_auth_method": "none"})
         if u.path == "/token":
             f = dict(urllib.parse.parse_qsl(raw.decode()))
@@ -259,6 +270,77 @@ def test_oauth_login_flow(mcp_env):
         mx.logout("remote")
         assert not mcp_oauth.signed_in(url) and mcp_oauth.record(url)["client_id"] == "cid-1"
         assert mx.server_states()[0]["status"] == "需要登录"
+    finally:
+        mx.shutdown()
+        srv.shutdown()
+
+
+def test_oauth_login_cimd(mcp_env):
+    """授权服务器只支持 CIMD：client_id 用官网描述文件地址，回调用登记的端口，不做动态注册。"""
+    class Srv(_OAuthServer):
+        cimd = True
+    srv, base = _serve(Srv)
+    Srv.base = base
+    try:
+        _cfg(mcp_env, {"remote": {"url": base + "/mcp"}})
+        mx.mcp_schemas(force=True)
+        state = mx.login("remote", open_url=_browser)
+        assert state["status"] == "已连接" and state["signed_in"]
+        rec = mcp_oauth.record(base + "/mcp")
+        assert rec["client_id"] == mcp_oauth.CLIENT_METADATA_URL
+        assert rec["redirect_uri"] in mcp_oauth.client_metadata()["redirect_uris"]
+    finally:
+        mx.shutdown()
+        srv.shutdown()
+
+
+def test_use_cimd_order():
+    """默认动态注册；不支持动态注册或配置指定 cimd 时才用 CIMD；固定 client_id 优先于两者。"""
+    both = {"cimd": True, "registration_endpoint": "https://a/register"}
+    assert not mcp_oauth.use_cimd(both)
+    assert mcp_oauth.use_cimd(both, {"client": "cimd"})
+    assert mcp_oauth.use_cimd({"cimd": True, "registration_endpoint": ""})
+    assert not mcp_oauth.use_cimd({"cimd": False, "registration_endpoint": ""}, {"client": "cimd"})
+    assert not mcp_oauth.use_cimd({"cimd": True, "registration_endpoint": ""}, {"client_id": "x"})
+
+
+def test_cimd_document_matches_client():
+    """官网上的 CIMD 描述文件必须和客户端用的一致（改了端口或名字要重新部署官网）。"""
+    doc = json.loads((Path(__file__).resolve().parents[1] / "website" / "oauth" / "client.json").read_text("utf-8"))
+    assert doc == mcp_oauth.client_metadata()
+    assert doc["client_id"] == mcp_oauth.CLIENT_METADATA_URL
+    page = (Path(__file__).resolve().parents[1] / "website" / "oauth" / "callback" / "index.html").read_text("utf-8")
+    ports = re.search(r"var PORTS = \[([^\]]*)\]", page).group(1)
+    assert [int(x.strip(' "')) for x in ports.split(",")] == list(mcp_oauth.CIMD_PORTS)
+    assert mcp_oauth.RELAY_REDIRECT.endswith("/oauth/callback/")
+
+
+def test_oauth_login_https_relay(mcp_env):
+    """oauth.redirect = "https"：注册和授权用官网中转页地址，state 开头是本机回调端口，换 token 也用中转地址。"""
+    seen = {}
+
+    class Srv(_OAuthServer):
+        pass
+
+    def relay(url):
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+        seen.update(q)
+        assert q["redirect_uri"] == mcp_oauth.RELAY_REDIRECT
+        port = int(q["state"].split(".")[0])
+        assert port in mcp_oauth.CIMD_PORTS
+        code = "code-relay"
+        _OAuthServer.codes[code] = (q["code_challenge"], q["redirect_uri"])
+        cb = "http://127.0.0.1:%d/callback?%s" % (port, urllib.parse.urlencode({"code": code, "state": q["state"]}))
+        threading.Thread(target=lambda: urllib.request.urlopen(cb, timeout=10).read(), daemon=True).start()
+
+    srv, base = _serve(Srv)
+    Srv.base = base
+    try:
+        _cfg(mcp_env, {"remote": {"url": base + "/mcp", "oauth": {"redirect": "https"}}})
+        mx.mcp_schemas(force=True)
+        state = mx.login("remote", open_url=relay)
+        assert state["status"] == "已连接" and state["signed_in"]
+        assert mcp_oauth.record(base + "/mcp")["redirect_uri"] == mcp_oauth.RELAY_REDIRECT
     finally:
         mx.shutdown()
         srv.shutdown()

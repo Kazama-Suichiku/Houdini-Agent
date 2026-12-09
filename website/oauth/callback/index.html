@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Houdini Agent</title>
+</head>
+<body style="font-family:system-ui,sans-serif;padding:40px;line-height:1.6">
+<p id="msg">正在回到 Houdini Agent…<br>Returning to Houdini Agent…</p>
+<script>
+// 服务方登录完成后跳到这里：按 state 开头的端口号，把整个查询串原样转给本机的 Houdini Agent。
+// 端口只能是客户端登记的几个（见 houdini_agent/core/mcp_oauth.py 的 CIMD_PORTS）。
+(function () {
+  var PORTS = ["47619", "47620", "47621"];
+  var q = location.search;
+  var port = (new URLSearchParams(q).get("state") || "").split(".")[0];
+  if (PORTS.indexOf(port) < 0) {
+    document.getElementById("msg").innerHTML = "登录回调无效，请回到 Houdini Agent 重新登录。<br>Invalid sign-in callback. Go back to Houdini Agent and sign in again.";
+    return;
+  }
+  location.replace("http://127.0.0.1:" + port + "/callback" + q);
+})();
+</script>
+</body>
+</html>

@@ -10,9 +10,12 @@
 - 要 key 的：没有 key 时用占位值启动；能列出工具 → "needs_key"（工具数照记），调用要用户自己的 key。
   环境变量里有真 key（与 inputs 同名）时用真 key，连上就是 "connected"。
 - 远程 OAuth 的：连接拿到 401 后跑一遍 OAuth 发现（受保护资源元数据 → 授权服务器元数据），再用客户端登录时
-  同一套代码真的动态注册一次（回调地址 http://127.0.0.1:<端口>/callback），并请求授权页确认没有当场拒绝。
-  都走通 → "needs_account"（登录即用，要用户在浏览器登录才能测完）；没有动态注册或注册 / 授权页被拒 →
-  "needs_approval"（服务方只接受预先审核过的客户端，界面默认不展示）。
+  先真的动态注册一次，再请求授权页确认没有当场拒绝；不支持动态注册或被拒、且授权服务器声明支持 CIMD 时，再用
+  官网上的描述文件地址当 client_id（回调用登记的固定端口）测一次。走通 → "needs_account"（登录即用，要用户在
+  浏览器登录才能测完），只有 CIMD 走通的 via = "cimd"，--write 时给这个服务器写上 oauth.client = "cimd"；
+  再不行且服务器只收 https 回调时，用官网中转页地址动态注册一次，走通的 via = "relay"，写上 oauth.redirect = "https"；
+  都不行 → "needs_approval"（服务方只接受预先审核过的客户端，界面默认不展示），reason 记原因：
+  no_public_client（两种都不支持）、register_rejected、authorize_rejected（回调地址或 client_id 不在白名单）。
 - 服务器在用户软件里的（地址是本机，比如 UE 编辑器的 http://127.0.0.1:8000/mcp）：连不上 → "needs_app"。
 - 非机密的必填项（比如允许访问的目录）用临时目录填。
 失败的不改 verify，只在输出里报错。首次运行 npx / uvx 要下载包，超时给得长。
@@ -81,6 +84,8 @@ def _local_url(cfg: dict) -> bool:
 
 
 REDIRECT = "http://127.0.0.1:53682/callback"
+CIMD_REDIRECT = mcp_oauth.client_metadata()["redirect_uris"][0]
+HINTS = {"cimd": {"client": "cimd"}, "relay": {"redirect": "https"}}
 
 
 def _protected_resource(url: str):
@@ -97,14 +102,29 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _try_client(meta: dict) -> dict:
-    """像客户端登录那样动态注册一次，再打开授权页（不跟随跳转）：注册失败或授权页 4xx 说明要服务方审批。"""
-    try:
-        client = mcp_oauth._register(meta, REDIRECT)
-    except Exception as e:
-        return {"client_ok": False, "client_error": str(e)[:300]}
-    q = {"response_type": "code", "client_id": client["client_id"], "redirect_uri": REDIRECT,
+    """先动态注册，不行再 CIMD，再不行用 https 中转回调动态注册（见模块说明）。"""
+    res = _try_one(meta, "dcr") if meta.get("registration_endpoint") else None
+    if (res is None or not res["client_ok"]) and meta.get("cimd"):
+        res = _try_one(meta, "cimd")
+    if res is not None and not res["client_ok"] and meta.get("registration_endpoint"):
+        relay = _try_one(meta, "relay")
+        res = relay if relay["client_ok"] else res
+    return res or {"client_ok": False, "reason": "no_public_client", "client_error": "既不支持 CIMD 也不支持动态注册"}
+
+
+def _try_one(meta: dict, via: str) -> dict:
+    """用一种客户端身份打开授权页（不跟随跳转）：注册失败或授权页 4xx 说明要服务方审批。"""
+    if via == "cimd":
+        client, redirect = {"client_id": mcp_oauth.CLIENT_METADATA_URL}, CIMD_REDIRECT
+    else:
+        redirect = mcp_oauth.RELAY_REDIRECT if via == "relay" else REDIRECT
+        try:
+            client = mcp_oauth._register(meta, redirect)
+        except Exception as e:
+            return {"client_ok": False, "via": via, "reason": "register_rejected", "client_error": str(e)[:300]}
+    q = {"response_type": "code", "client_id": client["client_id"], "redirect_uri": redirect,
          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method": "S256",
-         "state": secrets.token_urlsafe(24), "resource": meta["resource"]}
+         "state": "%d.%s" % (mcp_oauth.CIMD_PORTS[0], secrets.token_urlsafe(24)), "resource": meta["resource"]}
     if meta.get("scopes"):
         q["scope"] = meta["scopes"]
     ep = meta["authorization_endpoint"]
@@ -116,13 +136,14 @@ def _try_client(meta: dict) -> dict:
     except urllib.error.HTTPError as e:
         code = e.code
         loc = e.headers.get("Location") or ""
-        if 300 <= code < 400 and "error=" in loc and loc.startswith(REDIRECT):
-            return {"client_ok": False, "client_error": "授权页拒绝: " + loc[len(REDIRECT):][:200]}
+        if 300 <= code < 400 and "error=" in loc and loc.startswith(redirect):
+            return {"client_ok": False, "via": via, "reason": "authorize_rejected",
+                    "client_error": "授权页拒绝: " + loc[len(redirect):][:200]}
     except Exception as e:
-        return {"client_ok": True, "authorize": "unreachable: %s" % str(e)[:80]}
+        return {"client_ok": True, "via": via, "authorize": "unreachable: %s" % str(e)[:80]}
     if 400 <= code < 500 and code not in (401, 403, 406, 429):
-        return {"client_ok": False, "client_error": "授权页 HTTP %d" % code}
-    return {"client_ok": True, "authorize": code}
+        return {"client_ok": False, "via": via, "reason": "authorize_rejected", "client_error": "授权页 HTTP %d" % code}
+    return {"client_ok": True, "via": via, "authorize": code}
 
 
 def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
@@ -138,7 +159,7 @@ def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
                 d.mkdir(parents=True, exist_ok=True)
                 v = str(d)
         vals[i["key"]] = v
-    out = {"id": entry["id"], "servers": [], "status": "", "tools": 0, "error": ""}
+    out = {"id": entry["id"], "servers": [], "status": "", "tools": 0, "error": "", "reason": "", "via": ""}
     for name, cfg in servers.items():
         cfg = plugins._fill(cfg, vals) if inputs else cfg
         s = mx.Server(name, cfg)
@@ -181,6 +202,8 @@ def verify_entry(entry: dict, timeout: float, scratch: Path) -> dict:
         out["status"] = "needs_account" if all(a.get("client_ok") for a in auth) else "needs_approval"
         out["tools"] = sum(r["tools"] for r in rows)
         out["error"] = "; ".join(a.get("client_error") or "" for a in auth if not a.get("client_ok"))
+        out["reason"] = next((a["reason"] for a in auth if not a.get("client_ok")), "")
+        out["via"] = next((a["via"] for a in auth if a.get("client_ok") and a.get("via") in HINTS), "")
     elif rows and all(r["status"] in ("已连接", "需要登录") for r in rows) and any(r.get("oauth_error") for r in rows):
         out["error"] = "; ".join("%s: OAuth 发现失败 %s" % (r["name"], r.get("oauth_error")) for r in rows if r.get("oauth_error"))
     elif rows and all(r["status"] == "已连接" or _local_url(servers[r["name"]]) for r in rows):
@@ -228,6 +251,22 @@ def main() -> int:
             if r and r["status"]:
                 v = dict(e.get("verify") or {})
                 v.update(status=r["status"], date=today, tools=r["tools"])
+                v.pop("reason", None)
+                if r["reason"]:
+                    v["reason"] = r["reason"]
+                for name, srv in (e.get("manifest") or {}).get("mcpServers", {}).items():
+                    if srv.get("oauth") is False:
+                        continue
+                    o = srv.get("oauth") if isinstance(srv.get("oauth"), dict) else {}
+                    o.pop("client", None)
+                    o.pop("redirect", None)
+                    a = next((s.get("oauth") or {} for s in r["servers"] if s["name"] == name), {})
+                    if a.get("client_ok") and a.get("via") in HINTS:
+                        o.update(HINTS[a["via"]])
+                    if o:
+                        srv["oauth"] = o
+                    else:
+                        srv.pop("oauth", None)
                 e["verify"] = v
         CATALOG.write_text(json.dumps(cat, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print("已写回", CATALOG)

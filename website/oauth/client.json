@@ -1,0 +1,20 @@
+{
+  "client_id": "https://houdini-agent.com/oauth/client.json",
+  "client_name": "Houdini Agent",
+  "client_uri": "https://houdini-agent.com",
+  "logo_uri": "https://houdini-agent.com/assets/logo-512.png",
+  "redirect_uris": [
+    "http://127.0.0.1:47619/callback",
+    "http://127.0.0.1:47620/callback",
+    "http://127.0.0.1:47621/callback",
+    "https://houdini-agent.com/oauth/callback/"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "token_endpoint_auth_method": "none"
+}

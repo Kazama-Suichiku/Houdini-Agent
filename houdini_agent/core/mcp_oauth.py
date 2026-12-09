@@ -5,7 +5,13 @@
 1. 服务器回 401 → 从 WWW-Authenticate 的 resource_metadata（或 /.well-known/oauth-protected-resource）
    找到授权服务器，再读它的元数据（oauth-authorization-server / openid-configuration）。
    都没有时按 2025-03-26 版的约定，把 MCP 地址的源站当授权服务器，端点用 /authorize /token /register。
-2. 没有预置 client_id 时做动态客户端注册（RFC 7591），回调地址是本机回环 http://127.0.0.1:<端口>/callback。
+2. 选客户端身份：配置里写了 client_id 就用它；否则做动态客户端注册（RFC 7591），回调地址是本机回环
+   http://127.0.0.1:<端口>/callback。授权服务器不支持动态注册但声明支持 Client ID Metadata Document（CIMD），
+   或配置里写了 oauth.client = "cimd"（插件目录给实测只有 CIMD 能用的服务器写上）时，client_id 就是官网上的
+   公开描述文件地址 CLIENT_METADATA_URL，回调用描述文件里登记的几个固定端口。
+   只接受 https 回调地址的服务器（配置 oauth.redirect = "https"）：回调地址是官网上的静态中转页
+   RELAY_REDIRECT（website/oauth/callback/index.html），它按 state 开头的端口号把 code 原样转到本机回环端口；
+   code 要配合只留在本机的 PKCE verifier 才能换 token。
 3. 浏览器打开授权页（PKCE S256 + state + resource），本机小服务器收回调里的 code，换 token。
 4. token 用 secret_store（Windows DPAPI）加密保存；快过期时用 refresh_token 自动续。
 5. 登录了社区账号时授权跟着账号走（community/vault_sync.py）：拿到 token 后整条记录交给账号，
@@ -36,6 +42,24 @@ NS = "mcp_oauth"
 LOGIN_TIMEOUT = 300.0
 HTTP_TIMEOUT = 15.0
 CLIENT_NAME = "Houdini Agent"
+# CIMD：client_id 是这个公开文件的地址，文件内容见 website/oauth/client.json（由 client_metadata() 生成，测试保证一致）
+CLIENT_METADATA_URL = "https://houdini-agent.com/oauth/client.json"
+CIMD_PORTS = (47619, 47620, 47621)
+RELAY_REDIRECT = "https://houdini-agent.com/oauth/callback/"
+
+
+def client_metadata() -> dict:
+    """官网上 CIMD 描述文件的内容。"""
+    return {
+        "client_id": CLIENT_METADATA_URL,
+        "client_name": CLIENT_NAME,
+        "client_uri": "https://houdini-agent.com",
+        "logo_uri": "https://houdini-agent.com/assets/logo-512.png",
+        "redirect_uris": ["http://127.0.0.1:%d/callback" % p for p in CIMD_PORTS] + [RELAY_REDIRECT],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+    }
 
 _lock = threading.RLock()
 _active: Dict[str, "_Callback"] = {}     # 正在进行的登录（同一地址再点一次就取消旧的）
@@ -157,6 +181,7 @@ def discover(url: str, www_authenticate: str = "") -> dict:
         "token_endpoint": meta["token_endpoint"],
         "registration_endpoint": meta.get("registration_endpoint") or "",
         "token_auth_methods": meta.get("token_endpoint_auth_methods_supported") or [],
+        "cimd": meta.get("client_id_metadata_document_supported") is True,
         "scopes": scopes,
         "resource": str((prm or {}).get("resource") or canonical(url)),
     }
@@ -220,6 +245,16 @@ def _bind(port: int) -> _Callback:
         return _Callback(port)
     except OSError:
         return _Callback(0)
+
+
+def _bind_cimd() -> _Callback:
+    """CIMD 的回调只能用描述文件里登记的端口。"""
+    for p in CIMD_PORTS:
+        try:
+            return _Callback(p)
+        except OSError:
+            continue
+    raise OAuthError("登录回调端口 %s 都被占用了，关掉占用它们的程序后再试" % "、".join(map(str, CIMD_PORTS)))
 
 
 # ─────────────────────────── 存储 ───────────────────────────
@@ -376,6 +411,14 @@ def _pkce() -> tuple:
     return verifier, challenge
 
 
+def use_cimd(meta: dict, oauth_cfg: Optional[dict] = None) -> bool:
+    """这次登录用 CIMD 还是动态注册（见模块说明第 2 步）。"""
+    oauth_cfg = oauth_cfg or {}
+    if oauth_cfg.get("client_id") or not meta.get("cimd"):
+        return False
+    return oauth_cfg.get("client") == "cimd" or not meta.get("registration_endpoint")
+
+
 def login(url: str, www_authenticate: str = "", oauth_cfg: Optional[dict] = None,
           open_url: Callable[[str], object] = webbrowser.open, timeout: float = LOGIN_TIMEOUT) -> None:
     """完整的浏览器登录。阻塞直到回调、超时或被 cancel(url) 取消；失败抛 OAuthError。"""
@@ -388,29 +431,36 @@ def login(url: str, www_authenticate: str = "", oauth_cfg: Optional[dict] = None
     meta = discover(url, www_authenticate)
     rec = record(url)
     fixed_id = str(oauth_cfg.get("client_id") or "")
-    # 优先复用上次注册的回调端口（动态注册的 client 绑定了完整回调地址）
+    cimd = use_cimd(meta, oauth_cfg)
+    relay = oauth_cfg.get("redirect") == "https"
+    # 动态注册的 client 绑定了完整回调地址：优先复用上次注册的回调端口
     prev_port = 0
-    if not fixed_id and rec.get("client_id") and rec.get("issuer") == meta["issuer"]:
+    if not fixed_id and not cimd and not relay and rec.get("client_id") and rec.get("issuer") == meta["issuer"]:
         m = re.search(r":(\d+)/callback$", rec.get("redirect_uri") or "")
         prev_port = int(m.group(1)) if m else 0
-    cb = _bind(int(oauth_cfg.get("callback_port") or prev_port))
+    cb = _bind_cimd() if (cimd or relay) else _bind(int(oauth_cfg.get("callback_port") or prev_port))
+    redirect = RELAY_REDIRECT if relay else cb.redirect_uri
     with _lock:
         _active[key] = cb
     try:
         if fixed_id:
             client = {"client_id": fixed_id, "client_secret": str(oauth_cfg.get("client_secret") or ""),
-                      "auth_method": "client_secret_post", "redirect_uri": cb.redirect_uri}
-        elif rec.get("client_id") and rec.get("redirect_uri") == cb.redirect_uri and rec.get("issuer") == meta["issuer"]:
+                      "auth_method": "client_secret_post", "redirect_uri": redirect}
+        elif cimd:
+            client = {"client_id": CLIENT_METADATA_URL, "client_secret": "", "auth_method": "none",
+                      "redirect_uri": redirect}
+        elif (rec.get("client_id") and rec.get("client_id") != CLIENT_METADATA_URL
+              and rec.get("redirect_uri") == redirect and rec.get("issuer") == meta["issuer"]):
             client = {k: rec.get(k, "") for k in ("client_id", "client_secret", "auth_method", "redirect_uri")}
         else:
-            client = _register(meta, cb.redirect_uri)
+            client = _register(meta, redirect)
         rec = {**client, "issuer": meta["issuer"], "token_endpoint": meta["token_endpoint"],
                "resource": meta["resource"]}
         _save(url, rec)
         verifier, challenge = _pkce()
-        state = secrets.token_urlsafe(24)
+        state = "%d.%s" % (cb.port, secrets.token_urlsafe(24))     # 中转页按开头的端口转回本机
         scope = " ".join(oauth_cfg.get("scopes") or []) or meta.get("scopes") or ""
-        q = {"response_type": "code", "client_id": client["client_id"], "redirect_uri": cb.redirect_uri,
+        q = {"response_type": "code", "client_id": client["client_id"], "redirect_uri": redirect,
              "code_challenge": challenge, "code_challenge_method": "S256", "state": state,
              "resource": meta["resource"]}
         if scope:
@@ -427,7 +477,7 @@ def login(url: str, www_authenticate: str = "", oauth_cfg: Optional[dict] = None
         if res.get("state") != state:
             raise OAuthError("回调的 state 不匹配，已拒绝")
         data = {"grant_type": "authorization_code", "code": res.get("code"),
-                "redirect_uri": cb.redirect_uri, "client_id": client["client_id"],
+                "redirect_uri": redirect, "client_id": client["client_id"],
                 "code_verifier": verifier, "resource": meta["resource"]}
         tok = _post_form(meta["token_endpoint"], data, _client_auth(rec, data))
         _store_tokens(url, rec, tok)

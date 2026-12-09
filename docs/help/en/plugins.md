@@ -31,7 +31,7 @@ Connector cards carry a connection-test label:
 |-------|---------|
 | **Verified** | Actually started or connected, and its tools were listed. Hover to see the test date and tool count |
 | **Needs key to verify** | Starts, but needs your own API key to finish testing |
-| **Sign in to use** | Tested: the server is up, and automatic client registration and the sign-in page both work. Sign in with your own account on the details page after installing |
+| **Sign in to use** | Tested: the server is up, and it accepts Houdini Agent's client identity (the public client document on houdini-agent.com, or automatic registration) and its sign-in page works. Sign in with your own account on the details page after installing |
 | **Needs provider approval** | The server is up, but the provider only accepts pre-approved apps, so sign-in won't work for now |
 | **Needs the app open** | The server runs inside your app (Unreal Editor, Figma desktop); it connects once the app is open with its MCP server started |
 | **Unverified** | Listed only, not tested. Only install sources you trust |
