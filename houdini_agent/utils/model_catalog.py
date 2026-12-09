@@ -28,6 +28,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -640,3 +641,128 @@ def is_stale(provider: str, cache_path: Optional[str] = None) -> bool:
     """无缓存或缓存超过 TTL（6 小时）即视为过期。"""
     age = catalog_age(provider, cache_path=cache_path)
     return age is None or age > MODEL_CATALOG_TTL_SECONDS
+
+
+# ------------------------------------------------------------------ 自定义供应商探测
+
+def _probe_model_urls(base_url: str) -> List[str]:
+    """从填写的 Base URL（可能带 /chat/completions、/messages）推出要试的 /models 地址。"""
+    root = (base_url or "").strip().rstrip("/")
+    for tail in ("/chat/completions", "/messages", "/completions", "/models"):
+        if root.endswith(tail):
+            root = root[: -len(tail)].rstrip("/")
+            break
+    if not root:
+        return []
+    urls = [root + "/models"]
+    if not root.endswith("/v1"):
+        urls.append(root + "/v1/models")
+    return urls
+
+
+def _int_field(item: Dict[str, Any], *names: str) -> Optional[int]:
+    for n in names:
+        v = item.get(n)
+        if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+            return v
+    return None
+
+
+def _probe_entry(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    mid = item.get("id") or item.get("name")
+    if not isinstance(mid, str) or not mid.strip():
+        return None
+    mid = mid.strip()
+    if mid.startswith("models/"):          # Gemini 兼容接口的 id
+        mid = mid[len("models/"):]
+    endpoints = item.get("supported_endpoint_types")
+    if not is_chat_model(mid, endpoints if isinstance(endpoints, list) else None):
+        return None
+    top = item.get("top_provider") if isinstance(item.get("top_provider"), dict) else {}
+    context = (_int_field(item, "context_length", "context_window", "max_context_length",
+                          "max_input_tokens", "max_model_len", "inputTokenLimit")
+               or _int_field(top, "context_length"))
+    vision: Optional[bool] = None
+    arch = item.get("architecture")
+    mods = arch.get("input_modalities") if isinstance(arch, dict) else item.get("input_modalities")
+    if isinstance(mods, list):
+        vision = "image" in [str(m).lower() for m in mods]
+    caps = item.get("capabilities")
+    if vision is None and isinstance(caps, dict):
+        img = caps.get("image_input") or caps.get("vision")
+        if isinstance(img, dict):
+            img = img.get("supported")
+        if isinstance(img, bool):
+            vision = img
+    if vision is None:
+        vision = supports_vision(mid, "")
+    if context is None:
+        try:
+            context = context_limit(mid, None)
+        except Exception:
+            context = None
+    return {"name": mid, "context": int(context or 128000), "vision": bool(vision)}
+
+
+def probe_custom_models(base_url: str, api_key: str = "", anthropic: bool = False,
+                        timeout: float = 12.0) -> Dict[str, Any]:
+    """测试自定义供应商：请求它的 /models，返回 ``{"ok", "models": [{name, context, vision}], "error"}``。
+    只留对话模型（去掉嵌入 / 语音 / 图片生成），按名字排序。不抛异常。"""
+    urls = _probe_model_urls(base_url)
+    if not urls:
+        return {"ok": False, "models": [], "error": "请先填写 Base URL"}
+    headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
+    key = (api_key or "").strip()
+    if key:
+        headers["Authorization"] = "Bearer " + key
+        if anthropic:
+            headers["x-api-key"] = key
+    if anthropic:
+        headers["anthropic-version"] = "2023-06-01"
+    transport = _TRANSPORT if _TRANSPORT is not None else _http_get
+    last_err = ""
+    for url in urls:
+        full = url + ("?limit=1000" if anthropic else "")
+        try:
+            resp = transport(full, headers, timeout)
+            status = _response_status(resp)
+            raw = resp.read()
+        except urllib.error.HTTPError as e:
+            status = e.code
+            try:
+                raw = e.read()
+            except Exception:
+                raw = b""
+        except Exception as e:
+            reason = getattr(e, "reason", None) or e
+            last_err = "连不上 %s（%s）" % (url, reason)
+            continue
+        if isinstance(raw, str):
+            raw = raw.encode("utf-8")
+        if status in (401, 403):
+            return {"ok": False, "models": [], "error": "接口拒绝了请求（HTTP %d），请检查 API Key" % status}
+        if status != 200:
+            last_err = "%s 返回 HTTP %d" % (url, status)
+            continue
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            last_err = "%s 返回的不是 JSON，Base URL 可能不对" % url
+            continue
+        data = payload.get("data") if isinstance(payload, dict) else payload
+        if isinstance(payload, dict) and not isinstance(data, list):
+            data = payload.get("models")
+        if not isinstance(data, list):
+            last_err = "%s 的返回里没有模型列表" % url
+            continue
+        seen, out = set(), []
+        for item in data:
+            e = _probe_entry(item if isinstance(item, dict) else {"id": item})
+            if e and e["name"] not in seen:
+                seen.add(e["name"])
+                out.append(e)
+        out.sort(key=lambda m: m["name"].lower())
+        if not out:
+            return {"ok": False, "models": [], "error": "连接成功，但接口没有返回对话模型，请手动填写模型名"}
+        return {"ok": True, "models": out, "error": ""}
+    return {"ok": False, "models": [], "error": last_err or "连接失败"}

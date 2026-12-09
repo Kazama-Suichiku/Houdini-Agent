@@ -1,6 +1,6 @@
 // 模型选择器（Claude 式）：按供应商分组的模型列表 + 推理强度 + 刷新模型目录 + 管理供应商。
 // 当前供应商用 modelItems()（含订阅账号项），其它供应商用 builtinProviderItems / customProviderItems
-// 的目录，点选即 selectProviderModel(provider, model)。
+// 的目录，点选即 selectProviderModel(provider, model)。没配 Key / 没登录的供应商不列出（当前的除外）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useCtl } from "../../store";
@@ -8,7 +8,7 @@ import { t, useLang } from "../../hooks";
 import { Popover, Spinner, cx } from "../ui";
 import { act, openDialog, query } from "../sidebar/rpc";
 
-interface PItem { label?: string; val?: string; checked?: boolean; sep?: boolean }
+interface PItem { label?: string; val?: string; checked?: boolean; sep?: boolean; ready?: boolean }
 interface Section { key: string; label: string; active: boolean; loggedOut: boolean; models: PItem[] }
 
 export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" | "bottom-end" | "bottom-start" | "top-start" }) {
@@ -22,6 +22,7 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [sections, setSections] = useState<Section[]>([]);
+  const [hidden, setHidden] = useState(0);
   const [efforts, setEfforts] = useState<PItem[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [q, setQ] = useState("");
@@ -42,9 +43,15 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
       (builtin || []).forEach((b: any) => catalog.set(b.key, (b.models || []).map((m: any) => (typeof m === "string" ? m : m?.name)).filter(Boolean)));
       (custom || []).forEach((c: any) => catalog.set("custom:" + c.id, (c.models || []).map((m: any) => m?.name).filter(Boolean)));
       const secs: Section[] = [];
+      let skipped = 0;
       (provs || []).forEach((p) => {
         if (p.sep || !p.val) return;
         const isCur = p.val === provider || !!p.checked;
+        // 没填 API Key / 没登录的供应商不列出来（在「管理供应商」里配置），当前的除外
+        if (!isCur && p.ready === false) {
+          skipped++;
+          return;
+        }
         const label = String(p.label || p.val);
         const models: PItem[] = isCur
           ? (cur || [])
@@ -54,6 +61,7 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
       });
       secs.sort((a, b) => Number(b.active) - Number(a.active));
       setSections(secs);
+      setHidden(skipped);
       setEfforts(Array.isArray(eff) ? eff : []);
       setExpanded((e) => ({ ...e, [provider]: true }));
     });
@@ -122,6 +130,10 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
             );
           })}
         </div>
+        {hidden > 0 && !ql && (
+          <div className="mp-hidden">{t(lang, `另有 ${hidden} 个供应商还没配置 API Key 或登录，在「管理供应商」里设置后会出现在这里。`,
+            `${hidden} more providers need an API key or sign-in. Set them up in Manage providers and they appear here.`)}</div>
+        )}
         {efforts.length > 0 && (
           <div className="mp-effort" title={t(lang, "强度越高，思考越充分，但更慢、更耗额度。", "Higher effort thinks more thoroughly but takes longer and uses more of your limits.")}>
             <span className="mp-effort-label">{t(lang, "思考强度", "Effort")}</span>

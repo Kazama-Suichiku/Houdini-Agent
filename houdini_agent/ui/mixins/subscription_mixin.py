@@ -224,7 +224,9 @@ class ControllerSubscriptionMixin:
         if code == "timeout":
             return self.tr("登录超时（15 分钟内未完成授权）")
         if code == "port":
-            return self.tr("本机端口被占用，请关闭占用它的程序后重试：") + str(d.get("port") or "")
+            holder = str(d.get("holder") or "")
+            return (self.tr("本机端口被占用，请关闭占用它的程序后重试：") + str(d.get("port") or "")
+                    + (((" (%s)" if en else "（%s）") % holder) if holder else ""))
         if code == "failed":
             return self.tr("登录没有完成") + ((" (%s)" if en else "（%s）") % d.get("detail") if d.get("detail") else "")
         return self.tr("出错了：") + str(d.get("message") or "")

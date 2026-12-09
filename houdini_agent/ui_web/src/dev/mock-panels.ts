@@ -196,10 +196,10 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
   effortItems: () => ["low", "medium", "high"].map((v) => ({ label: { low: "低", medium: "中（默认）", high: "高" }[v], val: v, checked: useApp.getState().ctl.reasoningEffort === v })),
   providerItems: () => [
     { label: "OpenRouter", val: "openrouter", checked: useApp.getState().ctl.provider === "openrouter" },
-    { label: "DeepSeek", val: "deepseek", checked: false },
+    { label: "DeepSeek", val: "deepseek", checked: false, ready: false },
     { label: "ChatGPT 订阅", val: "codex", checked: false },
     { label: "Claude 订阅", val: "claude_sub", checked: useApp.getState().ctl.provider === "claude_sub" },
-    { label: "Google 反重力 · 未登录", val: "antigravity", checked: false },
+    { label: "Google 反重力 · 未登录", val: "antigravity", checked: false, ready: false },
     { sep: true },
     ...customs.map((c) => ({ label: c.name, val: "custom:" + c.id, checked: false })),
   ],
@@ -207,7 +207,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
     const p = useApp.getState().ctl.provider;
     return [
       { key: "openrouter", name: "OpenRouter", models: ["anthropic/claude-opus-5.5", "openai/gpt-6.1-sol"] },
-      { key: "deepseek", name: "DeepSeek", models: ["deepseek-chat", "deepseek-reasoner"] },
+      { key: "deepseek", name: "DeepSeek", models: ["deepseek-chat", "deepseek-reasoner"], ready: false },
       { key: "codex", name: "ChatGPT 订阅", models: ["gpt-5.2", "gpt-5.2-codex"] },
       { key: "claude_sub", name: "Claude 订阅", models: ["claude-opus-5-5"] },
       { key: "antigravity", name: "Google 反重力", models: ["gemini-3-pro"] },
@@ -224,6 +224,16 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
     customs = customs.some((c) => c.id === id) ? customs.map((c) => (c.id === id ? e : c)) : [...customs, e];
     signal("customProvidersChanged");
     return { ok: true, id };
+  },
+  probeCustomProvider: (js) => {
+    const d = JSON.parse(js);
+    const token = Math.random().toString(16).slice(2, 10);
+    const ok = /^https?:\/\//.test(d.base_url || "");
+    const models = ["kimi-k3", "kimi-k3-thinking", "moonshot-v2-128k", "moonshot-v2-vision", "qwen4-max", "qwen4-plus", "qwen4-vl-max",
+      "glm-5.2", "glm-5.2-air", "deepseek-v4-pro", "deepseek-v4-flash", "minimax-m3", "doubao-2-pro", "doubao-2-lite"]
+      .map((name) => ({ name, context: 200000, vision: /vision|vl/.test(name) }));
+    window.setTimeout(() => signal("customProviderProbed", JSON.stringify(ok ? { token, ok: true, models } : { token, ok: false, models: [], error: "连不上 " + d.base_url })), 700);
+    return token;
   },
   deleteCustomProvider: (id) => {
     customs = customs.filter((c) => c.id !== id);

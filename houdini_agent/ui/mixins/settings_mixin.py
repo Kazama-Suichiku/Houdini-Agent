@@ -4,6 +4,7 @@
 import copy
 import json
 import os
+import threading
 import uuid
 from PySide6.QtCore import QSettings, QTimer, Slot
 from houdini_agent.utils import model_catalog as catalog
@@ -248,14 +249,30 @@ class ControllerSettingsMixin:
             label = self.tr(PROVIDER_LABELS.get(k, k))
             if self._sub_kind(k) and not self._sub_logged_in(k):
                 label += " · " + self.tr("未登录")
-            items.append({"label": label, "val": k, "checked": k == self._provider})
+            items.append({"label": label, "val": k, "checked": k == self._provider,
+                          "ready": self._provider_ready(k)})
         if self._custom_providers:
             items.append({"sep": True})
             for p in self._custom_providers:
                 key = "custom:" + p.get("id", "")
                 items.append({"label": p.get("name", "Custom"), "val": key,
-                              "checked": key == self._provider})
+                              "checked": key == self._provider, "ready": True})
         return items
+
+    def _provider_ready(self, key):
+        """供应商能不能直接用：订阅看是否登录，内置看有没有 API Key，自定义的都算。
+        对话框的模型选择器只列能用的（和当前的），其余在「管理供应商」里配置。"""
+        if self._is_custom_key(key):
+            return self._custom_provider(key) is not None
+        if self._sub_kind(key):
+            return self._sub_logged_in(key)
+        try:
+            client = self._session.client if self._session else None
+            if client is not None and client.has_api_key(key):
+                return True
+        except Exception:
+            pass
+        return bool(catalog.resolve_api_key(key))
 
     @Slot(result="QVariantList")
     def modelItems(self):
@@ -351,7 +368,8 @@ class ControllerSettingsMixin:
             if k == "custom":
                 continue
             out.append({"key": k, "name": self.tr(PROVIDER_LABELS.get(k, k)),
-                        "active": self._provider == k, "models": list(MODEL_MAP.get(k, []))})
+                        "active": self._provider == k, "models": list(MODEL_MAP.get(k, [])),
+                        "ready": self._provider_ready(k)})
         return out
 
     @Slot(str, result="QVariantMap")
@@ -399,6 +417,26 @@ class ControllerSettingsMixin:
             self.tokensChanged.emit()
         self.customProvidersChanged.emit()
         return {"ok": True, "id": pid}
+
+    @Slot(str, result=str)
+    def probeCustomProvider(self, payload_json):
+        """「测试连接」：后台请求供应商的 /models，结果用 customProviderProbed 发回（带 token 对应这次请求）。"""
+        try:
+            d = json.loads(payload_json) if payload_json else {}
+        except ValueError:
+            d = {}
+        token = uuid.uuid4().hex[:8]
+
+        def work():
+            r = catalog.probe_custom_models(str(d.get("base_url") or ""), str(d.get("api_key") or ""),
+                                            bool(d.get("anthropic")))
+            r["token"] = token
+            self._sigProbe.emit(json.dumps(r, ensure_ascii=False))
+        threading.Thread(target=work, daemon=True).start()
+        return token
+
+    def _on_provider_probed(self, payload):
+        self.customProviderProbed.emit(payload)
 
     @Slot(str)
     def deleteCustomProvider(self, pid):

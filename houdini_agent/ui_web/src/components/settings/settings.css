@@ -125,6 +125,24 @@
 }
 .st-mt-add:hover { color: var(--text); background: var(--surface-hover); }
 
+.st-probe { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.st-probe-err { font-size: var(--fs-sm); color: var(--danger); }
+.st-fetched { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); padding: 8px 10px; }
+.st-fetched-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.st-fetched-search { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: var(--r-sm, 6px);
+  border: 1px solid var(--border); color: var(--text-faint); }
+.st-fetched-search input { border: 0; outline: 0; background: transparent; color: var(--text); font-size: var(--fs-xs); width: 120px; }
+.st-fetched-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 8px; max-height: 196px; overflow-y: auto; }
+.st-fetched-item { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 4px 6px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-muted); font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.st-fetched-item .kit-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-fetched-item:hover { background: var(--surface-hover); color: var(--text); }
+.st-fetched-item.is-on { color: var(--text); }
+.st-fetched-box { flex: none; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--border-strong);
+  display: inline-flex; align-items: center; justify-content: center; }
+.st-fetched-item.is-on .st-fetched-box { background: var(--accent); border-color: var(--accent); color: var(--accent-text, #fff); }
+.st-fetched-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 .st-sub-cards { display: flex; flex-direction: column; gap: 12px; }
 .st-sub-card { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px 18px; background: var(--surface); }
 .st-sub-card.is-active { border-color: var(--border-strong); }

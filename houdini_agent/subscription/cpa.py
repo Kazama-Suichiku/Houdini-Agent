@@ -366,6 +366,45 @@ def _port_bindable(port) -> bool:
     return True
 
 
+def _port_holder(port):
+    """在这个端口上监听的进程 (pid, 程序名)；看不出来时返回 (0, "")。"""
+    if not _IS_WIN:
+        return 0, ""
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, timeout=10,
+                             creationflags=_NO_WINDOW).stdout.decode("mbcs", "replace")
+    except Exception:
+        return 0, ""
+    pid = 0
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[1].rsplit(":", 1)[-1] == str(port) and parts[3].upper() == "LISTENING":
+            pid = int(parts[4]) if parts[4].isdigit() else 0
+            break
+    if not pid:
+        return 0, ""
+    try:
+        out = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH"], capture_output=True,
+                             timeout=10, creationflags=_NO_WINDOW).stdout.decode("mbcs", "replace")
+        m = re.match(r'\s*"([^"]+)"', out)
+        return pid, (m.group(1) if m else "")
+    except Exception:
+        return pid, ""
+
+
+# CPA 登录输出里本来就带回调端口（回调地址、SSH 转发提示），只有这些行才是真的监听失败
+_BIND_ERROR = re.compile(r"address already in use|only one usage of each socket address|bind: "
+                         r"|failed to (start|listen)\b.*(server|callback)", re.I)
+
+
+def _login_failure_line(tail):
+    """登录失败时最能说明原因的一行：优先报错 / 警告行（去掉日志前缀），否则最后一行。"""
+    for line in reversed(tail):
+        if re.search(r"error|fail|warn|denied|invalid|refused", line, re.I):
+            return re.sub(r"^(\[[^\]]*\]\s*)+", "", line).strip() or line
+    return tail[-1] if tail else ""
+
+
 def _pick_port() -> int:
     """从 _DEFAULT_PORT 起找第一个能监听的端口。不用系统随机分配的端口：那在临时端口段（49152 起）里，
     重启后常被别的程序拿去做出站连接，下次就启动不了（2026-12-04 被 ToDesk 占过）。"""
@@ -876,6 +915,15 @@ class CPAManager:
         else:
             flags = ["-codex-device-login", "-no-browser"] if device else ["-codex-login", "-no-browser"]
             callback_port = "1455"
+        if not device and not _port_bindable(callback_port):
+            # 回调端口被占：是自己上次没退出的登录进程就结束它，别的程序就说出是谁
+            pid, name = _port_holder(callback_port)
+            if pid and name.lower() == self.exe.name.lower():
+                subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=10,
+                               creationflags=_NO_WINDOW)
+                time.sleep(0.5)
+            if not _port_bindable(callback_port):
+                return self._port_busy(callback_port)
         # 用 PIPE 保持 stdin 打开：Antigravity 等 OAuth 流程 15 秒后会异步提示粘贴回调 URL，
         # 若传 DEVNULL 会立刻读到 EOF 导致登录被 15 秒中断！
         proc = subprocess.Popen(
@@ -943,12 +991,17 @@ class CPAManager:
             who = a["email"] or a["file"]
             return {"ok": True, "code": "ok", "who": who, "plan": a["plan"],
                     "message": "已登录 %s%s" % (who, ("（%s）" % a["plan"]) if a["plan"] else "")}
-        text = "\n".join(tail[-6:])
-        if re.search(callback_port + r"|address already in use|bind", text, re.I):
-            return {"ok": False, "code": "port", "port": callback_port,
-                    "message": "本机 %s 端口被占用，请关闭占用它的程序后重试" % callback_port}
-        detail = "exit %s%s" % (proc.returncode, (": " + tail[-1]) if tail else "")
+        if any(_BIND_ERROR.search(line) for line in tail):
+            return self._port_busy(callback_port)
+        line = _login_failure_line(tail)
+        detail = "exit %s%s" % (proc.returncode, (": " + line[:300]) if line else "")
         return {"ok": False, "code": "failed", "detail": detail, "message": "登录没有完成（%s）" % detail}
+
+    @staticmethod
+    def _port_busy(port):
+        _pid, name = _port_holder(port)
+        return {"ok": False, "code": "port", "port": port, "holder": name,
+                "message": "本机 %s 端口被%s占用，请关闭它后重试" % (port, name or "其它程序")}
 
     def cancel_login(self):
         with self._lock:

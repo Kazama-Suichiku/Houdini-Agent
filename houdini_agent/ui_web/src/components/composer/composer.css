@@ -205,6 +205,7 @@
 .mp-model.is-meta { color: var(--text-muted); font-size: var(--fs-xs); }
 .mp-model svg { width: 14px; height: 14px; color: var(--accent); }
 .mp-empty { padding: 4px 8px; color: var(--text-faint); font-size: var(--fs-xs); }
+.mp-hidden { padding: 8px 12px; color: var(--text-faint); font-size: var(--fs-xs); line-height: 1.45; border-top: 1px solid var(--border-subtle, var(--border)); }
 .mp-effort { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--border); }
 .mp-effort-label { font-size: var(--fs-xs); color: var(--text-muted); flex-shrink: 0; }
 .mp-seg { flex: 1; display: flex; padding: 2px; border-radius: var(--r-md); background: var(--surface-2); gap: 2px; }

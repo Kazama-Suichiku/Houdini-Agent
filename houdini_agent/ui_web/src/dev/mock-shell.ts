@@ -102,10 +102,10 @@ function startRun() {
   sig("sessionsChanged");
 }
 
-const PROVIDERS: Record<string, { label: string; models: string[]; sub?: boolean }> = {
+const PROVIDERS: Record<string, { label: string; models: string[]; sub?: boolean; ready?: boolean }> = {
   claude_sub: { label: "Claude 订阅", models: ["claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5"], sub: true },
   openrouter: { label: "OpenRouter", models: ["anthropic/claude-opus-5.5", "openai/gpt-6.1-sol", "google/gemini-4-argon"] },
-  deepseek: { label: "DeepSeek", models: ["deepseek-chat", "deepseek-reasoner"] },
+  deepseek: { label: "DeepSeek", models: ["deepseek-chat", "deepseek-reasoner"], ready: false },
   codex: { label: "ChatGPT 订阅", models: ["gpt-5.2-codex", "gpt-5.2"], sub: true },
 };
 
@@ -166,8 +166,8 @@ const handlers: Record<string, (args: any[]) => any> = {
   },
   navSessionBack: () => toast("（mock）后退"),
   navSessionForward: () => toast("（mock）前进"),
-  providerItems: () => Object.entries(PROVIDERS).map(([k, p]) => ({ label: p.label, val: k, checked: k === ctl().provider })),
-  builtinProviderItems: () => Object.entries(PROVIDERS).map(([k, p]) => ({ key: k, name: p.label, active: k === ctl().provider, models: p.models })),
+  providerItems: () => Object.entries(PROVIDERS).map(([k, p]) => ({ label: p.label, val: k, checked: k === ctl().provider, ready: p.ready !== false })),
+  builtinProviderItems: () => Object.entries(PROVIDERS).map(([k, p]) => ({ key: k, name: p.label, active: k === ctl().provider, models: p.models, ready: p.ready !== false })),
   customProviderItems: () => [{ id: "lan", name: "局域网 vLLM", base_url: "http://10.0.0.8:8000/v1", api_key: "", anthropic: false,
     models: [{ name: "qwen3-coder-480b", context: 262144, vision: false }], active: ctl().provider === "custom:lan", configured: true }],
   modelItems: () => {

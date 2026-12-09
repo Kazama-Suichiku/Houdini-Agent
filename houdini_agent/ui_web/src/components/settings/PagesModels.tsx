@@ -1,15 +1,16 @@
 // 设置：模型与供应商（内置 + 自定义供应商编辑器，对应 QML ProviderManager）/ 订阅 / 图片生成
-import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, ExternalLink, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, ChevronRight, ExternalLink, KeyRound, Plug, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Button, IconButton, Spinner, Switch, cx } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Badge, Field, Row, Section, Segmented, TextInput } from "../dialogs/kit";
 import { rpc, useRpc } from "../dialogs/rpc";
+import { onEvent } from "../../bridge";
 
 const SUB_KEYS = ["codex", "claude_sub", "antigravity"];
 
-interface Builtin { key: string; name: string; active: boolean; models: string[] }
+interface Builtin { key: string; name: string; active: boolean; models: string[]; ready?: boolean }
 interface CModel { name: string; context: number | string; vision: boolean }
 interface Custom { id: string; name: string; base_url: string; api_key: string; anthropic: boolean; models: CModel[]; active: boolean; configured: boolean }
 interface MeshyAcct { connected: boolean; key: string; balance: number }
@@ -128,6 +129,7 @@ export function ModelsPage() {
                       <span>{nameOf(b)}</span>
                       {b.active && <Badge tone="accent">{t(lang, "当前", "Current")}</Badge>}
                       {sub && notSigned(b.key) && <Badge>{t(lang, "未登录", "Signed out")}</Badge>}
+                      {!sub && b.ready === false && <Badge>{t(lang, "未填 Key", "No key")}</Badge>}
                     </div>
                     <div className="kit-item-meta">{b.models.length} {t(lang, "个模型", "models")}</div>
                   </div>
@@ -225,6 +227,47 @@ function CustomEditor({ init, onDone }: { init: Custom; onDone: () => void }) {
   };
   const setM = (i: number, p: Partial<{ name: string; ctx: string; vis: boolean }>) =>
     setModels((ms) => ms.map((m, j) => (j === i ? { ...m, ...p } : m)));
+
+  // 测试连接：请求接口的 /models，列出对话模型供勾选（勾上 = 加到下面的模型列表）
+  const [probe, setProbe] = useState<{ busy: boolean; error: string; list: CModel[] | null }>({ busy: false, error: "", list: null });
+  const [pq, setPq] = useState("");
+  const pending = useRef("");
+  useEffect(() => onEvent((ev) => {
+    const d = ev.data as any;
+    if (ev.kind !== "signal" || d?.name !== "customProviderProbed") return;
+    let r: any = {};
+    try { r = JSON.parse(String(d.args?.[0] || "{}")); } catch { return; }
+    if (!r.token || r.token !== pending.current) return;
+    pending.current = "";
+    const list: CModel[] = r.ok ? (r.models || []) : [];
+    setProbe({ busy: false, error: r.ok ? "" : String(r.error || ""), list: r.ok ? list : null });
+    setPq("");
+    // 还没填模型、接口返回的又不多：直接全部填上，用户删掉不要的即可
+    if (r.ok && list.length <= 30) {
+      setModels((ms) => (ms.some((m) => m.name.trim()) ? ms
+        : list.map((m) => ({ name: m.name, ctx: String(m.context || 128000), vis: !!m.vision }))));
+    }
+  }), []);
+  const runProbe = async () => {
+    setProbe({ busy: true, error: "", list: null });
+    try {
+      pending.current = String(await rpc("probeCustomProvider", JSON.stringify({ base_url: f.url, api_key: f.key, anthropic: f.anthropic })) || "");
+    } catch (e) {
+      setProbe({ busy: false, error: String(e), list: null });
+    }
+  };
+  const have = new Set(models.map((m) => m.name.trim()).filter(Boolean));
+  const toggleFetched = (m: CModel) => setModels((ms) => {
+    if (ms.some((x) => x.name.trim() === m.name)) {
+      const rest = ms.filter((x) => x.name.trim() !== m.name);
+      return rest.length ? rest : [{ name: "", ctx: "128000", vis: false }];
+    }
+    const row = { name: m.name, ctx: String(m.context || 128000), vis: !!m.vision };
+    const kept = ms.filter((x) => x.name.trim());
+    return [...kept, row];
+  });
+  const pql = pq.trim().toLowerCase();
+  const fetched = (probe.list || []).filter((m) => !pql || m.name.toLowerCase().includes(pql));
   return (
     <div className="st-editor">
       <div className="st-editor-head">
@@ -242,6 +285,34 @@ function CustomEditor({ init, onDone }: { init: Custom; onDone: () => void }) {
         </div>
         <Field label="Base URL"><TextInput mono value={f.url} placeholder="https://api.example.com/v1" onChange={(e) => setF({ ...f, url: e.target.value })} /></Field>
         <Field label="API Key"><TextInput mono type="password" value={f.key} placeholder="sk-..." onChange={(e) => setF({ ...f, key: e.target.value })} /></Field>
+        <div className="st-probe">
+          <Button size="sm" variant="secondary" disabled={probe.busy || !f.url.trim()} onClick={runProbe}>
+            {probe.busy ? <Spinner size={12} /> : <Plug size={13} />}{t(lang, "测试连接并获取模型", "Test connection & fetch models")}
+          </Button>
+          {probe.error && <span className="st-probe-err">{probe.error}</span>}
+          {probe.list && <span className="st-hint is-inline">{t(lang, `连接成功，接口有 ${probe.list.length} 个对话模型`, `Connected: ${probe.list.length} chat models`)}</span>}
+        </div>
+        {probe.list && probe.list.length > 0 && (
+          <div className="st-fetched">
+            <div className="st-fetched-head">
+              <span className="st-hint">{t(lang, "勾选要用的模型，会加到下面的列表", "Check the models to use; they're added to the list below")}</span>
+              {probe.list.length > 8 && (
+                <label className="st-fetched-search"><Search size={12} />
+                  <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder={t(lang, "筛选…", "Filter…")} />
+                </label>
+              )}
+            </div>
+            <div className="st-fetched-list">
+              {fetched.map((m) => (
+                <button key={m.name} className={cx("st-fetched-item", have.has(m.name) && "is-on")} onClick={() => toggleFetched(m)}>
+                  <span className="st-fetched-box">{have.has(m.name) && <Check size={11} />}</span>
+                  <span className="kit-mono">{m.name}</span>
+                </button>
+              ))}
+              {fetched.length === 0 && <span className="st-hint">{t(lang, "没有匹配的模型", "No matching models")}</span>}
+            </div>
+          </div>
+        )}
         <div className="kit-field">
           <span className="kit-field-label">{t(lang, "模型列表", "Models")}</span>
           <div className="st-models-table">

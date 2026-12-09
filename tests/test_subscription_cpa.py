@@ -5,6 +5,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import zipfile
 
 import pytest
@@ -592,3 +593,27 @@ def test_port_taken_by_outbound_socket_is_skipped(monkeypatch):
         assert p != taken and taken < p < taken + 200 and cpa._port_bindable(p)
     finally:
         holder.close()
+
+
+def test_login_failure_is_not_misread_as_port_busy():
+    """反重力登录的输出本来就带回调端口 51121（回调地址、SSH 转发提示）：别的失败不能被当成"端口被占用"。"""
+    tail = ["  ssh -L 51121:127.0.0.1:51121 root@1.2.3.4 -p 22",
+            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A51121%2Foauth-callback",
+            "[2026-12-09 14:05:05] [--------] [error] [antigravity.go:1] failed to fetch project id: 403",
+            "Waiting for antigravity authentication callback..."]
+    assert not any(cpa._BIND_ERROR.search(line) for line in tail)
+    assert cpa._login_failure_line(tail) == "failed to fetch project id: 403"
+    assert cpa._BIND_ERROR.search("listen tcp 127.0.0.1:51121: bind: Only one usage of each socket address")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="netstat / tasklist")
+def test_port_holder_names_the_listening_process():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    try:
+        pid, name = cpa._port_holder(s.getsockname()[1])
+    finally:
+        s.close()
+    assert pid == os.getpid() and name.lower().startswith("python")

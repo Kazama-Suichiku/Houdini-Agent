@@ -89,10 +89,12 @@ class Controller(
     langChanged = Signal()
     askDeleteSessionChanged = Signal()
     customProvidersChanged = Signal()
+    customProviderProbed = Signal(str)   # 自定义供应商「测试连接」结果 json {token, ok, models, error}
     appearanceChanged = Signal()
     _sigInfo = Signal(str, str)           # title, body -> info dialog
     _sigSub = Signal(str, str)            # worker -> main: ChatGPT 订阅状态事件 (kind, json)
     _sigModels = Signal(str)              # worker -> main: 模型目录刷新结果 (json -> _on_models_refreshed)
+    _sigProbe = Signal(str)               # worker -> main: 测试连接结果，转发成 customProviderProbed
     _sigOptimizeDone = Signal(str)        # worker -> main: 手动上下文压缩结果 (json -> _on_optimize_done)
     tokensChanged = Signal()
     pendingOpsChanged = Signal()
@@ -357,6 +359,7 @@ class Controller(
         self._sigInfo.connect(self._info)
         self._sigSub.connect(self._on_sub_event)
         self._sigModels.connect(self._on_models_refreshed)
+        self._sigProbe.connect(self._on_provider_probed)
         self._sigOptimizeDone.connect(self._on_optimize_done)
         self._sigCompaction.connect(self._ui_compaction)
         self._optimizing = False

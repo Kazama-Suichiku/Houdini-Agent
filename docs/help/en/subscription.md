@@ -25,6 +25,8 @@ Sign in with a ChatGPT, Claude or Google account to use your subscription direct
 
 You can click **Cancel sign-in** at any point while signing in.
 
+If sign-in doesn't finish, the window shows why. When it says a local port is in use, the program holding the port is named in parentheses; close it and sign in again. A sign-in process left over from an earlier attempt is ended automatically.
+
 ### Sign in to ChatGPT with a device code
 
 If signing in through the default browser is awkward, the ChatGPT subscription also offers **Use device code**:
