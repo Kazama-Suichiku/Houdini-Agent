@@ -1,7 +1,7 @@
-// 设置：记忆 / Skills / 软件
+// 设置：记忆 / Skills；软件的连接状态与「打开」按钮（插件页 / 首页共用）
 import { useEffect, useState } from "react";
 import { Brain, ChevronDown, FilePen, FolderOpen, Search, Trash2, ExternalLink } from "lucide-react";
-import { Button, IconButton, MenuButton, Switch, cx } from "../ui";
+import { Button, IconButton, MenuButton, Switch } from "../ui";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Empty, Modal, Row, Tabs, TextInput } from "../dialogs/kit";
@@ -186,7 +186,7 @@ export function SkillsPage() {
   );
 }
 
-/* ---------------- 软件 ---------------- */
+/* ---------------- 软件（插件页 / 首页共用） ---------------- */
 
 export interface AppItem {
   id: string; name: string; description: string; builtin: boolean; enabled: boolean;
@@ -225,43 +225,5 @@ export function OpenAppButton({ app, size = "sm", variant = "secondary" }: {
         ...targets.map((x) => ({ key: x.id || "_editor", label: x.label, hint: x.detail || undefined,
                                  onSelect: () => rpc("openApp", app.id, x.id) })),
       ]} />
-  );
-}
-
-export function AppsPage() {
-  const lang = useLang();
-  const { data: items, reload } = useRpc<AppItem[]>("appItems", [], [],
-    { signals: ["managementChanged", "appsChanged", "houdiniInstancesChanged", "appStatusChanged"] });
-  return (
-    <>
-      <div className="st-apps-intro">
-        {t(lang, "Agent 能操作的软件。关掉不用的软件，Agent 就不会再提它、也不会去连接它；没打开的软件，需要时 Agent 会先问你再打开。",
-          "Apps the agent can work in. Turn off the ones you don't use and the agent won't mention or connect to them. When a task needs an app that isn't open, the agent asks before opening it.")}
-      </div>
-      {items.length === 0 ? <Empty title={t(lang, "没有可用的软件", "No apps")} /> : (
-        <div className="kit-list">
-          {items.map((a) => (
-            <div key={a.id} className={cx("kit-item st-app", !a.enabled && "is-off")}>
-              <div className="kit-item-main">
-                <div className="kit-item-title">
-                  <span>{a.name}</span>
-                  <span className={cx("st-app-status", a.enabled && "is-" + a.status)}>{appStatusText(lang, a)}</span>
-                </div>
-                {a.description && <div className="kit-item-desc">{a.description}</div>}
-                {a.enabled && a.detail.filter(Boolean).map((d, i) => <div key={i} className="kit-item-meta">{d}</div>)}
-                <div className="kit-item-meta">
-                  {t(lang, `${a.tools} 个工具 · ${a.skills} 个 Skill`, `${a.tools} tools · ${a.skills} skills`)}
-                </div>
-              </div>
-              <div className="kit-item-actions">
-                {a.enabled && a.status === "stopped" && <OpenAppButton app={a} />}
-                <Switch checked={a.enabled} label={a.name}
-                  onChange={(v) => rpc("setAppEnabled", a.id, v).then(reload)} />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
   );
 }

@@ -8,7 +8,7 @@ With Unreal Engine turned on, the agent can work in a running Unreal Editor the 
 | Item | Requirement |
 |------|-------------|
 | Unreal Engine | 5.5 or later, verified on 5.5 and 5.7; source-built engines are recognized too |
-| App switch | **Unreal Engine** is on in **Settings › Apps** |
+| Plugin | **Unreal Engine** is enabled on the **Plugins** page in the sidebar |
 
 ## Connect to Unreal Editor
 
@@ -25,7 +25,7 @@ With Unreal Engine turned on, the agent can work in a running Unreal Editor the 
 3. Before the agent opens UE or creates a project, it shows a card in the chat, such as **Open Forest in Unreal?** or **Create and open UE project X?**. Nothing happens until you click **Open**.
 4. Once connected, just ask for what you want; see [What the agent can do in Unreal](help:unreal-tasks).
 
-You can also open it yourself: when nothing is connected, the home page shows "Unreal Engine not open" below the composer. Click **Open Unreal Engine** next to it and pick a recent project, or choose **Editor only (project browser)**. **Settings › Apps** has the same button.
+You can also open it yourself: when nothing is connected, the home page shows "Unreal Engine not open" below the composer. Click **Open Unreal Engine** next to it and pick a recent project, or choose **Editor only (project browser)**. Unreal Engine's details page on the Plugins page has the same button.
 
 > [!NOTE]
 > C++ templates, which need compiling, can't be used for new projects. If the project you ask for is already open in UE, the agent switches to that editor instead of opening a second copy.
@@ -43,4 +43,4 @@ While UE compiles shaders or imports assets, it shows as busy, not disconnected.
 
 ## Turn off Unreal Engine
 
-If you don't use UE, you can turn it off: **Settings › Apps › Unreal Engine**. Once it's off, the agent no longer sees any UE tools or skills and doesn't connect to UE, starting from your next message. See [Turning apps on and off](help:plugins).
+If you don't use UE, you can disable it: on the **Plugins** page, open the ⋯ menu next to Unreal Engine under **Your plugins** and choose **Disable**. Once it's disabled, the agent no longer sees any UE tools or skills and doesn't connect to UE, starting from your next message. See [Plugins](help:plugins).

@@ -159,6 +159,8 @@ _MESHY_URLS = {
 # UI strings — Chinese -> English (used by Controller.tr when lang == 'en')
 UI_EN = {
     "保存设置失败": "Couldn't save the setting",
+    "安装失败": "Install failed", "已安装 %s": "Installed %s", "已卸载 %s": "Uninstalled %s", "卸载失败": "Uninstall failed",
+    "插件目录已更新": "Plugin catalog updated",
     "已开启匿名用量统计": "Anonymous usage statistics on",
     "已关闭匿名用量统计": "Anonymous usage statistics off",
     "%s · %d 字符": "%s · %d chars",

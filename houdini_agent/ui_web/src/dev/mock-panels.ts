@@ -2,6 +2,7 @@
 // 由 components/dialogs/rpc.ts 在 mockMode 时优先查询；没列出的方法回落到 fixture.mockCall。
 import { emitLocal } from "../bridge";
 import { useApp } from "../store";
+import { pluginHandlers } from "./mock-plugins";
 
 const setProp = (values: Record<string, unknown>) =>
   useApp.getState().apply({ kind: "state", data: { target: "controller", values } });
@@ -140,6 +141,7 @@ export function demoCommunityLogin(name: string, email: string) {
 }
 
 export const mockHandlers: Record<string, (...a: any[]) => any> = {
+  ...pluginHandlers,
   /* ---- community ---- */
   communityAccount: () => communityAcct(),
   communityRefresh: () => undefined,
@@ -303,11 +305,6 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
     { name: "ue-editor-core", description: "Unreal Editor Python basics for the ue_* tools.", resources: [], source: "plugin:unreal" },
   ],
   appItems: () => mockApps.map((a) => ({ ...a, status: a.enabled ? a.status : "stopped" })),
-  setAppEnabled: (id, on) => {
-    mockApps = mockApps.map((a) => (a.id === id ? { ...a, enabled: !!on } : a));
-    toast((mockApps.find((a) => a.id === id)?.name || id) + (on ? " 已开启" : " 已关闭"));
-    signal("managementChanged");
-  },
   appsOnboarded: () => mockOnboarded,
   chooseApps: (ids) => {
     const set = new Set((ids as string[]) || []);

@@ -391,7 +391,7 @@ def release_notes_html(lang):
     return "".join(out)
 
 
-SKILL_DIRS = (REPO / "houdini_agent" / "skills", REPO / "houdini_agent" / "plugins" / "unreal" / "skills")
+SKILL_DIRS = tuple(REPO / "houdini_agent" / "plugins" / p / "skills" for p in ("core", "houdini", "unreal"))
 
 
 def skills_excerpt():

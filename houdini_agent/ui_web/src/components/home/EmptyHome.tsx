@@ -139,7 +139,7 @@ export function EmptyHome() {
   );
 }
 
-/** 第一次打开：选主要用的软件。没选的关掉（设置「软件」页随时能改）。 */
+/** 第一次打开：选主要用的软件。没选的关掉（侧栏「插件」页随时能改）。 */
 function AppChooser({ items, onDone }: { items: AppItem[]; onDone: () => void }) {
   const lang = useLang();
   const [picked, setPicked] = useState<Set<string>>(() => new Set(items.filter((a) => a.enabled).map((a) => a.id)));
@@ -152,8 +152,8 @@ function AppChooser({ items, onDone }: { items: AppItem[]; onDone: () => void })
     <div className="home-choose">
       <div className="home-choose-q">{t(lang, "你主要用哪些软件？", "Which apps do you work in?")}</div>
       <div className="home-choose-sub">
-        {t(lang, "Agent 只会操作你选的软件。不选也能直接聊天、处理文件、生成 3D 模型。以后在设置「软件」里能改。",
-          "The agent only works in the apps you pick. With none picked you can still chat, work with files and generate 3D models. Change this later in Settings > Apps.")}
+        {t(lang, "Agent 只会操作你选的软件。不选也能直接聊天、处理文件、生成 3D 模型。以后在侧栏「插件」里能改。",
+          "The agent only works in the apps you pick. With none picked you can still chat, work with files and generate 3D models. Change this later under Plugins in the sidebar.")}
       </div>
       <div className="home-choose-opts">
         {items.map((a) => (

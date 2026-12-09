@@ -11,6 +11,7 @@ import { useApp, useCtl } from "../../store";
 import { t, useLang, useSignal } from "../../hooks";
 import { cx } from "../ui";
 import { act, openDialog, openHelp, openPanel, query, useLocalEvent } from "../sidebar/rpc";
+import { useMainView } from "../plugins/view";
 import "./palette.css";
 
 interface PItem { kind: string; val: string; title: string; sub?: string; tag?: string; run?: () => void; local?: boolean }
@@ -60,6 +61,8 @@ function useLocalItems(lang: "zh" | "en"): PItem[] {
       settings("memory", "记忆", "Memory"),
       settings("skills", "Skills", "Skills"),
       settings("updates", "更新", "Updates"),
+      { kind: "local", val: "plugins", title: L("打开插件", "Open plugins"), sub: L("软件、连接器、Skills", "Apps, connectors, skills"), tag: "Panel",
+        run: () => useMainView.getState().openPlugins(), local: true },
       { kind: "local", val: "projects", title: L("项目工作区…", "Project workspaces…"), tag: "Dialog", run: () => openDialog("project"), local: true },
       { kind: "local", val: "providers", title: L("管理供应商…", "Manage providers…"), tag: "Dialog", run: () => openDialog("providers"), local: true },
       { kind: "local", val: "houdini", title: L("连接 / 启动 Houdini…", "Connect / launch Houdini…"), tag: "Houdini", run: () => openDialog("houdini-picker"), local: true },
@@ -111,6 +114,7 @@ export function CommandPalette() {
         setOpen((o) => !o);
       } else if ((k === "n" && !e.shiftKey) || (k === "o" && e.shiftKey)) {
         e.preventDefault();
+        useMainView.getState().backToChat();
         act("newSession");
       } else if (k === "," && !e.shiftKey) {
         e.preventDefault();

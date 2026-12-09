@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { onEvent } from "../../bridge";
 import { useSignal } from "../../hooks";
-import { SettingsDialog, normalizePage, type SettingsPage } from "../settings/SettingsDialog";
+import { SettingsDialog, isPluginsAlias, normalizePage, type SettingsPage } from "../settings/SettingsDialog";
+import { openPluginsPage } from "../plugins/view";
 import {
   ApiKeyDialog, ConfirmDialog, FontDialog, HoudiniPickerDialog, InfoDialog, TokenDialog,
   type ConfirmReq,
@@ -29,7 +30,10 @@ export function DialogsHost() {
 
   const show = (k: Simple) => setSimple((s) => ({ ...s, [k]: true }));
   const hide = (k: Simple) => setSimple((s) => ({ ...s, [k]: false }));
-  const openSettings = (page?: string) => setSettings({ open: true, page: normalizePage(page) });
+  const openSettings = (page?: string) => {
+    if (isPluginsAlias(page)) openPluginsPage();
+    else setSettings({ open: true, page: normalizePage(page) });
+  };
 
   /* ---- Controller 信号 ---- */
   useSignal("openSettingsDialog", () => openSettings("general"));
@@ -54,6 +58,7 @@ export function DialogsHost() {
       case "appearance": openSettings("appearance"); break;
       case "memory": openSettings("memory"); break;
       case "skills": openSettings("skills"); break;
+      case "plugins": case "plugin": case "apps": openPluginsPage(d.id ? String(d.id) : null); break;
       case "about": openSettings("about"); break;
       case "update": case "updates": openSettings("updates"); break;
       case "subscription":

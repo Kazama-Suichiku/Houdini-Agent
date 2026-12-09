@@ -14,6 +14,7 @@ import { HELP_URLS, act, openDialog, openHelp, openPanel, query, sendFeedback, u
 import "./sidebar.css";
 import { UpdateCard } from "../update/Update";
 import { CommunityAvatar, useCommunityAccount } from "../community/account";
+import { useMainView } from "../plugins/view";
 
 type Lang = "zh" | "en";
 
@@ -62,6 +63,8 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const searchRef = useRef<HTMLInputElement>(null);
   const { width, startDrag } = useResizableWidth();
+  const pluginsOn = useMainView((s) => s.view === "plugins");
+  const backToChat = useMainView((s) => s.backToChat);
 
   const groups = useMemo(() => {
     const ql = q.trim().toLowerCase();
@@ -102,7 +105,7 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
 
       <div className="sb-actions">
         <Tooltip label={t(lang, "新对话", "New chat")} shortcut="Ctrl+Shift+O" side="right">
-          <button className="sb-new" onClick={() => act("newSession")}>
+          <button className="sb-new" onClick={() => { backToChat(); act("newSession"); }}>
             <span className="sb-new-icon"><Plus /></span>
             <span>{t(lang, "新对话", "New chat")}</span>
           </button>
@@ -128,6 +131,8 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
         <NavItem icon={<Box />} label={t(lang, "Meshy 资产库", "Meshy library")} onClick={() => openPanel("library")} />
         <NavItem icon={<SlidersHorizontal />} label={t(lang, "场景面板", "Scene panels")} onClick={() => openPanel("panels")} />
         <NavItem icon={<Clock />} label={t(lang, "值班任务", "Watch tasks")} onClick={() => openPanel("watch")} />
+        <NavItem icon={<Puzzle />} label={t(lang, "插件", "Plugins")} active={pluginsOn}
+          onClick={() => (pluginsOn ? backToChat() : useMainView.getState().openPlugins())} />
       </nav>
 
       <div className="sb-list">
@@ -163,9 +168,9 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   );
 }
 
-function NavItem({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+function NavItem({ icon, label, onClick, active }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean }) {
   return (
-    <button className="sb-nav-item" onClick={onClick}>
+    <button className={cx("sb-nav-item", active && "is-active")} aria-current={active ? "page" : undefined} onClick={onClick}>
       <span className="sb-nav-icon">{icon}</span>
       <span>{label}</span>
     </button>
@@ -206,6 +211,7 @@ function SessionRow({ it, lang, renaming, canDelete, onRename, onRenameDone, onD
   it: SessionItem; lang: Lang; renaming: boolean; canDelete: boolean;
   onRename: () => void; onRenameDone: (title: string | null) => void; onDelete: () => void;
 }) {
+  const pluginsOn = useMainView((s) => s.view === "plugins");
   const [menuOpen, setMenuOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
@@ -226,9 +232,13 @@ function SessionRow({ it, lang, renaming, canDelete, onRename, onRenameDone, onD
   return (
     <Tooltip side="right" delay={500} disabled={renaming || menuOpen} label={<SessionTip title={title} ts={it.updated} lang={lang} titleRef={titleRef}
       status={it.running ? t(lang, "运行中", "Running") : it.unread && !it.active ? t(lang, "已完成", "Finished") : ""} />}>
-    <div className={cx("sb-row", it.active && "is-active", menuOpen && "is-menu")}
+    <div className={cx("sb-row", it.active && !pluginsOn && "is-active", menuOpen && "is-menu")}
       style={{ paddingLeft: 10 + it.depth * 16 }}
-      onClick={() => !renaming && !it.active && act("switchSession", it.idx)}
+      onClick={() => {
+        if (renaming) return;
+        useMainView.getState().backToChat();
+        if (!it.active) act("switchSession", it.idx);
+      }}
       onDoubleClick={onRename}
       onContextMenu={(e) => {
         e.preventDefault();

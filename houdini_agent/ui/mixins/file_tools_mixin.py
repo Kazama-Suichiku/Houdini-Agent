@@ -202,12 +202,11 @@ class ControllerFileToolsMixin:
         """list_skills / run_skill 全在 app 侧执行：skill 是 Markdown 文件，跟 Houdini 连没连上无关。"""
         try:
             from houdini_agent.skills import _load_all, _registry, _run_skillmd, list_skills_text
-            from houdini_agent.core import apps
             _load_all()
         except Exception as e:
             return {"success": False, "error": "skills 模块加载失败: %s" % e}
         if tool_name == "list_skills":
-            return {"success": True, "result": list_skills_text(houdini=apps.houdini_enabled())}
+            return {"success": True, "result": list_skills_text()}
         skill_name = str((kwargs or {}).get("skill_name") or "").strip()
         if not skill_name:
             return {"success": False, "error": "缺少 skill_name 参数"}

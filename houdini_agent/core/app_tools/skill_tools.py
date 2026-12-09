@@ -189,8 +189,8 @@ def _create(ctx: Any, kw: dict) -> dict:
     sk._load_all()
     if name in sk._registry:
         rec = sk._registry[name]
-        if rec.get("source") == "builtin":
-            return {"success": False, "error": "已有同名内置 skill「%s」，请换一个名字。" % name}
+        if str(rec.get("source") or "").startswith("plugin:"):
+            return {"success": False, "error": "插件 %s 已带同名 skill「%s」，请换一个名字。" % (rec["source"][7:], name)}
         return {"success": False, "error": "skill「%s」已存在，如需修改请用 update_skill。" % name}
 
     root = sk.get_user_skill_root(create=True)

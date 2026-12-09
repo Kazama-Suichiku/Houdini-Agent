@@ -17,7 +17,7 @@
 
 | 现象 | 原因 | 处理 |
 |------|------|------|
-| 设置 › 软件 里 Houdini 显示「已关闭」 | Houdini 开关关着，程序不检测 Houdini | 打开开关，见 [开关软件](help:plugins) |
+| 插件页里 Houdini 显示「已停用」 | Houdini 插件停用了，程序不检测 Houdini | 启用它，见 [插件](help:plugins) |
 | Houdini 开着，但列表里没有它，或提示要重启 Houdini | Houdini 在程序装好连接组件之前就已经打开，没有加载它 | 保存工作，重启 Houdini |
 | 移动过程序安装目录，或「文档」文件夹被移到别的盘 / 被 OneDrive 重定向 | 连接组件找不到或指向旧位置 | 让 Agent 重装连接组件，然后重启 Houdini |
 | 重启 Houdini 后仍连不上，日志提示端口被占用 | 端口被别的程序占了 | 再重启一次 Houdini，会自动换到空闲端口 |

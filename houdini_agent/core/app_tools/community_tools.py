@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional
 
 from houdini_agent.community import bundle, client, publish
 
-TEMPLATE = Path(__file__).resolve().parents[2] / "skills" / "community-publish" / "template.html"
+TEMPLATE = Path(__file__).resolve().parents[2] / "plugins" / "core" / "skills" / "community-publish" / "template.html"
 
 
 def _fn(name, desc, props=None, required=None):

@@ -1,7 +1,7 @@
 # Connect external MCP servers and hooks
 <!-- related: plugins, skills, confirm-undo, data-storage -->
 
-Two JSON configuration files let you give the agent tools from external MCP servers, or run your own commands at key moments while it works.
+Two JSON configuration files let you give the agent tools from external MCP servers, or run your own commands at key moments while it works. To install connectors and hooks others have made in one click, or to bundle them with skills and share them, use [Plugins](help:plugins).
 
 Both files live in `%LOCALAPPDATA%\HoudiniAgent\`. **Developer › Open logs folder** in the account menu opens that folder.
 

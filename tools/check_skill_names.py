@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Dict, List, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ROOT / "houdini_agent" / "skills"
+SKILLS = ROOT / "houdini_agent" / "plugins"
+SKILL_DIRS = (SKILLS / "core" / "skills", SKILLS / "houdini" / "skills")
 NAMES_JSON = Path(__file__).resolve().parent / "houdini_names.json"
 sys.path.insert(0, str(ROOT))
 
@@ -175,7 +176,7 @@ def check_text(text: str, names: Names) -> Tuple[List[str], List[str]]:
 def scan(names: Names = None) -> Dict[str, Tuple[List[str], List[str]]]:
     names = names or Names()
     out = {}
-    for md in sorted(SKILLS.rglob("*.md")):
+    for md in sorted(f for d in SKILL_DIRS for f in d.rglob("*.md")):
         e, s = check_text(md.read_text(encoding="utf-8", errors="replace"), names)
         if e or s:
             out[str(md.relative_to(SKILLS)).replace("\\", "/")] = (e, s)

@@ -5,7 +5,7 @@ Answers to the questions people ask most about Houdini Agent, each with a link t
 
 ## What is Houdini Agent?
 
-Houdini Agent is an AI assistant for SideFX Houdini. You describe what you want in plain language, and it uses dedicated tools to create nodes, set parameters, write VEX, read errors and take screenshots to check its work in Houdini, showing you every change along the way. With Unreal Engine turned on in **Settings › Apps**, it can also work in Unreal Editor.
+Houdini Agent is an AI assistant for SideFX Houdini. You describe what you want in plain language, and it uses dedicated tools to create nodes, set parameters, write VEX, read errors and take screenshots to check its work in Houdini, showing you every change along the way. With Unreal Engine enabled on the **Plugins** page, it can also work in Unreal Editor.
 
 ## Which systems and Houdini versions are supported?
 
@@ -13,7 +13,7 @@ The desktop app runs on Windows 10 / 11 (64-bit) with Houdini 19.5 or later, and
 
 ## Does Houdini have to be open?
 
-No. Chatting, working with files, looking things up on the web, setting up models and Meshy generation don't need Houdini or any other 3D app, and on first launch you can pick no apps at all. Only reading and changing the scene needs a connection: if Houdini is open, the app connects on its own; if not, the agent asks you before opening it when a task needs it. See [Turning apps on and off](help:plugins).
+No. Chatting, working with files, looking things up on the web, setting up models and Meshy generation don't need Houdini or any other 3D app, and on first launch you can pick no apps at all. Only reading and changing the scene needs a connection: if Houdini is open, the app connects on its own; if not, the agent asks you before opening it when a task needs it. See [Plugins](help:plugins).
 
 ## Does it cost anything?
 
@@ -33,7 +33,7 @@ Switch the mode at the bottom left of the composer to Ask. Ask mode only gives t
 
 ## Why does the agent talk but not act in the scene?
 
-Common causes: the mode is Ask; Houdini isn't connected, or is turned off in **Settings › Apps**; or the model doesn't support function calling, or a custom provider has the wrong **API format**. See [Fix model errors or a model that won't use tools](help:model-issues).
+Common causes: the mode is Ask; Houdini isn't connected, or the Houdini plugin is disabled; or the model doesn't support function calling, or a custom provider has the wrong **API format**. See [Fix model errors or a model that won't use tools](help:model-issues).
 
 ## Where are my chats and data stored, and who receives them?
 

@@ -26,7 +26,7 @@ Houdini Agent 是一个独立的桌面程序，自带运行所需的 Python 和�
 ## 第一次启动
 
 1. 打开 Houdini Agent。程序会查找本机装好的 Houdini 版本，并在每个版本的用户偏好目录里写入 `packages/HoudiniAgent.json`，让 Houdini 启动时加载 Bridge。
-2. 首页会问「你主要用哪些软件？」。勾选你用的 Houdini、Unreal Engine，没勾的会被关掉；都不用就点「都不用，直接开始」。以后可以在 设置 › 软件 里改，见 [开关软件](help:plugins)。
+2. 首页会问「你主要用哪些软件？」。勾选你用的 Houdini、Unreal Engine，没勾的会被停用；都不用就点「都不用，直接开始」。以后可以在侧栏的 **插件** 页里改，见 [插件](help:plugins)。
 3. 如果 Houdini 已经开着并加载了 Bridge，程序会自动连上。如果 Houdini 在装好 Bridge 之前就已经开着，会出现一条提示，让你重启 Houdini，重启后自动连接。
 4. Houdini 没开时不会弹出任何窗口。要用时点首页输入框下方的「打开 Houdini」，或者直接让 Agent 做事，它会先问你再打开 Houdini。
 

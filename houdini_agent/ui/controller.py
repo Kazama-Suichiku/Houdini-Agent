@@ -108,11 +108,14 @@ class Controller(
     prefillComposer = Signal(str)         # text -> 预填输入框并聚焦（库里"+用 Meshy 生成"）
     requestOpenHoudini = Signal()         # 请求外部协调器弹 Houdini 版本选择并启动（或重连）
     requestLaunchAnotherHoudini = Signal()  # 多开：请求外部协调器再启动另一个 Houdini
-    houdiniEnabledChanged = Signal(bool)  # 设置「软件」页开关 Houdini：协调器开始 / 停止探测 Houdini
+    houdiniEnabledChanged = Signal(bool)  # 「插件」页开关 Houdini：协调器开始 / 停止探测 Houdini
     houdiniInstancesChanged = Signal()    # 在线 Houdini 实例列表或当前活跃实例变化
     appsChanged = Signal()                # 已连接的软件（Houdini + 插件的 UE…）变化
-    appStatusChanged = Signal()           # 设置「软件」页：后台查到的运行状态变了
+    appStatusChanged = Signal()           # 「插件」页 / 首页：后台查到的软件运行状态变了
     _sigAppRunning = Signal(str)          # worker -> main: 各软件是否在运行 (json)
+    pluginsChanged = Signal()             # 「插件」页：安装 / 卸载 / 启停 / 目录刷新后重新读取
+    pluginStaged = Signal(str)            # 插件下载到暂存区，等用户审核 (json: PluginStage)
+    _sigPluginJob = Signal(str, str)      # worker -> main: (kind, json)，见 management_mixin
     _sigInstances = Signal(str)           # worker -> main: 扫描到的实例列表 JSON
     openFontDialog = Signal()             # request the font-size slider popup
     openTokenDialog = Signal()            # request the token analytics popup
@@ -363,6 +366,7 @@ class Controller(
         self._sigModels.connect(self._on_models_refreshed)
         self._sigProbe.connect(self._on_provider_probed)
         self._sigAppRunning.connect(self._on_app_running)
+        self._sigPluginJob.connect(self._on_plugin_job)
         self._sigOptimizeDone.connect(self._on_optimize_done)
         self._sigCompaction.connect(self._ui_compaction)
         self._optimizing = False

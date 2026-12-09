@@ -7,11 +7,11 @@ Houdini Agent 通过本机的 Bridge 连接正在运行的 Houdini。打开 Houd
 
 程序启动时会给本机所有 Houdini 19.5+ 版本装好 Bridge。之后只要打开 Houdini，程序就会在后台发现它并自动连接。Houdini 没开时程序不会弹窗，聊天等功能照常可用。
 
-前提是 设置 › 软件 里的 **Houdini** 开着，见 [开关软件](help:plugins)。
+前提是侧栏 **插件** 页里的 **Houdini** 插件已启用，见 [插件](help:plugins)。
 
 任选一种方式打开 Houdini：
 
-- **从首页打开**：没有连接时，首页输入框下方会显示「Houdini 未打开」，点旁边的「打开 Houdini」，选好版本即可。设置 › 软件 里也有同样的按钮。
+- **从首页打开**：没有连接时，首页输入框下方会显示「Houdini 未打开」，点旁边的「打开 Houdini」，选好版本即可。插件页里 Houdini 的详情页也有同样的按钮。
 - **从顶栏打开**：点顶栏右侧的 Houdini 按钮，选「启动另一个 Houdini…」，在列表里选版本。
 - **让 Agent 打开**：直接说要做的事，任务需要 Houdini 时，Agent 会在对话里先出一张「打开 Houdini？」卡片，你点「打开」后它启动 Houdini 并等连接就绪。
 - **自己打开**：照常从开始菜单或桌面启动 Houdini，等它加载完即可。

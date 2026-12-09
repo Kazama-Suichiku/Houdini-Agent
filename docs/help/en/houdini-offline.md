@@ -17,7 +17,7 @@ You can also press `Ctrl+K` for the command palette and choose **Connect / launc
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| **Settings › Apps** shows Houdini as **Off** | The Houdini switch is off, so the app doesn't detect Houdini | Turn it on; see [Turning apps on and off](help:plugins) |
+| The Plugins page shows Houdini as **Disabled** | The Houdini plugin is disabled, so the app doesn't detect Houdini | Enable it; see [Plugins](help:plugins) |
 | Houdini is open but not in the list, or a notice says to restart Houdini | Houdini was started before the app installed its connection plugin, so it never loaded | Save your work and restart Houdini |
 | You moved the app's install folder, or your Documents folder is on another drive or redirected by OneDrive | The connection plugin is missing or points to an old location | Ask the agent to reinstall the connection plugin, then restart Houdini |
 | Still offline after restarting Houdini, and the log mentions a port in use | Another program took the port | Restart Houdini once more; it moves to a free port automatically |

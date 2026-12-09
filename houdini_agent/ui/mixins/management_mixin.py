@@ -105,15 +105,12 @@ class ControllerManagementMixin:
                     "builtin": a["builtin"], "enabled": on, "status": "stopped", "detail": [],
                     "tools": 0, "skills": 0}
             try:
+                item["skills"] = len(plugins.skill_names(a["id"]))
                 if a["id"] == apps.HOUDINI:
                     item["tools"] = len(apps.houdini_tool_names())
-                    from houdini_agent.skills import list_skills
-                    item["skills"] = sum(1 for s in list_skills()
-                                         if s.get("source") == "builtin" and s.get("name") not in apps.GENERIC_SKILLS)
                     item["detail"] = [str(i.get("label") or "") for i in self._houdini_instances]
                 else:
                     item["tools"] = len(plugins.tool_names(a["id"]))
-                    item["skills"] = len(plugins.skill_names(a["id"]))
                     item["detail"] = plugins.host_status(a["id"]) if on else []
             except Exception as e:
                 print("[apps] status of %s failed: %s" % (a["id"], e))
@@ -158,21 +155,146 @@ class ControllerManagementMixin:
             self._app_running = res
             self.appStatusChanged.emit()
 
-    @Slot(str, bool)
-    def setAppEnabled(self, app_id, on):
-        """开关软件：写入状态、重载 skill，并立即重建当前会话的工具和系统提示词（下一条消息起生效）。"""
-        from houdini_agent.core import apps
-        app_id, on = str(app_id), bool(on)
+    # ---- 插件页（目录、详情、安装审核、启停、卸载）----
+    def _plugin_lang(self):
+        return "en" if getattr(self, "_lang", "zh") == "en" else "zh"
+
+    @Slot(result="QVariantMap")
+    def pluginCatalog(self):
+        """已安装的插件 + 目录里的条目（同 id 只出现一次）。第一次打开时在后台刷新目录、检查 GitHub 插件更新。"""
+        from houdini_agent.plugins import catalog, views
+        if not getattr(self, "_plugin_refreshed", False):
+            self._plugin_refreshed = True
+            self._plugin_bg_refresh(force=False)
         try:
-            apps.set_enabled(app_id, on)
-            self._apply_apps_change()
-            name = next((a["name_en"] if getattr(self, "_lang", "zh") == "en" else a["name"]
-                         for a in apps.all_apps() if a["id"] == app_id), app_id)
-            self.toast.emit("%s %s" % (name, self.tr("已开启") if on else self.tr("已关闭")))
+            return {"plugins": views.cards(self._plugin_lang()), "updated": catalog.updated(), "error": ""}
         except Exception as e:
-            self.toast.emit(self.tr("软件设置失败") + ": %s" % e)
-        if app_id == apps.HOUDINI:
+            return {"plugins": [], "updated": "", "error": str(e)}
+
+    @Slot(str, result="QVariant")
+    def pluginDetail(self, pid):
+        from houdini_agent.plugins import views
+        try:
+            return views.detail(str(pid), self._plugin_lang())
+        except Exception as e:
+            print("[plugins] detail of %s failed: %s" % (pid, e))
+            return None
+
+    @Slot(str, str, result="QVariantMap")
+    def readPluginFile(self, pid, rel):
+        from houdini_agent.plugins import views
+        return views.read_file(str(pid), str(rel))
+
+    @Slot(str, bool)
+    def setPluginEnabled(self, pid, on):
+        """启停插件（含 Houdini / UE 这类软件）：写入状态、重载 skill，立即重建当前会话的工具和系统提示词。"""
+        from houdini_agent import plugins
+        from houdini_agent.core import apps
+        pid, on = str(pid), bool(on)
+        p = plugins.get(pid)
+        if p is None:
+            return
+        try:
+            apps.set_enabled(pid, on)
+            self._apply_apps_change()
+            name = p.name_en if self._plugin_lang() == "en" else p.name
+            self.toast.emit("%s %s" % (name, self.tr("已启用") if on else self.tr("已停用")))
+        except Exception as e:
+            self.toast.emit(self.tr("插件设置失败") + ": %s" % e)
+        if pid == apps.HOUDINI:
             self.houdiniEnabledChanged.emit(on)
+
+    @Slot(str)
+    def uninstallPlugin(self, pid):
+        """卸载安装的插件（界面先确认过）。内置插件只能停用。"""
+        from houdini_agent.plugins import install
+        try:
+            install.uninstall(str(pid))
+            self._apply_apps_change()
+            self.toast.emit(self.tr("已卸载 %s") % pid)
+        except Exception as e:
+            self.toast.emit(self.tr("卸载失败") + ": %s" % e)
+
+    @Slot(str, str)
+    def stagePlugin(self, source, rid):
+        """后台下载 / 复制到暂存区，完成后发 pluginStaged（界面弹审核框，用户确认才 commitPlugin）。"""
+        lang = self._plugin_lang()
+
+        def work():
+            from houdini_agent.plugins import install, views
+            try:
+                st = install.stage(str(source))
+                out = {"rid": rid, "token": st["token"], "error": "", "replaces": st["replaces"],
+                       "detail": views.staged_detail(st, lang)}
+            except Exception as e:
+                out = {"rid": rid, "token": "", "error": str(e), "detail": None, "replaces": ""}
+            self._sigPluginJob.emit("staged", json.dumps(out, ensure_ascii=False, default=str))
+        threading.Thread(target=work, daemon=True, name="plugin-stage").start()
+
+    @Slot(str, str)
+    def updatePlugin(self, pid, rid):
+        from houdini_agent import plugins
+        from houdini_agent.plugins import install
+        p = plugins.get(str(pid))
+        try:
+            if p is None:
+                raise install.InstallError("没有插件 %s" % pid)
+            src = install.update_source(p)
+        except install.InstallError as e:
+            self._sigPluginJob.emit("staged", json.dumps(
+                {"rid": rid, "token": "", "error": str(e), "detail": None, "replaces": ""}, ensure_ascii=False))
+            return
+        self.stagePlugin(src, rid)
+
+    @Slot(str)
+    def commitPlugin(self, token):
+        from houdini_agent.plugins import install
+        try:
+            p = install.commit(str(token))
+        except Exception as e:
+            self.toast.emit(self.tr("安装失败") + ": %s" % e)
+            self.pluginsChanged.emit()
+            return
+        self._apply_apps_change()
+        self.toast.emit(self.tr("已安装 %s") % (p.name_en if self._plugin_lang() == "en" else p.name))
+
+    @Slot(str)
+    def discardPlugin(self, token):
+        from houdini_agent.plugins import install
+        install.discard(str(token))
+
+    @Slot()
+    def refreshPluginCatalog(self):
+        self._plugin_bg_refresh(force=True)
+
+    def _plugin_bg_refresh(self, force):
+        def work():
+            from houdini_agent.plugins import catalog, install
+            err = catalog.refresh(force=force)
+            install.check_updates()
+            self._sigPluginJob.emit("refreshed", json.dumps({"error": err, "force": force}, ensure_ascii=False))
+        threading.Thread(target=work, daemon=True, name="plugin-catalog").start()
+
+    def _on_plugin_job(self, kind, payload):
+        if kind == "staged":
+            self.pluginStaged.emit(payload)
+        elif kind == "refreshed":
+            try:
+                d = json.loads(payload) or {}
+            except ValueError:
+                d = {}
+            if d.get("error") and d.get("force"):
+                self.toast.emit(d["error"])
+            elif d.get("force"):
+                self.toast.emit(self.tr("插件目录已更新"))
+            self.pluginsChanged.emit()
+
+    @Slot(str)
+    def openPluginFolder(self, pid):
+        from houdini_agent import plugins
+        p = plugins.get(str(pid))
+        if p is not None and p.path.is_dir():
+            self._open_path(str(p.path))
 
     @Slot(result=bool)
     def appsOnboarded(self):
@@ -200,6 +322,7 @@ class ControllerManagementMixin:
         if getattr(self, "_session", None) is not None:
             apps.refresh_session(self._session)    # 其它会话在它们下一轮开始时重建（hosts.turn_start）
         self.managementChanged.emit()
+        self.pluginsChanged.emit()
         self._poll_apps()
         try:
             self._refresh_tokens()

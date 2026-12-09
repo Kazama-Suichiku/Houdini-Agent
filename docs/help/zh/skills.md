@@ -5,7 +5,7 @@ Skill 是一份写好的工作流说明，Agent 在做相关任务时会先读�
 
 ## Skill 是什么
 
-每个 Skill 是一个文件夹，里面有一份 `SKILL.md`：开头写明名字和「做什么、什么时候用」，正文是步骤、关键节点、参数和注意事项，还可以附带参考文件。内置 Skill 覆盖 SOP 建模、属性、VEX、Vellum、Pyro、RBD、FLIP、地形、KineFX、Solaris、TOPs、SideFX Labs 和 Meshy 等领域；Unreal 插件另带一组 UE Skill。
+每个 Skill 是一个文件夹，里面有一份 `SKILL.md`：开头写明名字和「做什么、什么时候用」，正文是步骤、关键节点、参数和注意事项，还可以附带参考文件。内置的 Houdini 插件带的 Skill 覆盖 SOP 建模、属性、VEX、Vellum、Pyro、RBD、FLIP、地形、KineFX、Solaris、TOPs、SideFX Labs 等领域，核心 Skills 插件管 Meshy 生成和 Agent 自身的运行，Unreal 插件另带一组 UE Skill。还可以在 [插件](help:plugins) 页安装别人做好的 Skill 包。
 
 Agent 平时只看到每个 Skill 的名字和一句描述，需要时才读取全文，所以 Skill 再多也不会占满上下文。你不用手动启用：提到相关任务时它会自己去读。
 
@@ -30,7 +30,7 @@ Agent 平时只看到每个 Skill 的名字和一句描述，需要时才读取�
 完成一套可复用的流程后，直接说「把刚才的做法存成 Skill」。Agent 会写一份新的 Skill，保存在 `%LOCALAPPDATA%\HoudiniAgent\skills\<名字>\SKILL.md`。开启了 **每步操作需批准** 时，会先请你确认。
 
 - 新 Skill 在当前对话里马上可以用；之后新建的对话会把它列进可用清单。
-- 和内置 Skill 同名时以内置为准；Agent 只能修改你自己的 Skill，不能改内置的。
+- 和插件带的 Skill 同名时以插件的为准；Agent 只能修改你自己的 Skill，不能改插件带的。
 
 ## 自己添加 Skill
 

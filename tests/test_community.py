@@ -14,7 +14,7 @@ from houdini_agent.community import bundle, client, publish
 from houdini_agent.core.app_tools import community_tools as ct
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "houdini_agent" / "skills" / "community-publish"
+SKILL = ROOT / "houdini_agent" / "plugins" / "core" / "skills" / "community-publish"
 
 PNG = bytes.fromhex("89504e470d0a1a0a") + b"\0" * 64
 

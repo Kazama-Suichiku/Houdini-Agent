@@ -92,7 +92,7 @@ def test_prompt_follows_switches():
         assert len(p2) < len(p) * 0.7
         plugins.set_enabled("unreal", False)
         p3 = build_system_prompt("en")
-        assert "No 3D app is turned on" in p3 and "Settings > Apps" in p3
+        assert "No 3D app is turned on" in p3 and "Plugins page" in p3
     finally:
         apps.set_enabled("houdini", True)
         plugins.set_enabled("unreal", True)

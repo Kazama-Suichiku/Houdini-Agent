@@ -62,16 +62,18 @@ ROUTES = (
 
 
 def _routes_text(houdini: bool = True) -> str:
-    """Houdini 停用时只留跟 Houdini 无关的路由（Meshy 资产、社区发布、运行时排错）。"""
-    from houdini_agent.core.apps import GENERIC_SKILLS
+    """Houdini 停用时去掉点名 Houdini 插件 skill 的路由，只留核心 Skills 的（Meshy 资产、社区发布、运行时排错）。"""
+    from houdini_agent import plugins
+    hou_skills = set(plugins.skill_names("houdini"))
     return "\n".join("- %s: %s" % (task, ", ".join("`%s`" % n for n in names))
-                     for task, names in ROUTES if houdini or all(n in GENERIC_SKILLS for n in names))
+                     for task, names in ROUTES if houdini or not hou_skills & set(names))
 
 
 def _other_skills_text() -> str:
     """路由表没点名的 skill（用户自建等）：一行名字 + 描述首句。"""
     routed = {n for _, names in ROUTES for n in names}      # 包括 Houdini 停用时隐藏的路由
     try:
+        from houdini_agent import plugins
         from houdini_agent.skills import _load_all, _registry
         _load_all()
     except Exception:
@@ -80,8 +82,9 @@ def _other_skills_text() -> str:
     for name, entry in _registry.items():
         if name in routed or not (isinstance(entry, dict) and "frontmatter" in entry):
             continue
-        if str(entry.get("source", "")).startswith("plugin:"):
-            continue        # 插件的 skill 不进系统提示：由插件工具的描述指过去
+        src = str(entry.get("source", ""))
+        if src.startswith("plugin:") and plugins.routes_own_skills(src[7:]):
+            continue        # 带 prompt.md 的插件（UE）在自己那段提示词里路由 skill
         d = str(entry["frontmatter"].get("description") or "").strip()
         cut = d.split("。")[0].split(". ")[0].split(" — ")[0]
         if len(cut) > 72:
@@ -133,7 +136,7 @@ def build_system_prompt(language: Optional[str] = None) -> str:
     hou = _apps.houdini_enabled()
     names = (["Houdini"] if hou else []) + [name for name, _ in _plugin_sections()]
     if not names:
-        app_list = "the 3D software the user turns on in Settings > Apps"
+        app_list = "the 3D software the user turns on in the Plugins page"
     else:
         app_list = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     houdini = _HOUDINI_SECTION if hou else ""
@@ -148,7 +151,7 @@ def build_system_prompt(language: Optional[str] = None) -> str:
                   "launch on a card, so call the tool directly instead of asking in text.")
     else:
         no_app = ("No 3D app is turned on; work with the app-side tools. If the task needs Houdini or Unreal, tell "
-                  "the user to turn it on in Settings > Apps.")
+                  "the user to turn it on in the Plugins page.")
 
     return f"""You are an expert technical artist working as an agent in a desktop app that connects to the user's 3D software ({app_list}).
 {lang_rule} Be concise and direct. No emojis unless asked. Code fences are only for runnable code and always carry a language tag (```vex, ```python, ```bash); write explanations as plain text.

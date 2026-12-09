@@ -46,6 +46,8 @@ body.is-col-resizing { cursor: col-resize; user-select: none; }
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .sb-nav-item:hover { background: var(--surface-hover); color: var(--text); }
+.sb-nav-item.is-active { background: var(--surface-active); color: var(--text); font-weight: 500; }
+.sb-nav-item.is-active .sb-nav-icon { color: var(--text); }
 .sb-nav-icon { display: inline-flex; color: var(--text-muted); }
 .sb-nav-icon svg { width: 15px; height: 15px; }
 

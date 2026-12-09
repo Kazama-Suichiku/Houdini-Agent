@@ -1,0 +1,28 @@
+// 主区视图：对话 / 插件目录。插件页内部的位置（首页、某分区全部、详情）也放这里，
+// 这样从侧栏 / 命令面板 / 设置别名跳进来时能直接定位。
+import { create } from "zustand";
+
+export type MainView = "chat" | "plugins";
+export type PluginSection = "installed" | "official" | "featured" | "mcp" | "skills" | "latest";
+
+interface ViewState {
+  view: MainView;
+  detailId: string | null;
+  section: PluginSection | null;
+  openPlugins: (detailId?: string | null) => void;
+  openSection: (s: PluginSection | null) => void;
+  openDetail: (id: string | null) => void;
+  backToChat: () => void;
+}
+
+export const useMainView = create<ViewState>((set) => ({
+  view: "chat",
+  detailId: null,
+  section: null,
+  openPlugins: (detailId = null) => set({ view: "plugins", detailId, section: null }),
+  openSection: (section) => set({ section, detailId: null }),
+  openDetail: (detailId) => set({ detailId }),
+  backToChat: () => set({ view: "chat", detailId: null, section: null }),
+}));
+
+export const openPluginsPage = (detailId?: string | null) => useMainView.getState().openPlugins(detailId);

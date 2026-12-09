@@ -1,0 +1,331 @@
+{
+  "version": 1,
+  "updated": "2026-12-09",
+  "plugins": [
+    {
+      "id": "meshy-3d-agent",
+      "name": "Meshy 3D Agent",
+      "name_en": "Meshy 3D Agent",
+      "description": "用 Meshy CLI 生成、贴图、绑定、动画 3D 模型，并准备 3D 打印文件。",
+      "description_en": "Generate, texture, rig and animate 3D models with the Meshy CLI, and prepare them for 3D printing.",
+      "overview": "Meshy 官方的 Agent Skills（Claude Code 插件格式），两个 Skill：\n\n- **meshy-3d-generation**：文生 3D、图生 3D、贴图、重拓扑和 LOD、UV、格式转换、绑定和动画。\n- **meshy-3d-printing**：单色 / 多色打印、可打印性检查与修复、拆件、切片软件交接。\n\n需要 Node.js 22.12+ 和 Meshy CLI（`npm install -g meshy-cli@0.8`），用 Pro 及以上的 Meshy 账号登录；生成会消耗积分。Houdini Agent 自带的 Meshy 工具不需要 CLI，这个插件适合想用 CLI 批量处理的场景。",
+      "overview_en": "Meshy's official agent skills (Claude Code plugin format), two skills:\n\n- **meshy-3d-generation**: text-to-3D, image-to-3D, texturing, remeshing and LODs, UVs, format conversion, rigging and animation.\n- **meshy-3d-printing**: single- and multi-color prints, printability checks and repair, splitting into parts, slicer handoff.\n\nNeeds Node.js 22.12+ and the Meshy CLI (`npm install -g meshy-cli@0.8`), signed in with a Meshy account on Pro or above; generation spends credits. Houdini Agent's built-in Meshy tools don't need the CLI; this plugin suits batch work through the CLI.",
+      "publisher": "Meshy",
+      "license": "MIT",
+      "repository": "https://github.com/meshy-dev/meshy-3d-agent",
+      "homepage": "https://www.meshy.ai",
+      "categories": [
+        "ai3d",
+        "modeling"
+      ],
+      "icon": "lucide:Box",
+      "featured": true,
+      "added": "2026-12",
+      "source": "github:meshy-dev/meshy-3d-agent",
+      "preview": {
+        "skills": [
+          {
+            "name": "meshy-3d-generation",
+            "description": "Generates and edits digital 3D assets with the Meshy CLI: text-to-3D and image-to-3D, texturing, remeshing and LODs, UV unwrapping, format conversion, rigging and animation."
+          },
+          {
+            "name": "meshy-3d-printing",
+            "description": "Generates and prepares models for physical 3D printing with the Meshy CLI: printability analysis and repair, splitting into parts, slicer handoff."
+          }
+        ]
+      }
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "name_en": "Blender",
+      "description": "让 Agent 通过 MCP 操作正在运行的 Blender：建模、材质、场景查询、执行 Python。",
+      "description_en": "Lets the agent drive a running Blender over MCP: modeling, materials, scene queries, running Python.",
+      "overview": "社区维护的 Blender MCP 服务器（与 Blender 基金会无关）。添加后还要两步：\n\n1. 装好 [uv](https://docs.astral.sh/uv/)（Windows 上 `winget install --id=astral-sh.uv -e`）。\n2. 运行 `uvx mcp-for-blender install-addon` 把配套插件装进 Blender，在 Blender 里启用并点连接。\n\n之后 Agent 就能看到 `mcp__blender__*` 工具。",
+      "overview_en": "Community-maintained Blender MCP server (not affiliated with the Blender Foundation). After adding it:\n\n1. Install [uv](https://docs.astral.sh/uv/) (on Windows: `winget install --id=astral-sh.uv -e`).\n2. Run `uvx mcp-for-blender install-addon` to put the companion add-on into Blender, enable it and click connect.\n\nThe agent then sees the `mcp__blender__*` tools.",
+      "publisher": "ahujasid",
+      "license": "GPL-3.0",
+      "repository": "https://github.com/ahujasid/mcp-for-blender",
+      "categories": [
+        "modeling",
+        "pipeline"
+      ],
+      "icon": "lucide:Shapes",
+      "featured": true,
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "blender": {
+            "command": "uvx",
+            "args": [
+              "mcp-for-blender"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright 浏览器",
+      "name_en": "Playwright browser",
+      "description": "让 Agent 打开并操作网页：点击、填表、截图、读取页面结构。",
+      "description_en": "Lets the agent open and operate web pages: click, fill forms, take screenshots, read page structure.",
+      "overview": "Microsoft 的 Playwright MCP 服务器，用无障碍树而不是截图来操作页面，适合查资料、测试网页、读在线文档。需要 Node.js（`npx` 会自动下载服务器）。",
+      "overview_en": "Microsoft's Playwright MCP server. It works from the accessibility tree rather than screenshots, which suits research, testing web pages and reading online docs. Needs Node.js (`npx` downloads the server).",
+      "publisher": "Microsoft",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/microsoft/playwright-mcp",
+      "categories": [
+        "web"
+      ],
+      "icon": "lucide:Globe",
+      "featured": true,
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "playwright": {
+            "command": "npx",
+            "args": [
+              "@playwright/mcp@latest"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "fetch",
+      "name": "网页抓取",
+      "name_en": "Fetch",
+      "description": "把网页抓下来转成 Markdown 给 Agent 读。",
+      "description_en": "Fetches web pages and converts them to Markdown for the agent.",
+      "overview": "MCP 官方参考服务器之一。需要 [uv](https://docs.astral.sh/uv/)。Houdini Agent 自带 `fetch_webpage`，这个服务器在需要分段读取长页面或原始 HTML 时更方便。",
+      "overview_en": "One of the MCP reference servers. Needs [uv](https://docs.astral.sh/uv/). Houdini Agent already has `fetch_webpage`; this server helps when you need long pages in chunks or raw HTML.",
+      "publisher": "Model Context Protocol",
+      "license": "MIT",
+      "repository": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+      "categories": [
+        "web"
+      ],
+      "icon": "lucide:Download",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "fetch": {
+            "command": "uvx",
+            "args": [
+              "mcp-server-fetch"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "memory",
+      "name": "知识图谱记忆",
+      "name_en": "Knowledge graph memory",
+      "description": "用本地知识图谱记住实体和关系，跨对话查询。",
+      "description_en": "Remembers entities and relations in a local knowledge graph that persists across chats.",
+      "overview": "MCP 官方参考服务器之一，把实体、关系和观察记录存在本机 JSON 文件里。需要 Node.js。和 Houdini Agent 自带的长期记忆互不影响。",
+      "overview_en": "One of the MCP reference servers; stores entities, relations and observations in a local JSON file. Needs Node.js. Independent of Houdini Agent's built-in long-term memory.",
+      "publisher": "Model Context Protocol",
+      "license": "MIT / Apache-2.0",
+      "repository": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+      "categories": [
+        "data"
+      ],
+      "icon": "lucide:Network",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "memory": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@modelcontextprotocol/server-memory"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "sequential-thinking",
+      "name": "分步思考",
+      "name_en": "Sequential thinking",
+      "description": "给 Agent 一个分步推理、修正和分支思路的工具。",
+      "description_en": "Gives the agent a tool for step-by-step reasoning that can revise and branch.",
+      "publisher": "Model Context Protocol",
+      "license": "MIT / Apache-2.0",
+      "repository": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+      "categories": [
+        "productivity"
+      ],
+      "icon": "lucide:ListTree",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "sequential-thinking": {
+            "command": "npx",
+            "args": [
+              "-y",
+              "@modelcontextprotocol/server-sequential-thinking"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "name_en": "Git",
+      "description": "读取和操作本地 Git 仓库：状态、差异、日志、提交、分支。",
+      "description_en": "Reads and operates local Git repositories: status, diffs, log, commits, branches.",
+      "overview": "MCP 官方参考服务器之一。需要 [uv](https://docs.astral.sh/uv/)。适合把 HDA、工具脚本或 UE 工程放在 Git 里管理的流程。",
+      "overview_en": "One of the MCP reference servers. Needs [uv](https://docs.astral.sh/uv/). Useful when HDAs, tool scripts or UE projects live in Git.",
+      "publisher": "Model Context Protocol",
+      "license": "MIT",
+      "repository": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+      "categories": [
+        "dev",
+        "pipeline"
+      ],
+      "icon": "lucide:GitBranch",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "git": {
+            "command": "uvx",
+            "args": [
+              "mcp-server-git"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "time",
+      "name": "时间与时区",
+      "name_en": "Time",
+      "description": "查询当前时间并在时区之间换算。",
+      "description_en": "Gets the current time and converts between time zones.",
+      "publisher": "Model Context Protocol",
+      "license": "MIT",
+      "repository": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+      "categories": [
+        "productivity"
+      ],
+      "icon": "lucide:Clock",
+      "added": "2026-12",
+      "manifest": {
+        "mcpServers": {
+          "time": {
+            "command": "uvx",
+            "args": [
+              "mcp-server-time"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "skill-creator",
+      "name": "skill-creator",
+      "name_en": "skill-creator",
+      "description": "创建、修改和评估你自己的 Skill。",
+      "description_en": "Create, modify and evaluate your own skills.",
+      "publisher": "Anthropic",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/anthropics/skills/tree/main/skills/skill-creator",
+      "categories": [
+        "dev",
+        "productivity"
+      ],
+      "icon": "lucide:Wand2",
+      "featured": true,
+      "added": "2026-12",
+      "source": "github:anthropics/skills/skills/skill-creator",
+      "preview": {
+        "skills": [
+          {
+            "name": "skill-creator",
+            "description": "Create new skills, modify and improve existing skills, and measure skill performance."
+          }
+        ]
+      }
+    },
+    {
+      "id": "mcp-builder",
+      "name": "mcp-builder",
+      "name_en": "mcp-builder",
+      "description": "编写高质量 MCP 服务器的指南（Python FastMCP 或 TypeScript）。",
+      "description_en": "A guide to writing good MCP servers (Python FastMCP or TypeScript).",
+      "publisher": "Anthropic",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/anthropics/skills/tree/main/skills/mcp-builder",
+      "categories": [
+        "dev"
+      ],
+      "icon": "lucide:Plug",
+      "featured": false,
+      "added": "2026-12",
+      "source": "github:anthropics/skills/skills/mcp-builder",
+      "preview": {
+        "skills": [
+          {
+            "name": "mcp-builder",
+            "description": "Guide for creating high-quality MCP servers that enable LLMs to interact with external services through well-designed tools."
+          }
+        ]
+      }
+    },
+    {
+      "id": "algorithmic-art",
+      "name": "algorithmic-art",
+      "name_en": "algorithmic-art",
+      "description": "用 p5.js 做带随机种子、可调参数的生成艺术。",
+      "description_en": "Generative art in p5.js with seeded randomness and tunable parameters.",
+      "publisher": "Anthropic",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/anthropics/skills/tree/main/skills/algorithmic-art",
+      "categories": [
+        "design"
+      ],
+      "icon": "lucide:Palette",
+      "featured": false,
+      "added": "2026-12",
+      "source": "github:anthropics/skills/skills/algorithmic-art",
+      "preview": {
+        "skills": [
+          {
+            "name": "algorithmic-art",
+            "description": "Creating algorithmic art using p5.js with seeded randomness and interactive parameter exploration."
+          }
+        ]
+      }
+    },
+    {
+      "id": "canvas-design",
+      "name": "canvas-design",
+      "name_en": "canvas-design",
+      "description": "按设计理念制作海报、静态视觉作品（PNG / PDF）。",
+      "description_en": "Posters and static visual pieces (PNG / PDF) driven by a design philosophy.",
+      "publisher": "Anthropic",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/anthropics/skills/tree/main/skills/canvas-design",
+      "categories": [
+        "design"
+      ],
+      "icon": "lucide:Frame",
+      "featured": false,
+      "added": "2026-12",
+      "source": "github:anthropics/skills/skills/canvas-design",
+      "preview": {
+        "skills": [
+          {
+            "name": "canvas-design",
+            "description": "Create beautiful visual art in .png and .pdf documents using design philosophy."
+          }
+        ]
+      }
+    }
+  ]
+}

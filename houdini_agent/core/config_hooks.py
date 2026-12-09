@@ -50,23 +50,33 @@ def config_path() -> Path:
 
 
 def _load() -> Dict[str, List[dict]]:
+    """hooks.json 里的钩子 + 启用的插件带的钩子（插件的排在后面，命令在插件目录里运行）。"""
+    from houdini_agent import plugins
     p = config_path()
     try:
         mt = p.stat().st_mtime
     except Exception:
-        return {}
+        mt = None
+    key = (mt, plugins.generation())
     with _lock:
-        if _cache["path"] == str(p) and _cache["mtime"] == mt:
+        if _cache["path"] == str(p) and _cache["mtime"] == key:
             return _cache["data"]
+        data: Dict[str, List[dict]] = {ev: [] for ev in EVENTS}
+        if mt is not None:
+            try:
+                raw = json.loads(p.read_text(encoding="utf-8-sig"))
+                hooks = raw.get("hooks", raw) if isinstance(raw, dict) else {}
+                data = {ev: [h for h in (hooks.get(ev) or []) if isinstance(h, dict) and h.get("command")]
+                        for ev in EVENTS}
+            except Exception as e:
+                print("[config_hooks] hooks.json 解析失败:", e)
         try:
-            raw = json.loads(p.read_text(encoding="utf-8-sig"))
-            hooks = raw.get("hooks", raw) if isinstance(raw, dict) else {}
-            data = {ev: [h for h in (hooks.get(ev) or []) if isinstance(h, dict) and h.get("command")]
-                    for ev in EVENTS}
+            for ev, rows in plugins.hooks().items():
+                if ev in data:
+                    data[ev] = data[ev] + rows
         except Exception as e:
-            print("[config_hooks] hooks.json 解析失败:", e)
-            data = {}
-        _cache.update(mtime=mt, path=str(p), data=data)
+            print("[config_hooks] 插件钩子读取失败:", e)
+        _cache.update(mtime=key, path=str(p), data=data)
         return data
 
 
@@ -86,8 +96,11 @@ def _matches(h: dict, tool_name: str) -> bool:
 
 def _run(h: dict, payload: dict) -> Tuple[int, str, str]:
     timeout = float(h.get("timeout") or 30)
-    kw = dict(shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-              env={**os.environ, "PYTHONIOENCODING": "utf-8", "HAGENT_HOOK_EVENT": payload.get("hook_event_name", "")})
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "HAGENT_HOOK_EVENT": payload.get("hook_event_name", "")}
+    if h.get("plugin"):
+        env["PLUGIN_ROOT"] = env["CLAUDE_PLUGIN_ROOT"] = str(h.get("cwd") or "")
+    kw = dict(shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+              cwd=str(h["cwd"]) if h.get("cwd") and os.path.isdir(str(h["cwd"])) else None)
     if sys.platform == "win32":
         kw["creationflags"] = subprocess.CREATE_NO_WINDOW
     try:

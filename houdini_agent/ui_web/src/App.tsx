@@ -12,6 +12,10 @@ import { SidePanel } from "./components/panels/SidePanel";
 import { DialogsHost } from "./components/dialogs/DialogsHost";
 import { CommandPalette } from "./components/palette/CommandPalette";
 import { UpdateDialogs } from "./components/update/Update";
+import { PluginsPage } from "./components/plugins/PluginsPage";
+import { PluginInstallHost } from "./components/plugins/InstallHost";
+import { useMainView } from "./components/plugins/view";
+import { useSessions } from "./components/sidebar/rpc";
 
 /** 窄窗（< 860px，Houdini 内的停靠面板常见宽度）：侧栏默认收起，打开时作为浮层抽屉 */
 const NARROW = "(max-width: 860px)";
@@ -32,6 +36,14 @@ export function App() {
   const hasWindow = useApp((s) => !!s.win);
   const empty = useApp((s) => s.rows.length === 0);
   const narrow = useNarrow();
+  const view = useMainView((s) => s.view);
+  // 切换 / 新建会话后回到对话视图
+  const activeId = useSessions().find((s) => s.active)?.id;
+  const lastActive = useRef(activeId);
+  useEffect(() => {
+    if (activeId && lastActive.current && activeId !== lastActive.current) useMainView.getState().backToChat();
+    lastActive.current = activeId;
+  }, [activeId]);
   // 宽窗：侧栏停靠，开合记忆在 dockOpen；窄窗：侧栏是抽屉，默认收起，与停靠状态互不影响
   const [dockOpen, setDockOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -72,11 +84,15 @@ export function App() {
         {sidebarOpen && <Sidebar onCollapse={() => (narrow ? setDrawerOpen(false) : setDockOpen(false))} />}
         {sidebarOpen && narrow && <div className="app-scrim" onClick={closeDrawer} />}
         <main className="app-main">
-          <ChatHeader sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} />
-          {empty ? <EmptyHome /> : (
+          {view === "plugins" ? <PluginsPage sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} /> : (
             <>
-              <Transcript />
-              <Composer />
+              <ChatHeader sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} />
+              {empty ? <EmptyHome /> : (
+                <>
+                  <Transcript />
+                  <Composer />
+                </>
+              )}
             </>
           )}
         </main>
@@ -84,6 +100,7 @@ export function App() {
       </div>
       <DialogsHost />
       <CommandPalette />
+      <PluginInstallHost />
       <UpdateDialogs />
       <ToastHost />
     </div>

@@ -1,0 +1,19 @@
+{
+  "id": "houdini",
+  "name": "Houdini",
+  "name_en": "Houdini",
+  "kind": "app",
+  "description": "节点网络、SOP / VEX、解算、渲染、HDA，通过 Houdini 里的 Bridge 操作场景。",
+  "description_en": "Node networks, SOPs / VEX, simulation, rendering and HDAs, through the bridge inside Houdini.",
+  "overview": "让 Agent 直接在 Houdini 场景里工作：读写节点网络、写 VEX 和 Python、搭建解算、渲染预览、制作 HDA。工具通过 Houdini 里运行的 Bridge 操作当前场景，每一步改动都可以撤销。\n\n附带的 Skills 覆盖建模、地形、毛发、KineFX、Pyro / FLIP / Vellum / RBD 解算、Solaris / USD、TOPs 和 SideFX Labs 工具，Agent 遇到对应任务时自动读取。",
+  "overview_en": "Lets the agent work directly in your Houdini scene: read and edit node networks, write VEX and Python, set up simulations, preview renders and build HDAs. Tools act on the open scene through the bridge running inside Houdini, and every change can be undone.\n\nThe bundled skills cover modeling, terrain, grooming, KineFX, Pyro / FLIP / Vellum / RBD, Solaris / USD, TOPs and SideFX Labs; the agent reads them when a task calls for it.",
+  "version": "3.0",
+  "author": {"name": "Houdini Agent", "url": "https://houdini-agent.com"},
+  "homepage": "https://houdini-agent.com",
+  "repository": "https://github.com/Kazama-Suichiku/Houdini-Agent",
+  "license": "MIT",
+  "categories": ["app", "modeling", "fx", "rendering"],
+  "icon": "lucide:Orbit",
+  "skills": "skills",
+  "default_enabled": true
+}

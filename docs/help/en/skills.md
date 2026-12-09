@@ -5,7 +5,7 @@ A skill is a written workflow guide. Before a related task, the agent reads it a
 
 ## What a skill is
 
-Each skill is a folder containing a `SKILL.md` file: a header with its name and "what it does and when to use it", then a body with steps, key nodes, parameters and pitfalls, optionally with reference files. The built-in skills cover SOP modeling, attributes, VEX, Vellum, Pyro, RBD, FLIP, terrain, KineFX, Solaris, TOPs, SideFX Labs, Meshy and more; the Unreal plugin adds its own set of UE skills.
+Each skill is a folder containing a `SKILL.md` file: a header with its name and "what it does and when to use it", then a body with steps, key nodes, parameters and pitfalls, optionally with reference files. The built-in Houdini plugin's skills cover SOP modeling, attributes, VEX, Vellum, Pyro, RBD, FLIP, terrain, KineFX, Solaris, TOPs, SideFX Labs and more; the Core skills plugin covers Meshy generation and how the agent itself works; the Unreal plugin adds its own set of UE skills. You can also install skill packs made by others from the [Plugins](help:plugins) page.
 
 The agent normally sees only each skill's name and one-line description, and loads the full text when it needs it, so even many skills don't crowd the context. You don't need to turn them on: mention a related task and the agent reads the right one.
 
@@ -30,7 +30,7 @@ If you send just the skill name, the agent follows that skill's workflow.
 After finishing a reusable setup, say "save what we just did as a skill". The agent writes a new skill to `%LOCALAPPDATA%\HoudiniAgent\skills\<name>\SKILL.md`. With **Ask before each action** on, it asks you first.
 
 - The new skill works in the current chat right away, and chats you start later list it among the available skills.
-- If the name matches a built-in skill, the built-in one wins. The agent can only edit your own skills, never the built-in ones.
+- If the name matches a skill that comes with a plugin, the plugin's skill wins. The agent can only edit your own skills, never ones that come with plugins.
 
 ## Add skills yourself
 

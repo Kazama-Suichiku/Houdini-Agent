@@ -1,0 +1,18 @@
+{
+  "id": "core",
+  "name": "核心 Skills",
+  "name_en": "Core skills",
+  "description": "Agent 自身的运行说明：Meshy 生成流程、记忆整理、社区发布、工具故障排查。",
+  "description_en": "How the agent itself works: the Meshy generation workflow, memory upkeep, community publishing, tool troubleshooting.",
+  "overview": "这些 Skills 跟具体软件无关，Agent 在任何时候都可能用到，所以不能停用。\n\n- **meshy-3d-workflow**：用 Meshy 生成、重拓扑、贴图、绑定 3D 资产的完整流程和参数选择。\n- **memory-consolidate**：长期记忆写满时合并、删除过时条目。\n- **community-publish**：把作品整理成社区草稿（介绍页模板 + 附件）。\n- **agent-runtime**：工具调用出错、超时或结果异常时的排查步骤。",
+  "overview_en": "These skills are not tied to any app and the agent may need them at any time, so they can't be turned off.\n\n- **meshy-3d-workflow**: the full Meshy flow for generating, remeshing, texturing and rigging 3D assets, and how to pick parameters.\n- **memory-consolidate**: merging and pruning long-term memory when it fills up.\n- **community-publish**: turning a piece of work into a community draft (intro page template + attachments).\n- **agent-runtime**: what to check when a tool call fails, times out or returns something odd.",
+  "version": "3.0",
+  "author": {"name": "Houdini Agent", "url": "https://houdini-agent.com"},
+  "homepage": "https://houdini-agent.com",
+  "repository": "https://github.com/Kazama-Suichiku/Houdini-Agent",
+  "license": "MIT",
+  "categories": ["ai3d", "productivity"],
+  "icon": "lucide:Sparkles",
+  "skills": "skills",
+  "required": true
+}

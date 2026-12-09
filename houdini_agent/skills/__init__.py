@@ -2,8 +2,8 @@
 """
 Skill 注册表 & 加载器（Agent Skills 开放标准：文件夹 + SKILL.md + references/）
 
-来源（内置优先，同名的用户 skill 跳过）：
-  - 内置：houdini_agent/skills/<name>/SKILL.md
+来源（先加载的优先，同名的跳过）：
+  - 插件：启用的插件的 skills/ 目录（内置的 core / houdini / unreal 在前，见 houdini_agent/plugins）
   - 用户：<用户数据目录>/skills/<name>/SKILL.md（create_skill 写到这里）
   - 配置：config/houdini_ai.ini 的 user_skill_dir 行（设置 → Skills → 用户 Skill 目录）
 渐进披露：系统提示只放 name + description；run_skill 才读正文与 references。
@@ -228,7 +228,7 @@ def _skill_version_exact_minor(fm, name):
     return False
 
 
-def _load_skillmd_from_dir(skill_dir: Path, prefix: str = "", source: str = "builtin",
+def _load_skillmd_from_dir(skill_dir: Path, prefix: str = "", source: str = "user",
                            skip_existing: bool = False):
     """扫描目录下的一级子文件夹，加载其中符合开放标准的 SKILL.md。
     skip_existing=True：同名 skill 已注册（内置优先）时跳过并告警。"""
@@ -258,7 +258,7 @@ def _load_skillmd_from_dir(skill_dir: Path, prefix: str = "", source: str = "bui
             continue
         reg_name = f"{prefix}{name}" if prefix else name
         if skip_existing and reg_name in _registry:
-            print(f"[Skills] 警告: 用户 skill {reg_name!r} 与已注册（内置）skill 同名，"
+            print(f"[Skills] 警告: skill {reg_name!r} 与先加载的 skill 同名，"
                   f"已跳过: {d}")
             continue
         rec["dir"] = d
@@ -364,18 +364,15 @@ def get_user_skill_root(create: bool = False) -> Path:
 
 
 def _load_all():
-    """扫描 skills/ 目录（内置 + 用户），加载所有 SKILL.md 文件夹
-    （Agent Skills 开放标准：frontmatter + Markdown 指令 + scripts/references）。"""
+    """加载所有 SKILL.md 文件夹（Agent Skills 开放标准：frontmatter + Markdown 指令 + scripts/references）：
+    启用的插件（内置的核心 / Houdini / UE 在前，再是安装的插件）→ 用户 skill 根目录 → 配置的用户目录。
+    同名时先加载的优先。"""
 
     global _registry, _loaded
     if _loaded:
         return
 
-    # 1. 内置 skill 目录（SKILL.md 文件夹，Agent Skills 开放标准）
-    builtin_dir = Path(__file__).parent
-    _load_skillmd_from_dir(builtin_dir)
-
-    # 2. 启用的插件自带的 skill（source="plugin:<id>"；不进系统提示，由插件工具指过去）
+    # 1. 启用的插件自带的 skill（source="plugin:<id>"）
     try:
         from houdini_agent import plugins as _plugins
         for pid, d in _plugins.enabled_skill_dirs():
@@ -383,13 +380,13 @@ def _load_all():
     except Exception as e:
         print(f"[Skills] 插件 skill 加载失败: {e}")
 
-    # 3. 标准用户 skill 根目录（create_skill 写入处）——同名时内置优先
+    # 2. 标准用户 skill 根目录（create_skill 写入处）——同名时内置优先
     try:
         _load_skillmd_from_dir(get_user_skill_root(), source="user", skip_existing=True)
     except Exception as e:
         print(f"[Skills] 用户 skill 根目录加载失败: {e}")
 
-    # 4. 配置文件指定的用户自定义 skill 目录
+    # 3. 配置文件指定的用户自定义 skill 目录
     user_dir = _get_user_skill_dir()
     if user_dir:
         _load_skillmd_from_dir(user_dir, prefix="user_", source="user_config")
@@ -411,22 +408,19 @@ def list_skills() -> List[Dict[str, Any]]:
                 "name": name,
                 "description": fm.get("description", ""),
                 "resources": _skillmd_resources(entry),
-                "source": entry.get("source", "builtin"),
+                "source": entry.get("source", ""),
             })
     return result
 
 
-def list_skills_text(houdini: bool = True) -> str:
-    """list_skills 工具的结果：每个 skill 一段（名称、来源、描述、资源数）。
-    houdini=False（Houdini 停用）时不列只对 Houdini 有用的内置 skill。"""
-    from houdini_agent.core.apps import GENERIC_SKILLS
-    skills = [s for s in list_skills()
-              if houdini or s["source"] != "builtin" or s["name"] in GENERIC_SKILLS]
+def list_skills_text() -> str:
+    """list_skills 工具的结果：每个 skill 一段（名称、来源、描述、资源数）。停用插件的 skill 本来就没加载。"""
+    skills = list_skills()
     if not skills:
         return "当前没有可用的 Skill。"
     lines = ["可用 Skill（%d 个，用 run_skill(skill_name) 读正文）:\n" % len(skills)]
     for s in skills:
-        tag = "" if s["source"] == "builtin" else "  [%s]" % s["source"]
+        tag = "" if s["source"] in ("plugin:core", "plugin:houdini") else "  [%s]" % s["source"]
         lines.append("### %s%s" % (s["name"], tag))
         lines.append("  " + str(s.get("description") or "").strip())
         if s["resources"]:

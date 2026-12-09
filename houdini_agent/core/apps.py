@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Dict, List, Optional
 
 HOUDINI = "houdini"
@@ -23,9 +22,6 @@ _GENERIC_BUILTIN = {
 
 # app_tools 里只对 Houdini 场景有意义的模块（其余模块是通用的：文件、后台任务、记忆、Meshy 资产库…）
 _HOUDINI_APP_TOOL_MODULES = ("houdini_extra", "node_code", "checkpoints", "scene_panel_tools")
-
-# 跟 Houdini 无关的内置 skill（其余内置 skill 都是 Houdini 的）
-GENERIC_SKILLS = {"agent-runtime", "community-publish", "memory-consolidate", "meshy-3d-workflow"}
 
 # 启动软件的调用：不管是否开着「每步确认」，都先在对话里出卡片让用户点
 LAUNCH_CONFIRM = {
@@ -72,52 +68,31 @@ def launch_card(tool_name: str, kwargs: dict, lang: str = "zh") -> Optional[Dict
 
 
 # ─────────────────────────── 启用状态 ───────────────────────────
+# 软件就是 kind="app" 的内置插件（plugins/houdini、plugins/unreal），启用状态由 plugins 统一管理。
 
 def _state() -> dict:
     from houdini_agent import plugins
     return plugins._read_state()
 
 
-def _write_state(st: dict) -> None:
-    from houdini_agent import plugins
-    f = plugins.state_file()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
 def houdini_enabled() -> bool:
-    return HOUDINI not in (_state().get("disabled") or [])
+    return is_enabled(HOUDINI)
 
 
 def is_enabled(app_id: str) -> bool:
-    if app_id == HOUDINI:
-        return houdini_enabled()
     from houdini_agent import plugins
     return plugins.is_enabled(app_id)
 
 
-_gen = 0     # 开关每变一次加一；会话记着自己按哪一代建的，每轮开始时对不上就重建（见 sync_session）
-
-
 def generation() -> int:
-    return _gen
+    """开关、安装、卸载每变一次加一；会话记着自己按哪一代建的，每轮开始时对不上就重建（见 sync_session）。"""
+    from houdini_agent import plugins
+    return plugins.generation()
 
 
 def set_enabled(app_id: str, on: bool) -> None:
-    global _gen
-    _gen += 1
-    if app_id != HOUDINI:
-        from houdini_agent import plugins
-        plugins.set_enabled(app_id, on)
-        return
     from houdini_agent import plugins
-    with plugins._lock:
-        st = _state()
-        dis = [x for x in (st.get("disabled") or []) if x != HOUDINI]
-        if not on:
-            dis.append(HOUDINI)
-        st["disabled"] = sorted(dis)
-        _write_state(st)
+    plugins.set_enabled(app_id, on)
 
 
 def onboarded() -> bool:
@@ -126,27 +101,23 @@ def onboarded() -> bool:
 
 def choose(app_ids: List[str]) -> None:
     """首次选择：勾上的软件启用，其余停用，并记下已经选过。"""
+    from houdini_agent import plugins
     chosen = set(app_ids or [])
     for a in all_apps():
         set_enabled(a["id"], a["id"] in chosen)
-    from houdini_agent import plugins
     with plugins._lock:
         st = _state()
         st["apps_chosen"] = True
-        _write_state(st)
+        plugins._write_state(st)
 
 
 def all_apps() -> List[Dict]:
-    """[{id, name, name_en, description, description_en, builtin}]：Houdini 在前，然后是插件。"""
+    """[{id, name, name_en, description, description_en, builtin}]：Houdini 在前，然后是其它软件插件。"""
     from houdini_agent import plugins
-    out = [{"id": HOUDINI, "name": "Houdini", "name_en": "Houdini", "builtin": True,
-            "description": "节点网络、SOP / VEX、解算、渲染、HDA，通过 Houdini 里的 Bridge 操作场景。",
-            "description_en": "Node networks, SOPs / VEX, simulation, rendering and HDAs, through the bridge inside Houdini."}]
-    for p in plugins.all_plugins():
-        if p.host:
-            out.append({"id": p.id, "name": p.name, "name_en": p.name_en, "builtin": False,
-                        "description": p.description, "description_en": p.description_en})
-    return out
+    apps = [p for p in plugins.all_plugins() if p.is_app]
+    apps.sort(key=lambda p: p.id != HOUDINI)
+    return [{"id": p.id, "name": p.name, "name_en": p.name_en, "builtin": p.id == HOUDINI,
+             "description": p.description, "description_en": p.description_en} for p in apps]
 
 
 # ─────────────────────────── Houdini 工具 ───────────────────────────
@@ -199,7 +170,7 @@ def drop_disabled_tools(tools: List[dict]) -> List[dict]:
 def refresh_session(session) -> None:
     """软件开关变了：按新状态重建会话的工具和系统提示词（下一条消息起生效，提示词缓存失效一次）。
     之前用 tool_search 加载过的工具回到延迟列表；连着的软件的常用工具每轮开始时会重新放进来。"""
-    session._apps_gen = _gen
+    session._apps_gen = generation()
     session.rebuild_tools()
     try:
         from houdini_agent.core.system_prompt import build_system_prompt
@@ -210,5 +181,5 @@ def refresh_session(session) -> None:
 
 def sync_session(session) -> None:
     """每轮开始调：会话是在上次开关变化之前建的（后台会话、复用池里的后端），就按现在的状态重建。"""
-    if getattr(session, "_apps_gen", None) != _gen:
+    if getattr(session, "_apps_gen", None) != generation():
         refresh_session(session)

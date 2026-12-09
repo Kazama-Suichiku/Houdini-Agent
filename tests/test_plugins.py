@@ -43,8 +43,9 @@ def test_unreal_plugin_discovered():
     assert p and p.default_enabled and plugins.is_enabled("unreal")
     assert len(_ue()) >= 20 and all(n.startswith("ue_") for n in _ue())
     assert {"ue-editor-core", "ue-pcg", "ue-world"} <= set(plugins.skill_names("unreal"))
-    d = plugins.describe("en")[0]
-    assert d["id"] == "unreal" and d["enabled"] and d["name"] == "Unreal Engine"
+    d = {x["id"]: x for x in plugins.describe("en")}
+    assert [x["id"] for x in plugins.describe()][:3] == ["core", "houdini", "unreal"]
+    assert d["unreal"]["enabled"] and d["unreal"]["name"] == "Unreal Engine" and d["unreal"]["kinds"] == ["app", "skills"]
 
 
 def test_plugin_tools_only_sent_after_tool_search():

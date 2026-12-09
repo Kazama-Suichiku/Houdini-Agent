@@ -1,7 +1,7 @@
 # 接入外部 MCP 服务器与 hooks
 <!-- related: plugins, skills, confirm-undo, data-storage -->
 
-通过两个 JSON 配置文件，可以给 Agent 接入外部 MCP 服务器的工具，或在 Agent 工作的关键时刻运行你自己的命令。
+通过两个 JSON 配置文件，可以给 Agent 接入外部 MCP 服务器的工具，或在 Agent 工作的关键时刻运行你自己的命令。想一键装好别人做的连接器和钩子，或者把它们和 Skill 打包分享，用 [插件](help:plugins)。
 
 两个文件都放在 `%LOCALAPPDATA%\HoudiniAgent\` 下。在账号菜单 **开发者 › 打开日志目录** 可以直接打开这个文件夹。
 

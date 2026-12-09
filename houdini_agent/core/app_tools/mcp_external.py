@@ -575,14 +575,16 @@ def _build_schemas() -> List[dict]:
 def mcp_schemas(force: bool = False) -> List[dict]:
     """加载配置、连接启用的服务器，返回 mcp__* 工具 schema（带短缓存）。"""
     with _lock:
+        from houdini_agent import plugins
         p = config_path()
-        sig = _config_sig(p)
+        sig = (_config_sig(p), plugins.generation())
         now = time.time()
         if (not force and sig == _cache["sig"] and now - _cache["time"] < CACHE_TTL
                 and all(s.connected() for s in _servers.values() if not s.disabled
                         and s.status == "已连接")):
             return list(_cache["schemas"])
         cfgs, err = load_config(p)
+        cfgs = {**plugins.mcp_servers(), **cfgs}      # 启用的插件带的服务器；同名时用户配置优先
         _cache["config_error"] = err
         _sync_servers(cfgs)
         if cfgs:
@@ -717,14 +719,15 @@ def _list_servers(kw: dict) -> dict:
     if _cache.get("config_error"):
         lines.append("配置错误: %s" % _cache["config_error"])
     if not _servers:
-        lines.append("当前没有配置任何 MCP 服务器。")
+        lines.append("当前没有配置任何 MCP 服务器，也没有启用带 MCP 服务器的插件。")
     for s in _servers.values():
         st = "已禁用" if s.disabled else s.status
         where = s.cfg.get("url") or " ".join([str(s.cfg.get("command"))] +
                                              [str(a) for a in (s.cfg.get("args") or [])])
         info = s.server_info.get("name", "") if s.server_info else ""
-        lines.append("- %s [%s · %s] 工具 %d 个%s\n  %s" % (
-            s.name, s.kind, st, len(s.tools) if s.connected() else 0,
+        owner = (" · 插件 %s" % s.cfg["plugin"]) if s.cfg.get("plugin") else ""
+        lines.append("- %s [%s · %s%s] 工具 %d 个%s\n  %s" % (
+            s.name, s.kind, st, owner, len(s.tools) if s.connected() else 0,
             ("（%s）" % info) if info else "", where))
         if s.connected() and s.tools:
             names = [make_tool_name(s.name, t["name"]) for t in s.tools[:30]]
@@ -733,7 +736,7 @@ def _list_servers(kw: dict) -> dict:
             lines.append("  最近错误: %s" % s.last_error[:800])
     lines.append("\n添加方法：编辑上面的配置文件（与 Claude Desktop 的 mcpServers 格式相同），"
                  "stdio 服务器写 command/args/env/cwd，远程服务器写 url/headers，"
-                 "\"disabled\": true 可临时停用。示例：\n" + _EXAMPLE +
+                 "\"disabled\": true 可临时停用；也可以在「插件」页添加带 MCP 服务器的插件。示例：\n" + _EXAMPLE +
                  "\n新增服务器的工具在下一次新建会话（或重启 App）后出现在工具列表里；"
                  "调用外部 MCP 工具在确认模式下需要用户批准。")
     return {"success": True, "result": "\n".join(lines)}

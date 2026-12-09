@@ -182,12 +182,17 @@ def test_skill_tools_run_app_side_without_houdini(monkeypatch):
     from houdini_agent.core import apps
     from houdini_agent.ui.mixins.file_tools_mixin import ControllerFileToolsMixin
     ctl = ControllerFileToolsMixin()
-    monkeypatch.setattr(apps, "houdini_enabled", lambda: True)
     full = ctl._dispatch_skill_tool("list_skills", {})
     assert full["success"] and "labs-nodes" in full["result"] and "agent-runtime" in full["result"]
-    monkeypatch.setattr(apps, "houdini_enabled", lambda: False)
-    lean = ctl._dispatch_skill_tool("list_skills", {})["result"]
-    assert "labs-nodes" not in lean and "agent-runtime" in lean       # Houdini 停用：不列 Houdini 专用 skill
+    from houdini_agent.skills import reload_skills
+    apps.set_enabled("houdini", False)            # Houdini 插件停用：它的 skill 不再加载
+    try:
+        reload_skills()
+        lean = ctl._dispatch_skill_tool("list_skills", {})["result"]
+    finally:
+        apps.set_enabled("houdini", True)
+        reload_skills()
+    assert "labs-nodes" not in lean and "agent-runtime" in lean
     assert ctl._dispatch_skill_tool("run_skill", {"skill_name": "agent-runtime"})["success"]
     miss = ctl._dispatch_skill_tool("run_skill", {"skill_name": "nope"})
     assert not miss["success"] and "list_skills" in miss["error"]

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Turning apps on and off · Help Center</title>
-<meta name="description" content="The agent can work in Houdini and Unreal Engine, and each one can be turned on or off in Settings › Apps . Turn off the apps you don&#x27;t use and the agent no longer mentions them or connects to them." />
+<title>Plugins · Help Center</title>
+<meta name="description" content="Plugins add abilities to the agent. A plugin can bundle skills (written workflows), connectors (MCP servers that provide extra tools) and hooks (commands that run at set moments). Houdini, Unreal Engine and the core skills are plugins too, and ship with the app." />
 <link rel="canonical" href="https://houdini-agent.com/help/en/extend/plugins/" />
 <link rel="alternate" hreflang="en" href="https://houdini-agent.com/help/en/extend/plugins/" />
 <link rel="alternate" hreflang="zh-CN" href="https://houdini-agent.com/help/extend/plugins/" />
-<meta property="og:title" content="Turning apps on and off · Help Center" />
-<meta property="og:description" content="The agent can work in Houdini and Unreal Engine, and each one can be turned on or off in Settings › Apps . Turn off the apps you don&#x27;t use and the agent no longer mentions them or connects to them." />
+<meta property="og:title" content="Plugins · Help Center" />
+<meta property="og:description" content="Plugins add abilities to the agent. A plugin can bundle skills (written workflows), connectors (MCP servers that provide extra tools) and hooks (commands that run at set moments). Houdini, Unreal Engine and the core skills are plugins too, and ship with the app." />
 <meta name="theme-color" content="#faf9f5" />
 <link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -37,60 +37,173 @@
   </div>
 </header>
 <div class="hc-body has-toc">
-  <aside class="hc-nav" id="hc-nav" aria-label="Topics"><a class="hc-nav-home" href="/help/en/">All topics</a><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/start/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg><span>Getting started</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/chat/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chats &amp; modes</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/models/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/></svg><span>Models &amp; accounts</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/cli/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span>Command line (hagent)</span><em>7</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/meshy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span>Meshy 3D generation</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/unreal/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="2"/></svg><span>Unreal Engine</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/tasks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span>Scene panels &amp; tasks</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/memory/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg><span>Memory &amp; instructions</span><em>2</em></a></div><div class="hc-nav-group is-open"><a class="hc-nav-item" href="/help/en/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg><span>Skills &amp; extensions</span><em>3</em></a><div class="hc-nav-sub"><a class="" href="/help/en/extend/skills/">Use and add skills</a><a class="is-on" href="/help/en/extend/plugins/">Turning apps on and off</a><a class="" href="/help/en/extend/mcp-hooks/">Connect external MCP servers and hooks</a></div></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/trouble/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Troubleshooting</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span>Privacy &amp; data</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg><span>Settings, shortcuts &amp; updates</span><em>3</em></a></div><div class="hc-nav-group hc-nav-end"><a class="hc-nav-item" href="/help/en/release-notes/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Release notes</span></a></div></aside>
+  <aside class="hc-nav" id="hc-nav" aria-label="Topics"><a class="hc-nav-home" href="/help/en/">All topics</a><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/start/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg><span>Getting started</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/chat/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chats &amp; modes</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/models/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/></svg><span>Models &amp; accounts</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/cli/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span>Command line (hagent)</span><em>7</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/meshy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span>Meshy 3D generation</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/unreal/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="2"/></svg><span>Unreal Engine</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/tasks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span>Scene panels &amp; tasks</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/memory/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg><span>Memory &amp; instructions</span><em>2</em></a></div><div class="hc-nav-group is-open"><a class="hc-nav-item" href="/help/en/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg><span>Skills &amp; extensions</span><em>3</em></a><div class="hc-nav-sub"><a class="is-on" href="/help/en/extend/plugins/">Plugins</a><a class="" href="/help/en/extend/skills/">Use and add skills</a><a class="" href="/help/en/extend/mcp-hooks/">Connect external MCP servers and hooks</a></div></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/trouble/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Troubleshooting</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span>Privacy &amp; data</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/en/app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg><span>Settings, shortcuts &amp; updates</span><em>3</em></a></div><div class="hc-nav-group hc-nav-end"><a class="hc-nav-item" href="/help/en/release-notes/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Release notes</span></a></div></aside>
   <div class="hc-scrim" data-hc-close></div>
-  <main class="hc-main"><article class="hc-page hc-article"><button class="hc-browse-btn" data-hc-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>Browse topics</button><div class="hc-search-wrap is-inline" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Search help articles…" autocomplete="off" aria-label="Search help articles…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="No matching articles. Try other words." data-unit="results" data-searching="Searching…"></div></div><nav class="hc-crumbs" aria-label="breadcrumb"><a href="/help/en/">Help Center</a><i>›</i><a href="/help/en/extend/">Skills &amp; extensions</a></nav><h1>Turning apps on and off</h1><div class="hc-meta"><a class="hc-meta-col" href="/help/en/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg>Skills &amp; extensions</a><span>Updated December 7, 2026</span></div><div class="hc-md"><p>The agent can work in Houdini and Unreal Engine, and each one can be turned on or off in <strong>Settings › Apps</strong>. Turn off the apps you don't use and the agent no longer mentions them or connects to them.</p>
-<h2 id="choose-on-first-launch">Choose on first launch</h2>
-<p>The first time you open the app, the home page asks <strong>Which apps do you work in?</strong> Check the ones you use, Houdini and/or Unreal Engine; apps you leave unchecked are turned off. If you use neither, click <strong>None, just start</strong>: you can still chat, work with files, look things up on the web and generate 3D models with Meshy. You can change this any time in Settings.</p>
-<h2 id="the-apps-page">The Apps page</h2>
-<ol class="hc-steps">
-<li>Open <strong>Settings</strong> (<code>Ctrl+,</code>).</li>
-<li>Under <strong>Extensions</strong> on the left, click <strong>Apps</strong>.</li>
-<li>Each app in the list shows:</li>
-</ol>
+  <main class="hc-main"><article class="hc-page hc-article"><button class="hc-browse-btn" data-hc-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>Browse topics</button><div class="hc-search-wrap is-inline" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Search help articles…" autocomplete="off" aria-label="Search help articles…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="No matching articles. Try other words." data-unit="results" data-searching="Searching…"></div></div><nav class="hc-crumbs" aria-label="breadcrumb"><a href="/help/en/">Help Center</a><i>›</i><a href="/help/en/extend/">Skills &amp; extensions</a></nav><h1>Plugins</h1><div class="hc-meta"><a class="hc-meta-col" href="/help/en/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg>Skills &amp; extensions</a><span>Updated December 9, 2026</span></div><div class="hc-md"><p>Plugins add abilities to the agent. A plugin can bundle skills (written workflows), connectors (MCP servers that provide extra tools) and hooks (commands that run at set moments). Houdini, Unreal Engine and the core skills are plugins too, and ship with the app.</p>
+<h2 id="open-the-plugins-page">Open the Plugins page</h2>
+<p>Click <strong>Plugins</strong> in the sidebar, or press <code>Ctrl+K</code> and choose "Open plugins". The page fills the main area; click any chat in the sidebar to go back.</p>
+<p>At the top of the page:</p>
 <table>
 <thead>
 <tr>
-<th>Item</th>
-<th>What it is</th>
+<th>Control</th>
+<th>What it does</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Status</td>
-<td><strong>Connected</strong>, <strong>Open, not connected</strong>, <strong>Not open</strong> or <strong>Off</strong></td>
+<td>Search box</td>
+<td>Search by name, description, publisher or category</td>
 </tr>
 <tr>
-<td>Description</td>
-<td>What the app lets the agent do</td>
+<td>All / Apps / Connectors / Skills</td>
+<td>Show one kind of plugin</td>
 </tr>
 <tr>
-<td>Tool and skill counts</td>
-<td>How many tools and matching skills the agent can use in that app</td>
+<td>Filter button</td>
+<td>Installed only, official only, has updates</td>
 </tr>
 <tr>
-<td>Switch</td>
-<td>The switch on the right turns the app on or off</td>
+<td><strong>Add</strong></td>
+<td>Add from GitHub, add from a local folder, refresh the catalog</td>
 </tr>
 </tbody>
 </table>
-<p>When an app is on but not open, an open button appears on the right:</p>
+<p>Below that, plugins are grouped into sections:</p>
 <ul>
-<li><strong>Open Houdini</strong>: shows the Houdini version picker, then launches Houdini and connects automatically.</li>
-<li><strong>Open Unreal Engine</strong>: opens a menu of the UE projects you opened recently; click one to open it, or choose <strong>Editor only (project browser)</strong> to just start the editor.</li>
+<li><strong>Your plugins</strong>: everything installed, including the built-in ones. The ⋯ menu on the right enables or disables a plugin, updates it, opens its folder or uninstalls it.</li>
+<li><strong>Featured</strong>, <strong>Connectors</strong>, <strong>Skills workflows</strong>, <strong>Recently added</strong>: catalog entries you haven't installed. Each section shows a few cards; click <strong>Show all</strong> for the full list.</li>
 </ul>
-<h2 id="what-happens-when-an-app-is-off">What happens when an app is off</h2>
+<p>Each card shows the icon, name, a one-line description, the plugin's kinds (App, Skills, Connector, Hooks) and its publisher. A check mark next to the name means it is official or listed in the catalog. Hover over a card and click <strong>+</strong> to install it.</p>
+<h2 id="plugin-details">Plugin details</h2>
+<p>Click a card to open its details:</p>
 <ul>
-<li>The agent no longer sees that app's tools, skills or instructions, and doesn't probe for it or connect to it.</li>
-<li>Turning Houdini off stops the app from detecting Houdini; a Houdini that's already open keeps running as usual.</li>
-<li>The current chat picks up the change from your next message; no new chat or restart is needed.</li>
-<li>Turn the switch back on to restore it.</li>
+<li><strong>Overview</strong>: what the plugin does and what it contains:</li>
+<li><strong>Skills</strong>: each skill's name and purpose. Expand one to read its <code>SKILL.md</code>; for plugins you haven't installed, the link opens the file on GitHub.</li>
+<li><strong>Connectors</strong>: the MCP servers it starts, with the full command.</li>
+<li><strong>Hooks</strong>: which command runs when, for example "Runs a command when a session starts".</li>
+<li><strong>Files</strong>: every file in an installed plugin's folder. Click a text file to read it.</li>
+<li><strong>Side panel</strong>: developer (Official / In catalog / Not listed), security and access, source code link, categories, version, license and date added.</li>
+<li><strong>Related plugins</strong>: others in the same categories.</li>
 </ul>
-<p>On/off states are stored on this computer in <code>%LOCALAPPDATA%\HoudiniAgent\plugins.json</code>.</p>
-<h2 id="when-an-app-isnt-open">When an app isn't open</h2>
-<p>You don't have to open an app that's on before you start. When a task needs it, the agent opens it itself, asking you in the chat first; see <a href="/help/en/chat/confirm-undo/">Confirm and undo changes</a>.</p>
-<p>To connect tools from other software, configure external MCP servers; see <a href="/help/en/extend/mcp-hooks/">Connect external MCP servers and hooks</a>.</p></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">Was this article helpful?</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>Yes</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>No</button><p class="hc-helpful-a" data-yes="Thanks for the feedback." data-no="Sorry this didn&#x27;t help. In Houdini Agent, open Help › Send feedback… and describe what happened — diagnostics are attached automatically." hidden></p></div><section class="hc-related"><h2>Related articles</h2><ul><li><a href="/help/en/start/connect-houdini/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Connect to Houdini</span></a></li><li><a href="/help/en/unreal/unreal/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Connect the agent to Unreal Editor</span></a></li><li><a href="/help/en/chat/confirm-undo/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Confirm and undo changes</span></a></li></ul></section><nav class="hc-pager"><a class="hc-pg" href="/help/en/extend/skills/"><span>Previous</span>Use and add skills</a><a class="hc-pg is-next" href="/help/en/extend/mcp-hooks/"><span>Next</span>Connect external MCP servers and hooks</a></nav></article></main>
-  <aside class="hc-toc" aria-label="On this page"><div class="hc-toc-t">On this page</div><a href="#choose-on-first-launch">Choose on first launch</a><a href="#the-apps-page">The Apps page</a><a href="#what-happens-when-an-app-is-off">What happens when an app is off</a><a href="#when-an-app-isnt-open">When an app isn&#x27;t open</a></aside>
+<p>For app plugins such as Houdini and Unreal Engine, the details page also shows the connection status. When the app isn't running there's an open button: Houdini asks which version to start, and UE lists your recent projects.</p>
+<h2 id="install-a-plugin">Install a plugin</h2>
+<p>Plugins come from three places:</p>
+<ol class="hc-steps">
+<li><strong>The catalog</strong>: click <strong>+</strong> on a card, or <strong>Add</strong> on the details page.</li>
+<li><strong>GitHub</strong>: click <strong>Add › Add from GitHub…</strong> and enter <code>owner/repo</code>, <code>owner/repo/subfolder</code>, <code>owner/repo@tag</code>, or paste a repository link (including <code>.../tree/branch/subfolder</code> links).</li>
+<li><strong>A local folder</strong>: click <strong>Add › Add from a local folder…</strong> and pick the plugin's folder.</li>
+</ol>
+<p>Whatever the source, the app first downloads or copies the plugin to a temporary folder, then shows a confirmation that lists:</p>
+<ul>
+<li>The source and version, and whether the plugin is official, in the catalog, or not listed.</li>
+<li>How many skills it contains.</li>
+<li><strong>Every command it will run on your computer</strong>: the full command line of each connector and hook, plus any network services it connects to.</li>
+</ul>
+<p>Nothing is installed until you confirm. <strong>Cancel</strong> throws the download away.</p>
+<p>Installed plugins live in <code>%LOCALAPPDATA%\HoudiniAgent\plugins\&lt;plugin id&gt;\</code> and take effect from your next message, with no need to start a new chat or restart.</p>
+<div class="hc-callout is-warning"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>Warning</div><p>Connectors and hooks run commands as you. Only install plugins you trust, and read the commands in the confirmation before you install.</p></div>
+<h2 id="enable-disable-update-uninstall">Enable, disable, update, uninstall</h2>
+<p>Use the ⋯ menu next to a plugin under <strong>Your plugins</strong>, or the controls at the top right of its details page:</p>
+<ul>
+<li><strong>Disable</strong>: the plugin's skills, tools, connectors and hooks are no longer given to the agent. The files stay on disk; <strong>Enable</strong> brings it back.</li>
+<li><strong>Update</strong> (<strong>Check for updates</strong> when no new version has been found): fetch it again from where it came from, with the same confirmation. Plugins installed from GitHub switch to <strong>Update</strong> when there are new commits. Whether the plugin is enabled doesn't change.</li>
+<li><strong>Open folder</strong>: open the plugin's folder in Explorer.</li>
+<li><strong>Uninstall</strong>: delete the plugin's folder. Built-in plugins can't be uninstalled, only disabled, and <strong>Core skills</strong> can't be disabled.</li>
+</ul>
+<p>When Houdini is disabled, the app stops looking for and connecting to Houdini; a Houdini that's already open keeps running. When an app plugin is enabled but the app isn't running, the agent asks in the chat before opening it; see <a href="/help/en/chat/confirm-undo/">Confirm and undo changes</a>.</p>
+<p>Enabled/disabled state is saved in <code>%LOCALAPPDATA%\HoudiniAgent\plugins.json</code>.</p>
+<h2 id="choosing-apps-on-first-launch">Choosing apps on first launch</h2>
+<p>The first time you open the app, the home page asks <strong>Which apps do you work in?</strong> Check Houdini and/or Unreal Engine; apps you leave unchecked are disabled. If you use neither, click <strong>None, just start</strong>: you can still chat, work with files, search the web and generate 3D models with Meshy. You can change this on the Plugins page at any time.</p>
+<h2 id="security-boundaries">Security boundaries</h2>
+<ul>
+<li>Only the built-in plugins that ship with the app can contain program code. Plugins from the catalog, GitHub or a local folder can contain only three things: skills (plain text), connectors (separate processes) and hooks (commands).</li>
+<li>When installing from GitHub, the app resolves the branch or tag to a specific commit and downloads files one by one from that commit. Symbolic links and submodules are skipped. A plugin can have at most 1000 files and 50 MB, and every file must stay inside the plugin's folder.</li>
+<li>Connector tools are treated like other external MCP tools: with <strong>Ask before each action</strong> on, you approve each call.</li>
+<li>Uninstalling deletes only the plugin's own folder.</li>
+</ul>
+<h2 id="make-your-own-plugin">Make your own plugin</h2>
+<p>A plugin is a folder with a <code>plugin.json</code> at its root:</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;team-pipeline&quot;,
+  &quot;name&quot;: &quot;团队流程&quot;,
+  &quot;name_en&quot;: &quot;Team pipeline&quot;,
+  &quot;description&quot;: &quot;我们的命名规范、导出检查和资产库查询。&quot;,
+  &quot;description_en&quot;: &quot;Our naming rules, export checks and asset library lookup.&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;author&quot;: {&quot;name&quot;: &quot;TD Team&quot;, &quot;url&quot;: &quot;https://example.com&quot;},
+  &quot;license&quot;: &quot;MIT&quot;,
+  &quot;repository&quot;: &quot;https://github.com/your-org/team-pipeline&quot;,
+  &quot;categories&quot;: [&quot;pipeline&quot;],
+  &quot;icon&quot;: &quot;icon.png&quot;,
+  &quot;skills&quot;: &quot;skills&quot;,
+  &quot;mcpServers&quot;: {
+    &quot;assets&quot;: {&quot;command&quot;: &quot;uvx&quot;, &quot;args&quot;: [&quot;our-asset-mcp&quot;]}
+  },
+  &quot;hooks&quot;: {
+    &quot;PostToolUse&quot;: [{&quot;matcher&quot;: &quot;^write_file$&quot;, &quot;command&quot;: &quot;python \&quot;${PLUGIN_ROOT}/hooks/check.py\&quot;&quot;}]
+  }
+}
+</code></pre>
+<p>Fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Lowercase letters, digits, <code>.</code>, <code>-</code>, <code>_</code>, up to 64 characters; becomes the folder name when installed</td>
+</tr>
+<tr>
+<td><code>name</code> / <code>name_en</code>, <code>description</code> / <code>description_en</code></td>
+<td>Display name and one-line description in Chinese and English</td>
+</tr>
+<tr>
+<td><code>overview</code> / <code>overview_en</code></td>
+<td>Longer description for the details page (Markdown); <code>README.md</code> is shown if omitted</td>
+</tr>
+<tr>
+<td><code>version</code>, <code>license</code>, <code>author</code>, <code>homepage</code>, <code>repository</code></td>
+<td>Shown in the details side panel</td>
+</tr>
+<tr>
+<td><code>categories</code></td>
+<td>Categories: <code>modeling</code>, <code>fx</code>, <code>rendering</code>, <code>animation</code>, <code>pipeline</code>, <code>game</code>, <code>ai3d</code>, <code>dev</code>, <code>web</code>, <code>data</code>, <code>productivity</code>, <code>design</code>, or any text</td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td>An image in the plugin (png / svg / jpg / webp, up to 256 KB), or <code>lucide:IconName</code></td>
+</tr>
+<tr>
+<td><code>skills</code></td>
+<td>The folder holding the skills, <code>skills/</code> by default. Each skill is a subfolder with a <code>SKILL.md</code>; see <a href="/help/en/extend/skills/">Use and add skills</a></td>
+</tr>
+<tr>
+<td><code>mcpServers</code></td>
+<td>Connectors, in the same format as <code>mcp_servers.json</code>; or a path to a JSON file in the plugin, <code>.mcp.json</code> by default</td>
+</tr>
+<tr>
+<td><code>hooks</code></td>
+<td>Hooks, in the same format as <code>hooks.json</code>; or a path to a file, <code>hooks/hooks.json</code> by default</td>
+</tr>
+</tbody>
+</table>
+<p><code>${PLUGIN_ROOT}</code> in commands and paths is replaced with the plugin's folder; any other <code>${NAME}</code> is read from the environment variable of that name. Hook commands run in the plugin's folder. For how connectors and hooks are written, see <a href="/help/en/extend/mcp-hooks/">Connect external MCP servers and hooks</a>.</p>
+<h3 id="claude-code-plugins-work-too">Claude Code plugins work too</h3>
+<p>Claude Code plugin repositories with a <code>.claude-plugin/plugin.json</code> can be added as they are. <code>skills/</code>, <code>.mcp.json</code> and <code>hooks/hooks.json</code> are recognized, and <code>${CLAUDE_PLUGIN_ROOT}</code> is replaced as well. Hooks support only the five events in the table above; others are ignored. Claude Code slash commands and subagents aren't loaded.</p>
+<p>Folders and repositories without a <code>plugin.json</code> can also be added:</p>
+<ul>
+<li>A <code>SKILL.md</code> at the root: installed as a single skill.</li>
+<li>A <code>skills/</code> folder, or first-level subfolders containing <code>SKILL.md</code>: installed as a set of skills.</li>
+<li>Only a <code>.mcp.json</code>: installed as a connector.</li>
+</ul>
+<h3 id="get-listed-in-the-catalog">Get listed in the catalog</h3>
+<p>The catalog is <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/blob/main/houdini_agent/plugins/catalog.json" target="_blank" rel="noopener"><code>houdini_agent/plugins/catalog.json</code></a> in the public repository. The app refreshes it in the background once a day, or right away with <strong>Add › Refresh catalog</strong>. To get your plugin listed, open a pull request that adds it to that file.</p></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">Was this article helpful?</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>Yes</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>No</button><p class="hc-helpful-a" data-yes="Thanks for the feedback." data-no="Sorry this didn&#x27;t help. In Houdini Agent, open Help › Send feedback… and describe what happened — diagnostics are attached automatically." hidden></p></div><section class="hc-related"><h2>Related articles</h2><ul><li><a href="/help/en/extend/skills/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Use and add skills</span></a></li><li><a href="/help/en/extend/mcp-hooks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Connect external MCP servers and hooks</span></a></li><li><a href="/help/en/start/connect-houdini/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Connect to Houdini</span></a></li><li><a href="/help/en/unreal/unreal/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Connect the agent to Unreal Editor</span></a></li></ul></section><nav class="hc-pager"><span></span><a class="hc-pg is-next" href="/help/en/extend/skills/"><span>Next</span>Use and add skills</a></nav></article></main>
+  <aside class="hc-toc" aria-label="On this page"><div class="hc-toc-t">On this page</div><a href="#open-the-plugins-page">Open the Plugins page</a><a href="#plugin-details">Plugin details</a><a href="#install-a-plugin">Install a plugin</a><a href="#enable-disable-update-uninstall">Enable, disable, update, uninstall</a><a href="#choosing-apps-on-first-launch">Choosing apps on first launch</a><a href="#security-boundaries">Security boundaries</a><a href="#make-your-own-plugin">Make your own plugin</a></aside>
 </div>
 <footer class="hc-footer"><div class="hc-footer-in"><div class="hc-foot-brand"><a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a><p>An AI assistant that works inside SideFX Houdini.</p></div><div><h4>Product</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">Download</a></li><li><a href="/downloads/">All versions</a></li><li><a href="/community/">Community</a></li><li><a href="/help/en/release-notes/">Release notes</a></li></ul></div><div><h4>Help</h4><ul><li><a href="/help/en/">Help Center</a></li><li><a href="/help/en/start/install-launch/">Install Houdini Agent</a></li><li><a href="/help/en/trouble/">Troubleshooting</a></li><li><a href="/help/en/privacy/">Privacy & data</a></li></ul></div><div><h4>Legal</h4><ul><li><a href="/community/terms.html">Terms</a></li><li><a href="/community/privacy.html">Privacy policy</a></li><li><a href="/community/refund.html">Refunds</a></li><li><a href="mailto:support@dylven.com">Contact</a></li></ul></div><div class="hc-foot-legal"><span>© 2026 Houdini Agent · MIT License</span><span>SideFX and Houdini are trademarks of Side Effects Software Inc.; this project is not affiliated with them.</span></div></div></footer>
 <script src="/assets/site.js?v=ad7acd9bbe"></script>

@@ -78,10 +78,10 @@ def test_builtin_wins_over_user_same_name(user_root):
                                 encoding="utf-8")
     sk.reload_skills()
     rec = sk._registry["hda-authoring"]
-    assert rec["source"] == "builtin"
+    assert rec["source"] == "plugin:houdini"
     assert "USER BODY" not in rec["body"]
     r = st.handle(Ctx(), "create_skill", {"name": "hda-authoring", "description": "d", "body": "b"})
-    assert not r["success"] and "内置" in r["error"]
+    assert not r["success"] and "插件 houdini" in r["error"]
 
 
 def test_update_only_user_skills(user_root):

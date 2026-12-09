@@ -26,7 +26,7 @@ Houdini Agent is a standalone desktop app that ships with its own Python and int
 ## First launch
 
 1. Open Houdini Agent. It looks for the Houdini versions installed on this computer and writes `packages/HoudiniAgent.json` into each version's user preferences folder, so Houdini loads the Bridge when it starts.
-2. The home page asks **Which apps do you work in?** Check the ones you use, Houdini and/or Unreal Engine; apps you leave unchecked are turned off. If you use neither, click **None, just start**. You can change this later in **Settings › Apps**; see [Turning apps on and off](help:plugins).
+2. The home page asks **Which apps do you work in?** Check the ones you use, Houdini and/or Unreal Engine; apps you leave unchecked are disabled. If you use neither, click **None, just start**. You can change this later on the **Plugins** page in the sidebar; see [Plugins](help:plugins).
 3. If Houdini is already open with the Bridge loaded, the app connects automatically. If Houdini was already running before the Bridge was installed, a short notice asks you to restart Houdini; it connects automatically after the restart.
 4. Nothing pops up when Houdini isn't running. When you need it, click **Open Houdini** below the composer on the home page, or just ask the agent to do something and it asks you before opening Houdini.
 
