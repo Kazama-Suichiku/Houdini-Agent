@@ -40,6 +40,7 @@ _MODULE_NAMES = (
     "bg_jobs",         # execute_shell(run_in_background) / get_background_job / stop_background_job
     "subagent",        # run_subagent
     "mcp_external",    # connectors_status / set_connector_enabled / reconnect_connector + mcp__<server>__<tool>
+    "blender_setup",   # blender_install_addon（装了 Blender 连接器才出现）
     "plugin_tools",    # list_plugins / search_plugins / suggest_plugins（插件目录，安装卡片）
     "memory_tools",    # save_memory / forget_memory
     "houdini_extra",   # get_geometry_info 兜底 / run_rop / capture_houdini_window / save_as_hda
