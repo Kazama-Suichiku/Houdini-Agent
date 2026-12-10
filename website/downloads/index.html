@@ -205,7 +205,11 @@ hagent --version</pre>
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
 <script>
 const RELEASES = [
-  {ver:"3.1.1", date:"2026-12-10", size:"174.3 MB", latest:true, series:"3.1", milestone:false, badge:"CONNECTORS",
+  {ver:"3.1.2", date:"2026-12-10", size:"174.3 MB", latest:true, series:"3.1", milestone:false, badge:"CACHE FIX",
+   sha:"f585174344db819c0dbc832fe531c8ff989dcb1f2c1ec38681a1fcd08ebc7730",
+   zh:"修复 Windows 全量更新后旧版 Meshy 生成缓存可能丢失的问题：更新时会把旧缓存按任务逐个并入新位置，没搬完的数据不会再被清理掉。",
+   en:"Fixes old Meshy generation cache that could be lost after a full update on Windows: old cache is now merged into the new location task by task, and data that could not be moved is no longer cleaned up."},
+  {ver:"3.1.1", date:"2026-12-10", size:"174.3 MB", latest:false, series:"3.1", milestone:false, badge:"CONNECTORS",
    sha:"34cdc05aeca21c1fdb9cc0cd078ddf4f77f27dcaa525c903ca4722c60f66b092",
    zh:"连接器从 31 个增加到 1000 多个：875 个已实测可用（91 个直接连通，784 个登录即用），都换上了各家官方图标。原来只接受事先审批客户端的服务里，又有 75 个现在能直接登录。",
    en:"Connectors grow from 31 to over 1,000: 875 are tested and ready (91 connect directly, 784 work once you sign in), all with official logos. 75 services that only accepted pre-approved clients now let you sign in directly."},

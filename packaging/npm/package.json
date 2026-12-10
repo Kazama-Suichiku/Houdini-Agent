@@ -1,6 +1,6 @@
 {
   "name": "houdini-agent",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "Houdini Agent command line (hagent): the AI agent for SideFX Houdini, in your terminal",
   "keywords": ["houdini", "sidefx", "ai", "agent", "cli", "vfx", "procedural"],
   "homepage": "https://houdini-agent.com",
