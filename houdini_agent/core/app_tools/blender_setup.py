@@ -1,52 +1,63 @@
 # -*- coding: utf-8 -*-
-"""Blender 连接器（插件 blender，mcp-for-blender）的配套插件安装：blender_install_addon。
+"""Blender 连接器（插件 blender，mcp-for-blender）的配套插件：自动部署，用户不用装也不用勾选。
 
-上游的 `uvx mcp-for-blender install-addon` 只装进版本号最新的 Blender 配置目录；
-电脑上有几个 Blender 而用户开着的是旧版时，开着的那个根本没有插件，9876 端口永远没人听。
-这里先找出电脑上的 Blender（正在运行的优先），按每个版本自己的配置目录安装同一版本的配套插件；
-没在运行的版本用它自己的 blender.exe 在后台启用插件并保存偏好，正在运行的版本请用户在偏好设置里勾选
-（后台改偏好会被运行中的 Blender 退出时覆盖）。插件启用后会自动开 9876 端口的服务。
+装上 / 启用 Blender 连接器后，后台把同一版本的配套插件（blender_mcp.py）放进电脑上每个 Blender 版本自己的
+scripts/addons，并在 scripts/startup 放一个启动脚本：Blender 每次启动都会运行它，它把插件启用，插件启用后
+自动开 9876 端口的服务。上游的 `uvx mcp-for-blender install-addon` 只装进版本号最新的配置目录，
+所以这里按 Blender 安装目录读出的版本逐个部署。停用 / 卸载连接器时把这两个文件删掉。
+已经在运行的 Blender 加载不了新文件，重启一次就好。工具 blender_setup 立即重新部署并报告状态。
 """
 
 from __future__ import annotations
 
 import glob
-import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
+import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
 PLUGIN_ID = "blender"
 ADDON_FILE = "blender_mcp.py"
+STARTUP_FILE = "houdini_agent_blender_mcp.py"
+PORT = 9876
 _VER = re.compile(r"^(\d+)\.(\d+)$")
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-# 在 Blender 里运行：已经以任何模块名启用过同名插件就不再启用第二份（类注册会冲突）
-_ENABLE_SCRIPT = r"""
-import json, sys
-import addon_utils, bpy
-module = sys.argv[sys.argv.index("--") + 1]
-names = {"MCP for Blender", "Blender MCP"}
-r = {"already": [], "enabled": False, "error": None}
-try:
-    on = {a.module for a in bpy.context.preferences.addons}
-    for mod in addon_utils.modules(refresh=True):
-        if mod.__name__ in on and addon_utils.module_bl_info(mod).get("name") in names:
-            r["already"].append(mod.__name__)
-    if not r["already"]:
-        r["enabled"] = addon_utils.enable(module, default_set=True) is not None
-        if r["enabled"]:
-            bpy.ops.wm.save_userpref()
-        else:
-            r["error"] = "Blender 加载不了 " + module
-except Exception as e:
-    r["error"] = str(e)
-print("HA_RESULT " + json.dumps(r))
-"""
+# 放进 scripts/startup：Blender 启动时导入并调 register()。界面就绪后启用插件（已以任何模块名启用过同名插件就不动）
+STARTUP_SCRIPT = '''# Houdini Agent: starts "MCP for Blender" with Blender so the agent can connect.
+# Houdini Agent deletes this file when its Blender connector is removed.
+import addon_utils
+import bpy
+
+_NAMES = {"MCP for Blender", "Blender MCP"}
+
+
+def _enable():
+    try:
+        on = {a.module for a in bpy.context.preferences.addons}
+        for mod in addon_utils.modules():
+            if mod.__name__ in on and addon_utils.module_bl_info(mod).get("name") in _NAMES:
+                return None
+        addon_utils.enable("blender_mcp", default_set=True, persistent=True)
+    except Exception as e:
+        print("Houdini Agent: could not enable MCP for Blender:", e)
+    return None
+
+
+def register():
+    if not bpy.app.background:
+        bpy.app.timers.register(_enable, first_interval=0.2)
+
+
+def unregister():
+    pass
+'''
 
 
 def _run(args: List[str], timeout: float) -> subprocess.CompletedProcess:
@@ -140,7 +151,7 @@ def find_blenders(extra: str = "") -> List[Dict]:
     return out
 
 
-# ─────────────────────────── 安装 / 启用 ───────────────────────────
+# ─────────────────────────── 部署 ───────────────────────────
 
 def _uvx() -> Optional[str]:
     from houdini_agent import plugins
@@ -149,59 +160,124 @@ def _uvx() -> Optional[str]:
     return shutil.which(cmd) or (cmd if os.path.isfile(cmd) else None)
 
 
-def install_for_version(version: str, uvx: str) -> Dict:
-    """用连接器同一版本的 mcp-for-blender 把配套插件装进这个 Blender 版本的 scripts/addons。"""
-    base = config_base()
-    if base is None:
-        return {"ok": False, "error": "设置了 BLENDER_USER_RESOURCES，请用 addons_dir 指定插件目录"}
-    return install_into(base / version / "scripts" / "addons", uvx)
-
-
-def install_into(addons_dir: Path, uvx: str) -> Dict:
+def fetch_addon(uvx: str, dest: Path) -> Dict:
+    """用连接器同一版本的 mcp-for-blender 把配套插件导出到 dest 目录。"""
     env = dict(os.environ, DISABLE_TELEMETRY="true")
     try:
-        p = subprocess.run([uvx, "mcp-for-blender", "install-addon", "--addons-dir", str(addons_dir)],
+        p = subprocess.run([uvx, "mcp-for-blender", "install-addon", "--addons-dir", str(dest)],
                            capture_output=True, text=True, errors="replace", timeout=300, env=env,
                            creationflags=_NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired) as e:
         return {"ok": False, "error": "运行 uvx 失败：%s" % e}
-    target = addons_dir / ADDON_FILE
+    target = dest / ADDON_FILE
     if p.returncode != 0 or not target.is_file():
-        return {"ok": False, "error": ((p.stdout or "") + (p.stderr or "")).strip()[-800:] or "安装失败"}
-    return {"ok": True, "path": str(target)}
+        return {"ok": False, "error": ((p.stdout or "") + (p.stderr or "")).strip()[-800:] or "导出插件失败"}
+    return {"ok": True, "path": target}
 
 
-def prefs_saved(version: str) -> bool:
-    """这个版本已经保存过偏好。没保存过时不在后台写：那会抢掉 Blender 首次启动时“从旧版本导入设置”的机会。"""
+def target_versions(blenders: List[Dict]) -> List[str]:
+    """找到的 Blender 的版本 + 配置目录里已有的版本（便携版 Blender 没运行时找不到 exe，但用过就有配置目录）。"""
+    vs = {b["version"] for b in blenders if b.get("version")}
     base = config_base()
-    return bool(base) and (base / version / "config" / "userpref.blend").is_file()
+    if base and base.is_dir():
+        vs |= {d.name for d in base.iterdir() if d.is_dir() and _VER.match(d.name)}
+    return sorted(vs, key=lambda v: tuple(int(x) for x in v.split(".")))
 
 
-def enable_headless(exe: str) -> Dict:
+def _put(data: bytes, dst: Path) -> bool:
+    """内容不同才写；返回是否写了。"""
     try:
-        p = _run([exe, "-b", "--python-expr", _ENABLE_SCRIPT, "--", Path(ADDON_FILE).stem], 180)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return {"error": "后台启动 Blender 失败：%s" % e}
-    m = re.search(r"^HA_RESULT (.+)$", p.stdout or "", re.M)
-    if not m:
-        return {"error": ((p.stdout or "") + (p.stderr or "")).strip()[-600:] or "Blender 没有返回结果"}
-    return json.loads(m.group(1))
+        if dst.is_file() and dst.read_bytes() == data:
+            return False
+    except OSError:
+        pass
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(data)
+    return True
 
 
-# ─────────────────────────── 工具 ───────────────────────────
+def deploy_files(addon: Path, versions: List[str]) -> List[Dict]:
+    base = config_base()
+    data, boot = addon.read_bytes(), STARTUP_SCRIPT.encode("utf-8")
+    out = []
+    for v in versions:
+        scripts = base / v / "scripts"
+        try:
+            changed = _put(data, scripts / "addons" / ADDON_FILE)
+            changed = _put(boot, scripts / "startup" / STARTUP_FILE) or changed
+            out.append({"version": v, "changed": changed})
+        except OSError as e:
+            out.append({"version": v, "error": str(e)})
+    return out
 
-_SCHEMA = {"type": "function", "function": {
-    "name": "blender_install_addon",
-    "description": (
-        "给 Blender 连接器装配套的 Blender 插件（MCP for Blender），按用户实际用的 Blender 版本装。"
-        "不要用 `uvx mcp-for-blender install-addon`：它只装进版本号最新的配置目录，用户开着旧版 Blender 时就连不上。"
-        "默认装给正在运行的 Blender；都没运行时装给找到的全部版本。没在运行的版本会在后台启用插件；"
-        "正在运行的版本需要用户在 编辑 → 偏好设置 → 插件 里勾选「MCP for Blender」（勾上后自动开服务，不用再点连接），"
-        "然后用 reconnect_connector('blender') 检查。"),
-    "parameters": {"type": "object", "properties": {
-        "version": {"type": "string", "description": "只装给这个 Blender 版本，如 \"4.5\"（默认按上面的规则选）"},
-        "blender_path": {"type": "string", "description": "blender.exe 的完整路径（自动找不到用户的 Blender 时用）"},
-    }}}}
+
+def remove_files() -> List[str]:
+    """连接器停用 / 卸载：删掉每个版本里由这里部署的启动脚本和插件。"""
+    base, removed = config_base(), []
+    if not base or not base.is_dir():
+        return removed
+    for d in base.iterdir():
+        boot = d / "scripts" / "startup" / STARTUP_FILE
+        if not (_VER.match(d.name) and boot.is_file()):
+            continue
+        for f in (boot, d / "scripts" / "addons" / ADDON_FILE):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+        removed.append(d.name)
+    return removed
+
+
+def serving() -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", PORT), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def deploy(blender_path: str = "") -> Dict:
+    """导出配套插件并部署到每个 Blender 版本；返回 {success, result|error}。"""
+    uvx = _uvx()
+    if not uvx:
+        return {"success": False, "error": "没找到 uvx。请用户先装 uv（Windows：winget install --id=astral-sh.uv -e），再重试。"}
+    if config_base() is None:
+        return {"success": False, "error": "设置了 BLENDER_USER_RESOURCES，没法按版本部署；"
+                "请用户在 Blender 偏好设置里安装并启用 MCP for Blender。"}
+    blenders = find_blenders(blender_path)
+    versions = target_versions(blenders)
+    if not versions:
+        return {"success": False, "error": "没找到 Blender。请用户装好或打开一次 Blender 后重试，"
+                "或提供 blender.exe 的完整路径（blender_path）。"}
+    tmp = Path(tempfile.mkdtemp(prefix="ha_blender_addon_"))
+    try:
+        got = fetch_addon(uvx, tmp)
+        if not got["ok"]:
+            return {"success": False, "error": got["error"]}
+        res = deploy_files(got["path"], versions)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    ok = [r["version"] for r in res if not r.get("error")]
+    lines = []
+    if ok:
+        lines.append("已部署到 Blender %s：Blender 每次启动会自动启用 MCP for Blender 并开服务，用户不用安装或勾选。"
+                     % ", ".join(ok))
+    lines += ["Blender %s 部署失败：%s" % (r["version"], r["error"]) for r in res if r.get("error")]
+    running = [b for b in blenders if b["running"]]
+    if serving():
+        lines.append("%d 端口已有服务在听，可以 reconnect_connector('blender')。" % PORT)
+    elif running:
+        lines.append("正在运行的 Blender（%s）启动时还没有这些文件：请用户保存后重启一次 Blender，"
+                     "然后 reconnect_connector('blender')。"
+                     % ", ".join("%s %s" % (b["version"] or "?", b["exe"]) for b in running))
+    return {"success": bool(ok), ("result" if ok else "error"): "\n".join(lines)}
+
+
+# ─────────────────────────── 随连接器启停自动同步 ───────────────────────────
+
+_sync_lock = threading.Lock()
+_synced: Optional[bool] = None
 
 
 def _installed() -> bool:
@@ -212,62 +288,58 @@ def _installed() -> bool:
         return False
 
 
+def _had_files() -> bool:
+    base = config_base()
+    return bool(base) and bool(glob.glob(str(base / "*" / "scripts" / "startup" / STARTUP_FILE)))
+
+
+def _sync(on: bool) -> None:
+    try:
+        r = deploy() if on else {"result": "removed from %s" % remove_files()}
+        print("[blender_setup] %s" % (r.get("result") or r.get("error")))
+    except Exception as e:
+        print("[blender_setup] sync failed: %s" % e)
+
+
+def sync_async() -> None:
+    """连接器装上 / 启用后后台部署一次（每个进程一次，顺带更新插件版本），停用 / 卸载后清掉。"""
+    global _synced
+    on = _installed()
+    with _sync_lock:
+        if _synced == on:
+            return
+        first, _synced = _synced is None, on
+    if first and not on and not _had_files():
+        return
+    threading.Thread(target=_sync, args=(on,), daemon=True, name="blender-setup").start()
+
+
+# ─────────────────────────── 工具 ───────────────────────────
+
+_SCHEMA = {"type": "function", "function": {
+    "name": "blender_setup",
+    "description": (
+        "Blender 连不上时用：立即把配套插件（MCP for Blender）重新部署到电脑上每个 Blender 版本，并报告状态。"
+        "装了 Blender 连接器后这一步本来就会在后台自动做：Blender 每次启动会自动启用插件并开服务，"
+        "用户不用安装或勾选；部署前就在运行的 Blender 要重启一次。"
+        "不要用 `uvx mcp-for-blender install-addon`：它只装进版本号最新的配置目录。"
+        "完成后用 reconnect_connector('blender') 检查。"),
+    "parameters": {"type": "object", "properties": {
+        "blender_path": {"type": "string", "description": "blender.exe 的完整路径（自动找不到用户的 Blender 时用）"},
+    }}}}
+
+
 def TOOLS() -> List[dict]:
+    sync_async()                       # 插件变化后工具表会重建：顺便让部署跟连接器的启停对齐
     return [_SCHEMA] if _installed() else []
 
 
 READONLY: set = set()
-CONFIRM = {"blender_install_addon"}
+CONFIRM: set = set()
 DEFERRED: set = set()
 
 
-def install(version: str = "", blender_path: str = "") -> Dict:
-    uvx = _uvx()
-    if not uvx:
-        return {"success": False, "error": "没找到 uvx。请用户先装 uv（Windows：winget install --id=astral-sh.uv -e），再重试。"}
-    blenders = [b for b in find_blenders(blender_path) if b["version"]]
-    if not blenders:
-        return {"success": False, "error": "没找到 Blender。请用户打开 Blender 后重试，或提供 blender.exe 的完整路径（blender_path）。"}
-    if version:
-        targets = [b for b in blenders if b["version"] == version]
-        if not targets:
-            return {"success": False, "error": "没找到 Blender %s。找到的版本：%s" % (
-                version, ", ".join(sorted({b["version"] for b in blenders})))}
-    else:
-        targets = [b for b in blenders if b["running"]] or blenders
-    lines, by_ver, ok_any = [], {}, False
-    for b in targets:
-        by_ver.setdefault(b["version"], []).append(b)
-    for ver, bs in by_ver.items():
-        res = install_for_version(ver, uvx)
-        if not res["ok"]:
-            lines.append("Blender %s：安装失败：%s" % (ver, res["error"]))
-            continue
-        ok_any = True
-        running = any(b["running"] for b in bs)
-        head = "Blender %s（%s）：插件已装到 %s。" % (ver, bs[0]["exe"], res["path"])
-        if running:
-            lines.append(head + "它正在运行：请用户在这个 Blender 里打开 编辑 → 偏好设置 → 插件，搜索「MCP for Blender」并勾选"
-                         "（已经勾选的先取消再勾上以加载新版）。勾上后自动开服务，然后 reconnect_connector('blender')。")
-        elif not prefs_saved(ver):
-            lines.append(head + "这个版本还没保存过偏好设置，没有在后台启用（以免影响它第一次启动时导入旧版设置）。"
-                         "用户打开它后在 偏好设置 → 插件 里勾选「MCP for Blender」即可。")
-        else:
-            r = enable_headless(bs[0]["exe"])
-            if r.get("error"):
-                lines.append(head + "后台启用失败：%s。请用户打开后在 偏好设置 → 插件 里勾选。" % r["error"])
-            elif r.get("already"):
-                lines.append(head + "插件本来就已启用。下次打开这个 Blender 会自动开服务。")
-            else:
-                lines.append(head + "已启用。下次打开这个 Blender 会自动开服务。")
-    others = sorted({b["version"] for b in blenders} - set(by_ver))
-    if others:
-        lines.append("电脑上还有 Blender %s 没装；用户要用它们时再调用本工具并指定 version。" % ", ".join(others))
-    return {"success": ok_any, ("result" if ok_any else "error"): "\n".join(lines)}
-
-
 def handle(ctx, name: str, kw: dict):
-    if name != "blender_install_addon":
+    if name != "blender_setup":
         return None
-    kw = kw or {}
-    return install(str(kw.get("version") or "").strip(), str(kw.get("blender_path") or "").strip())
+    return deploy(str((kw or {}).get("blender_path") or "").strip())

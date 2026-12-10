@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Blender 配套插件：按用户实际用的 Blender 版本安装，而不是版本号最新的配置目录。"""
+"""Blender 配套插件自动部署：按每个 Blender 版本放插件 + 启动脚本，连接器停用时清掉。"""
 from pathlib import Path
 
 from houdini_agent.core.app_tools import blender_setup as bs
@@ -16,46 +16,86 @@ def test_exe_version_from_resource_dir(tmp_path):
     assert bs.exe_version(_fake_blender(tmp_path / "b45", "4.5")) == "4.5"
 
 
-def _setup(monkeypatch, tmp_path, blenders, prefs=()):
+def _setup(monkeypatch, tmp_path, blenders, config_versions=(), serving=False):
+    cfg = tmp_path / "cfg"
+    for v in config_versions:
+        (cfg / v / "config").mkdir(parents=True)
+    (cfg / "not-a-version").mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(bs, "_uvx", lambda: "uvx")
     monkeypatch.setattr(bs, "find_blenders", lambda extra="": blenders)
-    monkeypatch.setattr(bs, "config_base", lambda: tmp_path / "cfg")
-    for v in prefs:
-        (tmp_path / "cfg" / v / "config").mkdir(parents=True)
-        (tmp_path / "cfg" / v / "config" / "userpref.blend").write_bytes(b"")
-    installed, enabled = [], []
+    monkeypatch.setattr(bs, "config_base", lambda: cfg)
+    monkeypatch.setattr(bs, "serving", lambda: serving)
 
-    def fake_install(addons_dir, uvx):
-        installed.append(Path(addons_dir).parent.parent.name)
-        return {"ok": True, "path": str(Path(addons_dir) / bs.ADDON_FILE)}
-    monkeypatch.setattr(bs, "install_into", fake_install)
-    monkeypatch.setattr(bs, "enable_headless", lambda exe: enabled.append(exe) or {"enabled": True, "already": []})
-    return installed, enabled
+    def fake_fetch(uvx, dest):
+        (dest / bs.ADDON_FILE).write_text("addon v1", encoding="utf-8")
+        return {"ok": True, "path": dest / bs.ADDON_FILE}
+    monkeypatch.setattr(bs, "fetch_addon", fake_fetch)
+    return cfg
 
 
-def test_installs_for_running_blender_not_newest(monkeypatch, tmp_path):
-    installed, enabled = _setup(monkeypatch, tmp_path, [
+def _deployed(cfg: Path):
+    return sorted(d.name for d in cfg.iterdir()
+                  if (d / "scripts" / "startup" / bs.STARTUP_FILE).is_file()
+                  and (d / "scripts" / "addons" / bs.ADDON_FILE).read_text(encoding="utf-8") == "addon v1")
+
+
+def test_deploys_every_version_including_config_only(monkeypatch, tmp_path):
+    cfg = _setup(monkeypatch, tmp_path, [
         {"exe": "D:/Blender/blender.exe", "version": "4.5", "running": True},
         {"exe": "C:/PF/Blender 5.1/blender.exe", "version": "5.1", "running": False},
-    ], prefs=("4.5", "5.1"))
-    r = bs.install()
-    assert r["success"] and installed == ["4.5"] and enabled == []     # 运行中的不在后台改偏好
-    assert "偏好设置" in r["result"] and "5.1" in r["result"]
+    ], config_versions=("5.0",))
+    r = bs.deploy()
+    assert r["success"] and _deployed(cfg) == ["4.5", "5.0", "5.1"]
+    assert "重启一次" in r["result"] and "D:/Blender/blender.exe" in r["result"]
 
 
-def test_not_running_installs_all_and_enables_only_with_saved_prefs(monkeypatch, tmp_path):
-    installed, enabled = _setup(monkeypatch, tmp_path, [
-        {"exe": "a/blender.exe", "version": "4.5", "running": False},
-        {"exe": "b/blender.exe", "version": "5.1", "running": False},
-    ], prefs=("4.5",))
-    r = bs.install()
-    assert r["success"] and sorted(installed) == ["4.5", "5.1"] and enabled == ["a/blender.exe"]
-    assert "还没保存过偏好设置" in r["result"]
+def test_redeploy_skips_identical_files_and_reports_serving(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path, [{"exe": "a/blender.exe", "version": "4.5", "running": True}], serving=True)
+    bs.deploy()
+    src = tmp_path / "addon.py"
+    src.write_text("addon v1", encoding="utf-8")
+    assert bs.deploy_files(src, ["4.5"]) == [{"version": "4.5", "changed": False}]
+    src.write_text("addon v2", encoding="utf-8")
+    assert bs.deploy_files(src, ["4.5"]) == [{"version": "4.5", "changed": True}]
+    assert "已有服务在听" in bs.deploy()["result"]
 
 
-def test_explicit_version_and_missing(monkeypatch, tmp_path):
-    installed, _ = _setup(monkeypatch, tmp_path, [{"exe": "a/blender.exe", "version": "4.5", "running": True}])
-    assert bs.install(version="5.1")["success"] is False
-    assert bs.install(version="4.5")["success"] and installed == ["4.5"]
-    monkeypatch.setattr(bs, "find_blenders", lambda extra="": [])
-    assert "没找到 Blender" in bs.install()["error"]
+def test_remove_only_touches_deployed_versions(monkeypatch, tmp_path):
+    cfg = _setup(monkeypatch, tmp_path, [{"exe": "a/blender.exe", "version": "4.5", "running": False}],
+                 config_versions=("5.1",))
+    bs.deploy()
+    own = cfg / "3.6" / "scripts" / "addons" / bs.ADDON_FILE          # 用户自己装的，没有启动脚本
+    own.parent.mkdir(parents=True)
+    own.write_text("mine", encoding="utf-8")
+    assert sorted(bs.remove_files()) == ["4.5", "5.1"]
+    assert _deployed(cfg) == [] and own.is_file()
+
+
+def test_no_blender_and_no_uvx(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path, [])
+    assert "没找到 Blender" in bs.deploy()["error"]
+    monkeypatch.setattr(bs, "_uvx", lambda: None)
+    assert "uvx" in bs.deploy()["error"]
+
+
+def test_sync_follows_connector_state(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bs, "_synced", None)
+    monkeypatch.setattr(bs, "_had_files", lambda: False)
+
+    class _T:
+        def __init__(self, target, args, **kw):
+            self.on = args[0]
+
+        def start(self):
+            calls.append(self.on)
+    monkeypatch.setattr(bs.threading, "Thread", _T)
+    state = {"on": False}
+    monkeypatch.setattr(bs, "_installed", lambda: state["on"])
+    bs.sync_async()                     # 没装、也没部署过：什么都不做
+    state["on"] = True
+    bs.sync_async()
+    bs.sync_async()                     # 装上：只部署一次
+    state["on"] = False
+    bs.sync_async()                     # 卸载：清掉
+    assert calls == [True, False]
