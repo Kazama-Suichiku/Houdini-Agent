@@ -1709,6 +1709,18 @@ def check_startup_health(max_failures: int = 2) -> dict:
             "from_version": from_ver, "to_version": to_ver}
 
 
+def _drain_bak_user_data(bak: Path) -> bool:
+    """删 _update_bak 前把其中旧版的 config/cache 并入用户数据目录；全部搬空才返回 True。"""
+    if not any((bak / "_internal" / n).is_dir() for n in ("config", "cache")):
+        return True
+    try:
+        from shared.common_utils import migrate_install_dir_data
+        from houdini_agent.utils.app_dirs import data_root
+        return migrate_install_dir_data(str(data_root()), str(bak.parent))
+    except Exception:
+        return False
+
+
 def mark_update_healthy() -> bool:
     """新版主窗口健康运行数秒后调用：确认升级成功，清理 pending_verify.json 与回滚备份。"""
     vf = _pending_verify_file()
@@ -1726,7 +1738,22 @@ def mark_update_healthy() -> bool:
         vf.unlink()
     except OSError:
         pass
-    for d in (rb_dir, _rollback_dir(), app_install_dir() / "_update_bak"):
+    bak = app_install_dir() / "_update_bak"
+    if bak.is_dir() and not _drain_bak_user_data(bak):
+        # 旧 config/cache 还有没搬走的：只删程序文件，留下数据下次启动再迁
+        keep = {bak / "_internal", bak / "_internal" / "config", bak / "_internal" / "cache"}
+        for child in [*bak.iterdir(), *(bak / "_internal").iterdir()]:
+            if child in keep:
+                continue
+            try:
+                if child.is_dir():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink()
+            except OSError:
+                pass
+        bak = None
+    for d in (rb_dir, _rollback_dir(), bak):
         if d and d.is_dir():
             try:
                 shutil.rmtree(d, ignore_errors=True)

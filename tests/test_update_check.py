@@ -601,6 +601,48 @@ class TestSilentBackgroundUpdate:
         assert not vf.exists()
         assert not rb.exists()
 
+    def test_mark_update_healthy_merges_old_meshy_cache_before_cleanup(self, tmp_path, monkeypatch):
+        import houdini_agent.utils.app_dirs as app_dirs
+        state_dir, app_dir, data = tmp_path / "state", tmp_path / "app", tmp_path / "data"
+        old_meshy = app_dir / "_update_bak" / "_internal" / "cache" / "meshy"
+        (old_meshy / "task_old").mkdir(parents=True)
+        (old_meshy / "task_old" / "model.glb").write_text("old", encoding="utf-8")
+        (old_meshy / "task_both").mkdir()
+        (old_meshy / "task_both" / "model.glb").write_text("stale", encoding="utf-8")
+        (app_dir / "_update_bak" / "_internal" / "houdini_agent").mkdir(parents=True)
+        new_meshy = data / "cache" / "meshy"
+        (new_meshy / "task_new").mkdir(parents=True)
+        (new_meshy / "task_both").mkdir()
+        (new_meshy / "task_both" / "model.glb").write_text("fresh", encoding="utf-8")
+        state_dir.mkdir()
+        (state_dir / "updates").mkdir()
+        (state_dir / "updates" / "pending_verify.json").write_text("{}", encoding="utf-8")
+        monkeypatch.setattr(updater, "_user_state_dir", lambda: state_dir)
+        monkeypatch.setattr(updater, "app_install_dir", lambda: app_dir)
+        monkeypatch.setattr(app_dirs, "data_root", lambda: data)
+
+        assert updater.mark_update_healthy() is True
+        assert (new_meshy / "task_old" / "model.glb").read_text(encoding="utf-8") == "old"
+        assert (new_meshy / "task_new").is_dir()
+        assert (new_meshy / "task_both" / "model.glb").read_text(encoding="utf-8") == "fresh"
+        assert not (app_dir / "_update_bak").exists()
+
+    def test_mark_update_healthy_keeps_unmigrated_data(self, tmp_path, monkeypatch):
+        import shared.common_utils as cu
+        state_dir, app_dir = tmp_path / "state", tmp_path / "app"
+        old_cache = app_dir / "_update_bak" / "_internal" / "cache" / "meshy" / "task_old"
+        old_cache.mkdir(parents=True)
+        (app_dir / "_update_bak" / "_internal" / "houdini_agent").mkdir()
+        (state_dir / "updates").mkdir(parents=True)
+        (state_dir / "updates" / "pending_verify.json").write_text("{}", encoding="utf-8")
+        monkeypatch.setattr(updater, "_user_state_dir", lambda: state_dir)
+        monkeypatch.setattr(updater, "app_install_dir", lambda: app_dir)
+        monkeypatch.setattr(cu, "migrate_install_dir_data", lambda root, exe_dir: False)
+
+        assert updater.mark_update_healthy() is True
+        assert old_cache.is_dir()
+        assert not (app_dir / "_update_bak" / "_internal" / "houdini_agent").exists()
+
     def test_ed25519_manifest_signature_verification(self):
         pytest.importorskip("cryptography")
         import base64
