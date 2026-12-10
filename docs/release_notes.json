@@ -2,6 +2,18 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.3", "date": "2026-12-10",
+      "badge": "INSTANT PLUGINS",
+      "summary": {"zh": "在对话里装好插件后，当前对话马上就能用上它的工具，不用再新开对话。界面也更简洁：顶栏和首页不再显示 Houdini / Unreal 的连接状态。", "en": "Plugins you install from a chat work in that chat right away, without starting a new one. The header and home page no longer show Houdini / Unreal connection status."},
+      "added": [],
+      "improved": [
+        {"zh": "顶栏和首页不再显示 Houdini、Unreal Engine 的连接状态；切换 Houdini 实例、打开 .hip 目录仍在环境与任务面板里。", "en": "The header and home page no longer show Houdini or Unreal Engine connection status; switching Houdini instances and opening the .hip folder are still in the Environment & tasks panel."}
+      ],
+      "fixed": [
+        {"zh": "在对话里安装或启用插件后，它的连接器工具在当前对话里就能用，不会再要求新开对话。", "en": "After you install or enable a plugin in a chat, its connector tools work in that same chat instead of needing a new one."}
+      ]
+    },
+    {
       "version": "3.1.2", "date": "2026-12-10",
       "badge": "CACHE FIX",
       "summary": {"zh": "修复 Windows 全量更新后旧版 Meshy 生成缓存可能丢失的问题：更新时会把旧缓存按任务逐个并入新位置，没搬完的数据不会再被清理掉。", "en": "Fixes old Meshy generation cache that could be lost after a full update on Windows: old cache is now merged into the new location task by task, and data that could not be moved is no longer cleaned up."},
