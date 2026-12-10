@@ -175,12 +175,27 @@ def handle(ctx, name, kw):
     if name != "tool_search":
         return None
     sess = getattr(ctx, "app_session", None)
-    deferred: Dict[str, dict] = dict(getattr(sess, "deferred_tools", None) or {})
-    if not deferred:
-        return {"success": False, "error": "当前没有可按需加载的工具。"}
     query = str(kw.get("query") or "").strip()
     if not query:
         return {"success": False, "error": "缺少 query"}
+    res = _search(ctx, sess, query, kw)
+    if (not res.get("success") or res.get("_missing")) and sess is not None:
+        # 可能是刚装好 / 刚启用的连接器还没连上：同步连一次再找
+        from houdini_agent.core.app_tools import mcp_external
+        try:
+            mcp_external.refresh_session(sess)
+        except Exception as e:
+            print("[tool_search] MCP refresh failed:", e)
+        else:
+            res = _search(ctx, sess, query, kw)
+    res.pop("_missing", None)
+    return res
+
+
+def _search(ctx, sess, query: str, kw: dict) -> dict:
+    deferred: Dict[str, dict] = dict(getattr(sess, "deferred_tools", None) or {})
+    if not deferred:
+        return {"success": False, "error": "当前没有可按需加载的工具。"}
     if query.lower().startswith("select:"):
         wanted = [x.strip() for x in query[7:].split(",") if x.strip()]
         picked = [n for n in wanted if n in deferred]
@@ -230,5 +245,5 @@ def handle(ctx, name, kw):
                len(picked), body,
                ("\n未知名字: " + ", ".join(missing)) if missing else "",
                ("\n只读模式下未加载: " + ", ".join(blocked)) if blocked else ""),
-           "_add_tools": schemas}
+           "_add_tools": schemas, "_missing": bool(missing)}
     return res

@@ -291,6 +291,29 @@ def test_session_connector_flow(mcp_env):
         mx.shutdown()
 
 
+def test_new_connector_usable_in_current_session(mcp_env):
+    """会话建好之后才装的连接器：不用新开对话，tool_search 当场连上并加载。"""
+    from houdini_agent.core import app_tools
+    from houdini_agent.core.app_tools import tool_search as ts
+    ctx = _Ctx()
+    sess = ctx.app_session
+    sess.tools = list(app_tools.all_schemas())
+    ts.apply(sess)
+    mx.mcp_schemas()
+    mx.apply_session(sess)
+    assert not any(n.startswith("mcp__") for n in sess.deferred_tools)
+    script = mcp_env / "fake_mcp.py"
+    script.write_text(FAKE_SERVER, encoding="utf-8")
+    _write_cfg(mcp_env, {"fake": {"command": sys.executable, "args": ["-u", str(script)]}})
+    try:
+        r = app_tools.dispatch(ctx, "tool_search", {"query": "select:mcp__fake__echo"})
+        assert r["success"] and "_missing" not in r
+        assert [t["function"]["name"] for t in r["_add_tools"]] == ["mcp__fake__echo"]
+        assert app_tools.dispatch(ctx, "mcp__fake__echo", {"text": "hi"})["result"] == "echo:hi"
+    finally:
+        mx.shutdown()
+
+
 def test_plugin_tools_search_and_suggest(mcp_env):
     from houdini_agent.core import app_tools
     ctx = _Ctx()

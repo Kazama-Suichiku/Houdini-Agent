@@ -80,6 +80,7 @@ class BaseAgentSession:
         self._deferral_applied = False
         _ts.apply(self)
         _ts.refresh_plugins(self)
+        _mcp_ext.apply_session(self)      # 已连上的服务器的工具先留着，不等后台重连
         _mcp_ext.load_external_async(self._inject_external_tools)
 
     # ---- history：换掉整段历史（切换 / 分叉 / 读取对话、压缩）时，重新固定系统上下文 ----

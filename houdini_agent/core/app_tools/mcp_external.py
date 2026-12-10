@@ -976,6 +976,13 @@ def apply_session(session) -> None:
     session.tools = tools + ([_ts.build_schema(deferred)] if deferred else [])
 
 
+def refresh_session(session) -> None:
+    """同步重读配置、连上新装 / 新启用的服务器，再重建会话的 MCP 延迟工具。
+    在工具线程里用：刚装好的插件不必等后台连接，当前对话马上能 tool_search 到。"""
+    mcp_schemas()
+    apply_session(session)
+
+
 def set_session_enabled(session, name: str, on: bool) -> None:
     off = session_off(session)
     (off.discard if on else off.add)(name)
@@ -1223,6 +1230,7 @@ def _status_tool(ctx) -> dict:
     if vault_sync.active() and vault_sync.listing_snapshot() is None:
         vault_sync.refresh_listing()
     rows = connector_rows(sess, wait=12.0)
+    apply_session(sess)          # 刚连上的服务器的工具立刻进这段对话
     lines = [json.dumps(r, ensure_ascii=False) for r in rows]
     if not rows:
         lines.append("没有安装任何连接器。用 search_plugins 找合适的，再用 suggest_plugins 推荐给用户安装。")
