@@ -1,8 +1,8 @@
-// 主区顶栏（Claude 式极简）：[侧栏开关] 会话标题(点击重命名) ‹ ›  ……  待确认变更 · 其它已连接软件 · Houdini 连接 · 上下文 · ⋯
+// 主区顶栏（Claude 式极简）：[侧栏开关] 会话标题(点击重命名) ‹ ›  ……  待确认变更 · 上下文 · ⋯
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  BarChart3, Box, ChevronDown, ChevronLeft, ChevronRight, Command, Download, Eraser, FolderOpen, GitFork,
-  HardDrive, Layers, MoreHorizontal, PanelLeft, PanelRight, Plus, RefreshCw, Rocket, Search, Settings, Shrink, SlidersHorizontal, Undo2,
+  BarChart3, Box, ChevronLeft, ChevronRight, Command, Download, Eraser, GitFork,
+  HardDrive, Layers, MoreHorizontal, PanelLeft, PanelRight, Plus, Search, Settings, Shrink, SlidersHorizontal, Undo2,
   Check, ExternalLink,
 } from "lucide-react";
 import { emitLocal, onEvent } from "../../bridge";
@@ -47,8 +47,6 @@ export function ChatHeader({ sidebarOpen, onToggleSidebar }: { sidebarOpen: bool
       <div className="ch-right">
         {!sidebarOpen && <UpdatePill />}
         <PendingOps lang={lang} />
-        <AppChips lang={lang} />
-        <HoudiniChip lang={lang} />
         {!empty && <ContextIndicator />}
         <PanelsButton lang={lang} />
         <OverflowMenu lang={lang} empty={empty} />
@@ -160,104 +158,6 @@ function PendingOps({ lang }: { lang: Lang }) {
               <Check size={13} /> {t(lang, "全部保留", "Keep all")}
             </Button>
           </div>
-        </div>
-      </Popover>
-    </>
-  );
-}
-
-/* ---------- Houdini 连接 / 实例切换 ---------- */
-
-interface ConnectedApp { id: string; name: string; label: string }
-
-/** Houdini 之外已连接的软件（插件：Unreal Engine…）：每个一枚状态胶囊，连上才出现 */
-function AppChips({ lang }: { lang: Lang }) {
-  const apps = (useCtl<ConnectedApp[]>("connectedApps") || []).filter((a) => a && a.id !== "houdini");
-  if (!apps.length) return null;
-  return (
-    <>
-      {apps.map((a) => (
-        <Tooltip key={a.id} side="bottom" label={t(lang, `已连接 ${a.name}：Agent 可以直接操作它`, `${a.name} connected: the agent can work in it`)}>
-          <span className="ch-hou ch-app is-on">
-            <span className="ch-hou-dot" />
-            <span className="ch-hou-label">{a.label || a.name}</span>
-          </span>
-        </Tooltip>
-      ))}
-    </>
-  );
-}
-
-interface InstItem { label?: string; val?: string; checked?: boolean; sep?: boolean }
-
-function HoudiniChip({ lang }: { lang: Lang }) {
-  const connected = !!useCtl<boolean>("houdiniConnected");
-  const label = useCtl<string>("activeInstanceLabel") || "";
-  const count = Number(useCtl<number>("houdiniInstanceCount")) || 0;
-  const scenePath = useCtl<string>("scenePath") || "";
-  const selection = useCtl<string>("sceneSelection") || "";
-  const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<InstItem[]>([]);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-
-  const load = () => query<InstItem[]>("houdiniInstanceItems").then((r) => setItems(Array.isArray(r) ? r : [])).catch(() => {});
-  useEffect(() => {
-    if (open) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, label, count]);
-
-  const instances = items.filter((i) => !i.sep && i.val && !i.val.startsWith("__"));
-  const pick = (val: string) => {
-    setOpen(false);
-    act("selectHoudiniInstance", val);
-  };
-  return (
-    <>
-      <button className={cx("ch-hou", connected && "is-on", open && "is-open")}
-        onClick={(e) => { setAnchor(e.currentTarget); setOpen((o) => !o); }}>
-        <span className="ch-hou-dot" />
-        <span className="ch-hou-label">{connected && label ? label : t(lang, "未连接 Houdini", "Houdini offline")}</span>
-        {count > 1 && <span className="ch-hou-count">{count}</span>}
-        <ChevronDown className="ch-hou-chev" />
-      </button>
-      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} placement="bottom-end" className="ch-hou-pop">
-        <div className="ch-hou-head">
-          <span>{t(lang, "Houdini 实例", "Houdini instances")}</span>
-          <IconButton size="sm" icon={<RefreshCw />} label={t(lang, "刷新实例列表", "Refresh instances")}
-            onClick={() => { act("selectHoudiniInstance", "__refresh__"); window.setTimeout(load, 800); }} />
-        </div>
-        {connected && (scenePath || selection) && (
-          <div className="ch-hou-scene">
-            <span className="ch-hou-path">{scenePath}</span>
-            {selection && <span className="ch-hou-sel">· {selection}</span>}
-            <button className="ch-hou-scene-btn" onClick={() => act("refreshContext")}>{t(lang, "刷新", "Refresh")}</button>
-          </div>
-        )}
-        <div className="ui-menu">
-          {instances.length === 0 ? (
-            <div className="ch-hou-empty">{t(lang, "没有已连接的 Houdini 实例", "No connected Houdini instances")}</div>
-          ) : instances.map((it) => (
-            <button key={it.val} className={cx("ui-menu-item", it.checked && "is-checked")} onClick={() => pick(it.val!)}>
-              <span className="ui-menu-icon"><span className={cx("ch-hou-idot", it.checked && "is-on")} /></span>
-              <span className="ui-menu-label">{it.label}<span className="ui-menu-hint">:{it.val}</span></span>
-              <span className="ui-menu-check">{it.checked ? "✓" : ""}</span>
-            </button>
-          ))}
-          <div className="ui-menu-sep" />
-          <button className="ui-menu-item" onClick={() => pick("__launch__")}>
-            <span className="ui-menu-icon"><Rocket /></span>
-            <span className="ui-menu-label">{t(lang, "启动另一个 Houdini…", "Launch another Houdini…")}</span>
-          </button>
-          {!connected && (
-            <button className="ui-menu-item" onClick={() => { setOpen(false); openDialog("houdini-picker"); }}>
-              <span className="ui-menu-icon"><ExternalLink /></span>
-              <span className="ui-menu-label">{t(lang, "选择要连接的 Houdini…", "Choose a Houdini to connect…")}</span>
-            </button>
-          )}
-          <button className="ui-menu-item" onClick={() => { setOpen(false); act("openHipFolder"); }}>
-            <span className="ui-menu-icon"><FolderOpen /></span>
-            <span className="ui-menu-label">{t(lang, "打开 .hip 工程目录", "Open .hip folder")}</span>
-          </button>
         </div>
       </Popover>
     </>

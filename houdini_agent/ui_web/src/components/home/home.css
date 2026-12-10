@@ -14,7 +14,6 @@
   margin: 10px 0 28px; text-align: center; color: var(--text-muted); font-size: var(--fs-md);
   animation: home-rise 420ms 60ms var(--ease) both;
 }
-.home-inst { color: var(--text-2); font-weight: 500; }
 @keyframes home-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .home-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
@@ -52,12 +51,6 @@
 .home-item-note { color: var(--warn); font-size: var(--fs-xs); }
 
 /* 没连上的软件：输入框下一行，安静地给出「打开」 */
-.home-apps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin-top: 14px; font-size: var(--fs-xs); color: var(--text-muted); }
-.home-app { display: inline-flex; align-items: center; gap: 7px; }
-.home-app-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); }
-.home-app-dot.is-running { background: var(--warn); }
-.home-app-name { color: var(--text-2); font-weight: 500; }
-.home-app-state { color: var(--text-faint); }
 
 /* 首次选择软件 */
 .home-choose {

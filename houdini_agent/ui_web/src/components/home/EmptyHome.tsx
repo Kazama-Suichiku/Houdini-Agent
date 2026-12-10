@@ -1,12 +1,11 @@
 // 空会话首页（Claude 式）：按时段问候（衬线大字）、居中输入框、起手式分类 chips。
 // 点 chip 展开该类起手式；点一条 → insertStarter(body)（后端发 prefillComposer 填进输入框，不直接发送）。
-// 没连上软件时在输入框下列出开着的软件和「打开」按钮；第一次打开先问主要用哪些软件（appsOnboarded / chooseApps）。
+// 第一次打开先问主要用哪些软件（appsOnboarded / chooseApps）。
 import { useMemo, useState } from "react";
 import { Box, Building2, Flame, Layers, Mountain, Sparkles, Sun, Wand2, X } from "lucide-react";
-import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { BrandMark, Button, cx } from "../ui";
-import { AppItem, OpenAppButton } from "../settings/PagesManage";
+import type { AppItem } from "../settings/PagesManage";
 import { rpc, useRpc } from "../dialogs/rpc";
 import { Composer } from "../composer/Composer";
 import { act, useQuery } from "../sidebar/rpc";
@@ -41,7 +40,6 @@ const catIcon = (c: string) => (CAT_ICONS.find(([re]) => re.test(c))?.[1]) || Wa
 
 export function EmptyHome() {
   const lang = useLang();
-  const apps = (useCtl<{ id: string; name: string; label: string }[]>("connectedApps") || []).filter(Boolean);
   const [meshy] = useQuery<Tpl[]>("starterMeshy", [], { initial: [], deps: [lang], map: parse });
   const { data: appItems } = useRpc<AppItem[]>("appItems", [], [], { signals: ["managementChanged", "appsChanged"] });
   const { data: onboarded, reload: reloadOnboarded } = useRpc<boolean>("appsOnboarded", [], true);
@@ -49,8 +47,6 @@ export function EmptyHome() {
   const houOn = enabled.some((a) => a.id === "houdini");
   const [hou] = useQuery<Tpl[]>("starterHou", [], { initial: [], deps: [lang, houOn], map: parse });
   const [cat, setCat] = useState<string | null>(null);
-  const notOpen = enabled.filter((a) => a.status !== "connected");
-  const names = enabled.map((a) => a.name);
 
   const cats = useMemo(() => {
     const out: { key: string; label: string; icon: typeof Box; items: Tpl[]; meshy?: boolean }[] = [];
@@ -72,33 +68,11 @@ export function EmptyHome() {
           <BrandMark size={34} className="home-glyph" />
           <span>{greeting(lang)}</span>
         </h1>
-        <p className="home-sub">
-          {apps.length
-            ? <>{t(lang, "已连接", "Connected to")}{" "}
-                {apps.map((a, i) => <span key={a.id}>{i > 0 && " · "}<span className="home-inst">{a.label || a.name}</span></span>)}
-                {" · "}{t(lang, "想做点什么？", "what shall we build?")}</>
-            : names.length
-              ? t(lang, `想做点什么？可以直接聊，要动手时我会打开 ${names.join(" 或 ")}。`,
-                  `What shall we build? Just ask; I'll open ${names.join(" or ")} when the work needs it.`)
-              : t(lang, "想做点什么？", "What shall we build?")}
-        </p>
+        <p className="home-sub">{t(lang, "想做点什么？", "What shall we build?")}</p>
 
         <Composer variant="home" autoFocus />
 
-        {!onboarded && appItems.length > 0
-          ? <AppChooser items={appItems} onDone={reloadOnboarded} />
-          : notOpen.length > 0 && apps.length === 0 && (
-            <div className="home-apps">
-              {notOpen.map((a) => (
-                <span key={a.id} className="home-app">
-                  <span className={cx("home-app-dot", "is-" + a.status)} />
-                  <span className="home-app-name">{a.name}</span>
-                  <span className="home-app-state">{a.status === "running" ? t(lang, "已打开，未连接", "open, not connected") : t(lang, "未打开", "not open")}</span>
-                  {a.status !== "running" && <OpenAppButton app={a} variant="ghost" />}
-                </span>
-              ))}
-            </div>
-          )}
+        {!onboarded && appItems.length > 0 && <AppChooser items={appItems} onDone={reloadOnboarded} />}
 
         <div className="home-chips">
           {cats.map((c) => {

@@ -34,42 +34,6 @@
 .ch-ops-hint { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.5; }
 .ch-ops-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 
-/* Houdini 连接 */
-.ch-hou {
-  display: inline-flex; align-items: center; gap: 7px; height: 28px; max-width: 240px; padding: 0 8px 0 10px;
-  border: 1px solid var(--border); border-radius: var(--r-full); background: transparent; cursor: pointer;
-  color: var(--text-muted); font-size: var(--fs-xs);
-  transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
-}
-.ch-hou:hover, .ch-hou.is-open { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text); }
-.ch-hou.is-on { color: var(--text-2); }
-.ch-hou-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); flex-shrink: 0; }
-.ch-hou.is-on .ch-hou-dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
-.ch-hou-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
-.ch-hou-count {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px;
-  border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600;
-}
-.ch-app { cursor: default; padding-right: 10px; }
-.ch-app:hover { background: transparent; border-color: var(--border); color: var(--text-2); }
-.ch-hou-chev { width: 13px; height: 13px; flex-shrink: 0; opacity: 0.7; }
-.ch-hou-pop { width: 300px; }
-.ch-hou-head {
-  display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 10px;
-  font-size: var(--fs-xs); color: var(--text-faint); font-weight: 500;
-}
-.ch-hou-scene {
-  display: flex; align-items: center; gap: 6px; margin: 0 4px 4px; padding: 6px 8px; border-radius: var(--r-sm);
-  background: var(--surface-2); font-size: var(--fs-xs); min-width: 0;
-}
-.ch-hou-path { font-family: var(--font-mono); color: var(--accent); flex-shrink: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ch-hou-sel { flex: 1; min-width: 0; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ch-hou-scene-btn { border: none; background: transparent; color: var(--text-muted); cursor: pointer; font-size: var(--fs-xs); padding: 0 2px; }
-.ch-hou-scene-btn:hover { color: var(--text); }
-.ch-hou-empty { padding: 8px 10px; color: var(--text-muted); font-size: var(--fs-sm); }
-.ch-hou-idot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); margin: auto; }
-.ch-hou-idot.is-on { background: var(--ok); }
-
 .ch-more-pop { min-width: 236px; }
 
 /* 上下文用量 */
