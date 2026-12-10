@@ -2,6 +2,17 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.2", "date": "2026-12-10",
+      "badge": "CACHE FIX",
+      "summary": {"zh": "修复 Windows 全量更新后旧版 Meshy 生成缓存可能丢失的问题：更新时会把旧缓存按任务逐个并入新位置，没搬完的数据不会再被清理掉。", "en": "Fixes old Meshy generation cache that could be lost after a full update on Windows: old cache is now merged into the new location task by task, and data that could not be moved is no longer cleaned up."},
+      "added": [],
+      "improved": [],
+      "fixed": [
+        {"zh": "Windows 全量更新后，旧版的 Meshy 生成缓存会按任务逐个并入新的数据目录，不会因为新目录里已有缓存就整体跳过。", "en": "After a full update on Windows, the old Meshy generation cache is merged into the new data folder task by task instead of being skipped whenever the new folder already has a cache."},
+        {"zh": "新版启动成功后清理更新备份前，会先迁走其中的设置和缓存；有没搬走的数据就保留下来，下次启动再迁。", "en": "Before removing the update backup after a successful start, settings and cache in it are moved out first; anything that could not be moved is kept and retried on the next start."}
+      ]
+    },
+    {
       "version": "3.1.1", "date": "2026-12-10",
       "badge": "CONNECTORS",
       "summary": {"zh": "连接器从 31 个增加到 1000 多个：875 个已实测可用（91 个直接连通，784 个登录即用），都换上了各家官方图标。原来只接受事先审批客户端的服务里，又有 75 个现在能直接登录。", "en": "Connectors grow from 31 to over 1,000: 875 are tested and ready (91 connect directly, 784 work once you sign in), all with official logos. 75 services that only accepted pre-approved clients now let you sign in directly."},
