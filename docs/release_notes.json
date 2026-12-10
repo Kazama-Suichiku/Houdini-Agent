@@ -2,6 +2,18 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.4", "date": "2026-12-11",
+      "badge": "ZERO-SETUP BLENDER",
+      "summary": {"zh": "Blender 连接器现在免安装、免勾选：添加后配套插件自动部署到电脑上每个 Blender 版本，Blender 一启动就能连上。", "en": "The Blender connector now needs no setup: once added, its companion add-on is deployed to every Blender version on this computer and connects as soon as Blender starts."},
+      "added": [],
+      "improved": [
+        {"zh": "添加 Blender 连接器后，配套插件自动部署到电脑上每个 Blender 版本，Blender 启动时自动启用并开服务，不用手动安装或在偏好设置里勾选；停用或卸载连接器时一并清掉。添加时已经开着的 Blender 重启一次即可。", "en": "After you add the Blender connector, its companion add-on is deployed to every Blender version on this computer and enabled automatically whenever Blender starts: nothing to install or tick in Preferences. Disabling or uninstalling the connector removes it. Restart a Blender that was already open."}
+      ],
+      "fixed": [
+        {"zh": "电脑上装了多个 Blender 版本时，配套插件不再只装进版本号最新的那个，正在用的旧版 Blender 也能连上。", "en": "With several Blender versions installed, the companion add-on is no longer installed only into the newest one, so an older Blender you actually use connects too."}
+      ]
+    },
+    {
       "version": "3.1.3", "date": "2026-12-10",
       "badge": "INSTANT PLUGINS",
       "summary": {"zh": "在对话里装好插件后，当前对话马上就能用上它的工具，不用再新开对话。界面也更简洁：顶栏和首页不再显示 Houdini / Unreal 的连接状态。", "en": "Plugins you install from a chat work in that chat right away, without starting a new one. The header and home page no longer show Houdini / Unreal connection status."},
