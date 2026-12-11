@@ -2,6 +2,20 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.5", "date": "2026-12-11",
+      "badge": "UNITY",
+      "summary": {"zh": "新增 Unity 接入：Agent 可以直接操作 Unity 编辑器，搭场景、导入 Houdini 资产、调材质和灯光、做地形、粒子、动画、Timeline、UI，写脚本并出包。", "en": "New Unity integration: the agent works directly in the Unity Editor to build scenes, import Houdini assets, tune materials and lighting, make terrain, particles, animation, Timelines and UI, write scripts and make builds."},
+      "added": [
+        {"zh": "内置 Unity 插件（Unity 2022.3 LTS 及以上）：打开工程时自动放入一个只在编辑器里运行的小包，不用手动安装；Unity 编译脚本或进出 Play 时自动重连。改动都可以在 Unity 里撤销。", "en": "Built-in Unity plugin (Unity 2022.3 LTS and later): opening a project adds a small editor-only package automatically, nothing to install by hand, and the connection survives script compiles and Play mode. Every change can be undone in Unity."},
+        {"zh": "场景与资产：创建和修改 GameObject 与组件、导入模型和贴图（含缩放、轴向、碰撞体、材质提取）、打开和保存场景、读控制台、编译脚本并拿到错误列表、进 Play 测试、执行 C#。", "en": "Scenes and assets: create and edit GameObjects and components, import models and textures (scale, axes, colliders, material extraction), open and save scenes, read the console, compile scripts with an error list, test in Play mode, run C#."},
+        {"zh": "地形、灯光与特效：用 Houdini 高度场（RAW / 16 位 PNG）建地形并铺地表层、树和草；设置环境光并烘焙光照（带进度）、加探针、URP / HDRP 后处理；粒子预设与任意模块设置、VFX Graph 暴露参数和事件。", "en": "Terrain, lighting and effects: build terrain from Houdini heightfields (RAW / 16-bit PNG) with layers, trees and grass; set environment lighting and bake lightmaps with progress, add probes, URP / HDRP post-processing; particle presets with any module, VFX Graph exposed properties and events."},
+        {"zh": "动画、UI 与构建：搭 Animator 状态机和混合树、切分动画片段并预览姿态、编辑 Timeline；做 uGUI 界面并绑定按钮事件、UI Toolkit 文档与校验；设置 Player 并出包；查看着色器属性和编译错误。", "en": "Animation, UI and builds: author Animator state machines and blend trees, split clips and preview poses, edit Timelines; build uGUI screens with wired button events, UI Toolkit documents with validation; set up the player and make builds; inspect shader properties and compile errors."},
+        {"zh": "Unity 截图可以标注物体编号和米制网格，Overlay 界面也会截进图里；附带 13 个 Unity Skill（编辑器基础、导入、材质、着色器、灯光、地形、特效、动画、Timeline、UI、脚本、构建、排错）。", "en": "Unity screenshots can be annotated with object numbers and a metre grid, and include overlay UI; 13 Unity skills ship with it (editor basics, import, materials, shaders, lighting, terrain, effects, animation, Timeline, UI, scripting, builds, debugging)."}
+      ],
+      "improved": [],
+      "fixed": []
+    },
+    {
       "version": "3.1.4", "date": "2026-12-11",
       "badge": "ZERO-SETUP BLENDER",
       "summary": {"zh": "Blender 连接器现在免安装、免勾选：添加后配套插件自动部署到电脑上每个 Blender 版本，Blender 一启动就能连上。", "en": "The Blender connector now needs no setup: once added, its companion add-on is deployed to every Blender version on this computer and connects as soon as Blender starts."},
