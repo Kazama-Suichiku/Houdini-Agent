@@ -17,6 +17,12 @@ window.HA_DOWNLOAD_URL = "/download/HoudiniAgent-Setup.exe";
     d.lang = l === "zh" ? "zh-CN" : "en";
     var t = d.dataset["title" + (l === "en" ? "En" : "Zh")];
     if (t) document.title = t;
+    // 页面描述：content 写中文，data-en 写英文
+    var md = document.querySelector('meta[name="description"][data-en]');
+    if (md) {
+      if (!md.dataset.zh) md.dataset.zh = md.content;
+      md.content = l === "en" ? md.dataset.en : md.dataset.zh;
+    }
     helpLinks();
     // 无文字的按钮：aria-label 写中文，data-aria-en 写英文
     document.querySelectorAll("[data-aria-en]").forEach(function (e) {
