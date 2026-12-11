@@ -1,6 +1,6 @@
 ---
 name: unity-materials
-description: Unity materials and lighting by render pipeline — detecting Built-in / URP / HDRP, shader and property names for Standard, URP Lit and HDRP Lit (textures, keywords, surface type, mask-map packing), creating and editing materials in C#, assigning them with unity_modify_objects, fixing pink materials, Houdini roughness → Unity smoothness, and basic lighting (directional light, environment, reflection probes, baking, volumes / post-processing). Load before creating or changing materials, shaders or lights.
+description: Unity materials by render pipeline — detecting Built-in / URP / HDRP, shader and property names for Standard, URP Lit and HDRP Lit (textures, keywords, surface type, mask-map packing), creating and editing materials in C#, assigning them with unity_modify_objects, fixing pink materials, Houdini roughness → Unity smoothness. Lighting is in unity-lighting. Load before creating or changing materials or shaders.
 license: Proprietary
 metadata:
   author: houdini-agent
@@ -8,7 +8,7 @@ metadata:
   version_unity: "2022.3"
 ---
 
-# Unity materials and lighting
+# Unity materials
 
 ## Rules
 - First `unity_get_editor_state` → `render_pipeline` (`Built-in`, `URP`, `HDRP`). Shaders, property names, keywords and lighting setup all differ per pipeline; never mix them.
@@ -152,11 +152,5 @@ return outPath;
 ```
 Source maps imported as sRGB are decoded by the blit; roughness / metallic sources should already be imported linear.
 
-## Lighting basics
-- Directional light (sun): `unity_create_object(name="Sun", components=["Light"], rotation=[50,-30,0], properties={"Light": {"m_Type": "Directional", "m_Intensity": 1}})`. HDRP intensities are physical (lux; direct sun ≈ 100000) — in 2022.3 HDRP they live on `HDAdditionalLightData`, in Unity 6 they moved to the `Light` component; read `unity_get_object(components=["*"])` before setting. URP / Built-in use ~1.
-- Environment: `RenderSettings` in C# — `RenderSettings.skybox`, `ambientMode` (`AmbientMode.Skybox` / `Trilight` / `Flat`), `ambientLight`, `fog`, `sun`. HDRP ignores most of these: sky and fog come from Volume overrides (HDRI Sky, Physically Based Sky, Fog). After changing the skybox, `DynamicGI.UpdateEnvironment()`.
-- Reflections: `ReflectionProbe` component (`m_Mode`: Baked / Realtime / Custom); baked probes update on lighting bake. HDRP uses its own reflection probe / planar probe.
-- Realtime vs baked: lights `m_Lightmapping` (Realtime / Mixed / Baked); objects must be static (`unity_modify_objects(static=true)`) with lightmap UVs to receive baked light. Bake: `Lightmapping.BakeAsync()` (returns immediately; watch progress with `Lightmapping.isRunning` in later calls). Never call blocking `Lightmapping.Bake()` on big scenes. Ask before long bakes.
-- URP / HDRP post-processing: a GameObject with `Volume` (`isGlobal = true`, `sharedProfile` = a `VolumeProfile` asset); add overrides in C#: `profile.Add<UnityEngine.Rendering.Universal.Bloom>(true)` (URP) / `UnityEngine.Rendering.HighDefinition.Exposure` etc. (HDRP), then `EditorUtility.SetDirty(profile)`. URP cameras also need `UniversalAdditionalCameraData.renderPostProcessing = true`. Built-in uses the Post Processing Stack v2 package (`PostProcessVolume` / `PostProcessLayer`).
-- Unity 6 URP renders with Render Graph by default; custom `ScriptableRenderPass` code must implement `RecordRenderGraph` (old `Execute` path only runs in Compatibility Mode). Verify with `unity_api_describe("ScriptableRenderPass")` before writing render features.
-- Capture with `unity_capture_view(source="camera")` to judge lighting and post-processing; the scene view may hide effects.
+## Lighting
+Lights, environment, baking, probes and Volume post-processing: `run_skill('unity-lighting')` (tools `unity_lighting`, `unity_post_processing`).

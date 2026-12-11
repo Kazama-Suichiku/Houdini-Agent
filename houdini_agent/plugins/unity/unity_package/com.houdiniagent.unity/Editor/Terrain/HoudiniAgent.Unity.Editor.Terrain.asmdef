@@ -1,0 +1,7 @@
+{
+  "name": "HoudiniAgent.Unity.Editor.Terrain",
+  "rootNamespace": "HoudiniAgent.Unity",
+  "references": ["HoudiniAgent.Unity.Editor"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}

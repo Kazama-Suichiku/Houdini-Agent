@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 PACKAGE = "com.houdiniagent.unity"
-BRIDGE_REV = 1                      # 与 Editor/Bridge.cs 的 Rev 一致；包的行为改了就一起 +1
+BRIDGE_REV = 2                      # 与 Editor/Bridge.cs 的 Rev 一致；包的行为改了就一起 +1
 MIN_VERSION = (2022, 3)
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _VER_RE = re.compile(r"(\d{4}\.\d+\.\d+[abfpx]\d+(?:c\d+)?)")

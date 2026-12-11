@@ -1,0 +1,11 @@
+{
+  "name": "HoudiniAgent.Unity.Editor.Timeline",
+  "rootNamespace": "HoudiniAgent.Unity",
+  "references": ["HoudiniAgent.Unity.Editor", "Unity.Timeline", "Unity.Timeline.Editor"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false,
+  "defineConstraints": ["HAGENT_TIMELINE"],
+  "versionDefines": [
+    { "name": "com.unity.timeline", "expression": "1.0.0", "define": "HAGENT_TIMELINE" }
+  ]
+}

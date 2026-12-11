@@ -104,11 +104,13 @@ def test_tool_schemas_consistent():
     assert agent_tools.CONFIRM | agent_tools.READONLY == set(names)
     manifest = json.loads((Path(agent_tools.__file__).parent / "plugin.json").read_text(encoding="utf-8"))
     assert set(manifest["core_tools"]) <= set(names)
-    # 每个转发到 Unity 的工具在 C# 的工具表里都有实现
-    cs = (setup.package_source() / "Editor" / "Tools.cs").read_text(encoding="utf-8")
-    remote = set(names) - {"unity_status", "unity_setup", "unity_compile", "unity_execute_csharp"}
+    # 每个转发到 Unity 的工具在 C# 的工具表或某个功能区的 Tools.Register 里都有实现
+    cs = "\n".join(p.read_text(encoding="utf-8") for p in (setup.package_source() / "Editor").rglob("*.cs"))
+    remote = set(names) - {"unity_status", "unity_setup", "unity_compile", "unity_execute_csharp",
+                          "unity_build_info"}     # areas/build.py 转给 C# 的 build(action=describe/status)
     for n in remote:
-        assert '["%s"]' % n[len("unity_"):] in cs, n
+        short = n[len("unity_"):]
+        assert '["%s"]' % short in cs or 'Tools.Register("%s"' % short in cs, n
 
 
 def _unity_data_dir():

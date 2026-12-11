@@ -1,0 +1,23 @@
+{
+  "name": "HoudiniAgent.Unity.Editor.UI",
+  "rootNamespace": "HoudiniAgent.Unity",
+  "references": [
+    "HoudiniAgent.Unity.Editor",
+    "UnityEngine.UI",
+    "UnityEditor.UI",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": ["HAGENT_UGUI"],
+  "versionDefines": [
+    { "name": "com.unity.ugui", "expression": "1.0.0", "define": "HAGENT_UGUI" },
+    { "name": "com.unity.textmeshpro", "expression": "3.0.0", "define": "HAGENT_TMP" },
+    { "name": "com.unity.ugui", "expression": "2.0.0", "define": "HAGENT_TMP" }
+  ],
+  "noEngineReferences": false
+}

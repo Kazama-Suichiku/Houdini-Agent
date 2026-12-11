@@ -1,0 +1,11 @@
+{
+  "name": "HoudiniAgent.Unity.Editor.LightingSRP",
+  "rootNamespace": "HoudiniAgent.Unity",
+  "references": ["HoudiniAgent.Unity.Editor", "Unity.RenderPipelines.Core.Runtime"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false,
+  "defineConstraints": ["HAGENT_SRP_CORE"],
+  "versionDefines": [
+    {"name": "com.unity.render-pipelines.core", "expression": "12.0.0", "define": "HAGENT_SRP_CORE"}
+  ]
+}

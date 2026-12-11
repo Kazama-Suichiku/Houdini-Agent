@@ -27,7 +27,7 @@ namespace HoudiniAgent.Unity
     [InitializeOnLoad]
     public static class Bridge
     {
-        public const int Rev = 1;
+        public const int Rev = 2;
         const int BasePort = 45400;
         const int PortSpan = 20;
         const string PortKey = "HoudiniAgent.BridgePort";
@@ -65,6 +65,8 @@ namespace HoudiniAgent.Unity
         {
             string root = DataRoot();
             if (!Directory.Exists(root)) return;
+            // Asset import worker processes load editor assemblies too; they must not register as this project's editor.
+            if (AssetDatabase.IsAssetImportWorkerProcess()) return;
             _unityVersion = Application.unityVersion;
             _projectPath = Path.GetDirectoryName(Application.dataPath);
             _projectName = Path.GetFileName(_projectPath);
@@ -309,12 +311,12 @@ namespace HoudiniAgent.Unity
                     // Compile here on the socket thread; only loading and running the result needs the main thread.
                     var compiled = CSharpRunner.Compile(args);
                     if (compiled.Error != null) return Ok(id, compiled.Error);
-                    fn = () => CSharpRunner.Run(compiled);
+                    fn = () => { NewUndoStep("execute_csharp"); return CSharpRunner.Run(compiled); };
                     wait = Math.Max(10, Tools.Num(args, "timeout", 60) + 15);
                 }
                 else
                 {
-                    fn = () => Tools.Dispatch(name, args);
+                    fn = () => { NewUndoStep(name); return Tools.Dispatch(name, args); };
                 }
                 var job = new Job { Fn = fn };
                 lock (JobsLock) Jobs.Enqueue(job);
@@ -340,6 +342,13 @@ namespace HoudiniAgent.Unity
                     Interlocked.Exchange(ref _inflight, 0);
                 }
             }
+        }
+
+        // One tool call = one undo step: without input events between calls Unity would merge consecutive calls.
+        static void NewUndoStep(string tool)
+        {
+            Undo.IncrementCurrentGroup();
+            Undo.SetCurrentGroupName("Houdini Agent: " + tool);
         }
 
         static Dictionary<string, object> Busy(object id, string msg) =>

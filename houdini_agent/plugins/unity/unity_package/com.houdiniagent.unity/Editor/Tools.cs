@@ -38,9 +38,23 @@ namespace HoudiniAgent.Unity
                 ["api_describe"] = ApiDescribe,
             };
 
+        // Feature areas live in their own assemblies (Editor/<Area>/, some only compile when an optional package
+        // is installed) and add their tools here from an [InitializeOnLoad] static constructor.
+        static readonly Dictionary<string, Func<Dictionary<string, object>, object>> Extra =
+            new Dictionary<string, Func<Dictionary<string, object>, object>>();
+
+        public static void Register(string name, Func<Dictionary<string, object>, object> fn)
+        {
+            lock (Extra) Extra[name] = fn;
+        }
+
         public static object Dispatch(string name, Dictionary<string, object> args)
         {
-            if (!Table.TryGetValue(name, out var fn)) return Err("unknown tool: " + name);
+            Func<Dictionary<string, object>, object> fn;
+            if (!Table.TryGetValue(name, out fn))
+                lock (Extra)
+                    if (!Extra.TryGetValue(name, out fn))
+                        return Err("unknown tool: " + name + " (its feature needs a package this project doesn't have, or the Houdini Agent package failed to compile)");
             return fn(args);
         }
 
@@ -195,7 +209,7 @@ namespace HoudiniAgent.Unity
 
         // ─────────────────────────── values → JSON ───────────────────────────
 
-        static double R(float f) => Math.Round(f, 4);
+        public static double R(float f) => Math.Round(f, 4);
 
         public static object Ref(Object o)
         {

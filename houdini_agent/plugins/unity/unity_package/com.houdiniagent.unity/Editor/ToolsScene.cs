@@ -139,7 +139,7 @@ namespace HoudiniAgent.Unity
             return Ok(d);
         }
 
-        static void ApplyTransform(Transform t, Dictionary<string, object> a)
+        public static void ApplyTransform(Transform t, Dictionary<string, object> a)
         {
             if (Has(a, "position") && TryVec3(a["position"], out var p)) t.position = p;
             if (Has(a, "local_position") && TryVec3(a["local_position"], out var lp)) t.localPosition = lp;
@@ -150,7 +150,7 @@ namespace HoudiniAgent.Unity
         }
 
         /// {"Light": {"m_Intensity": 2}, "MeshRenderer": {"m_Materials": ["Assets/M/Rock.mat"]}}
-        static Dictionary<string, object> ApplyComponentProps(GameObject go, Dictionary<string, object> props)
+        public static Dictionary<string, object> ApplyComponentProps(GameObject go, Dictionary<string, object> props)
         {
             var errors = new Dictionary<string, object>();
             if (props == null) return errors;
@@ -172,7 +172,7 @@ namespace HoudiniAgent.Unity
             return errors;
         }
 
-        static List<string> AddComponents(GameObject go, IEnumerable<string> names, Dictionary<string, object> errors)
+        public static List<string> AddComponents(GameObject go, IEnumerable<string> names, Dictionary<string, object> errors)
         {
             var added = new List<string>();
             foreach (string n in names)

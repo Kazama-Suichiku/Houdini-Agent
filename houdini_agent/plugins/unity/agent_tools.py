@@ -13,20 +13,8 @@ from pathlib import Path
 from typing import Any, Dict
 
 
-def _fn(name, desc, props=None, required=()):
-    return {"type": "function", "function": {
-        "name": name, "description": desc,
-        "parameters": {"type": "object", "properties": props or {}, "required": list(required)}}}
+from houdini_agent.plugins.unity.schema import _OBJS, _PROPS, _ROT, _VEC, _fn
 
-
-_OBJS = {"type": "array", "items": {"type": "string"},
-         "description": "GameObject：层级路径（Parent/Child）、名字，或 #实例ID"}
-_VEC = {"type": "array", "items": {"type": "number"}, "description": "[x, y, z]，单位米（Unity 左手系，Y 朝上）"}
-_ROT = {"type": "array", "items": {"type": "number"}, "description": "欧拉角 [x, y, z]，单位度"}
-_PROPS = {"type": "object", "description": "{组件: {属性: 值}}。组件写类型名（Light、MeshRenderer，同类第二个写 Light#1；"
-                                           "GameObject 本身写 GameObject）。属性写序列化路径（m_Intensity、m_Materials.Array.data[0]）"
-                                           "或 C# 属性名（intensity 会自动找 m_Intensity）；对象引用写资产路径（Assets/M/Rock.mat）"
-                                           "或层级路径；颜色 [r,g,b,a] 或 #RRGGBB；枚举写名字。"}
 
 TOOLS = [
     _fn("unity_status", "Unity 接入状态：装了哪些 Unity、哪些编辑器在运行、哪些已连上 Houdini Agent Bridge、Unity Hub 里最近的工程"
@@ -99,8 +87,14 @@ TOOLS = [
     _fn("unity_save", "保存所有改过的场景（正在编辑的预制体也保存）和资产。未命名的新场景要给 path。",
         {"path": {"type": "string", "description": "未命名场景的保存路径，如 Assets/Scenes/Main.unity"}}),
     _fn("unity_capture_view", "截图看结果：source=scene（默认，场景视图的视角；给 frame 时改为框住这些对象，可调 pitch / yaw / margin），"
-        "source=camera（场景里的相机，camera 给名字，省略用 Main Camera，就是游戏画面）。返回图片。",
+        "source=camera（场景里的相机，camera 给名字，省略用 Main Camera，就是游戏画面）。返回图片。"
+        "ui=true（source=camera 且不 annotate 时默认开）把 Screen Space Overlay 的 Canvas 和 UI Toolkit 面板也画进截图（平时相机拍不到它们）。"
+        "annotate=true 在图上画世界网格（视线中心下方的地面高度，坐标单位米，红线 X 轴、蓝线 Z 轴）并给看得见的物体标黄色编号，"
+        "编号对应返回的 annotations（n、层级路径、图片像素坐标 screen、世界坐标 position）：讨论摆放、指认物体时用。",
         {"source": {"type": "string", "enum": ["scene", "camera"]}, "camera": {"type": "string"},
+         "ui": {"type": "boolean", "description": "把 Overlay Canvas 和 UI Toolkit 面板画进截图（source=camera 默认 true；scene 或 annotate 时默认 false）"},
+         "annotate": {"type": "boolean", "description": "画网格和物体编号"},
+         "max_labels": {"type": "integer", "description": "annotate 时最多标几个物体，默认 40"},
          "frame": {"type": "array", "items": {"type": "string"}, "description": "要框住的对象"},
          "pitch": {"type": "number", "description": "frame 时的俯角（度，默认 25）"}, "yaw": {"type": "number", "description": "frame 时的朝向（度，默认 45）"},
          "margin": {"type": "number", "description": "frame 时的留边倍数，默认 1.2"},
@@ -131,10 +125,31 @@ TOOLS = [
          "timeout": {"type": "integer", "description": "秒，默认 60"}}, ["code"]),
 ]
 
-_NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"unity_status", "unity_get_editor_state", "unity_list_objects", "unity_get_object", "unity_select_objects",
             "unity_list_assets", "unity_get_asset", "unity_capture_view", "unity_read_console", "unity_api_search",
             "unity_api_describe", "unity_compile", "unity_play"}
+
+
+def _load_areas():
+    """功能区（animation、terrain、ui…）各自一个 areas/<name>.py：TOOLS、READONLY，可选 handle(ctx, name, kw, client, stop)
+    ——返回 None 时按通用方式转发给 Unity（工具名去掉 unity_ 前缀）。"""
+    import importlib
+    import pkgutil
+    from houdini_agent.plugins.unity import areas
+    mods = []
+    for info in sorted(pkgutil.iter_modules(areas.__path__), key=lambda m: m.name):
+        mods.append(importlib.import_module("houdini_agent.plugins.unity.areas." + info.name))
+    return mods
+
+
+_AREAS = _load_areas()
+_AREA_OF = {}
+for _m in _AREAS:
+    TOOLS += _m.TOOLS
+    READONLY |= set(getattr(_m, "READONLY", ()))
+    for _t in _m.TOOLS:
+        _AREA_OF[_t["function"]["name"]] = _m
+_NAMES = {t["function"]["name"] for t in TOOLS}
 CONFIRM = _NAMES - READONLY
 
 
@@ -353,6 +368,11 @@ def handle(ctx, name: str, kw: dict):
     try:
         if name == "unity_compile":
             return _compile(client, kw, stop)
+        area = _AREA_OF.get(name)
+        if area is not None and hasattr(area, "handle"):
+            res = area.handle(ctx, name, kw, client, stop)
+            if res is not None:
+                return res
         if name == "unity_import_files":
             missing = [f for f in kw.get("files") or [] if not Path(str(f)).exists()]
             if missing:
