@@ -27,6 +27,7 @@ _HOUDINI_APP_TOOL_MODULES = ("houdini_extra", "node_code", "checkpoints", "scene
 LAUNCH_CONFIRM = {
     "repair_houdini_connection": {"action": ("launch_houdini",)},
     "ue_setup": {"action": ("launch", "create_project")},
+    "unity_setup": {"action": ("launch", "create_project")},
 }
 
 
@@ -56,6 +57,16 @@ def launch_card(tool_name: str, kwargs: dict, lang: str = "zh") -> Optional[Dict
         return {"app": HOUDINI, "title": ("Open %s?" if en else "打开 %s？") % name,
                 "detail": "The agent needs a live Houdini scene for this task." if en
                 else "这个任务要在 Houdini 场景里做，打开后会自动连上。"}
+    if tool_name == "unity_setup":
+        if kw.get("action") == "create_project":
+            path = str(kw.get("path") or "").strip()
+            return {"app": "unity", "title": ("Create and open Unity project %s?" if en else "新建并打开 Unity 工程 %s？")
+                    % (Path(path).name or "NewProject"), "detail": path}
+        proj = str(kw.get("project") or "").strip()
+        note = ("Adds the Houdini Agent bridge package to the project if it isn't there yet." if en
+                else "工程里还没有 Houdini Agent Bridge 包时会先装上。")
+        return {"app": "unity", "title": ("Open %s in Unity?" if en else "用 Unity 打开工程 %s？") % (Path(proj).name or "?"),
+                "detail": (proj + "\n" + note) if proj else note}
     if kw.get("action") == "create_project":
         name = str(kw.get("name") or "").strip() or "NewProject"
         return {"app": "unreal", "title": ("Create and open UE project %s?" if en else "新建并打开 UE 工程 %s？") % name,

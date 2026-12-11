@@ -1,0 +1,8 @@
+{
+  "name": "com.houdiniagent.unity",
+  "version": "1.0.0",
+  "displayName": "Houdini Agent Bridge",
+  "description": "Lets Houdini Agent work in this Unity Editor over a local connection. It only listens when Houdini Agent is installed on this computer.",
+  "unity": "2022.3",
+  "author": { "name": "Houdini Agent", "url": "https://houdini-agent.com" }
+}

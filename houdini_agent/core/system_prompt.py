@@ -144,7 +144,8 @@ def build_system_prompt(language: Optional[str] = None) -> str:
               "before you start; do not rely on memory." + (" Houdini:" if hou else "") + "\n"
               + _routes_text(hou) + "\n")
     launch = (["`repair_houdini_connection` action `launch_houdini` for Houdini"] if hou else []) + \
-             (["`ue_setup` action `launch` for Unreal"] if _apps.is_enabled("unreal") else [])
+             (["`ue_setup` action `launch` for Unreal"] if _apps.is_enabled("unreal") else []) + \
+             (["`unity_setup` action `launch` for Unity"] if _apps.is_enabled("unity") else [])
     if launch:
         no_app = ("With nothing connected, answer and do what the app-side tools can; when the task needs a live "
                   "scene, open the app with its launch tool (" + "; ".join(launch) + "). The user approves the "

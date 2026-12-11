@@ -81,21 +81,23 @@ def test_other_sessions_rebuild_at_next_turn():
 
 def test_prompt_follows_switches():
     p = build_system_prompt("en")
-    assert "(Houdini and Unreal Engine)" in p and "`vex-language`" in p
+    assert "(Houdini, Unity and Unreal Engine)" in p and "`vex-language`" in p
     assert "assume Houdini" not in p
     assert "`launch_houdini` for Houdini" in p and "`ue_setup` action `launch` for Unreal" in p
     try:
         apps.set_enabled("houdini", False)
         p2 = build_system_prompt("en")
-        assert "(Unreal Engine)" in p2 and "`vex-language`" not in p2 and "launch_houdini" not in p2
+        assert "(Unity and Unreal Engine)" in p2 and "`vex-language`" not in p2 and "launch_houdini" not in p2
         assert "`meshy-3d-workflow`" in p2 and "`community-publish`" in p2   # 通用路由还在
         assert len(p2) < len(p) * 0.7
         plugins.set_enabled("unreal", False)
+        plugins.set_enabled("unity", False)
         p3 = build_system_prompt("en")
         assert "No 3D app is turned on" in p3 and "Plugins page" in p3
     finally:
         apps.set_enabled("houdini", True)
         plugins.set_enabled("unreal", True)
+        plugins.set_enabled("unity", True)
 
 
 def test_launch_calls_need_a_card():

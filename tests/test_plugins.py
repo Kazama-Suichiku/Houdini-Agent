@@ -44,7 +44,7 @@ def test_unreal_plugin_discovered():
     assert len(_ue()) >= 20 and all(n.startswith("ue_") for n in _ue())
     assert {"ue-editor-core", "ue-pcg", "ue-world"} <= set(plugins.skill_names("unreal"))
     d = {x["id"]: x for x in plugins.describe("en")}
-    assert [x["id"] for x in plugins.describe()][:3] == ["core", "houdini", "unreal"]
+    assert [x["id"] for x in plugins.describe()][:4] == ["core", "houdini", "unity", "unreal"]
     assert d["unreal"]["enabled"] and d["unreal"]["name"] == "Unreal Engine" and d["unreal"]["kinds"] == ["app", "skills"]
 
 
@@ -96,14 +96,14 @@ def test_system_prompt_has_plugin_section_only_when_enabled():
     from houdini_agent.core.system_prompt import build_system_prompt, _other_skills_text
     from houdini_agent.skills import reload_skills
     p = build_system_prompt("en")
-    assert "(Houdini and Unreal Engine)" in p and "run_skill('ue-editor-core')" in p and "`ue-pcg`" in p and "`ue_import_files`" in p
+    assert "(Houdini, Unity and Unreal Engine)" in p and "run_skill('ue-editor-core')" in p and "`ue-pcg`" in p and "`ue_import_files`" in p
     assert "Houdini (scene tools over the Houdini bridge)" in p
     assert "`ue-" not in _other_skills_text()
     try:
         plugins.set_enabled("unreal", False)
         reload_skills()
         p2 = build_system_prompt("en")
-        assert "(Houdini)" in p2 and "`ue-" not in p2 and "`ue_" not in p2
+        assert "(Houdini and Unity)" in p2 and "`ue-" not in p2 and "`ue_" not in p2
     finally:
         plugins.set_enabled("unreal", True)
         reload_skills()

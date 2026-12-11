@@ -207,7 +207,7 @@ def self_test():
     mdterm.diff_block("x.py", textdiff.unified("a", "中文"))
     tui.mark_lines(4)
     found = [p.id for p in plugins.all_plugins()]
-    if "unreal" not in found:
+    if "unreal" not in found or "unity" not in found:
         print("plugins missing: %r" % found)
         return 1
     broken = [p.id for p in plugins.all_plugins() if p.tools and plugins.tool_module(p.id) is None]

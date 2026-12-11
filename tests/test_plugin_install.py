@@ -320,7 +320,7 @@ def test_remote_catalog_cache_only_if_not_older(fresh):
 
 def test_builtin_cards_and_details(fresh):
     cards = {c["id"]: c for c in views.cards("zh")}
-    assert [c for c in cards][:3] == ["core", "houdini", "unreal"]
+    assert [c for c in cards][:4] == ["core", "houdini", "unity", "unreal"]
     assert cards["houdini"]["kinds"] == ["app", "skills"] and cards["houdini"]["trust"] == "official"
     assert cards["core"]["required"] and cards["core"]["builtin"] and cards["core"]["publisher"] == "Houdini Agent"
     d = views.detail("houdini", "en")

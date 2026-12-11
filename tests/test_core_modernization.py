@@ -213,7 +213,7 @@ def test_canonical_system_prompt_is_slim_and_complete():
     p_zh = build_system_prompt(language='zh')
     p_no = build_system_prompt(language='en')
     # 路由层：领域细节在 skill 里，不往系统提示词堆（场景面板是用户操控场景的主要方式，规则留在提示词里）
-    assert AIClientContextMixin._estimate_text_tokens(p_zh) < 2700      # 含 Houdini + UE 两段
+    assert AIClientContextMixin._estimate_text_tokens(p_zh) < 3100      # 含 Houdini、UE、Unity 三段
     # 不再要求模型写 <think>：现在的模型都有原生思考
     assert '<think>' not in p_zh and '<think>' not in p_no
     for must_have in ('/obj/', 'verify_and_summarize', 'layout_nodes', 'collapse_into_subnet',

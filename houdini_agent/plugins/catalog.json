@@ -459,46 +459,6 @@
       }
     },
     {
-      "id": "unity",
-      "name": "Unity",
-      "name_en": "Unity",
-      "description": "让 Agent 操作打开着的 Unity 编辑器：场景、GameObject、脚本、资源、控制台。",
-      "description_en": "Lets the agent drive an open Unity Editor: scenes, GameObjects, scripts, assets, console.",
-      "overview": "CoplayDev 维护的 MCP for Unity。需要 [uv](https://docs.astral.sh/uv/)（Windows 上 `winget install --id=astral-sh.uv -e`）。还要在 Unity 里装配套包：Package Manager › Add package from git URL，填 `https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main`，然后打开 Window › MCP for Unity 并启动。编辑器开着时工具才能用。",
-      "overview_en": "MCP for Unity by CoplayDev. Needs [uv](https://docs.astral.sh/uv/) (on Windows: `winget install --id=astral-sh.uv -e`). Also add its Unity package: Package Manager › Add package from git URL, `https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main`, then open Window › MCP for Unity and start it. Tools work while the editor is open.",
-      "publisher": "CoplayDev",
-      "license": "MIT",
-      "repository": "https://github.com/CoplayDev/unity-mcp",
-      "categories": [
-        "game"
-      ],
-      "icon": "brand:unity",
-      "added": "2026-12",
-      "featured": true,
-      "manifest": {
-        "mcpServers": {
-          "unity": {
-            "command": "uvx",
-            "args": [
-              "--from",
-              "mcpforunityserver",
-              "mcp-for-unity",
-              "--transport",
-              "stdio"
-            ],
-            "env": {
-              "UNITY_MCP_SKIP_STARTUP_CONNECT": "1"
-            }
-          }
-        }
-      },
-      "verify": {
-        "status": "connected",
-        "date": "2026-12-09",
-        "tools": 48
-      }
-    },
-    {
       "id": "unreal-engine-mcp",
       "name": "Unreal Engine（Epic 官方 MCP）",
       "name_en": "Unreal Engine (Epic MCP)",

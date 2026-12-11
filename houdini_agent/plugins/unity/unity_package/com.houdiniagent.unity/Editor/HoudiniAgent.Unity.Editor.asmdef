@@ -1,0 +1,6 @@
+{
+  "name": "HoudiniAgent.Unity.Editor",
+  "rootNamespace": "HoudiniAgent.Unity",
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}
