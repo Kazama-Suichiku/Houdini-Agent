@@ -32,7 +32,7 @@ Tools you chose to always allow are listed under **Settings › Sessions › Alw
 
 ## Confirm before an app is opened
 
-When a task needs Houdini or Unreal Engine and it isn't open, the agent opens it itself, but always shows a card in the chat first, such as **Open Houdini?**, **Open Forest in Unreal?** or **Create and open UE project X?**. This card appears even when **Ask first** is off.
+When a task needs Houdini, Unreal Engine or Unity and it isn't open, the agent opens it itself, but always shows a card in the chat first, such as **Open Houdini?**, **Open Forest in Unreal?**, **Create and open UE project X?** or **Open X in Unity?**. This card appears even when **Ask first** is off.
 
 | Button | Effect |
 |--------|--------|

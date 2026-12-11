@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agent 能在 Unity 里做什么 · 帮助中心</title>
+<meta name="description" content="连上 Unity 编辑器后，你可以用自然语言让 Agent 搭场景、加组件、导入模型、调灯光和后处理、用 Houdini 高度场建地形、做粒子和界面，甚至写 C 脚本、进 Play 试玩和出包。" />
+<link rel="canonical" href="https://houdini-agent.com/help/unity/unity-tasks/" />
+<link rel="alternate" hreflang="zh-CN" href="https://houdini-agent.com/help/unity/unity-tasks/" />
+<link rel="alternate" hreflang="en" href="https://houdini-agent.com/help/en/unity/unity-tasks/" />
+<meta property="og:title" content="Agent 能在 Unity 里做什么 · 帮助中心" />
+<meta property="og:description" content="连上 Unity 编辑器后，你可以用自然语言让 Agent 搭场景、加组件、导入模型、调灯光和后处理、用 Houdini 高度场建地形、做粒子和界面，甚至写 C 脚本、进 Play 试玩和出包。" />
+<meta name="theme-color" content="#faf9f5" />
+<link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192" />
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+<script>try{localStorage.setItem('ha_lang','zh')}catch(e){}</script>
+<script src="/assets/boot.js?v=e85fb8c3ce"></script>
+<link rel="stylesheet" href="/assets/site.css?v=970543f2cf" />
+<link rel="stylesheet" href="/help/help.css?v=4fef84beac" />
+</head>
+<body class="hc" data-lang="zh" data-base="/help/">
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/" aria-label="Houdini Agent"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg><span class="hc-brand-name">Houdini Agent</span></a><a class="hc-center-link" href="/help/"><span class="hc-sep">/</span>帮助中心</a>
+    <div class="hc-search-wrap is-top" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" size="1" placeholder="搜索帮助文章…" autocomplete="off" aria-label="搜索帮助文章…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="没有找到相关文章，换个说法试试。" data-unit="条结果" data-searching="正在搜索…"></div></div>
+    <nav class="nav" id="nav">
+      <a href="/">主页</a><a href="/community/">社区</a><a href="/help/release-notes/">更新日志</a><a href="/downloads/">历史版本</a>
+    </nav>
+    <div class="top-right">
+      <a class="lang-btn" href="/help/en/unity/unity-tasks/" hreflang="en">English</a>
+      <button class="icon-btn" data-toggle-theme aria-label="Theme"><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe">下载</a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</header>
+<div class="hc-body has-toc">
+  <aside class="hc-nav" id="hc-nav" aria-label="主题"><a class="hc-nav-home" href="/help/">全部主题</a><div class="hc-nav-group"><a class="hc-nav-item" href="/help/start/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg><span>入门</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/chat/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>对话与模式</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/models/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/></svg><span>模型与账号</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/cli/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span>命令行版 hagent</span><em>7</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/meshy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span>Meshy 3D 生成</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/unreal/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="2"/></svg><span>Unreal Engine</span><em>3</em></a></div><div class="hc-nav-group is-open"><a class="hc-nav-item" href="/help/unity/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="2"/></svg><span>Unity</span><em>3</em></a><div class="hc-nav-sub"><a class="" href="/help/unity/unity/">让 Agent 连接 Unity 编辑器</a><a class="is-on" href="/help/unity/unity-tasks/">Agent 能在 Unity 里做什么</a><a class="" href="/help/unity/unity-safety/">Unity 中的撤销与安全限制</a></div></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/tasks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span>场景面板与任务</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/memory/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg><span>记忆与项目说明</span><em>2</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/extend/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg><span>Skill 与扩展</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/trouble/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>故障排查</span><em>5</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span>隐私与数据</span><em>3</em></a></div><div class="hc-nav-group"><a class="hc-nav-item" href="/help/app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg><span>设置、快捷键与更新</span><em>3</em></a></div><div class="hc-nav-group hc-nav-end"><a class="hc-nav-item" href="/help/release-notes/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>更新日志</span></a></div></aside>
+  <div class="hc-scrim" data-hc-close></div>
+  <main class="hc-main"><article class="hc-page hc-article"><button class="hc-browse-btn" data-hc-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>浏览主题</button><div class="hc-search-wrap is-inline" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="搜索帮助文章…" autocomplete="off" aria-label="搜索帮助文章…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="没有找到相关文章，换个说法试试。" data-unit="条结果" data-searching="正在搜索…"></div></div><nav class="hc-crumbs" aria-label="breadcrumb"><a href="/help/">帮助中心</a><i>›</i><a href="/help/unity/">Unity</a></nav><h1>Agent 能在 Unity 里做什么</h1><div class="hc-meta"><a class="hc-meta-col" href="/help/unity/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="2"/></svg>Unity</a><span>更新于 2026年12月11日</span></div><div class="hc-md"><p>连上 Unity 编辑器后，你可以用自然语言让 Agent 搭场景、加组件、导入模型、调灯光和后处理、用 Houdini 高度场建地形、做粒子和界面，甚至写 C# 脚本、进 Play 试玩和出包。</p>
+<h2 id="能做的事">能做的事</h2>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>场景与组件</td>
+<td>列出、查看、创建（空物体、基本体、预制体实例）、修改和删除 GameObject；加删组件、改任意序列化属性；打开、新建和保存场景</td>
+</tr>
+<tr>
+<td>导入</td>
+<td>把 FBX、OBJ、贴图、音频等复制进工程并设置导入参数（缩放、轴向、提取材质、碰撞体、动画类型）；glTF、USD 需要工程装了对应的包</td>
+</tr>
+<tr>
+<td>材质与着色器</td>
+<td>查看材质的着色器和全部属性，新建和修改材质，按 Built-in / URP / HDRP 选对着色器；查着色器的属性、关键字和编译错误，查出物体为什么显示成粉色</td>
+</tr>
+<tr>
+<td>灯光与烘焙</td>
+<td>天空盒、环境光、雾、反射；LightingSettings；设置静态标记并烘焙光照贴图（显示进度）；反射探针和光照探针</td>
+</tr>
+<tr>
+<td>后处理</td>
+<td>在 URP / HDRP 里新建 Volume，加和改 Bloom、色调映射、调色、景深、暗角等覆盖</td>
+</tr>
+<tr>
+<td>地形</td>
+<td>新建地形，导入 Houdini 导出的高度图（RAW、R32、PNG），用遮罩图铺地形层，种树和草</td>
+</tr>
+<tr>
+<td>粒子与特效</td>
+<td>用预设（火、烟、火花、雨、雪、爆炸等）新建粒子系统，按模块改任意参数，模拟到某一时刻再截图；VFX Graph：从模板或现成 .vfx 建特效，改暴露属性、发事件</td>
+</tr>
+<tr>
+<td>动画</td>
+<td>搭 Animator 状态机（层、参数、状态、混合树、过渡）；设置模型的动画导入和片段切分；在编辑模式下用片段摆姿势预览</td>
+</tr>
+<tr>
+<td>Timeline</td>
+<td>新建和编辑 Timeline 的轨道、片段和绑定，定到某一时刻预览</td>
+</tr>
+<tr>
+<td>界面</td>
+<td>uGUI：Canvas、按钮、文字、图片、滑条、输入框等控件，布局和锚点，按钮点击绑定到脚本方法；UI Toolkit：建 UIDocument 和 PanelSettings</td>
+</tr>
+<tr>
+<td>脚本与试玩</td>
+<td>写 C# 脚本、编译并修好每个报错；进出 Play 模式，读控制台日志，截取游戏画面；查这个 Unity 版本里某个类或方法是否存在、是否过时；在编辑器里执行一段 C#</td>
+</tr>
+<tr>
+<td>构建</td>
+<td>设置构建场景列表和 Player Settings，切换目标平台，构建播放器并报告耗时、大小和错误</td>
+</tr>
+<tr>
+<td>看效果</td>
+<td>截取场景视图或相机画面（可以把界面一起画进去）；可以在图上画米制网格、给物体标编号，方便说清「把 3 号挪到 x=5 米处」</td>
+</tr>
+</tbody>
+</table>
+<h2 id="怎么提要求">怎么提要求</h2>
+<ul>
+<li>「在场景里摆一圈 12 根柱子，半径 8 米，截图看看」</li>
+<li>「把这个 FBX 导进来，提取材质，生成碰撞体」</li>
+<li>「这个物体为什么是粉色的？」</li>
+<li>「烘焙一下光照，用预览质量」</li>
+<li>「给角色做个 Animator：Idle、Walk、Run，按 Speed 参数切换」</li>
+<li>「做一个主菜单：标题、开始游戏和退出两个按钮」</li>
+<li>「写一个按 WASD 移动的脚本挂到 Player 上，进 Play 看看有没有报错」</li>
+<li>「打一个 Windows 开发版的包」</li>
+</ul>
+<h2 id="附带的-skill">附带的 Skill</h2>
+<p>Agent 做 Unity 任务前会先读插件自带的 Skill，按其中验证过的做法操作：</p>
+<table>
+<thead>
+<tr>
+<th>Skill</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>unity-editor-core</code></td>
+<td>编辑器基础：选哪个工具、坐标系和单位、Houdini → Unity 轴向换算、撤销</td>
+</tr>
+<tr>
+<td><code>unity-import</code></td>
+<td>导入模型和贴图，包括 Houdini 导出的文件</td>
+</tr>
+<tr>
+<td><code>unity-materials</code></td>
+<td>按渲染管线写材质</td>
+</tr>
+<tr>
+<td><code>unity-shaders</code></td>
+<td>写和排查着色器、Shader Graph</td>
+</tr>
+<tr>
+<td><code>unity-lighting</code></td>
+<td>灯光、烘焙、后处理</td>
+</tr>
+<tr>
+<td><code>unity-terrain</code></td>
+<td>用 Houdini 高度场建地形</td>
+</tr>
+<tr>
+<td><code>unity-vfx</code></td>
+<td>粒子系统和 VFX Graph</td>
+</tr>
+<tr>
+<td><code>unity-animation</code></td>
+<td>Animator 和动画片段</td>
+</tr>
+<tr>
+<td><code>unity-timeline</code></td>
+<td>Timeline</td>
+</tr>
+<tr>
+<td><code>unity-ui</code></td>
+<td>uGUI 和 UI Toolkit</td>
+</tr>
+<tr>
+<td><code>unity-scripting</code></td>
+<td>C# 脚本</td>
+</tr>
+<tr>
+<td><code>unity-build</code></td>
+<td>构建播放器</td>
+</tr>
+<tr>
+<td><code>unity-debug</code></td>
+<td>报错、安全模式、许可证和崩溃排查</td>
+</tr>
+</tbody>
+</table>
+<h2 id="把-houdini-的结果带到-unity">把 Houdini 的结果带到 Unity</h2>
+<ol class="hc-steps">
+<li>在 Houdini 里导出文件，例如让 Agent「把这个节点导出成 FBX」，或把高度场导出成 RAW 高度图和遮罩图。</li>
+<li>再让 Agent 把导出的文件导入 Unity，或用高度图建地形。</li>
+</ol>
+<div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>说明</div><p>Unity 是左手坐标系、Y 轴朝上、单位米；Houdini 是右手坐标系、Y 轴朝上。导入时的轴向和缩放可以直接让 Agent 处理。</p></div>
+<h2 id="做不到的事">做不到的事</h2>
+<ul>
+<li><strong>Shader Graph 和 VFX Graph 的节点图不能由 Agent 编辑</strong>：Unity 没有公开的接口。Agent 可以读 Shader Graph 的属性、改 VFX Graph 的暴露属性、复制模板再改，节点结构需要你在 Graph 窗口里改。</li>
+<li><strong>依赖包的功能</strong>：Timeline、uGUI、URP / HDRP 的 Volume 后处理、VFX Graph 需要工程装了对应的包。没装时工具会说明缺哪个包，Agent 只在你同意后才添加。内置渲染管线的 Post Processing Stack v2 不支持。</li>
+<li>VFX Graph 需要 URP 或 HDRP，在内置管线下用粒子系统代替。</li>
+</ul>
+<h2 id="下一步">下一步</h2>
+<p>动手之前先了解怎么撤销、Agent 会往工程里写什么，见 <a href="/help/unity/unity-safety/">Unity 中的撤销与安全限制</a>。</p></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">这篇文章对你有帮助吗？</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>有帮助</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>没有帮助</button><p class="hc-helpful-a" data-yes="谢谢你的反馈。" data-no="抱歉没能帮上忙。在 Houdini Agent 里打开 帮助 › 发送反馈…，写下你遇到的情况，诊断信息会自动附上。" hidden></p></div><section class="hc-related"><h2>相关文章</h2><ul><li><a href="/help/unity/unity/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>让 Agent 连接 Unity 编辑器</span></a></li><li><a href="/help/unity/unity-safety/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Unity 中的撤销与安全限制</span></a></li><li><a href="/help/extend/skills/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>使用和添加 Skill</span></a></li></ul></section><nav class="hc-pager"><a class="hc-pg" href="/help/unity/unity/"><span>上一篇</span>让 Agent 连接 Unity 编辑器</a><a class="hc-pg is-next" href="/help/unity/unity-safety/"><span>下一篇</span>Unity 中的撤销与安全限制</a></nav></article></main>
+  <aside class="hc-toc" aria-label="本页内容"><div class="hc-toc-t">本页内容</div><a href="#能做的事">能做的事</a><a href="#怎么提要求">怎么提要求</a><a href="#附带的-skill">附带的 Skill</a><a href="#把-houdini-的结果带到-unity">把 Houdini 的结果带到 Unity</a><a href="#做不到的事">做不到的事</a><a href="#下一步">下一步</a></aside>
+</div>
+<footer class="hc-footer"><div class="hc-footer-in"><div class="hc-foot-brand"><a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a><p>在 SideFX Houdini 里工作的 AI 助手。</p></div><div><h4>产品</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">下载</a></li><li><a href="/downloads/">历史版本</a></li><li><a href="/community/">社区</a></li><li><a href="/help/release-notes/">更新日志</a></li></ul></div><div><h4>帮助</h4><ul><li><a href="/help/">帮助中心</a></li><li><a href="/help/start/install-launch/">安装 Houdini Agent</a></li><li><a href="/help/trouble/">故障排查</a></li><li><a href="/help/privacy/">隐私与数据</a></li></ul></div><div><h4>法律</h4><ul><li><a href="/community/terms.html">服务条款</a></li><li><a href="/community/privacy.html">隐私政策</a></li><li><a href="/community/refund.html">退款政策</a></li><li><a href="mailto:support@dylven.com">联系我们</a></li></ul></div><div class="hc-foot-legal"><span>© 2026 Houdini Agent · MIT License</span><span>SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span></div></div></footer>
+<script src="/assets/site.js?v=ad7acd9bbe"></script>
+<script src="/help/help.js?v=85cf789404" defer></script>
+</body>
+</html>

@@ -5,7 +5,7 @@ A skill is a written workflow guide. Before a related task, the agent reads it a
 
 ## What a skill is
 
-Each skill is a folder containing a `SKILL.md` file: a header with its name and "what it does and when to use it", then a body with steps, key nodes, parameters and pitfalls, optionally with reference files. The built-in Houdini plugin's skills cover SOP modeling, attributes, VEX, Vellum, Pyro, RBD, FLIP, terrain, KineFX, Solaris, TOPs, SideFX Labs and more; the Core skills plugin covers Meshy generation and how the agent itself works; the Unreal plugin adds its own set of UE skills. You can also install skill packs made by others from the [Plugins](help:plugins) page.
+Each skill is a folder containing a `SKILL.md` file: a header with its name and "what it does and when to use it", then a body with steps, key nodes, parameters and pitfalls, optionally with reference files. The built-in Houdini plugin's skills cover SOP modeling, attributes, VEX, Vellum, Pyro, RBD, FLIP, terrain, KineFX, Solaris, TOPs, SideFX Labs and more; the Core skills plugin covers Meshy generation and how the agent itself works; the Unreal and Unity plugins each add their own set of skills. You can also install skill packs made by others from the [Plugins](help:plugins) page.
 
 The agent normally sees only each skill's name and one-line description, and loads the full text when it needs it, so even many skills don't crowd the context. You don't need to turn them on: mention a related task and the agent reads the right one.
 

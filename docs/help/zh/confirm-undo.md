@@ -32,7 +32,7 @@
 
 ## 打开软件前的确认
 
-任务需要的 Houdini 或 Unreal Engine 没打开时，Agent 会自己打开它，但一定先在对话里出一张卡片，例如「打开 Houdini？」「用 Unreal 打开工程 Forest？」「新建并打开 UE 工程 X？」。即使关着「执行前确认」，这张卡片也会出现。
+任务需要的 Houdini、Unreal Engine 或 Unity 没打开时，Agent 会自己打开它，但一定先在对话里出一张卡片，例如「打开 Houdini？」「用 Unreal 打开工程 Forest？」「新建并打开 UE 工程 X？」「用 Unity 打开工程 X？」。即使关着「执行前确认」，这张卡片也会出现。
 
 | 按钮 | 效果 |
 |------|------|

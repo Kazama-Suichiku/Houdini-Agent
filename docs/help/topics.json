@@ -1,7 +1,7 @@
 {
   "collections": [
     {"id": "start", "icon": "rocket", "zh": "入门", "en": "Getting started",
-     "desc_zh": "安装 Houdini Agent、连接 Houdini、设置模型，开始第一次对话。", "desc_en": "Install Houdini Agent, connect Houdini, set up a model and start your first chat.",
+     "desc_zh": "安装 Houdini Agent，选好要用的软件（Houdini、Unreal、Unity、Blender），设置模型，开始第一次对话。", "desc_en": "Install Houdini Agent, pick the apps you work in (Houdini, Unreal, Unity, Blender), set up a model and start your first chat.",
      "articles": ["install-launch", "connect-houdini", "api-keys", "first-chat", "faq"]},
     {"id": "chat", "icon": "message", "zh": "对话与模式", "en": "Chats & modes",
      "desc_zh": "Agent、Ask、Plan 三种模式，输入框用法，确认、撤销、回退和会话管理。", "desc_en": "Agent, Ask and Plan modes, the composer, confirming, undoing, rewinding and managing chats.",
@@ -25,6 +25,9 @@
     {"id": "unreal", "icon": "gamepad", "zh": "Unreal Engine", "en": "Unreal Engine",
      "desc_zh": "让 Agent 连接并操作正在运行的 Unreal 编辑器。", "desc_en": "Let the agent connect to and work in a running Unreal Editor.",
      "articles": ["unreal", "unreal-tasks", "unreal-safety"]},
+    {"id": "unity", "icon": "gamepad", "zh": "Unity", "en": "Unity",
+     "desc_zh": "让 Agent 打开工程并操作 Unity 编辑器。", "desc_en": "Let the agent open a project and work in the Unity Editor.",
+     "articles": ["unity", "unity-tasks", "unity-safety"]},
     {"id": "tasks", "icon": "sliders", "zh": "场景面板与任务", "en": "Scene panels & tasks",
      "desc_zh": "用滑杆调场景，查看后台任务，设置值班和定时任务。", "desc_en": "Drive the scene with sliders, watch background jobs, and set up scheduled tasks.",
      "articles": ["scene-panels", "tasks-panel", "scheduled"]},

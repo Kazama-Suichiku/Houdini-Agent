@@ -140,6 +140,16 @@ html[data-theme="dark"] .vs-log .err{color:#ef7a64}
 .ue-list li:last-child{border-bottom:0}
 .ue-list b{font-weight:600;font-size:15px}
 .ue-list li>span{font-size:12.5px;color:#9c998f}
+.app-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}
+.app-tabs button{font:inherit;font-size:14px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink-2);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.app-tabs button:hover{border-color:var(--ink-2);color:var(--ink)}
+.app-tabs button.is-on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.app-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app-panel[hidden]{display:none}
+.app-panel .big{margin:0 0 22px}
+.app-panel .link-arrow{display:inline-block;margin-top:18px}
+.hero-copy .hero-apps{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;margin:22px auto 0;max-width:none;font-size:13px;line-height:1.4;color:var(--mute)}
+.hero-copy .hero-apps b{font-weight:500;color:var(--ink-2);padding:3px 10px;border:1px solid var(--line);border-radius:999px}
 
 /* ---------- 专用工具 ---------- */
 .tools{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:56px;align-items:start}

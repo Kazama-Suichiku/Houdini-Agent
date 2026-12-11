@@ -1,7 +1,7 @@
 # Plugins
 <!-- related: skills, mcp-hooks, connect-houdini, unreal -->
 
-Plugins add abilities to the agent. A plugin can bundle skills (written workflows), connectors (MCP servers that provide extra tools) and hooks (commands that run at set moments). Houdini, Unreal Engine and the core skills are plugins too, and ship with the app.
+Plugins add abilities to the agent. A plugin can bundle skills (written workflows), connectors (MCP servers that provide extra tools) and hooks (commands that run at set moments). Houdini, Unreal Engine, Unity and the core skills are plugins too, and ship with the app.
 
 ## Open the Plugins page
 
@@ -49,7 +49,7 @@ Click a card to open its details:
 - **Side panel**: developer (Official / In catalog / Not listed), security and access, source code link, categories, version, license and date added.
 - **Related plugins**: others in the same categories.
 
-For app plugins such as Houdini and Unreal Engine, the details page also shows the connection status. When the app isn't running there's an open button: Houdini asks which version to start, and UE lists your recent projects.
+For app plugins such as Houdini, Unreal Engine and Unity, the details page also shows the connection status. When the app isn't running there's an open button: Houdini asks which version to start, UE lists your recent projects, and Unity lists the recent projects in Unity Hub.
 
 ## Install a plugin
 
@@ -99,7 +99,7 @@ Enabled/disabled state is saved in `%LOCALAPPDATA%\HoudiniAgent\plugins.json`.
 
 ## Choosing apps on first launch
 
-The first time you open the app, the home page asks **Which apps do you work in?** Check Houdini and/or Unreal Engine; apps you leave unchecked are disabled. If you use neither, click **None, just start**: you can still chat, work with files, search the web and generate 3D models with Meshy. You can change this on the Plugins page at any time.
+The first time you open the app, the home page asks **Which apps do you work in?** Check the ones you use, such as Houdini, Unreal Engine or Unity; apps you leave unchecked are disabled. If you use none of them, click **None, just start**: you can still chat, work with files, search the web and generate 3D models with Meshy. You can change this on the Plugins page at any time.
 
 ## Security boundaries
 

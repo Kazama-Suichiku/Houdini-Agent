@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-title-en="Houdini Agent — an AI assistant that works inside SideFX Houdini">
+<html lang="zh-CN" data-title-en="Houdini Agent — an AI agent for Houdini, Unreal Engine, Unity and Blender">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Houdini Agent — 在 SideFX Houdini 里工作的 AI 助手</title>
-<meta name="description" content="Houdini Agent 是给 SideFX Houdini 用的 AI 助手：带着 41 份 Houdini Skill 和 50 多个专用工具，搭场景、写 VEX、查报错、截图核对，每一步改动都能撤销；也能操作 Unreal Engine。支持 Windows 与 Houdini 19.5 及以上。">
+<title>Houdini Agent — 在 Houdini、Unreal、Unity 和 Blender 里干活的 AI Agent</title>
+<meta name="description" content="Houdini Agent 是做 3D 的 AI Agent：Houdini 是它的强项，带着 41 份 Houdini Skill 和 50 多个专用工具搭场景、写 VEX、查报错、截图核对；也能直接操作 Unreal Engine、Unity 和 Blender，把资产一路做进引擎。每一步改动都能撤销，支持 Windows。">
 <link rel="canonical" href="https://houdini-agent.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://houdini-agent.com/">
-<meta property="og:title" content="Houdini Agent — 在 SideFX Houdini 里工作的 AI 助手">
-<meta property="og:description" content="配上顶尖模型，Houdini 水平超过资深工程师。带着 41 份 Skill 和 50 多个专用工具，在 Houdini 和 Unreal 里把整件事做完。">
+<meta property="og:title" content="Houdini Agent — 在 Houdini、Unreal、Unity 和 Blender 里干活的 AI Agent">
+<meta property="og:description" content="配上顶尖模型，Houdini 水平超过资深工程师；在 Unreal、Unity 和 Blender 里接着把整件事做完。">
 <meta property="og:image" content="https://houdini-agent.com/assets/img/layer_all.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:site_name" content="Houdini Agent">
@@ -18,9 +18,9 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://houdini-agent.com/#website", "url": "https://houdini-agent.com/", "name": "Houdini Agent", "alternateName": ["HoudiniAgent", "hagent"], "inLanguage": ["zh-CN", "en"], "publisher": {"@id": "https://houdini-agent.com/#org"}}, {"@type": "Organization", "@id": "https://houdini-agent.com/#org", "name": "Houdini Agent", "url": "https://houdini-agent.com/", "logo": "https://houdini-agent.com/assets/logo-512.png", "sameAs": ["https://github.com/Kazama-Suichiku/Houdini-Agent", "https://www.npmjs.com/package/houdini-agent"]}, {"@type": "SoftwareApplication", "name": "Houdini Agent", "url": "https://houdini-agent.com/", "applicationCategory": "DesignApplication", "operatingSystem": "Windows 10, Windows 11, Linux", "downloadUrl": "https://houdini-agent.com/downloads/", "image": "https://houdini-agent.com/assets/logo-512.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "给 SideFX Houdini 用的 AI 助手：带着 41 份 Houdini Skill 和 50 多个专用工具，搭场景、写 VEX、查报错、截图核对，每一步改动都能撤销；也能操作 Unreal Engine。"}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://houdini-agent.com/#website", "url": "https://houdini-agent.com/", "name": "Houdini Agent", "alternateName": ["HoudiniAgent", "hagent"], "inLanguage": ["zh-CN", "en"], "publisher": {"@id": "https://houdini-agent.com/#org"}}, {"@type": "Organization", "@id": "https://houdini-agent.com/#org", "name": "Houdini Agent", "url": "https://houdini-agent.com/", "logo": "https://houdini-agent.com/assets/logo-512.png", "sameAs": ["https://github.com/Kazama-Suichiku/Houdini-Agent", "https://www.npmjs.com/package/houdini-agent"]}, {"@type": "SoftwareApplication", "name": "Houdini Agent", "url": "https://houdini-agent.com/", "applicationCategory": "DesignApplication", "operatingSystem": "Windows 10, Windows 11, Linux", "downloadUrl": "https://houdini-agent.com/downloads/", "image": "https://houdini-agent.com/assets/logo-512.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "做 3D 的 AI Agent：Houdini 是强项（41 份 Skill、50 多个专用工具），也能直接操作 Unreal Engine、Unity 和 Blender，每一步改动都能撤销。"}]}</script>
 <link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
-<link rel="stylesheet" href="/assets/home.css?v=cfdabdc6e4">
+<link rel="stylesheet" href="/assets/home.css?v=5fcad09ba8">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -34,7 +34,7 @@
     <nav class="nav" id="nav">
       <a href="#skills">Skill</a>
       <a href="#tools"><span lang="zh">专用工具</span><span lang="en">Tools</span></a>
-      <a href="#unreal">Unreal</a>
+      <a href="#apps"><span lang="zh">支持的软件</span><span lang="en">Apps</span></a>
       <a href="#features"><span lang="zh">全部功能</span><span lang="en">Features</span></a>
       <a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a>
       <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
@@ -82,11 +82,12 @@
 
     <div class="hero-copy" data-hero-copy>
       <h1 class="serif"><span lang="zh">把更多交给它</span><span lang="en">Give Houdini Agent more</span></h1>
-      <p><span lang="zh">交给它一整件事，而不只是一个问题。配上顶尖模型，它做 Houdini 的水平能超过资深工程师：程序化场景、解算特效、VEX 和 HDA，整套流程它自己就能做完。</span><span lang="en">Hand it a whole job, not just a question. Paired with a top model, it works in Houdini at a level beyond seasoned TDs: procedural scenes, simulations, VEX and HDAs, the entire pipeline done on its own.</span></p>
+      <p><span lang="zh">交给它一整件事，而不只是一个问题。配上顶尖模型，它做 Houdini 的水平能超过资深工程师；做好的资产，它接着在引擎里落地，整条管线它自己就能做完。</span><span lang="en">Hand it a whole job, not just a question. Paired with a top model, it works in Houdini at a level beyond seasoned TDs, then carries the assets on into the engine: the entire pipeline done on its own.</span></p>
       <div class="hero-cta">
         <a class="btn btn-dark" data-download href="/download/HoudiniAgent-Setup.exe"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.1 10.4 4v7.2H3V5.1Zm0 13.8 7.4 1.1v-7.1H3v6Zm8.3 1.2L21 21.5v-8.6h-9.7v7.2ZM11.3 3.9V11.2H21V2.5l-9.7 1.4Z"/></svg><span lang="zh">下载 Windows 版</span><span lang="en">Download for Windows</span></a>
         <a class="btn btn-line" href="/help/" data-help><span lang="zh">看看怎么用</span><span lang="en">See how it works</span></a>
       </div>
+      <p class="hero-apps"><span lang="zh">在这些软件里干活</span><span lang="en">Works in</span><b>Houdini</b><b>Unreal Engine</b><b>Unity</b><b>Blender</b></p>
     </div>
 
     <div class="hero-stage" data-hero-stage>
@@ -104,9 +105,9 @@
 </section>
 
 <section class="pillars wrap">
-  <div class="pillar" data-reveal><span class="num">01</span><h3><span lang="zh">专家级的 Houdini 手艺</span><span lang="en">Expert-level Houdini craft</span></h3><p><span lang="zh">它像资深 TD 一样设计网络：先理清数据流，属性、分组、for-each 和 VEX 各用在该用的地方，做出来的结构干净、能复用。</span><span lang="en">It designs networks the way a senior TD does: data flow first, then attributes, groups, for-each loops and VEX where each belongs. The result is clean and reusable.</span></p></div>
+  <div class="pillar" data-reveal><span class="num">01</span><h3><span lang="zh">专家级的 Houdini 手艺</span><span lang="en">Expert-level Houdini craft</span></h3><p><span lang="zh">它像资深 TD 一样设计网络：先理清数据流，属性、分组、for-each 和 VEX 各用在该用的地方。Pyro、Vellum、KineFX、Solaris、PDG，每个模块都有核对过的 Skill。</span><span lang="en">It designs networks the way a senior TD does: data flow first, then attributes, groups, for-each loops and VEX where each belongs. Pyro, Vellum, KineFX, Solaris, PDG: every context has a verified skill.</span></p></div>
   <div class="pillar" data-reveal><span class="num">02</span><h3><span lang="zh">整条流水线，从头做到尾</span><span lang="en">A whole pipeline, end to end</span></h3><p><span lang="zh">地形、散布、建筑、解算到渲染，它把大活拆成阶段，每段存成 HDA 串起来，自己检查、自己修，交回一个能直接调参数的工程。</span><span lang="en">Terrain, scattering, buildings, simulation, rendering: it splits the job into stages, saves each as an HDA, chains them, checks and fixes its own work, and hands back a project ready to tweak.</span></p></div>
-  <div class="pillar" data-reveal><span class="num">03</span><h3><span lang="zh">每个模块都拿得下</span><span lang="en">At home in every context</span></h3><p><span lang="zh">Pyro、Vellum、KineFX、Solaris、PDG、Copernicus，每个模块都有核对过的 Skill。冷门模块也不靠猜节点名和参数名。</span><span lang="en">Pyro, Vellum, KineFX, Solaris, PDG, Copernicus: every context has a verified skill, so even rarely used modules get real node and parameter names, not guesses.</span></p></div>
+  <div class="pillar" data-reveal><span class="num">03</span><h3><span lang="zh">一路做进引擎</span><span lang="en">All the way into the engine</span></h3><p><span lang="zh">同一个 Agent 也能操作 Unreal Engine、Unity 和 Blender：导入资产、摆关卡、做地形和特效、搭动画和界面、写代码并编译，用哪个软件就开哪个插件。</span><span lang="en">The same agent also works in Unreal Engine, Unity and Blender: import assets, dress levels, build terrain and effects, wire up animation and UI, write and compile code. Turn on a plugin for each app you use.</span></p></div>
 </section>
 
 <!-- ============ Skill：核心竞争力 ============ -->
@@ -115,11 +116,11 @@
     <div class="skills-top">
       <div>
         <p class="eyebrow"><span lang="zh">Skill 系统</span><span lang="en">The skill system</span></p>
-        <h2 class="serif" data-words><span lang="zh">它懂 Houdini，靠的是 Skill</span><span lang="en">It knows Houdini because of its skills</span></h2>
+        <h2 class="serif" data-words><span lang="zh">它懂行，靠的是 Skill</span><span lang="en">It knows the craft because of its skills</span></h2>
       </div>
       <div>
-        <p><span lang="zh">通用 Agent 凭记忆猜节点名和参数名。Houdini Agent 动手之前先读按模块写好的 Skill：节点怎么接、参数叫什么、哪些坑要绕开。里面每个节点类型、参数名、hou 调用和 VEX 函数，都对照 Houdini 21 导出的完整名单核对过。</span><span lang="en">General agents guess node and parameter names from memory. Houdini Agent first reads a skill written for the module: how nodes connect, what parameters are called, which traps to avoid. Every node type, parameter, hou call and VEX function in it is checked against the full list exported from Houdini 21.</span></p>
-        <p class="ledger"><span><b>41</b><span lang="zh">份 Houdini Skill</span><span lang="en">Houdini skills</span></span><span><b>16</b><span lang="zh">份 Unreal Skill</span><span lang="en">Unreal skills</span></span><span><b>0</b><span lang="zh">个编造的名称</span><span lang="en">invented names</span></span></p>
+        <p><span lang="zh">通用 Agent 凭记忆猜节点名和参数名。Houdini Agent 动手之前先读按模块写好的 Skill：节点怎么接、参数叫什么、哪些坑要绕开。里面每个节点类型、参数名、hou 调用和 VEX 函数，都对照 Houdini 21 导出的完整名单核对过。Unreal 和 Unity 也各有一套按引擎写好的 Skill。</span><span lang="en">General agents guess node and parameter names from memory. Houdini Agent first reads a skill written for the module: how nodes connect, what parameters are called, which traps to avoid. Every node type, parameter, hou call and VEX function in it is checked against the full list exported from Houdini 21. Unreal and Unity each get their own engine-specific set too.</span></p>
+        <p class="ledger"><span><b>41</b><span lang="zh">份 Houdini Skill</span><span lang="en">Houdini skills</span></span><span><b>16</b><span lang="zh">份 Unreal Skill</span><span lang="en">Unreal skills</span></span><span><b>13</b><span lang="zh">份 Unity Skill</span><span lang="en">Unity skills</span></span><span><b>0</b><span lang="zh">个编造的名称</span><span lang="en">invented names</span></span></p>
       </div>
     </div>
 
@@ -130,6 +131,7 @@
         <button role="tab" data-group="2"><span lang="zh">环境、渲染与管线</span><span lang="en">Environments &amp; pipeline</span><i>7</i></button>
         <button role="tab" data-group="3"><span lang="zh">游戏、AI 3D 与 Labs</span><span lang="en">Games, AI 3D &amp; Labs</span><i>10</i></button>
         <button role="tab" data-group="4">Unreal Engine<i>16</i></button>
+        <button role="tab" data-group="5">Unity<i>13</i></button>
       </div>
       <div class="shelf-body">
         <div class="shelf-side">
@@ -139,6 +141,7 @@
             <div data-chips="2"><button data-skill="terrain-heightfield">terrain-heightfield</button><button data-skill="solaris-usd">solaris-usd</button><button data-skill="shading-materials">shading-materials</button><button data-skill="render-preview">render-preview</button><button data-skill="copernicus">copernicus</button><button data-skill="tops-pdg">tops-pdg</button><button data-skill="scene-panel">scene-panel</button></div>
             <div data-chips="3"><button data-skill="game-asset-pipeline">game-asset-pipeline</button><button data-skill="game-engine-export">game-engine-export</button><button data-skill="meshy-3d-workflow">meshy-3d-workflow</button><button data-skill="labs-nodes">labs-nodes</button><button data-skill="labs-terrain-biome">labs-terrain-biome</button><button data-skill="labs-geometry-fx">labs-geometry-fx</button><button data-skill="labs-uv-texturing">labs-uv-texturing</button><button data-skill="labs-render-materials">labs-render-materials</button><button data-skill="labs-photogrammetry">labs-photogrammetry</button><button data-skill="labs-tops-pipeline">labs-tops-pipeline</button></div>
             <div data-chips="4"><button data-skill="ue-editor-core">ue-editor-core</button><button data-skill="ue-world">ue-world</button><button data-skill="ue-landscape">ue-landscape</button><button data-skill="ue-pcg">ue-pcg</button><button data-skill="ue-materials">ue-materials</button><button data-skill="ue-blueprint">ue-blueprint</button><button data-skill="ue-cpp">ue-cpp</button><button data-skill="ue-niagara">ue-niagara</button><button data-skill="ue-sequencer">ue-sequencer</button><button data-skill="ue-animation">ue-animation</button><button data-skill="ue-mesh">ue-mesh</button><button data-skill="ue-geometry-script">ue-geometry-script</button><button data-skill="ue-import">ue-import</button><button data-skill="ue-lighting-render">ue-lighting-render</button><button data-skill="ue-render-debug">ue-render-debug</button><button data-skill="ue-debug">ue-debug</button></div>
+            <div data-chips="5"><button data-skill="unity-editor-core">unity-editor-core</button><button data-skill="unity-import">unity-import</button><button data-skill="unity-materials">unity-materials</button><button data-skill="unity-shaders">unity-shaders</button><button data-skill="unity-lighting">unity-lighting</button><button data-skill="unity-terrain">unity-terrain</button><button data-skill="unity-vfx">unity-vfx</button><button data-skill="unity-animation">unity-animation</button><button data-skill="unity-timeline">unity-timeline</button><button data-skill="unity-ui">unity-ui</button><button data-skill="unity-scripting">unity-scripting</button><button data-skill="unity-build">unity-build</button><button data-skill="unity-debug">unity-debug</button></div>
           </div>
           <p class="shelf-note"><span lang="zh">做相关任务时自动载入，也可以在输入框里打 /名称 直接调用。团队自己的流程也能写成 Skill。</span><span lang="en">Loaded automatically for related work, or call one with /name in the composer. Your team's own workflows can be skills too.</span> <a href="/help/extend/skills/" data-help="extend/skills/"><span lang="zh">了解 Skill</span><span lang="en">About skills</span></a></p>
         </div>
@@ -193,29 +196,68 @@
   </div>
 </section>
 
-<!-- ============ Unreal Engine ============ -->
-<section class="sec sec-alt" id="unreal">
-  <div class="wrap ue">
+<!-- ============ Houdini 之外：Unreal / Unity / Blender ============ -->
+<section class="sec sec-alt" id="apps">
+  <div class="wrap ue" data-apps>
     <div>
-      <p class="eyebrow">Unreal Engine</p>
-      <h2 class="serif" data-words><span lang="zh">Unreal 里也一样</span><span lang="en">The same, in Unreal</span></h2>
-      <p class="ue-lead"><span lang="zh">打开 Unreal 插件，它就能操作正在运行的 UE 编辑器：摆 Actor、改材质和蓝图图表、做地形和 PCG、排 Sequencer、调 Niagara，还能新建 C++ 类并编译。在 Houdini 里做好的资产，也能直接导进 UE。</span><span lang="en">Turn on the Unreal plugin and it drives a running UE editor: place actors, edit material and Blueprint graphs, build landscapes and PCG, cut Sequencer shots, tune Niagara, even create and compile C++ classes. Assets made in Houdini go straight into UE.</span></p>
+      <p class="eyebrow"><span lang="zh">不止 Houdini</span><span lang="en">Beyond Houdini</span></p>
+      <h2 class="serif" data-words><span lang="zh">Unreal、Unity、Blender 里也一样</span><span lang="en">The same in Unreal, Unity and Blender</span></h2>
+      <p class="ue-lead"><span lang="zh">在 Houdini 里做好的资产，它能接着导进引擎和 Blender，在那边摆场景、做地形和特效、搭动画和界面、写代码、出包。每个软件是一个插件，用哪个开哪个；不开 Houdini 也能单独用。</span><span lang="en">Assets made in Houdini go straight on into the engine or Blender, where it dresses levels, builds terrain and effects, wires up animation and UI, writes code and makes builds. Each app is a plugin you turn on when you use it, and none of them needs Houdini open.</span></p>
+      <div class="app-tabs" role="tablist">
+        <button role="tab" class="is-on" aria-selected="true" data-app="0">Unreal Engine</button>
+        <button role="tab" aria-selected="false" data-app="1">Unity</button>
+        <button role="tab" aria-selected="false" data-app="2">Blender</button>
+      </div>
+    </div>
+
+    <div class="app-panel is-on" role="tabpanel" data-app-panel="0">
       <div class="big">
         <div><b>35</b><span lang="zh">个 UE 工具</span><span lang="en">UE tools</span></div>
         <div><b>16</b><span lang="zh">份 UE Skill</span><span lang="en">UE skills</span></div>
         <div><b>5.5 · 5.7</b><span lang="zh">实测版本</span><span lang="en">tested versions</span></div>
       </div>
-      <a class="link-arrow" href="/help/extend/unreal/" data-help="extend/unreal/"><span lang="zh">Unreal 插件说明</span><span lang="en">About the Unreal plugin</span> →</a>
+      <ul class="ue-list">
+        <li><b><span lang="zh">关卡与 Actor</span><span lang="en">Levels &amp; actors</span></b><span class="mono">ue_list_actors · ue_spawn_actor · ue_modify_actors</span></li>
+        <li><b><span lang="zh">材质与蓝图图表</span><span lang="en">Material &amp; Blueprint graphs</span></b><span class="mono">ue_material_edit · ue_blueprint_edit</span></li>
+        <li><b><span lang="zh">地形、PCG、World Partition</span><span lang="en">Landscape, PCG, World Partition</span></b><span class="mono">ue-landscape · ue-pcg · ue-world</span></li>
+        <li><b>Sequencer · Niagara</b><span class="mono">ue-sequencer · ue-niagara</span></li>
+        <li><b><span lang="zh">C++ 类与编译</span><span lang="en">C++ classes &amp; builds</span></b><span class="mono">ue_cpp_new_class · ue_cpp_build</span></li>
+        <li><b><span lang="zh">改之前先存检查点</span><span lang="en">Checkpoints before edits</span></b><span><span lang="zh">材质、蓝图图表首次修改前，以及每次 C++ 编译成功后</span><span lang="en">Before the first material or Blueprint edit, and after each C++ build</span></span></li>
+      </ul>
+      <a class="link-arrow" href="/help/unreal/unreal/" data-help="unreal/unreal/"><span lang="zh">Unreal 插件说明</span><span lang="en">About the Unreal plugin</span> →</a>
     </div>
-    <ul class="ue-list" data-reveal>
-      <li><b><span lang="zh">关卡与 Actor</span><span lang="en">Levels &amp; actors</span></b><span class="mono">ue_list_actors · ue_spawn_actor · ue_modify_actors</span></li>
-      <li><b><span lang="zh">材质与蓝图图表</span><span lang="en">Material &amp; Blueprint graphs</span></b><span class="mono">ue_material_edit · ue_blueprint_edit</span></li>
-      <li><b><span lang="zh">地形、PCG、World Partition</span><span lang="en">Landscape, PCG, World Partition</span></b><span class="mono">ue-landscape · ue-pcg · ue-world</span></li>
-      <li><b>Sequencer · Niagara</b><span class="mono">ue-sequencer · ue-niagara</span></li>
-      <li><b><span lang="zh">C++ 类与编译</span><span lang="en">C++ classes &amp; builds</span></b><span class="mono">ue_cpp_new_class · ue_cpp_build</span></li>
-      <li><b><span lang="zh">导入与视口</span><span lang="en">Import &amp; viewport</span></b><span class="mono">ue_import_files · ue_capture_viewport</span></li>
-      <li><b><span lang="zh">改之前先存检查点</span><span lang="en">Checkpoints before edits</span></b><span><span lang="zh">材质、蓝图图表首次修改前，以及每次 C++ 编译成功后</span><span lang="en">Before the first material or Blueprint edit, and after each C++ build</span></span></li>
-    </ul>
+
+    <div class="app-panel" role="tabpanel" data-app-panel="1" hidden>
+      <div class="big">
+        <div><b>40</b><span lang="zh">个 Unity 工具</span><span lang="en">Unity tools</span></div>
+        <div><b>13</b><span lang="zh">份 Unity Skill</span><span lang="en">Unity skills</span></div>
+        <div><b>2022.3+</b><span lang="zh">支持版本</span><span lang="en">supported versions</span></div>
+      </div>
+      <ul class="ue-list">
+        <li><b><span lang="zh">场景、组件与导入</span><span lang="en">Scenes, components &amp; import</span></b><span class="mono">unity_create_object · unity_modify_objects · unity_import_files</span></li>
+        <li><b><span lang="zh">材质、着色器与灯光烘焙</span><span lang="en">Materials, shaders &amp; light baking</span></b><span class="mono">unity_shader_info · unity_lighting · unity_post_processing</span></li>
+        <li><b><span lang="zh">Houdini 高度场做地形</span><span lang="en">Terrain from Houdini heightfields</span></b><span class="mono">unity_terrain_edit</span></li>
+        <li><b><span lang="zh">粒子与 VFX Graph</span><span lang="en">Particles &amp; VFX Graph</span></b><span class="mono">unity_particles_edit · unity_vfx_graph</span></li>
+        <li><b><span lang="zh">Animator、Timeline 与 UI</span><span lang="en">Animator, Timeline &amp; UI</span></b><span class="mono">unity_animator_edit · unity_timeline_edit · unity_ui_edit</span></li>
+        <li><b><span lang="zh">C# 脚本、Play 测试与出包</span><span lang="en">C# scripts, Play testing &amp; builds</span></b><span class="mono">unity_compile · unity_play · unity_build</span></li>
+        <li><b><span lang="zh">每次调用一步撤销</span><span lang="en">One undo step per call</span></b><span><span lang="zh">打开工程时自动放进一个只在编辑器里运行的小包，队友拉到工程不受影响</span><span lang="en">Opening a project adds a small editor-only package; teammates who pull the project are unaffected</span></span></li>
+      </ul>
+      <a class="link-arrow" href="/help/unity/unity/" data-help="unity/unity/"><span lang="zh">Unity 插件说明</span><span lang="en">About the Unity plugin</span> →</a>
+    </div>
+
+    <div class="app-panel" role="tabpanel" data-app-panel="2" hidden>
+      <div class="big">
+        <div><b>MCP</b><span lang="zh">社区 Blender 连接器</span><span lang="en">community Blender connector</span></div>
+      </div>
+      <ul class="ue-list">
+        <li><b><span lang="zh">建模与场景查询</span><span lang="en">Modeling &amp; scene queries</span></b><span class="mono">mcp__blender__*</span></li>
+        <li><b><span lang="zh">材质</span><span lang="en">Materials</span></b><span><span lang="zh">给物体建材质、赋贴图</span><span lang="en">Create materials and assign textures</span></span></li>
+        <li><b><span lang="zh">执行 Python</span><span lang="en">Run Python</span></b><span><span lang="zh">工具覆盖不到的操作用 bpy 脚本完成</span><span lang="en">Anything the tools don't cover is done with a bpy script</span></span></li>
+        <li><b><span lang="zh">资产下载</span><span lang="en">Asset downloads</span></b><span><span lang="zh">Poly Haven、Sketchfab（在 Blender 插件面板里打开）</span><span lang="en">Poly Haven and Sketchfab (turn them on in the add-on panel)</span></span></li>
+        <li><b><span lang="zh">免安装、免勾选</span><span lang="en">Nothing to install or tick</span></b><span><span lang="zh">添加连接器后，配套插件自动部署到电脑上每个 Blender 版本（需要先装 uv）</span><span lang="en">Once added, the add-on is set up for every Blender version on this computer (needs uv)</span></span></li>
+      </ul>
+      <a class="link-arrow" href="/help/extend/plugins/" data-help="extend/plugins/"><span lang="zh">插件与连接器说明</span><span lang="en">About plugins and connectors</span> →</a>
+    </div>
   </div>
 </section>
 
@@ -285,7 +327,7 @@
 <!-- ============ 换一种方式工作 + 能力节点图 ============ -->
 <section class="sec sec-alt" id="features">
   <div class="wrap">
-    <div class="sec-head"><h2 class="serif" data-words><span lang="zh">换一种方式用 Houdini</span><span lang="en">A different way to work in Houdini</span></h2></div>
+    <div class="sec-head"><h2 class="serif" data-words><span lang="zh">换一种方式做 3D</span><span lang="en">A different way to work in 3D</span></h2></div>
     <div class="pillars pillars-in">
       <div class="pillar" data-reveal><span class="num">01</span><h3><span lang="zh">不用想好专业说法</span><span lang="en">You don't need the right words</span></h3><p><span lang="zh">像跟同事说话一样说出想要的效果。它自己拆步骤，需要你拍板时会停下来问，做完把结果放进视口。</span><span lang="en">Describe the look like you would to a colleague. It works out the steps, stops when it needs your call, and leaves the result in the viewport.</span></p></div>
       <div class="pillar" data-reveal><span class="num">02</span><h3><span lang="zh">最后由你说了算</span><span lang="en">You have the final say</span></h3><p><span lang="zh">改场景前可以先问你；每批改动都能逐项撤销，还有自动检查点。Plan 模式下不点头不动手。</span><span lang="en">It can ask before touching the scene; every batch can be undone item by item, and checkpoints are automatic. In Plan mode nothing runs without your yes.</span></p></div>
@@ -331,12 +373,12 @@
   <div class="wrap faq-wrap">
     <h2 class="serif"><span lang="zh">常见问题</span><span lang="en">FAQ</span></h2>
     <div class="faq">
-      <details><summary><span lang="zh">Houdini Agent 是什么？</span><span lang="en">What is Houdini Agent?</span></summary><p><span lang="zh">一个在 SideFX Houdini 里干活的 AI 助手。你用平常的话说出想要的结果，它读懂当前场景，建节点、写 VEX 和 Python、检查报错、截图核对，改动都摆在你面前，可以撤销。</span><span lang="en">An AI assistant that works inside SideFX Houdini. Say what you want in plain words; it reads the scene, builds nodes, writes VEX and Python, checks for errors and looks at the viewport — every change in front of you, every change undoable.</span></p></details>
-      <details><summary><span lang="zh">需要什么环境？</span><span lang="en">What do I need?</span></summary><p><span lang="zh">Windows 10 或 11（64 位），Houdini 19.5 或更高版本。程序自带运行所需的 Python 和界面组件，Houdini 里只加载一个很小的连接插件，不会改动你的场景或 Houdini 安装目录。</span><span lang="en">Windows 10 or 11 (64-bit) and Houdini 19.5 or newer. The app bundles its own Python and UI; Houdini only loads a small bridge plugin and nothing in your scene or Houdini install is changed.</span></p></details>
+      <details><summary><span lang="zh">Houdini Agent 是什么？</span><span lang="en">What is Houdini Agent?</span></summary><p><span lang="zh">一个做 3D 的 AI Agent，强项是 SideFX Houdini，也能直接操作 Unreal Engine、Unity 和 Blender。你用平常的话说出想要的结果，它读懂当前场景，建节点、写代码、检查报错、截图核对，改动都摆在你面前，可以撤销。</span><span lang="en">An AI agent for 3D work: SideFX Houdini is its strength, and it also works directly in Unreal Engine, Unity and Blender. Say what you want in plain words; it reads the scene, builds nodes, writes code, checks for errors and looks at the viewport — every change in front of you, every change undoable.</span></p></details>
+      <details><summary><span lang="zh">需要什么环境？</span><span lang="en">What do I need?</span></summary><p><span lang="zh">Windows 10 或 11（64 位），再加上你要用的软件：Houdini 19.5 或更高、Unreal Engine 5.5 或更高、Unity 2022.3 或更高、Blender（通过连接器，需要先装 uv）。程序自带运行所需的 Python 和界面组件，各软件里只加载一个很小的连接组件，不会改动你的场景或软件安装目录。</span><span lang="en">Windows 10 or 11 (64-bit), plus the apps you want to use: Houdini 19.5 or newer, Unreal Engine 5.5 or newer, Unity 2022.3 or newer, Blender (through its connector, which needs uv). The app bundles its own Python and UI; each app only loads a small bridge, and nothing in your scenes or app installs is changed.</span></p></details>
       <details><summary><span lang="zh">要付费吗？需要 API Key 吗？</span><span lang="en">Does it cost anything? Do I need an API key?</span></summary><p><span lang="zh">Houdini Agent 本身免费，以 MIT 许可开源。模型调用用你自己的 API Key，或者直接登录 ChatGPT、Claude、Google 订阅账号；费用由对应服务收取。Meshy 生成使用你 Meshy 账号的额度。</span><span lang="en">Houdini Agent is free and MIT licensed. Models run on your own API key, or sign in with a ChatGPT, Claude or Google subscription; those services bill you directly. Meshy generation uses your Meshy credits.</span></p></details>
-      <details><summary><span lang="zh">会不会把我的场景改坏？</span><span lang="en">Can it break my scene?</span></summary><p><span lang="zh">你可以要求它改场景前先确认；每批改动都能逐项或一次性撤销；每轮第一次修改前程序会自动做检查点，不动你的 .hip 文件。Ask 模式只读，Plan 模式先出计划等你确认。</span><span lang="en">You can require confirmation before scene edits, undo each batch item by item or all at once, and the app checkpoints the scene before the first edit of every turn without touching your .hip. Ask mode is read-only; Plan mode waits for your approval.</span></p></details>
+      <details><summary><span lang="zh">会不会把我的场景改坏？</span><span lang="en">Can it break my scene?</span></summary><p><span lang="zh">你可以要求它改场景前先确认；每批改动都能逐项或一次性撤销；Houdini 里每轮第一次修改前程序会自动做检查点，不动你的 .hip 文件；Unreal 和 Unity 里的改动走编辑器自己的撤销。Ask 模式只读，Plan 模式先出计划等你确认。</span><span lang="en">You can require confirmation before scene edits and undo each batch item by item or all at once. In Houdini the app checkpoints the scene before the first edit of every turn without touching your .hip; in Unreal and Unity changes go through the editor's own undo. Ask mode is read-only; Plan mode waits for your approval.</span></p></details>
       <details><summary><span lang="zh">我的数据会发到哪里？</span><span lang="en">Where does my data go?</span></summary><p><span lang="zh">对话、记忆和设置都保存在你的电脑上，只有完成任务所需的内容会发给你选择的模型服务。匿名用量统计只记录通过本软件发起的 Meshy 任务用了多少额度，可以随时在设置里关闭。</span><span lang="en">Chats, memory and settings stay on your computer; only what a task needs is sent to the model service you chose. Anonymous telemetry only counts Meshy credits used through the app and can be turned off in Settings.</span></p></details>
-      <details><summary><span lang="zh">没打开 Houdini 能用吗？</span><span lang="en">Does it work without Houdini open?</span></summary><p><span lang="zh">可以。聊天、配置模型和 Meshy 生成都不依赖 Houdini；之后打开 Houdini，程序会自动连上。</span><span lang="en">Yes. Chat, model settings and Meshy generation don't need Houdini; open Houdini later and the app connects on its own.</span></p></details>
+      <details><summary><span lang="zh">一定要装 Houdini 吗？</span><span lang="en">Do I need Houdini?</span></summary><p><span lang="zh">不用。只用 Unreal、Unity 或 Blender 也可以；聊天、配置模型和 Meshy 生成不依赖任何 3D 软件。之后打开哪个软件，程序就连哪个。</span><span lang="en">No. You can use it with just Unreal, Unity or Blender, and chat, model settings and Meshy generation don't need any 3D app at all. Open an app later and the app connects to it.</span></p></details>
       <details><summary><span lang="zh">怎么更新？</span><span lang="en">How do updates work?</span></summary><p><span lang="zh">程序在后台检查并下载新版本，你在方便的时候重启一次即可。每个版本的改动见<a href="/help/release-notes/" data-help="release-notes/">更新日志</a>。</span><span lang="en">The app checks for and downloads new versions in the background; restart once when it suits you. See the <a href="/help/release-notes/" data-help="release-notes/">release notes</a> for what changed.</span></p></details>
     </div>
   </div>
@@ -346,7 +388,7 @@
 <section class="sec cta">
   <div class="wrap">
     <h2 class="serif"><span lang="zh">不知道从哪开始？<br>先装上试试。</span><span lang="en">Not sure where to start?<br>Just try it.</span></h2>
-    <p><span lang="zh">装好后打开 Houdini，说一句你想要的效果。</span><span lang="en">Install it, open Houdini, and say what you want to see.</span></p>
+    <p><span lang="zh">装好后打开 Houdini、Unreal 或 Unity，说一句你想要的效果。</span><span lang="en">Install it, open Houdini, Unreal or Unity, and say what you want to see.</span></p>
     <div class="hero-cta">
       <a class="btn btn-dark" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载 Windows 版</span><span lang="en">Download for Windows</span></a>
       <a class="btn btn-line" href="/downloads/"><span lang="zh">历史版本</span><span lang="en">Older versions</span></a>
@@ -362,18 +404,18 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a>
-        <p><span lang="zh">在 SideFX Houdini 里工作的 AI 助手。</span><span lang="en">An AI assistant that works inside SideFX Houdini.</span></p>
+        <p><span lang="zh">在 Houdini、Unreal、Unity 和 Blender 里干活的 AI Agent。</span><span lang="en">An AI agent for Houdini, Unreal Engine, Unity and Blender.</span></p>
       </div>
       <div><h4><span lang="zh">产品</span><span lang="en">Product</span></h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a></li><li><a href="/downloads/"><span lang="zh">历史版本</span><span lang="en">All versions</span></a></li><li><a href="/downloads/#cli"><span lang="zh">命令行版</span><span lang="en">Command line</span></a></li><li><a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a></li><li><a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a></li></ul></div>
       <div><h4><span lang="zh">帮助</span><span lang="en">Help</span></h4><ul><li><a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help center</span></a></li><li><a href="/help/start/install-launch/" data-help="start/install-launch/"><span lang="zh">安装与启动</span><span lang="en">Install &amp; launch</span></a></li><li><a href="/help/trouble/" data-help="trouble/"><span lang="zh">故障排查</span><span lang="en">Troubleshooting</span></a></li></ul></div>
       <div><h4><span lang="zh">关于</span><span lang="en">About</span></h4><ul><li><a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></li><li><a href="/help/privacy/data-storage/" data-help="privacy/data-storage/"><span lang="zh">隐私与数据</span><span lang="en">Privacy &amp; data</span></a></li><li><a href="mailto:support@dylven.com"><span lang="zh">联系我们</span><span lang="en">Contact</span></a></li></ul></div>
       <div><h4><span lang="zh">法律</span><span lang="en">Legal</span></h4><ul><li><a href="/community/terms.html"><span lang="zh">服务条款</span><span lang="en">Terms</span></a></li><li><a href="/community/privacy.html"><span lang="zh">隐私政策</span><span lang="en">Privacy policy</span></a></li><li><a href="/community/refund.html"><span lang="zh">退款政策</span><span lang="en">Refunds</span></a></li></ul></div>
     </div>
-    <div class="foot-bottom"><span>© 2026 Houdini Agent · MIT License · Dylven</span><span><span lang="zh">SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span><span lang="en">SideFX and Houdini are trademarks of Side Effects Software Inc.; this project is not affiliated with them.</span></span></div>
+    <div class="foot-bottom"><span>© 2026 Houdini Agent · MIT License · Dylven</span><span><span lang="zh">SideFX 与 Houdini 是 Side Effects Software Inc. 的商标；Unreal Engine 是 Epic Games 的商标；Unity 是 Unity Technologies 的商标；Blender 是 Blender 基金会的商标。本项目与上述公司均无关联。</span><span lang="en">SideFX and Houdini are trademarks of Side Effects Software Inc.; Unreal Engine is a trademark of Epic Games; Unity is a trademark of Unity Technologies; Blender is a trademark of the Blender Foundation. This project is not affiliated with any of them.</span></span></div>
   </div>
 </footer>
 
 <script src="/assets/site.js?v=ad7acd9bbe"></script>
-<script src="/assets/home.js?v=9225b4a64d"></script>
+<script src="/assets/home.js?v=993400ef9d"></script>
 </body>
 </html>

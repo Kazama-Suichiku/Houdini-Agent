@@ -104,6 +104,25 @@
   }, { threshold: .2 });
   document.querySelectorAll("[data-reveal]").forEach(function (el) { io.observe(el); });
 
+  /* ---------------- 支持的软件：Unreal / Unity / Blender 切换 ---------------- */
+  var apps = document.querySelector("[data-apps]");
+  if (apps) {
+    var appTabs = [].slice.call(apps.querySelectorAll("[data-app]"));
+    var appPanels = [].slice.call(apps.querySelectorAll("[data-app-panel]"));
+    var showApp = function (i, focus) {
+      appTabs.forEach(function (t, k) { t.classList.toggle("is-on", k === i); t.setAttribute("aria-selected", k === i); t.tabIndex = k === i ? 0 : -1; });
+      appPanels.forEach(function (p, k) { p.hidden = k !== i; p.classList.toggle("is-on", k === i); });
+      if (focus) appTabs[i].focus();
+    };
+    appTabs.forEach(function (t, k) {
+      t.addEventListener("click", function () { showApp(k); });
+      t.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); showApp((k + (e.key === "ArrowRight" ? 1 : appTabs.length - 1)) % appTabs.length, true); }
+      });
+    });
+    showApp(0);
+  }
+
   /* ---------------- Skill 书架：读 /help/skills.json（构建帮助中心时从真实 SKILL.md 生成，只含说明和章节标题） ----------------
      看到这一块时自动轮播几个典型任务：Agent 先载入对应 Skill、逐行读完再动手。用户点了任何一个就停止轮播。 */
   var shelf = document.querySelector("[data-shelf]");
@@ -118,7 +137,8 @@
     { id: "terrain-heightfield", zh: "做一片有侵蚀痕迹的山谷", en: "Build a valley with erosion detail" },
     { id: "vellum", zh: "让这块布盖到桌上", en: "Drape this cloth over the table" },
     { id: "kinefx", zh: "把这套动作重定向到新骨架", en: "Retarget this motion to the new skeleton" },
-    { id: "ue-pcg", zh: "在 UE 里用 PCG 沿路边撒树", en: "Scatter trees along the road with PCG in UE" }
+    { id: "ue-pcg", zh: "在 UE 里用 PCG 沿路边撒树", en: "Scatter trees along the road with PCG in UE" },
+    { id: "unity-terrain", zh: "把 Houdini 导出的高度场做成 Unity 地形", en: "Turn the Houdini heightfield into a Unity terrain" }
   ];
   function groupOf(id) { var b = shelf.querySelector('[data-skill="' + id + '"]'); return b ? +b.parentNode.dataset.chips : 0; }
   function showGroup(g) {
@@ -136,7 +156,7 @@
   function skillFoot(id, s, done, k) {
     if (!s) return "";
     if (!done) return en() ? "Reading… " + k + " / " + s.toc.length : "读取中… " + k + " / " + s.toc.length;
-    var checked = id.indexOf("ue-") !== 0;
+    var checked = id.indexOf("ue-") !== 0 && id.indexOf("unity-") !== 0;
     return '<span class="ok">✓</span> ' + (en() ? "Loaded · " + s.lines + " lines" + (s.refs ? " · " + s.refs + " reference file" + (s.refs > 1 ? "s" : "") : "") + (checked ? " · names checked" : "")
                                               : "已载入 · " + s.lines + " 行" + (s.refs ? " · " + s.refs + " 份参考文档" : "") + (checked ? " · 名称已核对" : ""));
   }
@@ -148,7 +168,7 @@
     skillBtns.forEach(function (b) { b.classList.toggle("is-on", b.dataset.skill === id); });
     showGroup(groupOf(id));
     skillDoc.querySelector("[data-ask]").textContent = skillAsk ? (en() ? skillAsk.en : skillAsk.zh) : "/" + id;
-    skillDoc.querySelector(".path").textContent = (id.indexOf("ue-") === 0 ? "plugins/unreal/skills/" : "skills/") + id + "/SKILL.md";
+    skillDoc.querySelector(".path").textContent = (id.indexOf("ue-") === 0 ? "plugins/unreal/skills/" : id.indexOf("unity-") === 0 ? "plugins/unity/skills/" : "skills/") + id + "/SKILL.md";
     var L = docLines(id, s);
     skillPre.innerHTML = "";
     if (!animate || still || !s) {

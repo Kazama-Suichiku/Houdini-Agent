@@ -25,7 +25,7 @@ With Unreal Engine turned on, the agent can work in a running Unreal Editor the 
 3. Before the agent opens UE or creates a project, it shows a card in the chat, such as **Open Forest in Unreal?** or **Create and open UE project X?**. Nothing happens until you click **Open**.
 4. Once connected, just ask for what you want; see [What the agent can do in Unreal](help:unreal-tasks).
 
-You can also open it yourself: when nothing is connected, the home page shows "Unreal Engine not open" below the composer. Click **Open Unreal Engine** next to it and pick a recent project, or choose **Editor only (project browser)**. Unreal Engine's details page on the Plugins page has the same button.
+You can also open it yourself: open Unreal Engine's details page on the **Plugins** page. When nothing is connected it shows an **Open Unreal Engine** button; pick a recent project, or choose **Editor only (project browser)**.
 
 > [!NOTE]
 > C++ templates, which need compiling, can't be used for new projects. If the project you ask for is already open in UE, the agent switches to that editor instead of opening a second copy.

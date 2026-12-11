@@ -5,15 +5,15 @@
 
 ## Houdini Agent 是什么？
 
-Houdini Agent 是给 SideFX Houdini 用的 AI 助手。你用自然语言描述要做的事，它会调用专用工具在 Houdini 里建节点、改参数、写 VEX、查报错、截图核对，并把每一步改动展示给你。在侧栏 **插件** 页启用 Unreal Engine 后，它也能操作 Unreal 编辑器。
+Houdini Agent 是给 3D 和游戏制作用的 AI 助手，以 SideFX Houdini 为核心。你用自然语言描述要做的事，它会调用专用工具在 Houdini 里建节点、改参数、写 VEX、查报错、截图核对，并把每一步改动展示给你。它也能操作其它软件：Unreal Engine 和 Unity 随程序附带，在侧栏 **插件** 页启用即可，见 [让 Agent 连接 Unreal 编辑器](help:unreal) 和 [让 Agent 连接 Unity 编辑器](help:unity)；Blender 可以从插件目录添加连接器。Houdini 不是必需的，只用其中一个软件也行。
 
-## 支持哪些系统和 Houdini 版本？
+## 支持哪些系统和软件版本？
 
-桌面版支持 Windows 10 / 11（64 位）和 Houdini 19.5 及以上版本，可以同时连接多个 Houdini。命令行版 `hagent` 另外提供 Linux 包。见 [安装 Houdini Agent](help:install-launch) 和 [安装和启动命令行版 hagent](help:cli-install)。
+桌面版支持 Windows 10 / 11（64 位）和 Houdini 19.5 及以上版本，可以同时连接多个 Houdini；Unreal Engine 需要 5.5 及以上，Unity 需要 2022.3 LTS 及以上。命令行版 `hagent` 另外提供 Linux 包。见 [安装 Houdini Agent](help:install-launch) 和 [安装和启动命令行版 hagent](help:cli-install)。
 
 ## 必须开着 Houdini 才能用吗？
 
-不是。聊天、处理文件、上网查资料、配置模型、Meshy 生成都不需要 Houdini 或其他 3D 软件，第一次启动时也可以一个软件都不选。只有读取和修改场景需要连接：Houdini 开着时程序会自动连上；没开时，任务需要的话 Agent 会先问你再打开它。见 [插件](help:plugins)。
+不是。聊天、处理文件、上网查资料、配置模型、Meshy 生成都不需要 Houdini 或其他 3D 软件，第一次启动时也可以一个软件都不选，或者只选 Unreal、Unity。只有读取和修改场景需要连接对应的软件：Houdini 开着时程序会自动连上；没开时，任务需要的话 Agent 会先问你再打开它，Unreal 和 Unity 也一样。见 [插件](help:plugins)。
 
 ## 需要付费吗？
 

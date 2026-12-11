@@ -11,7 +11,7 @@ This requires the **Houdini** plugin to be enabled on the **Plugins** page in th
 
 Open Houdini any of these ways:
 
-- **From the home page**: when nothing is connected, the home page shows "Houdini not open" below the composer. Click **Open Houdini** next to it and pick a version. Houdini's details page on the Plugins page has the same button.
+- **From the Plugins page**: when nothing is connected, Houdini's details page on the **Plugins** page shows an **Open Houdini** button. Click it and pick a version.
 - **From the top bar**: click the Houdini button at the right of the top bar, choose **Launch another Houdini…** and pick a version.
 - **Let the agent open it**: just say what you want. When the task needs Houdini, the agent first shows an **Open Houdini?** card in the chat; click **Open** and it launches Houdini and waits until the connection is ready.
 - **On your own**: start Houdini from the Start menu or desktop as usual and wait for it to finish loading.

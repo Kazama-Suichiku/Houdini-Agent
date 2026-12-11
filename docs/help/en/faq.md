@@ -5,15 +5,15 @@ Answers to the questions people ask most about Houdini Agent, each with a link t
 
 ## What is Houdini Agent?
 
-Houdini Agent is an AI assistant for SideFX Houdini. You describe what you want in plain language, and it uses dedicated tools to create nodes, set parameters, write VEX, read errors and take screenshots to check its work in Houdini, showing you every change along the way. With Unreal Engine enabled on the **Plugins** page, it can also work in Unreal Editor.
+Houdini Agent is an AI assistant for 3D and game production, built around SideFX Houdini. You describe what you want in plain language, and it uses dedicated tools to create nodes, set parameters, write VEX, read errors and take screenshots to check its work in Houdini, showing you every change along the way. It works in other apps too: Unreal Engine and Unity ship with the app and just need enabling on the **Plugins** page (see [Connect the agent to Unreal Editor](help:unreal) and [Connect the agent to Unity Editor](help:unity)), and Blender can be added as a connector from the plugin catalog. Houdini isn't required; you can use any one of these apps on its own.
 
-## Which systems and Houdini versions are supported?
+## Which systems and app versions are supported?
 
-The desktop app runs on Windows 10 / 11 (64-bit) with Houdini 19.5 or later, and can connect to several Houdini sessions at once. The `hagent` CLI is also available as a Linux package. See [Install Houdini Agent](help:install-launch) and [Install and start the hagent CLI](help:cli-install).
+The desktop app runs on Windows 10 / 11 (64-bit) with Houdini 19.5 or later, and can connect to several Houdini sessions at once; Unreal Engine needs 5.5 or later and Unity 2022.3 LTS or later. The `hagent` CLI is also available as a Linux package. See [Install Houdini Agent](help:install-launch) and [Install and start the hagent CLI](help:cli-install).
 
 ## Does Houdini have to be open?
 
-No. Chatting, working with files, looking things up on the web, setting up models and Meshy generation don't need Houdini or any other 3D app, and on first launch you can pick no apps at all. Only reading and changing the scene needs a connection: if Houdini is open, the app connects on its own; if not, the agent asks you before opening it when a task needs it. See [Plugins](help:plugins).
+No. Chatting, working with files, looking things up on the web, setting up models and Meshy generation don't need Houdini or any other 3D app, and on first launch you can pick no apps at all, or only Unreal or Unity. Only reading and changing a scene needs a connection to that app: if Houdini is open, the app connects on its own; if not, the agent asks you before opening it when a task needs it, and the same goes for Unreal and Unity. See [Plugins](help:plugins).
 
 ## Does it cost anything?
 
