@@ -1,17 +1,16 @@
 # Fix a Houdini connection problem
 <!-- related: connect-houdini, freezes, logs-feedback, cli-direct -->
 
-If the top bar says **Houdini offline**, or the agent says it can't find Houdini, work through these steps in order.
+If the **Overview** tab of the right panel says **No Houdini connected**, or the agent says it can't find Houdini, work through these steps in order.
 
 ## 1. Refresh, or launch Houdini from the app
 
-Click the Houdini status in the top bar (it reads **Houdini offline** when not connected). The menu offers:
+Open the **Overview** tab of the right panel (top bar **⋯** › **Environment & tasks panel**) and click the first row of **Environment** (it reads **No Houdini connected** when not connected). The list offers:
 
-- **Refresh instances**: looks for running Houdini sessions again.
+- **Refresh Houdini instances**: looks for running Houdini sessions again.
 - **Launch another Houdini…**: starts Houdini from here; the app waits until it's ready and connects automatically.
-- **Choose a Houdini to connect…**: shown while offline; opens the version picker, then launches Houdini and connects automatically.
 
-You can also press `Ctrl+K` for the command palette and choose **Connect / launch Houdini…**.
+You can also press `Ctrl+K` for the command palette and choose **Connect / launch Houdini…**, or click **Open Houdini** in Houdini's details on the **Plugins** page.
 
 ## 2. Check the common causes
 

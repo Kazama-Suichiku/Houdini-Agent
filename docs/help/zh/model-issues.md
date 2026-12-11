@@ -32,7 +32,7 @@
 依次检查：
 
 1. **模式**：输入框左下角是不是 Ask？Ask 模式只读，不会修改场景。
-2. **Houdini 连接**：顶栏是否显示「未连接 Houdini」？见 [Houdini 连不上怎么办](help:houdini-offline)。
+2. **Houdini 连接**：右侧面板 **概览** 页是否显示「未连接 Houdini」？见 [Houdini 连不上怎么办](help:houdini-offline)。
 3. **模型能力**：所选模型必须支持工具调用（Function Calling），换一个支持的模型再试。
 4. **自定义供应商**：编辑页里的 **API 格式**（**OpenAI** 或 **Anthropic**）要与接口实际使用的协议一致，**Base URL** 和每个模型的名字也要写对。
 

@@ -31,7 +31,7 @@ Houdini Agent is a standalone desktop app that ships with its own Python and int
 3. If Houdini is already open with the Bridge loaded, the app connects automatically. If Houdini was already running before the Bridge was installed, a short notice asks you to restart Houdini; it connects automatically after the restart.
 4. Nothing pops up when Houdini isn't running. When you need it, just ask the agent to do something and it asks you before opening Houdini, or click **Open Houdini** on Houdini's details page on the **Plugins** page.
 
-Once connected, the Houdini button at the right of the top bar shows the instance name. See [Connect to Houdini](help:connect-houdini) for details.
+Once connected, the **Environment** section on the **Overview** tab of the right panel shows the instance name. See [Connect to Houdini](help:connect-houdini) for details.
 
 ## Using it without Houdini
 

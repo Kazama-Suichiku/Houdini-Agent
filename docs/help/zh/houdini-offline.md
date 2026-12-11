@@ -1,17 +1,16 @@
 # Houdini 连不上怎么办
 <!-- related: connect-houdini, freezes, logs-feedback, cli-direct -->
 
-顶栏显示「未连接 Houdini」，或 Agent 说找不到 Houdini 时，按下面的顺序排查。
+右侧面板 **概览** 页显示「未连接 Houdini」，或 Agent 说找不到 Houdini 时，按下面的顺序排查。
 
 ## 1. 刷新或从程序里启动 Houdini
 
-点顶栏上的 Houdini 状态（未连接时显示 **未连接 Houdini**），弹出的菜单里有：
+打开右侧面板的 **概览** 页（顶栏 **⋯** › 「环境与任务面板」），点「环境」第一行（未连接时显示 **未连接 Houdini**），弹出的列表里有：
 
 - **刷新实例列表**：重新查找正在运行的 Houdini。
 - **启动另一个 Houdini…**：从这里打开 Houdini，程序会等它就绪后自动连接。
-- **选择要连接的 Houdini…**：未连接时出现，打开版本选择窗口，选好后启动 Houdini 并自动连接。
 
-也可以按 `Ctrl+K` 打开命令面板，选择 **连接 / 启动 Houdini…**。
+也可以按 `Ctrl+K` 打开命令面板，选择 **连接 / 启动 Houdini…**；或者在 **插件** 页 Houdini 的详情里点「打开 Houdini」。
 
 ## 2. 对照常见原因
 

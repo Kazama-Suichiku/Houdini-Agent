@@ -12,39 +12,40 @@ This requires the **Houdini** plugin to be enabled on the **Plugins** page in th
 Open Houdini any of these ways:
 
 - **From the Plugins page**: when nothing is connected, Houdini's details page on the **Plugins** page shows an **Open Houdini** button. Click it and pick a version.
-- **From the top bar**: click the Houdini button at the right of the top bar, choose **Launch another Houdini…** and pick a version.
+- **From the command palette**: press `Ctrl+K`, choose **Connect / launch Houdini…**, then click **Launch another Houdini** in the **Houdini instances** window.
 - **Let the agent open it**: just say what you want. When the task needs Houdini, the agent first shows an **Open Houdini?** card in the chat; click **Open** and it launches Houdini and waits until the connection is ready.
 - **On your own**: start Houdini from the Start menu or desktop as usual and wait for it to finish loading.
 
 ## Check the connection status
 
-The Houdini button at the right of the top bar shows the connection:
+The connection status lives on the **Overview** tab of the right panel. To open it, click **⋯** at the right of the top bar and choose **Environment & tasks panel**, or search for "Connect / launch Houdini" in the command palette (`Ctrl+K`).
 
-| The button shows | Meaning |
-|------------------|---------|
-| An instance name | Connected; the agent works in this Houdini |
-| Houdini offline | No Houdini instance is available |
-| A number next to the name | How many instances are connected |
+The **Environment** section of **Overview**:
 
-Open the button to see the **Houdini instances** list, the current .hip path and the selected nodes.
+| Row | What it shows |
+|-----|---------------|
+| First row | The name of the connected Houdini instance, with a green dot when connected; **No Houdini connected** when no instance is available |
+| Second row | The current .hip file name and folder; click it to open the folder in Explorer. Unsaved scenes show **Unsaved scene** |
+| Third row | The current network path and selected nodes, with a button to refresh them |
+
+Under **Connectors**, **Houdini Bridge** shows **Online** or **Offline**; while offline, clicking it opens Houdini.
 
 ## Switch between Houdini sessions
 
-1. Click the Houdini button in the top bar.
-2. In the **Houdini instances** list, click the one the agent should work in. The checked one is the current target.
-3. If the list looks out of date, click **Refresh instances** at the top right.
+1. On the **Overview** tab, click the instance name in the first row of **Environment**.
+2. In the list that opens, click the one the agent should work in. The checked one is the current target.
+3. If the list looks out of date, click **Refresh Houdini instances** in the list.
+
+You can also use **Connect / launch Houdini…** in the command palette (`Ctrl+K`), which opens the **Houdini instances** window.
 
 Several sessions of the same version, or different versions side by side, are both supported.
 
 > [!NOTE]
 > If the target Houdini or .hip changes in the middle of a turn, scene edits are blocked so the agent doesn't change the wrong scene.
 
-## Other items in the Houdini menu
+## Open another Houdini
 
-- **Launch another Houdini…**: opens another Houdini; it appears in the list once it's ready.
-- **Choose a Houdini to connect…**: shown while offline; opens the version picker.
-- **Open .hip folder**: opens the folder of the current scene in Explorer.
-- **Refresh**: re-reads the current scene path and selected nodes.
+Choose **Launch another Houdini…** in the instance list, or click **Launch another Houdini** in the **Houdini instances** window, and pick a version. Once it's ready it shows up in the list.
 
 ## When Houdini is busy
 

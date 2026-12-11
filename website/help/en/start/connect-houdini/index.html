@@ -46,55 +46,52 @@
 <p>Open Houdini any of these ways:</p>
 <ul>
 <li><strong>From the Plugins page</strong>: when nothing is connected, Houdini's details page on the <strong>Plugins</strong> page shows an <strong>Open Houdini</strong> button. Click it and pick a version.</li>
-<li><strong>From the top bar</strong>: click the Houdini button at the right of the top bar, choose <strong>Launch another Houdini…</strong> and pick a version.</li>
+<li><strong>From the command palette</strong>: press <code>Ctrl+K</code>, choose <strong>Connect / launch Houdini…</strong>, then click <strong>Launch another Houdini</strong> in the <strong>Houdini instances</strong> window.</li>
 <li><strong>Let the agent open it</strong>: just say what you want. When the task needs Houdini, the agent first shows an <strong>Open Houdini?</strong> card in the chat; click <strong>Open</strong> and it launches Houdini and waits until the connection is ready.</li>
 <li><strong>On your own</strong>: start Houdini from the Start menu or desktop as usual and wait for it to finish loading.</li>
 </ul>
 <h2 id="check-the-connection-status">Check the connection status</h2>
-<p>The Houdini button at the right of the top bar shows the connection:</p>
+<p>The connection status lives on the <strong>Overview</strong> tab of the right panel. To open it, click <strong>⋯</strong> at the right of the top bar and choose <strong>Environment &amp; tasks panel</strong>, or search for "Connect / launch Houdini" in the command palette (<code>Ctrl+K</code>).</p>
+<p>The <strong>Environment</strong> section of <strong>Overview</strong>:</p>
 <table>
 <thead>
 <tr>
-<th>The button shows</th>
-<th>Meaning</th>
+<th>Row</th>
+<th>What it shows</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>An instance name</td>
-<td>Connected; the agent works in this Houdini</td>
+<td>First row</td>
+<td>The name of the connected Houdini instance, with a green dot when connected; <strong>No Houdini connected</strong> when no instance is available</td>
 </tr>
 <tr>
-<td>Houdini offline</td>
-<td>No Houdini instance is available</td>
+<td>Second row</td>
+<td>The current .hip file name and folder; click it to open the folder in Explorer. Unsaved scenes show <strong>Unsaved scene</strong></td>
 </tr>
 <tr>
-<td>A number next to the name</td>
-<td>How many instances are connected</td>
+<td>Third row</td>
+<td>The current network path and selected nodes, with a button to refresh them</td>
 </tr>
 </tbody>
 </table>
-<p>Open the button to see the <strong>Houdini instances</strong> list, the current .hip path and the selected nodes.</p>
+<p>Under <strong>Connectors</strong>, <strong>Houdini Bridge</strong> shows <strong>Online</strong> or <strong>Offline</strong>; while offline, clicking it opens Houdini.</p>
 <h2 id="switch-between-houdini-sessions">Switch between Houdini sessions</h2>
 <ol class="hc-steps">
-<li>Click the Houdini button in the top bar.</li>
-<li>In the <strong>Houdini instances</strong> list, click the one the agent should work in. The checked one is the current target.</li>
-<li>If the list looks out of date, click <strong>Refresh instances</strong> at the top right.</li>
+<li>On the <strong>Overview</strong> tab, click the instance name in the first row of <strong>Environment</strong>.</li>
+<li>In the list that opens, click the one the agent should work in. The checked one is the current target.</li>
+<li>If the list looks out of date, click <strong>Refresh Houdini instances</strong> in the list.</li>
 </ol>
+<p>You can also use <strong>Connect / launch Houdini…</strong> in the command palette (<code>Ctrl+K</code>), which opens the <strong>Houdini instances</strong> window.</p>
 <p>Several sessions of the same version, or different versions side by side, are both supported.</p>
 <div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>Note</div><p>If the target Houdini or .hip changes in the middle of a turn, scene edits are blocked so the agent doesn't change the wrong scene.</p></div>
-<h2 id="other-items-in-the-houdini-menu">Other items in the Houdini menu</h2>
-<ul>
-<li><strong>Launch another Houdini…</strong>: opens another Houdini; it appears in the list once it's ready.</li>
-<li><strong>Choose a Houdini to connect…</strong>: shown while offline; opens the version picker.</li>
-<li><strong>Open .hip folder</strong>: opens the folder of the current scene in Explorer.</li>
-<li><strong>Refresh</strong>: re-reads the current scene path and selected nodes.</li>
-</ul>
+<h2 id="open-another-houdini">Open another Houdini</h2>
+<p>Choose <strong>Launch another Houdini…</strong> in the instance list, or click <strong>Launch another Houdini</strong> in the <strong>Houdini instances</strong> window, and pick a version. Once it's ready it shows up in the list.</p>
 <h2 id="when-houdini-is-busy">When Houdini is busy</h2>
 <p>During a long cook, or while a dialog is open in Houdini, the agent's scene operations wait and the app shows Houdini as busy rather than disconnected. Close the dialog or let the cook finish and the operation continues.</p>
 <h2 id="if-it-wont-connect">If it won't connect</h2>
 <p>The quickest fix is to tell the agent "check the Houdini connection". It diagnoses the Bridge, the port and the plugin, suggests a fix, and can reinstall the plugin or launch Houdini for you. For the full checklist, see <a href="/help/en/trouble/houdini-offline/">Fix a Houdini connection problem</a>.</p></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">Was this article helpful?</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>Yes</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>No</button><p class="hc-helpful-a" data-yes="Thanks for the feedback." data-no="Sorry this didn&#x27;t help. In Houdini Agent, open Help › Send feedback… and describe what happened — diagnostics are attached automatically." hidden></p></div><section class="hc-related"><h2>Related articles</h2><ul><li><a href="/help/en/trouble/houdini-offline/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Fix a Houdini connection problem</span></a></li><li><a href="/help/en/start/install-launch/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Install Houdini Agent</span></a></li><li><a href="/help/en/start/first-chat/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Start your first chat</span></a></li><li><a href="/help/en/cli/cli-direct/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Call Houdini tools directly without the AI</span></a></li></ul></section><nav class="hc-pager"><a class="hc-pg" href="/help/en/start/install-launch/"><span>Previous</span>Install Houdini Agent</a><a class="hc-pg is-next" href="/help/en/start/api-keys/"><span>Next</span>Set up a model API key</a></nav></article></main>
-  <aside class="hc-toc" aria-label="On this page"><div class="hc-toc-t">On this page</div><a href="#get-connected">Get connected</a><a href="#check-the-connection-status">Check the connection status</a><a href="#switch-between-houdini-sessions">Switch between Houdini sessions</a><a href="#other-items-in-the-houdini-menu">Other items in the Houdini menu</a><a href="#when-houdini-is-busy">When Houdini is busy</a><a href="#if-it-wont-connect">If it won&#x27;t connect</a></aside>
+  <aside class="hc-toc" aria-label="On this page"><div class="hc-toc-t">On this page</div><a href="#get-connected">Get connected</a><a href="#check-the-connection-status">Check the connection status</a><a href="#switch-between-houdini-sessions">Switch between Houdini sessions</a><a href="#open-another-houdini">Open another Houdini</a><a href="#when-houdini-is-busy">When Houdini is busy</a><a href="#if-it-wont-connect">If it won&#x27;t connect</a></aside>
 </div>
 <footer class="hc-footer"><div class="hc-footer-in"><div class="hc-foot-brand"><a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a><p>An AI assistant that works inside SideFX Houdini.</p></div><div><h4>Product</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">Download</a></li><li><a href="/downloads/">All versions</a></li><li><a href="/community/">Community</a></li><li><a href="/help/en/release-notes/">Release notes</a></li></ul></div><div><h4>Help</h4><ul><li><a href="/help/en/">Help Center</a></li><li><a href="/help/en/start/install-launch/">Install Houdini Agent</a></li><li><a href="/help/en/trouble/">Troubleshooting</a></li><li><a href="/help/en/privacy/">Privacy & data</a></li></ul></div><div><h4>Legal</h4><ul><li><a href="/community/terms.html">Terms</a></li><li><a href="/community/privacy.html">Privacy policy</a></li><li><a href="/community/refund.html">Refunds</a></li><li><a href="mailto:support@dylven.com">Contact</a></li></ul></div><div class="hc-foot-legal"><span>© 2026 Houdini Agent · MIT License</span><span>SideFX and Houdini are trademarks of Side Effects Software Inc.; this project is not affiliated with them.</span></div></div></footer>
 <script src="/assets/site.js?v=ad7acd9bbe"></script>

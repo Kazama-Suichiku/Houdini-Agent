@@ -31,7 +31,7 @@ Houdini Agent 是一个独立的桌面程序，自带运行所需的 Python 和�
 3. 如果 Houdini 已经开着并加载了 Bridge，程序会自动连上。如果 Houdini 在装好 Bridge 之前就已经开着，会出现一条提示，让你重启 Houdini，重启后自动连接。
 4. Houdini 没开时不会弹出任何窗口。要用时直接让 Agent 做事，它会先问你再打开 Houdini；也可以在 **插件** 页 Houdini 的详情页点「打开 Houdini」。
 
-连接成功后，顶栏右侧的 Houdini 按钮会显示实例名称。详细说明见 [如何连接 Houdini](help:connect-houdini)。
+连接成功后，右侧面板 **概览** 页的「环境」一栏会显示实例名称。详细说明见 [如何连接 Houdini](help:connect-houdini)。
 
 ## 不开 Houdini 也能用
 

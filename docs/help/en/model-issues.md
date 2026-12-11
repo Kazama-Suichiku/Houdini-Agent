@@ -32,7 +32,7 @@ Click **Refresh models** in **Settings › Models & providers**. If a provider s
 Check these in order:
 
 1. **Mode**: is the bottom left of the composer set to Ask? Ask mode is read-only and never changes the scene.
-2. **Houdini connection**: does the top bar say **Houdini offline**? See [Fix a Houdini connection problem](help:houdini-offline).
+2. **Houdini connection**: does the **Overview** tab of the right panel say **No Houdini connected**? See [Fix a Houdini connection problem](help:houdini-offline).
 3. **Model capability**: the model must support tool calling (function calling). Switch to one that does and try again.
 4. **Custom provider**: the **API format** on its edit page (**OpenAI** or **Anthropic**) must match the protocol the endpoint actually uses, and the **Base URL** and each model name must be correct.
 
