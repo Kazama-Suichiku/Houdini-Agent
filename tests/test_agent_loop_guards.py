@@ -89,7 +89,8 @@ def test_p5_block_message_appears():
 
 
 def test_p6_persisted_tool_results_match_what_model_saw():
-    """前缀稳定：工具结果模型看到什么就存什么（含失败引导），下一轮重发逐字一致。"""
+    """前缀稳定：工具结果模型看到什么就存什么（含拦截提示），下一轮重发逐字一致；正常结果不加套话。"""
     agent, result = _run(max_iter=6, enable_thinking=True)
     tools = [m for m in result["new_messages"] if m.get("role") == "tool"]
-    assert tools and any(agent._GUIDANCE_FAIL in m["content"] for m in tools)
+    assert tools[0]["content"] == "任务进行中 50%"
+    assert any(m["content"].startswith("[重复失败保护]") and len(m["content"]) < 80 for m in tools)

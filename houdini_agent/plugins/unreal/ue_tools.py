@@ -1359,7 +1359,6 @@ def capture_viewport(args, stop):
                 _fmt_m(out["grid"]["plane_z_cm"]), _fmt_m(out["grid"]["spacing_cm"]))
         if not in_editor:
             text += "；PIE 里标的是游戏中的 actor（位置是此刻的位置，结束 PIE 后就没了）"
-    text += "。想知道某个像素是什么物体、在世界哪里：用同样的相机参数调 ue_probe_pixel"
     if note:
         text += "。" + note
     out["text"] = text

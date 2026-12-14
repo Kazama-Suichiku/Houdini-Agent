@@ -46,6 +46,8 @@ class AIClientContextMixin:
         'get_houdini_node_doc', 'get_network_structure', 'get_node_parameters',
         'list_children', 'execute_python', 'execute_shell',
     })
+    # 模型要整篇读的文档类结果上限 20000 字符；其余工具 8000，超出部分写文件、按需 read_file / grep_files
+    _DOC_TOOLS = frozenset({'run_skill', 'read_file', 'get_scene_panel', 'ue_api_describe', 'api_describe'})
 
     # ------------------------------------------------------------------
     # 工具输出入口防爆上限（现代大上下文窗口不再微裁剪，只防极端大输出）
@@ -82,7 +84,8 @@ class AIClientContextMixin:
         if result.get('success'):
             content = str(result.get('result', '') or '')
             if tool_name not in self._SELF_PAGED_TOOLS:
-                content = self._cap_text(content, max_chars=20000)
+                cap = 20000 if tool_name in self._DOC_TOOLS else 8000
+                content = self._cap_text(content, max_chars=cap)
             if cook_note:
                 content = f"{content}\n{cook_note}"
             return content

@@ -484,9 +484,9 @@ def test_persisted_history_keeps_what_model_saw():
     agent = _CompressingLoopAgent()
     msgs = [{'role': 'system', 'content': 'sys'},
             {'role': 'user', 'content': 'q\n\n<recalled_memories>m</recalled_memories>'},
-            {'role': 'tool', 'tool_call_id': 'a', 'content': 'out' + agent._GUIDANCE_FAIL}]
+            {'role': 'tool', 'tool_call_id': 'a', 'content': 'out\n（同样的调用已失败 2 次：改参数或换工具，不要原样重试）'}]
     assert agent._extract_persisted_history(msgs) == msgs[1:]
-    assert agent._extract_new_messages(msgs, 1)[1]['content'].endswith(agent._GUIDANCE_FAIL)
+    assert agent._extract_new_messages(msgs, 1)[1]['content'] == msgs[2]['content']
 
 
 def test_anthropic_cache_control_marks_system_tools_and_messages():
@@ -717,3 +717,13 @@ def test_newest_multi_image_message_is_kept_whole():
     msgs = [_shot(i) for i in range(5)] + [gallery]
     c._age_out_images(msgs)
     assert _n_images(msgs) == 6 and _n_images([msgs[-1]]) == 6        # 最新的概念图整组保留
+
+
+def test_tool_result_cap_is_smaller_for_non_doc_tools(tmp_path, monkeypatch):
+    from houdini_agent.utils.ai_client_context import AIClientContextMixin as C
+    import houdini_agent.utils.app_dirs as ad
+    monkeypatch.setattr(ad, "data_path", lambda *p: tmp_path.joinpath(*p))
+    c = C.__new__(C)
+    big = "x" * 12000
+    assert len(c._compress_tool_result("ue_execute_python", {"success": True, "result": big})) < 8300
+    assert c._compress_tool_result("run_skill", {"success": True, "result": big}) == big

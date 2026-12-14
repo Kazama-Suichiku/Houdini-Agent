@@ -435,16 +435,13 @@ class ControllerMeshyMixin:
             self._enqueue_bg_feedback("【后台任务完成】" + _img_summary(res, err), label)
 
         def _img_summary(concepts, err=None):
-            lines = ["已生成 %d 张图片（每张都会作为图片回传给你）：\n" % len(concepts)]
+            lines = ["已生成 %d 张图（已附在消息中）：" % len(concepts)]
             for c in concepts:
-                lines.append("- %s  （prompt: %s）" % (c["image"], c.get("prompt", "")))
+                lines.append("- %s" % c["image"])
             if prompt_drop:
                 lines.append("注意：你给了 %d 个提示词，单次最多 %d 个，多余的已略去；需要其余方向请再次调用。"
                              % (prompt_drop + len(prompt_list), maxp))
-            lines.append("请自己查看这些图（已附在消息中），挑选最贴合用户需求的一张/几张，"
-                         "并告诉用户你选了哪张、为什么。要把某张做成 3D："
-                         "meshy_image_to_3d(image=\"<路径>\")；要继续改图："
-                         "meshy_image_to_image(image=\"<路径>\", prompt=\"改动\")。")
+            lines.append("挑最贴合需求的告诉用户；做 3D 用 meshy_image_to_3d，改图用 meshy_image_to_image。")
             return "\n".join(lines)
 
         try:

@@ -203,25 +203,20 @@ def _summary(verb, data):
     tex = data.get("texture_dir")
     credits = data.get("consumed_credits")
     tid = data.get("task_id")
-    lines = ["%s完成。" % verb]
+    lines = ["%s完成%s。" % (verb, "（%s credits）" % credits if credits is not None else "")]
     if tid:
-        lines.append("task_id: %s（后续 meshy_rig(source_task_id=\"%s\") 可免重传；"
-                     "任务转后台/中断后可用 meshy_task_status(op=\"%s\") 查询）"
-                     % (tid, tid, tid))
+        lines.append("task_id: %s" % tid)
     if glb:
-        lines.append("本地 glb: %s" % glb)
+        lines.append("glb: %s" % glb)
     if tex:
-        lines.append("贴图目录: %s" % tex)
+        lines.append("贴图: %s" % tex)
     if data.get("texture_errors"):
         lines.append("注意：部分贴图下载失败（%s），材质可能不完整。"
                      % "; ".join(data["texture_errors"]))
     if data.get("note"):
         lines.append(data["note"])
-    if credits is not None:
-        lines.append("消耗 credits: %s" % credits)
     if glb:
-        lines.append("下一步：调用 import_3d_asset(glb_path=\"%s\"%s) 导入 Houdini。"
-                     % (glb, (", texture_dir=\"%s\"" % tex) if tex else ""))
+        lines.append("导入用 import_3d_asset（glb_path、texture_dir 填上面两个路径）；绑定 / 动画可传 source_task_id 免重传。")
     else:
         # 没有 glb 就别给空路径的导入指令，避免模型拿空字符串去调 import_3d_asset。
         lines.append("注意：本次未获得可导入的 glb 文件，暂时无法 import_3d_asset。")

@@ -83,8 +83,9 @@ def test_summary_without_glb_warns_no_import():
 
 
 def test_summary_with_glb_has_import_line():
-    s = network_ops._summary("文生3D", {"glb": "/tmp/a.glb", "texture_dir": None})
-    assert "import_3d_asset(glb_path=\"/tmp/a.glb\"" in s
+    s = network_ops._summary("文生3D", {"glb": "/tmp/a.glb", "texture_dir": None, "task_id": "t1", "consumed_credits": 30})
+    assert "glb: /tmp/a.glb" in s and "import_3d_asset" in s and "（30 credits）" in s
+    assert s.count("t1") == 1 and s.count("/tmp/a.glb") == 1        # 不重复
 
 
 # ---------------- client：内容审核提示只给 FAILED ----------------

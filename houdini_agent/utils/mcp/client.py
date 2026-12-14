@@ -512,8 +512,9 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
                 output_parts.append(f"输出:\n{result['output']}")
             if result.get("return_value") is not None:
                 output_parts.append(f"返回值: {result['return_value']}")
-            output_parts.append(f"执行时间: {result['execution_time']:.3f}s")
-            full_text = "\n".join(output_parts)
+            if (result.get('execution_time') or 0) >= 1:
+                output_parts.append(f"耗时 {result['execution_time']:.1f}s")
+            full_text = "\n".join(output_parts) or "完成（无输出）"
 
             hint = f'execute_python(code="...同上...", page={page})'
             return {"success": True, "result": self._paginate_tool_result(
@@ -524,7 +525,8 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         if partial_output:
             error_parts.append(f"[部分输出]\n{partial_output}")
         error_parts.append(result.get("error", "执行失败"))
-        error_parts.append(f"执行时间: {result.get('execution_time', 0):.3f}s")
+        if (result.get('execution_time') or 0) >= 1:
+            error_parts.append(f"耗时 {result['execution_time']:.1f}s")
         return {"success": False, "error": "\n".join(error_parts), "result": partial_output}
 
     # ========================================

@@ -237,12 +237,9 @@ def _search(ctx, sess, query: str, kw: dict) -> dict:
                 sess.tools.append(t)
     except Exception:
         pass
-    import json
-    body = "\n".join("- %s: %s" % (n, json.dumps((deferred[n].get("function") or {}).get("parameters", {}),
-                                                  ensure_ascii=False)[:1500]) for n in picked)
     res = {"success": True,
-           "result": "已加载 %d 个工具，现在可以直接调用：\n%s%s%s" % (
-               len(picked), body,
+           "result": "已加载，可直接调用：%s%s%s" % (
+               ", ".join(picked),
                ("\n未知名字: " + ", ".join(missing)) if missing else "",
                ("\n只读模式下未加载: " + ", ".join(blocked)) if blocked else ""),
            "_add_tools": schemas, "_missing": bool(missing)}

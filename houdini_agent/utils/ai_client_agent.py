@@ -38,14 +38,6 @@ class AIClientAgentMixin:
     # 典型场景：模型反复轮询 meshy_task_status 等后台任务进度（S0 录到过连续 36 次）。
     _CONSECUTIVE_SAME_CALL_LIMIT = 4
 
-    # 多轮引导样板：每轮工具结果后注入，用于 steer 模型的下一条回复。
-    # 这些文字只在 loop 内发给模型，绝不能写入持久化历史（否则会被当作工具真实
-    # 输出训练，并随对话不断膨胀上下文）。见 _extract_new_messages。
-    _GUIDANCE_FAIL = (
-        '\n\n[注意：上述工具调用返回了错误，这是工具调用层面的参数或执行错误，'
-        '不是Houdini节点cooking错误，无需调用check_errors。'
-        '请直接根据错误信息修正参数后重新调用该工具。]'
-    )
     # 运行中用户发来的消息：在迭代边界作为 user 消息交给模型
     _STEER_PREFIX = ("[The user sent this message while you were working. Take it into account "
                      "as you continue this turn; work already done stands.]\n")
@@ -393,11 +385,8 @@ class AIClientAgentMixin:
         return {
             "success": False,
             "error": (
-                "[重复失败保护] 这个工具已经用完全相同参数失败 %d 次，系统已阻止再次执行。\n"
-                "请不要重复相同调用。你必须先根据上一次错误修改参数/代码，换用其他工具，"
-                "或者向用户说明当前阻塞原因。\n"
-                "工具: %s\n参数: %s"
-            ) % (count, tool_name, json.dumps(arguments or {}, ensure_ascii=False, default=str)[:1200])
+                "[重复失败保护] 相同参数已失败 %d 次，未执行。改参数、换工具，或向用户说明卡在哪里。"
+            ) % count
         }
 
     @staticmethod
@@ -1215,13 +1204,9 @@ class AIClientAgentMixin:
                     fail_count = failed_tool_signatures[call_signature]
                     if blocked_flags[i]:
                         result_content = result.get("error", result_content)
-                    else:
-                        result_content = (
-                            "%s\n\n[工具失败反馈]\n"
-                            "- 这是第 %d 次使用相同工具和相同参数失败。\n"
-                            "- 下一步必须修改参数/代码或换工具，不能原样重试。\n"
-                            "- 如果错误信息不足，请先用只读查询工具获取更多上下文。"
-                        ) % (result_content, fail_count)
+                    elif fail_count >= 2:
+                        result_content = "%s\n（同样的调用已失败 %d 次：改参数或换工具，不要原样重试）" % (
+                            result_content, fail_count)
                 else:
                     failed_tool_signatures.pop(call_signature, None)
 
@@ -1235,10 +1220,9 @@ class AIClientAgentMixin:
                 #   注意：必须放在上面的成功分支 failed_tool_signatures.pop 之后，否则毒化会被清掉。
                 if not blocked_flags[i] and consecutive_same_calls >= self._CONSECUTIVE_SAME_CALL_LIMIT:
                     result_content = (
-                        "[停止重复调用] 你已连续 %d 次用完全相同的参数调用 `%s`。"
-                        "请勿再用相同参数调用它：若在等待后台任务，它完成后会自动把结果作为"
-                        "新消息发给你，无需轮询；现在请直接结束本轮回复，或改用其他工具/参数。\n\n%s"
-                    ) % (consecutive_same_calls, tool_name, result_content)
+                        "[停止重复调用] 已连续 %d 次相同调用。后台任务完成会自动通知，不用轮询；"
+                        "结束本轮或换参数。\n%s"
+                    ) % (consecutive_same_calls, result_content)
                     failed_tool_signatures[call_signature] = max(
                         failed_tool_signatures.get(call_signature, 0),
                         self._FAILED_TOOL_REPEAT_LIMIT,
@@ -1298,17 +1282,6 @@ class AIClientAgentMixin:
                     'iterations': iteration,
                     'usage': total_usage
                 }
-
-            # 多轮思考引导：在最后一条工具结果后附加提示
-            # 检测本轮是否有工具调用失败
-            _round_failed = False
-            for _ri, (_tid, _tn, _ta, _tc) in enumerate(parsed_calls):
-                if not results_ordered[_ri].get('success'):
-                    _round_failed = True
-                    break
-
-            if _round_failed and working_messages and working_messages[-1].get('role') == 'tool':
-                working_messages[-1]['content'] += self._GUIDANCE_FAIL
 
             # 保存当前轮次的内容
             full_content += round_content
