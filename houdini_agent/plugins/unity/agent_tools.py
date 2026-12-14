@@ -128,6 +128,10 @@ TOOLS = [
 READONLY = {"unity_status", "unity_get_editor_state", "unity_list_objects", "unity_get_object", "unity_select_objects",
             "unity_list_assets", "unity_get_asset", "unity_capture_view", "unity_read_console", "unity_api_search",
             "unity_api_describe", "unity_compile", "unity_play"}
+# 能和同轮其它只读调用一起执行的（纯读取；选择、编译、Play、姿势 / 时间线预览这类会改编辑器状态的不算）。
+# 同一个 Unity 内仍按通道排队。功能区模块可各自声明 PARALLEL。
+PARALLEL = {"unity_status", "unity_get_editor_state", "unity_list_objects", "unity_get_object", "unity_list_assets",
+            "unity_get_asset", "unity_capture_view", "unity_read_console", "unity_api_search", "unity_api_describe"}
 
 
 def _load_areas():
@@ -147,6 +151,7 @@ _AREA_OF = {}
 for _m in _AREAS:
     TOOLS += _m.TOOLS
     READONLY |= set(getattr(_m, "READONLY", ()))
+    PARALLEL |= set(getattr(_m, "PARALLEL", ()))
     for _t in _m.TOOLS:
         _AREA_OF[_t["function"]["name"]] = _m
 _NAMES = {t["function"]["name"] for t in TOOLS}

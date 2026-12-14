@@ -27,7 +27,9 @@
 
       以下只对内置插件生效：
       "kind": "app",                        软件：在首页 / 首次选择里出现，可打开、显示连接状态
-      "tools": "agent_tools",               子模块：TOOLS / READONLY / CONFIRM / handle(ctx, name, kwargs)，可选 on_stop()
+      "tools": "agent_tools",               子模块：TOOLS / READONLY / CONFIRM / handle(ctx, name, kwargs)，可选 on_stop()；
+                                            可选 PARALLEL（能和同轮其它只读调用一起执行的工具名集合，或 (name, args) -> bool）、
+                                            LANE_SLOTS（同一软件同时处理几个调用，默认 1），见 utils/tool_concurrency
       "prompt": "prompt.md",                系统提示词里这个软件的一段（含 skill 路由）
       "host": "host",                       子模块：status() / running() / open_targets() / open_app()
       "core_tools": [...],                  软件连上后直接放进工具列表的常用工具

@@ -795,6 +795,7 @@ class Server:
 
 _servers: Dict[str, Server] = {}
 _name_map: Dict[str, Tuple[str, str]] = {}   # 工具名 → (server, mcp tool name)
+_read_only: set = set()                       # 服务器在 annotations 里声明 readOnlyHint 的工具名（可并行执行）
 _cache = {"time": 0.0, "sig": None, "schemas": [], "config_error": ""}
 
 
@@ -826,8 +827,22 @@ def _connect_all(budget: float = CONNECT_BUDGET) -> None:
     pool.shutdown(wait=False)
 
 
+def server_of(name: str) -> Optional[str]:
+    """mcp__* 工具属于哪个服务器（未知返回 None）。"""
+    with _lock:
+        v = _name_map.get(name)
+    return v[0] if v else None
+
+
+def is_read_only(name: str) -> bool:
+    """服务器声明了 readOnlyHint=true：可以和同轮其它只读调用一起执行（同一服务器内仍排队）。"""
+    with _lock:
+        return name in _read_only
+
+
 def _build_schemas() -> List[dict]:
     _name_map.clear()
+    _read_only.clear()
     taken: set = set()
     out = []
     for s in _servers.values():
@@ -837,6 +852,9 @@ def _build_schemas() -> List[dict]:
             full = make_tool_name(s.name, t["name"], taken)
             taken.add(full)
             _name_map[full] = (s.name, t["name"])
+            ann = t.get("annotations")
+            if isinstance(ann, dict) and ann.get("readOnlyHint") is True:
+                _read_only.add(full)
             desc = str(t.get("description") or t.get("title") or t["name"]).strip()
             if len(desc) > 1500:
                 desc = desc[:1500] + "…"

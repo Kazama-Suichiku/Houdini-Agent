@@ -68,7 +68,7 @@ def test_material_tools_registered():
     assert {"ue_material_graph", "ue_material_edit", "ue_material_restore", "ue_material_node_types"} <= names
     assert {"ue_material_graph", "ue_material_node_types"} <= agent_tools.READONLY
     assert "ue_material_edit" in agent_tools.CONFIRM and "ue_material_restore" in agent_tools.CONFIRM
-    assert "ue_material_graph" in tool_concurrency.CONCURRENCY_SAFE
+    assert tool_concurrency.is_safe("ue_material_graph") and not tool_concurrency.is_safe("ue_material_edit")
 
 
 def test_edit_passes_turn_for_checkpoints(monkeypatch):

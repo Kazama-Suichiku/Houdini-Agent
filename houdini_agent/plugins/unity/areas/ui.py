@@ -69,3 +69,5 @@ TOOLS = [
 ]
 
 READONLY = {"unity_ui_inspect"}
+PARALLEL = {"unity_ui_inspect"}
+

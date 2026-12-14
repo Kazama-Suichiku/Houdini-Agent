@@ -642,6 +642,65 @@ class AIClientAgentMixin:
             if on_iteration_start:
                 on_iteration_start(iteration)
 
+            # ★ 同轮去重：纯查询类工具用相同参数重复调用时直接返回缓存
+            # 区分「纯静态文档/类型查询」与「场景状态查询」（场景变动时后者必须全量失效）；
+            # 有副作用/状态变化的工具（含 perf_stop_and_report）绝不进入去重白名单
+            _STATIC_DEDUP_TOOLS = frozenset({
+                'search_node_types',
+                'search_local_doc', 'get_houdini_node_doc', 'list_skills',
+            })
+            _SCENE_DEDUP_TOOLS = frozenset({
+                'get_network_structure', 'get_node_parameters', 'list_children',
+                'read_selection', 'find_nodes_by_param', 'check_errors',
+                'get_node_inputs', 'get_node_positions', 'list_network_boxes',
+                'get_geometry_info',
+            })
+            _DEDUP_TOOLS = _STATIC_DEDUP_TOOLS | _SCENE_DEDUP_TOOLS
+
+            def _safe_exec(tid, tname, targs):
+                """单工具执行保护：args dict 里有 tool_name/self 之类的键会让
+                **targs 与形参冲突（TypeError: multiple values），异常一旦逃出
+                就把整轮 agent run 炸掉。这里兜底成失败结果。"""
+                try:
+                    if tname == 'web_search':
+                        return self._stoppable(self._execute_web_search, targs)
+                    if tname == 'fetch_webpage':
+                        return self._stoppable(self._execute_fetch_webpage, targs)
+                    return self._stoppable(self._tool_executor, tname, **targs)
+                except TypeError as e:
+                    if 'multiple values' in str(e) or 'unexpected keyword' in str(e):
+                        return {"success": False, "error":
+                                "参数不匹配: %s（检查工具参数名是否正确）" % e}
+                    raise
+                except Exception as e:
+                    return {"success": False, "error": "工具执行异常: %s" % e}
+
+            # ★ 边输出边执行（对齐 Claude Code）：本轮开头连续的可并行调用，一生成完就开始跑；
+            # 第一个不能并行的调用出现后不再提前执行，其余输出结束后照常执行（utils/tool_concurrency）
+            from houdini_agent.utils import tool_concurrency as _tc_mod
+
+            def _must_not_run(tname, targs):
+                key = self._tool_signature(tname, targs)
+                return (failed_tool_signatures.get(key, 0) >= self._FAILED_TOOL_REPEAT_LIMIT
+                        or (tname in _DEDUP_TOOLS and key in _turn_dedup_cache))
+
+            def _early_exec(tname, targs):
+                if self._stop_event.is_set():
+                    return {"success": False, "_not_run": True, "error": "已停止，未执行"}
+                return _safe_exec('', tname, targs)
+
+            _early = _tc_mod.EarlyRunner(_early_exec)
+            _early_calls: Dict[int, tuple] = {}     # id(tool_call) → (name, args)：已提前通知界面的调用
+
+            def _early_flush():
+                """本轮结果作废（重试 / 出错）：等提前跑的只读调用结束，把结果交给界面收尾这些工具行。"""
+                res = _early.collect()
+                if on_tool_result:
+                    for k, (n, a) in _early_calls.items():
+                        r = res.get(k)
+                        if isinstance(r, dict):
+                            on_tool_result(n, a, r)
+
             # 流式请求
             for chunk in self._chat_stream_stoppable(
                 messages=working_messages,
@@ -655,6 +714,7 @@ class AIClientAgentMixin:
             ):
                 # 检查停止请求
                 if self._stop_event.is_set():
+                    _early.abandon()
                     return self._stopped_result(
                         working_messages, initial_msg_count, full_content + round_content, round_content,
                         _history_compressed, tool_calls_history, call_records, iteration, total_usage,
@@ -663,6 +723,7 @@ class AIClientAgentMixin:
                 chunk_type = chunk.get('type')
 
                 if chunk_type == 'stopped':
+                    _early.abandon()
                     return self._stopped_result(
                         working_messages, initial_msg_count, full_content + round_content, round_content,
                         _history_compressed, tool_calls_history, call_records, iteration, total_usage,
@@ -716,6 +777,19 @@ class AIClientAgentMixin:
                     tc = chunk.get('tool_call')
                     print(f"[AI Client] Tool call: {tc.get('function', {}).get('name', 'unknown')}")
                     round_tool_calls.append(tc)
+                    if _early.open:
+                        _fn_ = tc.get('function') or {}
+                        _n_ = _fn_.get('name', '')
+                        try:
+                            _a_ = json.loads(_fn_.get('arguments') or '{}')
+                        except (ValueError, TypeError):
+                            _a_ = None
+                        if not isinstance(_a_, dict):
+                            _a_ = None
+                        if _early.offer(id(tc), _n_, _a_, run_now=_a_ is not None and not _must_not_run(_n_, _a_)):
+                            _early_calls[id(tc)] = (_n_, _a_)
+                            if on_tool_call:
+                                on_tool_call(_n_, _a_)
 
                 elif chunk_type == 'error':
                     error_msg = chunk.get('error', '')
@@ -805,11 +879,13 @@ class AIClientAgentMixin:
 
             # 错误恢复：跳过本轮剩余逻辑，重新请求 API
             if should_retry:
+                _early_flush()
                 full_content += round_content
                 continue  # 正确地重新进入 while 循环
 
             # 不可恢复错误：返回
             if should_abort:
+                _early_flush()
                 return {
                     'ok': False,
                     'error': abort_error,
@@ -947,23 +1023,9 @@ class AIClientAgentMixin:
 
             # 执行前就通知界面（运行中的工具行，停止时可标成"已停止"）
             if on_tool_call:
-                for _tid, _tn, _ta, _ in parsed_calls:
-                    on_tool_call(_tn, _ta)
-
-            # ★ 同轮去重：纯查询类工具用相同参数重复调用时直接返回缓存
-            # 区分「纯静态文档/类型查询」与「场景状态查询」（场景变动时后者必须全量失效）；
-            # 有副作用/状态变化的工具（含 perf_stop_and_report）绝不进入去重白名单
-            _STATIC_DEDUP_TOOLS = frozenset({
-                'search_node_types',
-                'search_local_doc', 'get_houdini_node_doc', 'list_skills',
-            })
-            _SCENE_DEDUP_TOOLS = frozenset({
-                'get_network_structure', 'get_node_parameters', 'list_children',
-                'read_selection', 'find_nodes_by_param', 'check_errors',
-                'get_node_inputs', 'get_node_positions', 'list_network_boxes',
-                'get_geometry_info',
-            })
-            _DEDUP_TOOLS = _STATIC_DEDUP_TOOLS | _SCENE_DEDUP_TOOLS
+                for _tid, _tn, _ta, _tcobj in parsed_calls:
+                    if id(_tcobj) not in _early_calls:
+                        on_tool_call(_tn, _ta)
 
             # 结果槽位：保持原始顺序
             results_ordered = [None] * len(parsed_calls)
@@ -971,7 +1033,11 @@ class AIClientAgentMixin:
 
             # --- 先检查去重缓存 ---
             blocked_flags = [False] * len(parsed_calls)
+            _early_res = _early.collect()          # 输出期间已提前跑完的调用
             for idx, (tid, tname, targs, _tc) in enumerate(parsed_calls):
+                if id(_tc) in _early_res:
+                    results_ordered[idx] = _early_res[id(_tc)]
+                    continue
                 dedup_key = self._tool_signature(tname, targs)
                 fail_count = failed_tool_signatures.get(dedup_key, 0)
                 if fail_count >= self._FAILED_TOOL_REPEAT_LIMIT:
@@ -987,27 +1053,9 @@ class AIClientAgentMixin:
 
             import re as _re
 
-            def _safe_exec(tid, tname, targs):
-                """单工具执行保护：args dict 里有 tool_name/self 之类的键会让
-                **targs 与形参冲突（TypeError: multiple values），异常一旦逃出
-                就把整轮 agent run 炸掉。这里兜底成失败结果。"""
-                try:
-                    if tname == 'web_search':
-                        return self._stoppable(self._execute_web_search, targs)
-                    if tname == 'fetch_webpage':
-                        return self._stoppable(self._execute_fetch_webpage, targs)
-                    return self._stoppable(self._tool_executor, tname, **targs)
-                except TypeError as e:
-                    if 'multiple values' in str(e) or 'unexpected keyword' in str(e):
-                        return {"success": False, "error":
-                                "参数不匹配: %s（检查工具参数名是否正确）" % e}
-                    raise
-                except Exception as e:
-                    return {"success": False, "error": "工具执行异常: %s" % e}
-
-            # --- 执行：连续的只读调用并行，其余按原顺序逐个执行（utils/tool_concurrency） ---
-            from houdini_agent.utils import tool_concurrency as _tc_mod
-            pending = [(i, parsed_calls[i][1]) for i in range(len(parsed_calls)) if results_ordered[i] is None]
+            # --- 执行：连续的可并行调用一起跑，其余按原顺序逐个执行（utils/tool_concurrency） ---
+            pending = [(i, parsed_calls[i][1], parsed_calls[i][2]) for i in range(len(parsed_calls))
+                       if results_ordered[i] is None]
 
             def _exec_idx(i):
                 if self._stop_event.is_set():
@@ -1845,7 +1893,7 @@ class AIClientAgentMixin:
                 except Exception as e:
                     return {"success": False, "error": f"工具执行异常: {e}"}
 
-            pending_j = [(i, tc['name']) for i, tc in enumerate(tool_calls) if exec_results[i] is None]
+            pending_j = [(i, tc['name'], tc.get('arguments') or {}) for i, tc in enumerate(tool_calls) if exec_results[i] is None]
             for i, r in _tc_mod.run(pending_j, _exec_json).items():
                 exec_results[i] = r
 

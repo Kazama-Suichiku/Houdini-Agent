@@ -139,3 +139,49 @@ def test_stop_while_waiting_to_retry_rate_limit():
     res, dt = _run(a)
     assert res["stopped"] and dt < 1.5
     assert _RateLimited.calls == 1
+
+
+class _StreamingReads(_ScriptedAgent):
+    """先生成两个只读调用，再停顿一会儿才生成一个写调用并结束输出。"""
+
+    def __init__(self):
+        super().__init__([])
+        self.t_done = None
+        self.started = {}
+        self.ui = []
+        self._round = 0
+
+    def chat_stream(self, **kwargs):
+        self._round += 1
+        if self._round > 1:
+            yield {"type": "content", "content": "好了"}
+            yield {"type": "done", "finish_reason": "stop", "usage": {}}
+            return
+        yield {"type": "tool_call", "tool_call": _tc(0, "read_file")}
+        yield {"type": "tool_call", "tool_call": _tc(1, "get_node_parameters")}
+        time.sleep(0.4)
+        yield {"type": "tool_call", "tool_call": _tc(2, "create_node")}
+        yield {"type": "tool_call", "tool_call": _tc(3, "list_children")}
+        self.t_done = time.monotonic()
+        yield {"type": "done", "finish_reason": "tool_use", "usage": {}}
+
+    def _exec(self, tool_name, **kwargs):
+        self.started[tool_name] = time.monotonic()
+        self.executed.append(tool_name)
+        return {"success": True, "result": tool_name}
+
+
+def test_safe_calls_start_while_model_is_still_streaming():
+    a = _StreamingReads()
+    res = a.agent_loop_stream(
+        messages=[{"role": "system", "content": "s"}, {"role": "user", "content": "看看"}],
+        model="m", provider="openai", max_iterations=3, enable_thinking=False,
+        supports_vision=False, tools_override=[],
+        on_tool_call=lambda n, args: a.ui.append(n))
+    assert res["ok"]
+    assert a.started["read_file"] < a.t_done and a.started["get_node_parameters"] < a.t_done   # 输出没结束就已在跑
+    assert a.started["create_node"] >= a.t_done and a.started["list_children"] > a.started["create_node"]
+    assert a.ui == ["read_file", "get_node_parameters", "create_node", "list_children"]          # 界面顺序不乱
+    tools = [m for m in res["new_messages"] if m.get("role") == "tool"]
+    assert [m["tool_call_id"] for m in tools] == ["c0", "c1", "c2", "c3"]
+    assert [m["content"] for m in tools] == ["read_file", "get_node_parameters", "create_node", "list_children"]

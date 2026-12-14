@@ -376,6 +376,12 @@ READONLY = {"ue_status", "ue_read_log", "ue_play", "ue_list_plugins", "ue_api_ca
             "ue_material_graph", "ue_material_node_types", "ue_blueprint_graph", "ue_blueprint_node_types", "ue_widget_tree",
             "ue_list_panels", "ue_get_panel"} | _cpp_tools.READONLY
 CONFIRM = _UE_NAMES - READONLY
+# 能和同轮其它只读调用一起执行的（只读、不改编辑器状态；选择 / Play 这类会改状态的不算）。同一个 UE 内仍按通道排队。
+PARALLEL = {"ue_status", "ue_read_log", "ue_get_editor_state", "ue_list_actors", "ue_get_actor", "ue_list_assets",
+            "ue_get_asset", "ue_list_plugins", "ue_capture_viewport", "ue_probe_pixel", "ue_cpp_info",
+            "ue_material_graph", "ue_material_node_types", "ue_blueprint_graph", "ue_blueprint_node_types",
+            "ue_widget_tree", "ue_list_panels", "ue_get_panel",
+            "ue_api_search", "ue_api_describe", "ue_api_categories"} & _UE_NAMES
 
 
 # 会弄崩、卡死或关掉编辑器的控制台命令（模型调用 ue_run_console_command 时拒绝；Bridge 内部的 QUIT_EDITOR 不经过这里）

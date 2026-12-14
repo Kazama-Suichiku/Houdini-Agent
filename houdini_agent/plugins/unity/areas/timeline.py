@@ -34,6 +34,8 @@ TOOLS = [
 ]
 
 READONLY = {"unity_timeline_describe", "unity_timeline_preview"}
+PARALLEL = {"unity_timeline_describe"}
+
 
 _MISSING = ("这个 Unity 工程没有装 Timeline 包（com.unity.timeline），Timeline 工具不可用。要用的话先征得用户同意，"
             "再在 Packages/manifest.json 的 dependencies 里加 \"com.unity.timeline\": \"1.7.7\"（Unity 2022.3；Unity 6 用 1.8.x），"

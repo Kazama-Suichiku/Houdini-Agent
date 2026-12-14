@@ -41,4 +41,4 @@ def test_tool_definitions_share_view_names(monkeypatch):
     probe = next(x for x in agent_tools.TOOLS if x["function"]["name"] == "ue_probe_pixel")
     assert {"x", "y", "u", "v", "views", "hide", "camera", "frame"} <= set(probe["function"]["parameters"]["properties"])
     assert "ue_probe_pixel" in agent_tools.READONLY and "probe_pixel" in t.TOOLS
-    assert "ue_probe_pixel" in tool_concurrency.CONCURRENCY_SAFE
+    assert tool_concurrency.is_safe("ue_probe_pixel")

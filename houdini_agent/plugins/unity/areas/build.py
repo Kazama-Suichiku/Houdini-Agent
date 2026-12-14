@@ -36,6 +36,8 @@ TOOLS = [
 ]
 
 READONLY = {"unity_build_info"}
+PARALLEL = {"unity_build_info"}
+
 
 
 def _instance(client, pid):

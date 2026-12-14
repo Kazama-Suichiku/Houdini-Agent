@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""同轮工具执行：连续只读并行、写入按序串行、同一 Bridge 通道排队。"""
+"""同轮工具执行：按工具+参数判断可并行、写入按序串行、同一软件通道排队、边输出边执行。"""
 
 import threading
 import time
@@ -7,26 +7,29 @@ import time
 from houdini_agent.utils import tool_concurrency as tc
 
 
+def _calls(names):
+    return [(i, n, {}) for i, n in enumerate(names)]
+
+
 def test_groups_keep_order_and_isolate_writes():
     names = ["read_file", "web_search", "create_node", "get_node_parameters", "list_children",
              "execute_python", "grep_files"]
-    assert tc.groups(names) == [[0, 1], [2], [3, 4], [5], [6]]
+    assert tc.groups([tc.is_safe(n) for n in names]) == [[0, 1], [2], [3, 4], [5], [6]]
 
 
 def test_run_parallel_app_side_serial_lanes():
     active = {"houdini": 0, "app": 0, "max_h": 0, "max_app": 0}
     lock = threading.Lock()
     order = []
-    calls = [(0, "web_search"), (1, "read_file"), (2, "get_node_parameters"), (3, "list_children"),
-             (4, "create_node"), (5, "grep_files")]
+    calls = _calls(["web_search", "read_file", "get_node_parameters", "list_children", "create_node", "grep_files"])
+    names = {i: n for i, n, _ in calls}
 
     def ex(i):
-        name = dict(calls)[i]
-        kind = "app" if tc.lane(name) is None else "houdini"
+        kind = "app" if tc.lane(names[i]) is None else "houdini"
+        mk = "max_" + ("h" if kind == "houdini" else "app")
         with lock:
             active[kind] += 1
-            active["max_" + ("h" if kind == "houdini" else "app")] = max(
-                active["max_" + ("h" if kind == "houdini" else "app")], active[kind])
+            active[mk] = max(active[mk], active[kind])
             order.append(("start", i))
         time.sleep(0.05)
         with lock:
@@ -49,7 +52,105 @@ def test_run_parallel_app_side_serial_lanes():
 def test_unknown_tools_are_not_parallel():
     assert not tc.is_safe("meshy_text_to_3d") and not tc.is_safe("ue_execute_python")
     assert not tc.is_safe("import_3d_asset")          # 导入进场景仍然串行
-    assert tc.lane("ue_list_actors") == "ue" and tc.lane("capture_viewport") == "houdini"
+    assert tc.lane("ue_list_actors") == ("unreal", 1) and tc.lane("capture_viewport") == ("houdini", 1)
+
+
+def test_shell_parallel_only_for_readonly_commands():
+    ro = ["git status", "git log --oneline -5 | head -3", "dir /b", "pip list", "python --version",
+          "grep -rn foo src && wc -l a.txt", "git branch -a", "find . -name *.hip", "type a.txt"]
+    rw = ["git commit -m x", "git branch new-feature", "echo hi > a.txt", "pip install x", "python run.py",
+          "rm -rf x", "find . -delete", "sed -i s/a/b/ f", "ls; del a.txt", "dir & mkdir x", "",
+          "powershell -Command Get-ChildItem", "echo `whoami`", "hython script.py"]
+    for c in ro:
+        assert tc.is_safe("execute_shell", {"command": c}), c
+    for c in rw:
+        assert not tc.is_safe("execute_shell", {"command": c}), c
+    assert not tc.is_safe("execute_shell")
+    assert tc.lane("execute_shell") is None
+
+
+def test_subagent_parallel_only_for_explore():
+    assert tc.is_safe("run_subagent", {"prompt": "x"})
+    assert tc.is_safe("run_subagent", {"prompt": "x", "subagent_type": "explore"})
+    assert not tc.is_safe("run_subagent", {"prompt": "x", "subagent_type": "general"})
+
+
+def test_unity_plugin_declares_parallel_reads():
+    from houdini_agent.plugins.unity import agent_tools as ut
+    assert ut.PARALLEL <= ut.READONLY
+    for n in ("unity_list_objects", "unity_get_asset", "unity_read_console", "unity_shader_info", "unity_ui_inspect"):
+        assert tc.is_safe(n), n
+    for n in ("unity_select_objects", "unity_compile", "unity_play", "unity_animation_sample",
+              "unity_timeline_preview", "unity_execute_csharp"):
+        assert not tc.is_safe(n), n
+    assert tc.lane("unity_list_objects") == ("unity", 1)
+
+
+def test_unreal_parallel_is_subset_of_readonly():
+    from houdini_agent.plugins.unreal import agent_tools as ua
+    assert ua.PARALLEL <= ua.READONLY
+    assert not tc.is_safe("ue_select_actors") and not tc.is_safe("ue_play")
+
+
+def test_mcp_tools_follow_read_only_hint(monkeypatch):
+    from houdini_agent.core.app_tools import mcp_external as mx
+    monkeypatch.setitem(mx._name_map, "mcp__blender__get_scene", ("blender", "get_scene"))
+    monkeypatch.setitem(mx._name_map, "mcp__blender__exec", ("blender", "exec"))
+    monkeypatch.setattr(mx, "_read_only", {"mcp__blender__get_scene"})
+    assert tc.is_safe("mcp__blender__get_scene") and not tc.is_safe("mcp__blender__exec")
+    assert tc.lane("mcp__blender__get_scene") == ("mcp:blender", 1)
+
+
+def test_lanes_are_shared_across_threads():
+    """主对话和子代理同时打 Houdini：通道是进程级的，仍然一次一个。"""
+    st = {"n": 0, "max": 0}
+    lock = threading.Lock()
+
+    def ex(i):
+        with lock:
+            st["n"] += 1
+            st["max"] = max(st["max"], st["n"])
+        time.sleep(0.03)
+        with lock:
+            st["n"] -= 1
+        return i
+
+    ths = [threading.Thread(target=tc.run, args=(_calls(["get_node_parameters", "list_children"]), ex))
+           for _ in range(3)]
+    for t in ths:
+        t.start()
+    for t in ths:
+        t.join()
+    assert st["max"] == 1
+
+
+def test_early_runner_starts_safe_prefix_only():
+    started = []
+    ev = threading.Event()
+
+    def ex(name, args):
+        started.append(name)
+        ev.wait(1)
+        return {"success": True, "result": name}
+
+    r = tc.EarlyRunner(ex)
+    assert r.offer("a", "read_file", {"path": "x"})
+    assert r.offer("b", "get_node_parameters", {"node_path": "/obj"})
+    assert r.offer("c", "list_children", {}, run_now=False)     # 去重命中：留在可并行段里但不执行
+    assert not r.offer("d", "create_node", {})                     # 写操作：关闭
+    assert not r.offer("e", "read_file", {})                       # 之后的只读也不再提前跑
+    time.sleep(0.05)
+    assert sorted(started) == ["get_node_parameters", "read_file"]   # 输出还没结束就已经在跑
+    ev.set()
+    res = r.collect()
+    assert set(res) == {"a", "b"} and res["a"]["result"] == "read_file"
+
+
+def test_early_runner_closes_on_unparsed_args():
+    r = tc.EarlyRunner(lambda n, a: {})
+    assert not r.offer("a", "read_file", None)
+    assert not r.offer("b", "read_file", {})
+    assert r.collect() == {}
 
 
 def test_meshy_job_list_matches_schema():
@@ -60,13 +161,14 @@ def test_meshy_job_list_matches_schema():
 def test_separate_meshy_calls_run_in_parallel_with_slot_limit():
     """同一轮里多次 Meshy 生成调用一起跑，同时最多 MESHY_SLOTS 个；之后的写操作等它们全部结束。"""
     n = tc.MESHY_SLOTS + 2
-    calls = [(i, "meshy_image_to_3d") for i in range(n)] + [(n, "read_file"), (n + 1, "import_3d_asset")]
+    calls = _calls(["meshy_image_to_3d"] * n + ["read_file", "import_3d_asset"])
+    names = {i: nm for i, nm, _ in calls}
     lock = threading.Lock()
     st = {"meshy": 0, "max": 0}
     order = []
 
     def ex(i):
-        name = dict(calls)[i]
+        name = names[i]
         with lock:
             order.append(("start", i))
             if name.startswith("meshy_"):
@@ -79,7 +181,7 @@ def test_separate_meshy_calls_run_in_parallel_with_slot_limit():
             order.append(("end", i))
         return i
 
-    assert tc.groups([nm for _, nm in calls]) == [list(range(n + 1)), [n + 1]]
+    assert tc.groups([tc.is_safe(nm, a) for _, nm, a in calls]) == [list(range(n + 1)), [n + 1]]
     t0 = time.monotonic()
     assert tc.run(calls, ex) == {i: i for i in range(n + 2)}
     assert st["max"] == tc.MESHY_SLOTS

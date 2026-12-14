@@ -72,3 +72,5 @@ TOOLS = [
 ]
 
 READONLY = {"unity_animator_describe", "unity_animation_clips", "unity_animation_sample"}
+PARALLEL = {"unity_animator_describe", "unity_animation_clips"}
+

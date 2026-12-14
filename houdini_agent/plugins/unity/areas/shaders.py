@@ -19,3 +19,5 @@ TOOLS = [
 ]
 
 READONLY = {"unity_shader_info"}
+PARALLEL = {"unity_shader_info"}
+
