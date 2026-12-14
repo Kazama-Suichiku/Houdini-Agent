@@ -487,7 +487,7 @@ HOUDINI_TOOLS = [
         "type": "function",
         "function": {
             "name": "execute_python",
-            "description": "在 Houdini Python Shell 中执行代码。可以执行任意 Python 代码，访问 hou 模块操作场景。变量、函数和 import 在多次调用之间保留（Houdini 重启后清空），numpy 已预置为 np。执行结果（包括 print 输出和错误信息）会完整返回。输出较长时支持分页，用相同 code 和不同 page 翻页查看。",
+            "description": "在 Houdini Python Shell 中执行代码。可以执行任意 Python 代码，访问 hou 模块操作场景。变量、函数和 import 在多次调用之间保留（Houdini 重启后清空），numpy 已预置为 np。相关的查询和修改写在同一段代码里一次做完，只 print 需要核对的内容。执行结果（包括 print 输出和错误信息）会完整返回。输出较长时支持分页，用相同 code 和不同 page 翻页查看。",
             "parameters": {
                 "type": "object",
                 "properties": {
