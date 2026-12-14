@@ -75,7 +75,7 @@
 </tr>
 <tr>
 <td>Animation &amp; rigging</td>
-<td>Keyframe animation, armatures and shape keys</td>
+<td>Keyframe objects, bones, light and camera settings, shape keys and material values; delete keys, set interpolation and cycling, set the frame range and frame rate; read existing curves and keys. Armatures, constraints and shape key setup are done with Python</td>
 </tr>
 <tr>
 <td>Cameras &amp; lights</td>
@@ -92,6 +92,10 @@
 <tr>
 <td>Houdini transfer</td>
 <td>With Houdini also connected, move a Houdini node's model into Blender, or Blender objects into Houdini, in one request; axes and units are converted</td>
+</tr>
+<tr>
+<td>Checking Geometry Nodes results</td>
+<td>Read what modifiers and Geometry Nodes actually produced: point and face counts, attributes, instance counts, and the value range of an attribute. Errors and warnings from Geometry Nodes reach the agent directly</td>
 </tr>
 <tr>
 <td>Seeing the result</td>
@@ -235,7 +239,13 @@
 </tbody>
 </table>
 <p>Houdini is Y-up and Blender is Z-up, and both use metres; positions and sizes come out right on the other side. The intermediate files are kept in Houdini Agent's cache folder, or in a folder you name.</p>
-<div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>Note</div><p>Exchanging models with Unreal and Unity still goes through exported files; leave the export settings to the agent.</p></div>
+<h2 id="send-to-unreal-or-unity-get-meshy-models">Send to Unreal or Unity, get Meshy models</h2>
+<p>With Unreal or Unity also connected, you can say "send this chair to /Game/Props in UE" or "import the selected objects into Unity". The agent exports from Blender with verified FBX settings and imports into the engine, converting axes, units and scale:</p>
+<ul>
+<li>Unreal: Z up, centimetres; position and size match Blender.</li>
+<li>Unity: Y up, metres, scale 1, no extra rotation. For rigged models the armature root has a -90° X rotation in Unity, which is common in Unity and doesn't affect display or animation.</li>
+</ul>
+<p>Importing into Unity or Unreal also asks for your confirmation when <strong>Ask first</strong> is on. Models from your Meshy library can go straight into Blender too, for example "put the wooden crate from my Meshy library into Blender".</p>
 <h2 id="next-steps">Next steps</h2>
 <p>Before you start, learn how undo works and which operations write files; see <a href="/help/en/blender/blender-safety/">Undo and safety limits in Blender</a>.</p>
 <h2 id="background-rendering-and-baking">Background rendering and baking</h2>
@@ -246,7 +256,7 @@
 <li>To stop partway, just tell the agent.</li>
 <li>The background Blender uses your Blender preferences (such as the GPU render device) but does not load the startup scripts in your <code>scripts/startup</code> folder.</li>
 </ul></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">Was this article helpful?</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>Yes</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>No</button><p class="hc-helpful-a" data-yes="Thanks for the feedback." data-no="Sorry this didn&#x27;t help. In Houdini Agent, open Help › Send feedback… and describe what happened — diagnostics are attached automatically." hidden></p></div><section class="hc-related"><h2>Related articles</h2><ul><li><a href="/help/en/blender/blender/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Connect the agent to Blender</span></a></li><li><a href="/help/en/blender/blender-safety/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Undo and safety limits in Blender</span></a></li><li><a href="/help/en/extend/skills/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Use and add skills</span></a></li></ul></section><nav class="hc-pager"><a class="hc-pg" href="/help/en/blender/blender/"><span>Previous</span>Connect the agent to Blender</a><a class="hc-pg is-next" href="/help/en/blender/blender-safety/"><span>Next</span>Undo and safety limits in Blender</a></nav></article></main>
-  <aside class="hc-toc" aria-label="On this page"><div class="hc-toc-t">On this page</div><a href="#what-it-can-do">What it can do</a><a href="#refer-to-objects-by-number">Refer to objects by number</a><a href="#how-to-ask">How to ask</a><a href="#bundled-skills">Bundled skills</a><a href="#move-models-between-houdini-and-blender">Move models between Houdini and Blender</a><a href="#next-steps">Next steps</a><a href="#background-rendering-and-baking">Background rendering and baking</a></aside>
+  <aside class="hc-toc" aria-label="On this page"><div class="hc-toc-t">On this page</div><a href="#what-it-can-do">What it can do</a><a href="#refer-to-objects-by-number">Refer to objects by number</a><a href="#how-to-ask">How to ask</a><a href="#bundled-skills">Bundled skills</a><a href="#move-models-between-houdini-and-blender">Move models between Houdini and Blender</a><a href="#send-to-unreal-or-unity-get-meshy-models">Send to Unreal or Unity, get Meshy models</a><a href="#next-steps">Next steps</a><a href="#background-rendering-and-baking">Background rendering and baking</a></aside>
 </div>
 <footer class="hc-footer"><div class="hc-footer-in"><div class="hc-foot-brand"><a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a><p>An AI assistant that works inside SideFX Houdini.</p></div><div><h4>Product</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">Download</a></li><li><a href="/downloads/">All versions</a></li><li><a href="/community/">Community</a></li><li><a href="/help/en/release-notes/">Release notes</a></li></ul></div><div><h4>Help</h4><ul><li><a href="/help/en/">Help Center</a></li><li><a href="/help/en/start/install-launch/">Install Houdini Agent</a></li><li><a href="/help/en/trouble/">Troubleshooting</a></li><li><a href="/help/en/privacy/">Privacy & data</a></li></ul></div><div><h4>Legal</h4><ul><li><a href="/community/terms.html">Terms</a></li><li><a href="/community/privacy.html">Privacy policy</a></li><li><a href="/community/refund.html">Refunds</a></li><li><a href="mailto:support@dylven.com">Contact</a></li></ul></div><div class="hc-foot-legal"><span>© 2026 Houdini Agent · MIT License</span><span>SideFX and Houdini are trademarks of Side Effects Software Inc.; this project is not affiliated with them.</span></div></div></footer>
 <script src="/assets/site.js?v=163b85bc1b"></script>

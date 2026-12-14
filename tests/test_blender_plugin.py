@@ -194,3 +194,39 @@ def test_background_job_command_and_bridge_reuse(tmp_path):
     assert src.splitlines()[0] == "# SPDX-License-Identifier: GPL-3.0-or-later"
     assert "bridge.t_render(" in src and "bridge.t_bake(" in src
     ast.parse(src)
+
+
+def test_transfer_to_engines_and_from_meshy(tmp_path, monkeypatch):
+    from houdini_agent.plugins.blender import transfer
+    from houdini_agent.meshy import library as lib
+    calls, ran = [], []
+
+    def blender(tool, args):
+        calls.append((tool, args))
+        if tool == "execute_python":
+            return {"success": True, "result": {"output": "", "result": "Rig" in args["code"]}}
+        return {"success": True, "result": {"path": args.get("path")}}
+
+    class Ctx:
+        def app_cache_dir(self):
+            return str(tmp_path)
+
+        def app_run_tool(self, name, **kw):
+            ran.append((name, kw))
+            return {"success": True, "result": "ok"}
+
+    r = transfer.run(Ctx(), {"direction": "blender_to_unity", "objects": ["Rock"], "destination": "Assets/X"}, blender)
+    assert r["success"] and ran[-1][0] == "unity_import_files" and ran[-1][1]["destination"] == "Assets/X"
+    opts = calls[-1][1]["options"]
+    assert opts["apply_scale_options"] == "FBX_SCALE_ALL" and opts["bake_space_transform"] is True
+    r = transfer.run(Ctx(), {"direction": "blender_to_unity", "objects": ["Rig"]}, blender)
+    assert r["success"] and "bake_space_transform" not in calls[-1][1]["options"]
+    assert calls[-1][1]["options"]["apply_scale_options"] == "FBX_SCALE_ALL"
+    r = transfer.run(Ctx(), {"direction": "blender_to_ue", "objects": ["Rock"]}, blender)
+    assert r["success"] and ran[-1][0] == "ue_import_files" and "apply_scale_options" not in calls[-1][1]["options"]
+    assert calls[-1][1]["path"].endswith("Rock.fbx")
+    monkeypatch.setattr(lib, "ensure_model", lambda aid, fmt="glb", textures=True, should_stop=None:
+                        {"model": str(tmp_path / ("%s.glb" % aid))})
+    r = transfer.run(object(), {"direction": "meshy_to_blender", "meshy_id": "abc"}, blender)
+    assert r["success"] and calls[-1] == ("import_files", {"files": [str(tmp_path / "abc.glb")], "collection": "From_Meshy"})
+    assert not transfer.run(object(), {"direction": "meshy_to_blender"}, blender)["success"]

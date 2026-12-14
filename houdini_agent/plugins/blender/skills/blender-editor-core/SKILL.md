@@ -27,6 +27,9 @@ Use the dedicated tools first; `blender_execute_python` only for what they canno
 | Node graphs (materials, worlds, GN groups / modifiers, compositor) | read `blender_node_graph`, change `blender_node_edit` (atomic batch) |
 | Texture baking | `blender_bake` (see `blender-uv-bake`); large bakes `background=true` |
 | Go back to an earlier state | `blender_list_checkpoints` → `blender_restore_checkpoint` |
+| Keyframes, frame range, fps | `blender_animate`; read `blender_get_animation` |
+| What a modifier / GN stack produced, node errors | `blender_get_object` (`evaluated`, `warnings`, `attribute=`) |
+| Send to UE / Unity, pull a Meshy model | `blender_transfer(direction="blender_to_ue" / "blender_to_unity" / "meshy_to_blender")` |
 | Houdini ↔ Blender assets | `blender_transfer` (see `blender-pipeline`) |
 | Files in / out | `blender_import_files`, `blender_export` (see `blender-pipeline`) |
 | Open / new / save .blend | `blender_open_file(path= / new=true)`, `blender_save(path=)` |

@@ -41,7 +41,7 @@ REV = 3
 BASE_PORT = 45600
 AGENT_FILE = "<houdini-agent>"
 MODIFYING = {"create_object", "modify_objects", "delete_objects", "import_files", "execute_python", "node_edit", "bake",
-             "bake_material"}
+             "bake_material", "animate"}
 _py_changed = [True]      # 上一次 execute_python 有没有改动场景（没改就不推撤销步骤，免得弄乱用户的撤销历史）
 
 _jobs = queue.Queue()
@@ -410,8 +410,116 @@ def _modifiers_info(o, full=True):
                     except Exception:
                         ins[item.name] = {"identifier": item.identifier}
             d["inputs"] = ins
+            warns = [{"type": w.type, "message": w.message} for w in getattr(m, "node_warnings", ())]
+            if warns:
+                d["warnings"] = warns
+        ms = float(getattr(m, "execution_time", 0.0) or 0.0) * 1000.0
+        if ms >= 0.1:
+            d["ms"] = round(ms, 2)
         out.append(d)
     return out
+
+
+# ── 修改器 / 几何节点计算后的几何 ──────────────────────────────────────────
+# data_type → (foreach_get 的字段, 分量数)
+_ATTR_FIELD = {"FLOAT": ("value", 1), "INT": ("value", 1), "INT8": ("value", 1), "BOOLEAN": ("value", 1),
+               "FLOAT_VECTOR": ("vector", 3), "FLOAT2": ("vector", 2), "INT32_2D": ("value", 2),
+               "FLOAT_COLOR": ("color", 4), "BYTE_COLOR": ("color", 4), "QUATERNION": ("value", 4),
+               "FLOAT4X4": ("value", 16)}
+
+
+def _attr_list(owner, domain=None):
+    return [{"name": at.name, "domain": domain or at.domain, "type": at.data_type} for at in owner.attributes
+            if not at.name.startswith(".")]
+
+
+def _eval_components(o):
+    """计算后的几何：({组件名: 数据块}, 实例信息, 持有者)。4.5+ 用 evaluated_geometry，更早的版本退回到网格 + depsgraph 实例。
+    持有者（GeometrySet）要一直引用着，被回收后里面的数据块就失效了。"""
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = o.evaluated_get(dg)
+    comps, inst, g = {}, None, None
+    if hasattr(ev, "evaluated_geometry"):
+        g = ev.evaluated_geometry()
+        for k in ("mesh", "pointcloud", "curves", "volume", "grease_pencil"):
+            v = getattr(g, k, None)
+            if v is not None:
+                comps[k] = v
+        ipc = g.instances_pointcloud()
+        if ipc is not None and len(ipc.points):
+            comps["instances"] = ipc
+            refs = []
+            for r in g.instance_references():
+                refs.append(getattr(r, "name", "") or type(r).__name__)
+            inst = {"count": len(ipc.points), "references": refs[:20]}
+    else:
+        if ev.type == "MESH":
+            comps["mesh"] = ev.data
+        n = sum(1 for i in dg.object_instances if i.is_instance and i.parent and i.parent.original == o)
+        if n:
+            inst = {"count": n}
+    return comps, inst, g
+
+
+def _eval_summary(o):
+    comps, inst, _keep = _eval_components(o)
+    out = {}
+    for k, v in comps.items():
+        if k == "mesh":
+            loops = np.zeros(len(v.polygons), dtype=np.int32)
+            v.polygons.foreach_get("loop_total", loops)
+            out[k] = {"verts": len(v.vertices), "edges": len(v.edges), "faces": len(v.polygons),
+                      "triangles": int((loops - 2).sum()) if len(loops) else 0, "attributes": _attr_list(v)}
+        elif k == "pointcloud":
+            out[k] = {"points": len(v.points), "attributes": _attr_list(v)}
+        elif k == "curves":
+            out[k] = {"curves": len(v.curves), "points": len(v.points), "attributes": _attr_list(v)}
+        elif k == "volume":
+            out[k] = {"grids": [gr.name for gr in v.grids]}
+        elif k == "grease_pencil":
+            out[k] = {"layers": [la.name for la in v.layers]}
+        elif k == "instances":
+            out[k] = dict(inst or {}, attributes=_attr_list(v, "INSTANCE"))
+    if inst and "instances" not in out:
+        out["instances"] = inst
+    return out
+
+
+def _eval_attribute(o, name, limit):
+    """读一个计算后属性的数值：个数、每个分量的 min / max / mean，前 limit 个值。"""
+    comps, _inst, _keep = _eval_components(o)
+    for k, v in comps.items():
+        at = getattr(v, "attributes", None)
+        at = at.get(name) if at is not None else None
+        if at is None:
+            continue
+        domain = "INSTANCE" if k == "instances" else at.domain
+        if at.data_type not in _ATTR_FIELD:
+            return {"component": k, "domain": domain, "type": at.data_type, "count": len(at.data),
+                    "values": [getattr(x, "value", None) for x in list(at.data)[:limit]]}
+        field, width = _ATTR_FIELD[at.data_type]
+        n = len(at.data)
+        arr = np.zeros(n * width, dtype=np.float64 if at.data_type not in ("INT", "INT8", "INT32_2D", "BOOLEAN") else np.int64)
+        if at.data_type == "BOOLEAN":
+            b = np.zeros(n, dtype=bool)
+            at.data.foreach_get("value", b)
+            arr = b.astype(np.int64)
+        else:
+            tmp = np.zeros(n * width, dtype=np.float32 if arr.dtype == np.float64 else np.int32)
+            at.data.foreach_get(field, tmp)
+            arr = tmp.astype(arr.dtype)
+        arr = arr.reshape(n, width) if width > 1 else arr.reshape(n, 1)
+        res = {"component": k, "domain": domain, "type": at.data_type, "count": n}
+        if n:
+            res.update(min=_js(arr.min(axis=0).tolist()), max=_js(arr.max(axis=0).tolist()),
+                       mean=_js(arr.mean(axis=0).tolist()))
+            if width == 1:
+                res = {kk: (vv[0] if kk in ("min", "max", "mean") else vv) for kk, vv in res.items()}
+            vals = arr[:limit]
+            res["values"] = _js((vals[:, 0] if width == 1 else vals).tolist())
+        return res
+    have = sorted({a["name"] for c in _eval_summary(o).values() if isinstance(c, dict) for a in c.get("attributes") or []})
+    raise ToolError("计算后的几何里没有属性 %r；有：%s" % (name, ", ".join(have) or "（无）"))
 
 
 def _add_modifiers(o, mods, errors):
@@ -598,6 +706,10 @@ def t_get_object(a):
             d["data"]["bones"] = len(data.bones)
             d["data"]["root_bones"] = [b.name for b in data.bones if b.parent is None][:20]
     d["modifiers"] = _modifiers_info(o)
+    if o.modifiers or o.type in ("CURVES", "POINTCLOUD", "VOLUME") or a.get("attribute"):
+        d["evaluated"] = _eval_summary(o)
+        if a.get("attribute"):
+            d["attribute"] = _eval_attribute(o, str(a["attribute"]), max(0, min(int(a.get("values") or 10), 500)))
     d["constraints"] = [{"name": c.name, "type": c.type, "target": getattr(getattr(c, "target", None), "name", None)}
                         for c in o.constraints]
     d["material_slots"] = [{"slot": i, "material": s.material.name if s.material else None, "link": s.link}
@@ -1439,7 +1551,357 @@ def t_node_edit(a):
     if warns:
         out["warnings"] = warns
     out.update(_graph_notes(tree))
+    if tree.bl_idname == "GeometryNodeTree":
+        errs = _gn_errors(tree)
+        if errs:
+            out["node_errors"] = errs
     return {"success": True, "result": out}
+
+
+def _gn_errors(tree):
+    """改完几何节点后：用到这个节点组的修改器现在报的错误 / 警告（求值一次再读）。"""
+    try:
+        bpy.context.view_layer.update()
+    except Exception:
+        pass
+    out = []
+    for o in bpy.data.objects:
+        for m in o.modifiers:
+            if m.type == "NODES" and m.node_group == tree:
+                for w in getattr(m, "node_warnings", ()):
+                    out.append({"object": o.name, "modifier": m.name, "type": w.type, "message": w.message})
+    return out[:30]
+
+
+# ───────────────────────────── tools: animation ─────────────────────────────
+
+_INTERP = ("CONSTANT", "LINEAR", "BEZIER", "SINE", "QUAD", "CUBIC", "QUART", "QUINT", "EXPO", "CIRC", "BACK", "BOUNCE",
+           "ELASTIC")
+_EASING = ("AUTO", "EASE_IN", "EASE_OUT", "EASE_IN_OUT")
+
+
+def _anim_owner(a, o=None):
+    """关键帧挂在哪个数据块上：物体本身、它的数据（灯光能量、相机焦距…）、形态键、材质节点树、世界、场景。"""
+    on = str(a.get("on") or "object").lower()
+    if on == "scene":
+        return bpy.context.scene, "场景"
+    if on == "world":
+        w = bpy.context.scene.world
+        if w is None or w.node_tree is None:
+            raise ToolError("场景没有带节点的世界")
+        return w.node_tree, "世界节点"
+    if on == "material":
+        m = _id_by_name("Material", a.get("material"))
+        if m.node_tree is None:
+            raise ToolError("材质 %s 没有节点" % m.name)
+        return m.node_tree, "材质 %s 的节点" % m.name
+    o = o or _obj(a.get("object"))
+    if on == "object":
+        return o, "物体 %s" % o.name
+    if on == "data":
+        if o.data is None:
+            raise ToolError("%s 没有数据块" % o.name)
+        return o.data, "%s 的数据 %s" % (o.name, o.data.name)
+    if on == "shape_keys":
+        sk = getattr(o.data, "shape_keys", None)
+        if sk is None:
+            raise ToolError("%s 没有形态键" % o.name)
+        return sk, "%s 的形态键" % o.name
+    raise ToolError("on 只能是 object / data / shape_keys / material / world / scene")
+
+
+def _fcurves(owner):
+    """当前动作里属于这个数据块的曲线。4.4+ 分层动作按槽位取通道包；更早的版本直接 action.fcurves。"""
+    ad = owner.animation_data
+    act = ad.action if ad else None
+    if act is None:
+        return []
+    slot = getattr(ad, "action_slot", None)
+    if slot is not None and hasattr(act, "layers"):
+        try:
+            from bpy_extras import anim_utils
+            cb = anim_utils.action_get_channelbag_for_slot(act, slot)
+            return list(cb.fcurves) if cb else []
+        except (ImportError, AttributeError):
+            pass
+    return list(getattr(act, "fcurves", []) or [])
+
+
+def _fc_find(owner, path, index):
+    for fc in _fcurves(owner):
+        if fc.data_path == path and fc.array_index == index:
+            return fc
+    return None
+
+
+def _is_angle(owner, path):
+    i = path.rfind(".")
+    try:
+        parent = owner.path_resolve(path[:i]) if i > 0 else owner
+        prop = parent.bl_rna.properties.get(path[i + 1:])
+    except Exception:
+        return False
+    return prop is not None and getattr(prop, "subtype", "") in ("EULER", "ANGLE")
+
+
+def _prop_len(owner, path):
+    try:
+        v = owner.path_resolve(path)
+    except Exception:
+        raise ToolError("%s 上没有属性路径 %r（用 blender_api_describe 查，键用双引号）" % (type(owner).__name__, path))
+    try:
+        return len(v)
+    except TypeError:
+        return 0
+
+
+def _norm_path(path, owner=None):
+    """双引号键；给了 owner 时换成 Blender 存曲线用的写法（如 inputs["Roughness"] → inputs[2]）。"""
+    path = _SQ_KEY.sub(lambda m: '["%s"]' % m.group(1), str(path or "").strip())
+    if owner is None:
+        return path
+    i = path.rfind(".")
+    if i <= 0:
+        return path
+    try:
+        parent = owner.path_resolve(path[:i])
+        canon = parent.path_from_id(path[i + 1:])
+    except Exception:
+        return path
+    return canon if getattr(parent, "id_data", None) == owner and canon else path
+
+
+def _curve_info(fc, angle, limit):
+    kps = fc.keyframe_points
+    n = len(kps)
+    conv = math.degrees if angle else (lambda x: x)
+    d = {"path": fc.data_path, "index": fc.array_index, "keys": n}
+    if fc.group:
+        d["group"] = fc.group.name
+    if n:
+        d["range"] = [round(kps[0].co.x, 3), round(kps[-1].co.x, 3)]
+        interp = sorted({k.interpolation for k in kps})
+        d["interpolation"] = interp[0] if len(interp) == 1 else interp
+        if limit:
+            d["values"] = [[round(k.co.x, 3), round(conv(k.co.y), 5)] for k in list(kps)[:limit]]
+            if n > limit:
+                d["values_truncated"] = n - limit
+    if fc.modifiers:
+        d["modifiers"] = [m.type for m in fc.modifiers]
+    if fc.extrapolation != "CONSTANT":
+        d["extrapolation"] = fc.extrapolation
+    if fc.mute:
+        d["mute"] = True
+    return d
+
+
+def _anim_report(owner, label, path_filter, limit, max_curves=150):
+    ad = owner.animation_data
+    d = {"owner": label}
+    if ad is None:
+        d["animated"] = False
+        return d
+    act = ad.action
+    if act is not None:
+        d["action"] = act.name
+        slot = getattr(ad, "action_slot", None)
+        if slot is not None:
+            d["slot"] = slot.identifier
+        d["frame_range"] = _js(act.frame_range)
+    curves = [fc for fc in _fcurves(owner) if not path_filter or path_filter in fc.data_path]
+    d["curve_count"] = len(curves)
+    d["curves"] = [_curve_info(fc, _is_angle(owner, fc.data_path), limit) for fc in curves[:max_curves]]
+    if len(curves) > max_curves:
+        d["curves_truncated"] = len(curves) - max_curves
+    if ad.nla_tracks:
+        d["nla"] = [{"track": t.name, "mute": t.mute,
+                     "strips": [{"name": st.name, "action": st.action.name if st.action else None,
+                                 "frames": [st.frame_start, st.frame_end]} for st in t.strips]} for t in ad.nla_tracks]
+    if ad.drivers:
+        d["drivers"] = [{"path": dr.data_path, "index": dr.array_index, "expression": dr.driver.expression}
+                        for dr in list(ad.drivers)[:40]]
+    return d
+
+
+def t_get_animation(a):
+    sc = bpy.context.scene
+    out = {"scene": {"frame_start": sc.frame_start, "frame_end": sc.frame_end, "frame_current": sc.frame_current,
+                     "fps": round(sc.render.fps / sc.render.fps_base, 3)}}
+    limit = max(0, min(int(a.get("keys") if a.get("keys") is not None else 20), 1000))
+    flt = _norm_path(a.get("path")) if a.get("path") else ""
+    if a.get("on") and str(a["on"]).lower() != "object":
+        owner, label = _anim_owner(a)
+        out["animation"] = [_anim_report(owner, label, flt, limit)]
+        return {"success": True, "result": out}
+    if not a.get("object"):
+        out["animated_objects"] = [o.name for o in bpy.context.scene.objects
+                                   if (o.animation_data and (o.animation_data.action or o.animation_data.nla_tracks))
+                                   or (getattr(o.data, "animation_data", None) and o.data.animation_data.action)][:200]
+        return {"success": True, "result": out}
+    o = _obj(a.get("object"))
+    reps = [_anim_report(o, "物体 %s" % o.name, flt, limit)]
+    if o.data is not None and getattr(o.data, "animation_data", None):
+        reps.append(_anim_report(o.data, "%s 的数据" % o.name, flt, limit))
+    sk = getattr(o.data, "shape_keys", None)
+    if sk is not None and sk.animation_data:
+        reps.append(_anim_report(sk, "%s 的形态键" % o.name, flt, limit))
+    out["animation"] = reps
+    return {"success": True, "result": out}
+
+
+def _set_value(owner, path, index, value):
+    if index < 0:
+        _set_path(owner, path, value)
+        return
+    i = path.rfind(".")
+    parent = owner.path_resolve(path[:i]) if i > 0 else owner
+    getattr(parent, path[i + 1:])[index] = value
+
+
+def _key_curve(owner, path, index, frame, value):
+    """拿到（必要时新建）这条曲线：第一次用 keyframe_insert 建，自动处理动作、槽位、图层和分组。"""
+    fc = _fc_find(owner, path, index)
+    if fc is not None:
+        return fc
+    _set_value(owner, path, index, value)
+    i = path.rfind(".")
+    parent = owner.path_resolve(path[:i]) if i > 0 else owner
+    kw = {}
+    if path.startswith('pose.bones["'):
+        kw["group"] = path[len('pose.bones["'):].split('"]', 1)[0]
+    ok = parent.keyframe_insert(path[i + 1:], index=index, frame=frame, **kw)
+    fc = _fc_find(owner, path, index)
+    if not ok or fc is None:
+        raise ToolError("%s 不能打关键帧（属性不可动画？）" % path)
+    return fc
+
+
+def t_animate(a):
+    sc = bpy.context.scene
+    done = []
+    scene = a.get("scene") or {}
+    for k in ("frame_start", "frame_end", "frame_current"):
+        if scene.get(k) is not None:
+            setattr(sc, k, int(scene[k]))
+    if scene.get("fps"):
+        fps = float(scene["fps"])
+        sc.render.fps, sc.render.fps_base = (round(fps), 1.0) if abs(fps - round(fps)) < 1e-6 else (math.ceil(fps), math.ceil(fps) / fps)
+    if scene:
+        done.append("场景：%d–%d 帧，%.3g fps" % (sc.frame_start, sc.frame_end, sc.render.fps / sc.render.fps_base))
+    if not (a.get("set") or a.get("delete") or a.get("cycle") or a.get("action")):
+        if not scene:
+            raise ToolError("没有要做的事：给 set / delete / cycle / action / scene")
+        return {"success": True, "result": {"done": done}}
+    owner, label = _anim_owner(a)
+    touched = {}
+    for spec in a.get("set") or []:
+        path = _norm_path(spec.get("path"), owner)
+        n = _prop_len(owner, path)
+        angle = _is_angle(owner, path) and spec.get("degrees", True)
+        idx0 = int(spec["index"]) if spec.get("index") is not None else (-1 if n else 0)
+        keys = spec.get("keys") or []
+        if not keys:
+            raise ToolError("%s 的 keys 为空（格式 [[帧, 值], …]，向量属性的值给列表）" % path)
+        for fr, val in keys:
+            vals = list(val) if isinstance(val, (list, tuple)) else [val]
+            if idx0 >= 0:
+                pairs = [(idx0, vals[0])]
+            elif n:
+                if len(vals) != n:
+                    raise ToolError("%s 有 %d 个分量，第 %s 帧给了 %d 个值" % (path, n, fr, len(vals)))
+                pairs = list(enumerate(vals))
+            else:
+                pairs = [(0, vals[0])]
+            for idx, v in pairs:
+                if v is None:
+                    continue
+                v = math.radians(float(v)) if angle else (float(v) if not isinstance(v, bool) else float(v))
+                fc = _key_curve(owner, path, idx if n else 0, float(fr), v) if n else _key_curve_scalar(owner, path, float(fr), v)
+                kp = fc.keyframe_points.insert(float(fr), v)
+                if spec.get("interpolation"):
+                    kp.interpolation = str(spec["interpolation"]).upper()
+                if spec.get("easing"):
+                    kp.easing = str(spec["easing"]).upper()
+                touched[(fc.data_path, fc.array_index)] = fc
+    for spec in a.get("delete") or []:
+        path = _norm_path(spec.get("path"), owner)
+        idxs = [int(spec["index"])] if spec.get("index") is not None else None
+        fr = spec.get("frames")
+        for fc in [f for f in _fcurves(owner) if f.data_path == path and (idxs is None or f.array_index in idxs)]:
+            if fr:
+                lo, hi = float(fr[0]), float(fr[-1])
+                for kp in reversed(list(fc.keyframe_points)):
+                    if lo - 1e-4 <= kp.co.x <= hi + 1e-4:
+                        fc.keyframe_points.remove(kp)
+                fc.update()
+                touched[(fc.data_path, fc.array_index)] = fc
+            else:
+                idx = fc.array_index
+                touched.pop((path, idx), None)
+                _remove_curve(owner, fc)
+                done.append("删除曲线 %s[%d]" % (path, idx))
+    for spec in a.get("cycle") or []:
+        path = _norm_path(spec.get("path"), owner) if spec.get("path") else ""
+        on = spec.get("on", True)
+        for fc in _fcurves(owner):
+            if path and fc.data_path != path:
+                continue
+            cyc = [m for m in fc.modifiers if m.type == "CYCLES"]
+            if on and not cyc:
+                fc.modifiers.new("CYCLES")
+            elif not on:
+                for m in cyc:
+                    fc.modifiers.remove(m)
+            touched[(fc.data_path, fc.array_index)] = fc
+    if a.get("action"):
+        ad = owner.animation_data
+        if ad is None or ad.action is None:
+            raise ToolError("%s 还没有动作，先 set 关键帧" % label)
+        ad.action.name = str(a["action"])
+    for fc in touched.values():
+        try:
+            fc.update()
+        except ReferenceError:
+            pass
+    sc.frame_set(sc.frame_current)
+    curves = []
+    for (path, idx), fc in touched.items():
+        try:
+            curves.append(_curve_info(fc, _is_angle(owner, path), 0))
+        except ReferenceError:
+            continue
+    out = {"owner": label, "curves": curves}
+    if owner.animation_data and owner.animation_data.action:
+        out["action"] = owner.animation_data.action.name
+        out["frame_range"] = _js(owner.animation_data.action.frame_range)
+    if done:
+        out["done"] = done
+    return {"success": True, "result": out}
+
+
+def _key_curve_scalar(owner, path, frame, value):
+    fc = _fc_find(owner, path, 0)
+    if fc is not None:
+        return fc
+    _set_path(owner, path, value)
+    if not owner.keyframe_insert(path, frame=frame):
+        raise ToolError("%s 不能打关键帧（属性不可动画？）" % path)
+    fc = _fc_find(owner, path, 0)
+    if fc is None:
+        raise ToolError("%s 打了关键帧但找不到曲线" % path)
+    return fc
+
+
+def _remove_curve(owner, fc):
+    ad = owner.animation_data
+    act = ad.action
+    slot = getattr(ad, "action_slot", None)
+    if slot is not None and hasattr(act, "layers"):
+        from bpy_extras import anim_utils
+        cb = anim_utils.action_get_channelbag_for_slot(act, slot)
+        cb.fcurves.remove(fc)
+    else:
+        act.fcurves.remove(fc)
 
 
 # ───────────────────────────── tools: bake ─────────────────────────────
@@ -2392,6 +2854,7 @@ TOOLS = {
     "api_search": t_api_search, "api_describe": t_api_describe,
     "node_graph": t_node_graph, "node_edit": t_node_edit, "bake": t_bake,
     "snapshot": t_snapshot, "bake_material": t_bake_material,
+    "get_animation": t_get_animation, "animate": t_animate,
 }
 
 

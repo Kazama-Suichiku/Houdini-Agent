@@ -13,11 +13,12 @@ Once Blender is connected, you can ask in plain language for the agent to build 
 | Node graphs | Read and change the node graphs of materials, worlds, Geometry Nodes and the compositor: add and delete nodes, change settings and input values, link and unlink, add or remove node group inputs and outputs, auto-arrange. All steps of one change apply together; if a step fails, nothing changes and you are told which step failed |
 | Modeling | Model with Python, following the approaches in the skills |
 | UVs & baking | Unwrap UVs; bake materials to textures with Cycles: base color, metallic, roughness, normal, emission, alpha, AO, full lighting and more, including high-poly to low-poly. Textures are saved as files, plus a new material that uses them. Large bakes can run in the background while you keep using Blender |
-| Animation & rigging | Keyframe animation, armatures and shape keys |
+| Animation & rigging | Keyframe objects, bones, light and camera settings, shape keys and material values; delete keys, set interpolation and cycling, set the frame range and frame rate; read existing curves and keys. Armatures, constraints and shape key setup are done with Python |
 | Cameras & lights | Place and adjust cameras and lights |
 | Import & export | Import .glb, .gltf, .fbx, .obj, .usd, .usda, .usdc, .usdz, .abc, .stl and .ply, and export to the same formats; export only the selected objects or the whole scene, with exporter options |
 | Files | Open, create and save .blend files |
 | Houdini transfer | With Houdini also connected, move a Houdini node's model into Blender, or Blender objects into Houdini, in one request; axes and units are converted |
+| Checking Geometry Nodes results | Read what modifiers and Geometry Nodes actually produced: point and face counts, attributes, instance counts, and the value range of an attribute. Errors and warnings from Geometry Nodes reach the agent directly |
 | Seeing the result | Capture the 3D view or a camera, optionally framing chosen objects first, in solid, material preview or rendered shading; optionally add annotations (see below) |
 | Rendering | Render a frame with Cycles, EEVEE or Workbench; previews use low samples for speed. Final frames, animation sequences and several cameras can render in the background, see below |
 | Checkpoints | Before the first change in each turn, the whole scene is saved automatically, so you can go back to an earlier state; see [Undo and safety limits in Blender](help:blender-safety) |
@@ -68,8 +69,14 @@ With both Houdini and Blender connected, just say what to move, for example "put
 
 Houdini is Y-up and Blender is Z-up, and both use metres; positions and sizes come out right on the other side. The intermediate files are kept in Houdini Agent's cache folder, or in a folder you name.
 
-> [!NOTE]
-> Exchanging models with Unreal and Unity still goes through exported files; leave the export settings to the agent.
+## Send to Unreal or Unity, get Meshy models
+
+With Unreal or Unity also connected, you can say "send this chair to /Game/Props in UE" or "import the selected objects into Unity". The agent exports from Blender with verified FBX settings and imports into the engine, converting axes, units and scale:
+
+- Unreal: Z up, centimetres; position and size match Blender.
+- Unity: Y up, metres, scale 1, no extra rotation. For rigged models the armature root has a -90° X rotation in Unity, which is common in Unity and doesn't affect display or animation.
+
+Importing into Unity or Unreal also asks for your confirmation when **Ask first** is on. Models from your Meshy library can go straight into Blender too, for example "put the wooden crate from my Meshy library into Blender".
 
 ## Next steps
 

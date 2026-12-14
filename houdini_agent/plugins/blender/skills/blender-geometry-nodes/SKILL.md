@@ -10,7 +10,7 @@ metadata:
 
 # Blender — Geometry Nodes
 
-Read before you change: `blender_node_graph(object="Ground")` (the object's GN modifier; or `node_group=`) returns the interface, nodes (name, type, non-default settings, unlinked input values), links and problems (output not linked, unused nodes, invalid links); `node="…"` gives one node's every setting with enum options and every socket with identifier; `path="Group Node/…"` enters nested groups. `blender_get_object` shows the modifier's input values.
+Read before you change: `blender_node_graph(object="Ground")` (the object's GN modifier; or `node_group=`) returns the interface, nodes (name, type, non-default settings, unlinked input values), links and problems (output not linked, unused nodes, invalid links); `node="…"` gives one node's every setting with enum options and every socket with identifier; `path="Group Node/…"` enters nested groups. `blender_get_object` shows the modifier's input values, its `warnings` (node errors) and `evaluated` — what the modifier stack actually produced: mesh counts and attributes, point cloud, curves, instance count and references; `attribute="mask"` returns that evaluated attribute's count, min / max / mean and first `values`. Check results with it instead of reading the graph. `blender_node_edit` on a geometry node group re-evaluates and returns `node_errors` from every modifier using it — fix those before moving on.
 
 Edit with `blender_node_edit(object=…, ops=[…])`: one call per logical change, all ops atomic (tried on a copy first; any failure leaves the graph untouched and names the step). Typical:
 ```json

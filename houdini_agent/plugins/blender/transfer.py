@@ -1,8 +1,15 @@
 # -*- coding: utf-8 -*-
-"""blender_transfer：Houdini ↔ Blender 直接搬资产。
+"""blender_transfer：Blender 和 Houdini / UE / Unity / Meshy 资产库之间直接搬资产。
 
 Houdini 一侧的代码由这里生成，经 ctx.app_houdini_python 在 Houdini 主线程里执行（App 受信代码，不过模型代码的检查）；
+UE / Unity 一侧调它们自己的 ue_import_files / unity_import_files（经 ctx.app_run_tool，走完整的确认和执行链）；
 Blender 一侧走 Bridge 的 import_files / export。中间文件放在 App 缓存（或 keep_dir）里。
+
+引擎用的 FBX 设置是实测过的（Blender 4.5 → UE 5.7 / Unity 2022.3，Blender (5,7,0) 处 2×1×3 m 的盒子）：
+- UE：Blender 默认 FBX 设置即可 → UE 里 x 500..700、y -800..-700、z 0..300 cm（UE 导入时把物体位置烘进网格）。
+- Unity：默认设置会多出 X -90° 旋转和 100 倍缩放；FBX_SCALE_ALL + bake_space_transform → 位置 (-5,0,-7)、无旋转、缩放 1。
+  带骨架时 bake_space_transform 不可靠，只用 FBX_SCALE_ALL：缩放 1、位置和尺寸一致，骨架根节点带 X -90°（Unity 里常见、
+  不影响显示和动画）；Unity 的 Bake Axis Conversion 会让位置转 180°，不要开。
 """
 
 from __future__ import annotations
@@ -23,6 +30,23 @@ _BLENDER_EXPORT_OPTIONS = {
     "usd": {"convert_orientation": True, "export_global_forward_selection": "NEGATIVE_Z",
             "export_global_up_selection": "Y"},
 }
+
+
+_FBX_COMMON = {"mesh_smooth_type": "FACE", "add_leaf_bones": False, "use_tspace": True}
+ENGINE_FBX = {
+    "ue": dict(_FBX_COMMON),
+    "unity": dict(_FBX_COMMON, apply_scale_options="FBX_SCALE_ALL", bake_space_transform=True,
+                  axis_forward="-Z", axis_up="Y"),
+}
+_UNITY_RIG = dict(_FBX_COMMON, apply_scale_options="FBX_SCALE_ALL", axis_forward="-Z", axis_up="Y")
+_ENGINE_TOOL = {"ue": "ue_import_files", "unity": "unity_import_files"}
+_HAS_RIG = """
+import json
+names = json.loads(%r) or [o.name for o in C.scene.objects]
+objs = [D.objects[n] for n in names if n in D.objects]
+_result = any(o.type == 'ARMATURE' or (o.type == 'MESH' and o.find_armature() is not None) for o in objs)
+"""
+_ENGINE_NAME = {"ue": "UE", "unity": "Unity"}
 
 
 def _safe(name: str) -> str:
@@ -148,11 +172,65 @@ _result = {"node": geo.path(), "output": out.path(), "points": len(g.points()), 
 '''
 
 
+def _meshy_to_blender(kw: Dict[str, Any], blender_call) -> Dict[str, Any]:
+    aid = str(kw.get("meshy_id") or "").strip()
+    if not aid:
+        return {"success": False, "error": "meshy_to_blender 需要 meshy_id（资产库里的 id，用 meshy_library_search 找）"}
+    try:
+        from houdini_agent.meshy import library as lib
+    except Exception as e:
+        return {"success": False, "error": "Meshy 资产库不可用：%s" % e}
+    try:
+        got = lib.ensure_model(aid, "glb", textures=False)
+    except Exception as e:
+        return {"success": False, "error": "下载 Meshy 模型失败：%s" % e}
+    res = blender_call("import_files", {"files": [got["model"]], "collection": kw.get("collection") or "From_Meshy"})
+    if not res.get("success"):
+        return {"success": False, "error": "已下载 %s，但 Blender 导入失败：%s" % (got["model"], res.get("error"))}
+    out = dict(res.get("result") or {})
+    out["file"] = got["model"]
+    out["note"] = "GLB 自带 PBR 贴图；Meshy 模型按真实尺寸生成时单位是米。"
+    return {"success": True, "result": out}
+
+
+def _blender_to_engine(ctx: Any, engine: str, kw: Dict[str, Any], folder: Path, blender_call) -> Dict[str, Any]:
+    run_tool = getattr(ctx, "app_run_tool", None)
+    if run_tool is None:
+        return {"success": False, "error": "这里调不了 %s 的工具（要在 Houdini Agent 主程序里用）" % _ENGINE_NAME[engine]}
+    objs = [str(o) for o in kw.get("objects") or []]
+    name = _safe(kw.get("name") or (objs[0] if len(objs) == 1 else "from_blender"))
+    path = folder / (name + ".fbx")
+    opts, rig = dict(ENGINE_FBX[engine]), False
+    if engine == "unity":
+        chk = blender_call("execute_python", {"code": _HAS_RIG % json.dumps(objs)})
+        rig = bool(((chk.get("result") or {}).get("result")) if chk.get("success") else False)
+        if rig:
+            opts = dict(_UNITY_RIG)
+    args = {"path": str(path), "options": opts}
+    if objs:
+        args["objects"] = objs
+    res = blender_call("export", args)
+    if not res.get("success"):
+        return {"success": False, "error": "Blender 导出失败：%s" % res.get("error")}
+    imp = {"files": [str(path)]}
+    if kw.get("destination"):
+        imp["destination"] = str(kw["destination"])
+    r = run_tool(_ENGINE_TOOL[engine], **imp)
+    if not isinstance(r, dict) or not r.get("success"):
+        err = r.get("error") if isinstance(r, dict) else r
+        return {"success": False, "error": "已从 Blender 导出 %s，但 %s 导入失败：%s" % (path, _ENGINE_NAME[engine], err)}
+    axes = ("Z 朝上、厘米；物体位置会烘进网格" if engine == "ue"
+            else "Y 朝上、米、缩放 1；带骨架，骨架根节点在 Unity 里有 X -90° 旋转，属正常" if rig
+            else "Y 朝上、米，无多余旋转，缩放 1")
+    return {"success": True, "result": {"file": str(path), "exported": res.get("result") or {},
+                                        "imported": r.get("result"),
+                                        "axes": "已按 %s 换算坐标和单位（%s）" % (_ENGINE_NAME[engine], axes)}}
+
+
 def run(ctx: Any, kw: Dict[str, Any], blender_call: Callable[[str, dict], dict]) -> Dict[str, Any]:
-    houdini = getattr(ctx, "app_houdini_python", None)
-    if houdini is None:
-        return {"success": False, "error": "这里没有连着 Houdini（blender_transfer 要在 Houdini Agent 主程序里、Houdini 已连接时用）"}
     direction = str(kw.get("direction") or "")
+    if direction == "meshy_to_blender":
+        return _meshy_to_blender(kw, blender_call)
     keep = kw.get("keep_dir")
     if keep:
         folder = Path(str(keep)).expanduser().resolve()
@@ -160,6 +238,11 @@ def run(ctx: Any, kw: Dict[str, Any], blender_call: Callable[[str, dict], dict])
         base = Path(ctx.app_cache_dir()) if hasattr(ctx, "app_cache_dir") else Path.home()
         folder = base / "transfer" / time.strftime("%Y%m%d_%H%M%S")
     folder.mkdir(parents=True, exist_ok=True)
+    if direction in ("blender_to_ue", "blender_to_unity"):
+        return _blender_to_engine(ctx, direction[len("blender_to_"):], kw, folder, blender_call)
+    houdini = getattr(ctx, "app_houdini_python", None)
+    if houdini is None:
+        return {"success": False, "error": "这里没有连着 Houdini（Houdini 互传要在 Houdini Agent 主程序里、Houdini 已连接时用）"}
 
     if direction == "houdini_to_blender":
         fmt = str(kw.get("format") or "glb").lower()
@@ -208,4 +291,5 @@ def run(ctx: Any, kw: Dict[str, Any], blender_call: Callable[[str, dict], dict])
         out["exported"] = (res.get("result") or {})
         return {"success": True, "result": out}
 
-    return {"success": False, "error": "direction 只能是 houdini_to_blender / blender_to_houdini"}
+    return {"success": False, "error": "direction 只能是 houdini_to_blender / blender_to_houdini / blender_to_ue / "
+                                       "blender_to_unity / meshy_to_blender"}

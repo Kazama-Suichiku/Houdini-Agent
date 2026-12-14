@@ -45,7 +45,7 @@ TOOLS = [] if lib is None else [
     _fn("meshy_library_fetch",
         "把资产库里的 3D 模型下载到本地（只在需要时下载；已下载的直接复用），可同时复制到任意目录。"
         "返回本地文件路径，之后：导入 Houdini 用 import_3d_asset(glb_path, texture_dir)；"
-        "导入 UE 用 ue_import_files(files=[fbx 或 glb])；其它软件 / 交给用户就给 dest_dir 复制出去。"
+        "导入 UE 用 ue_import_files(files=[fbx 或 glb])；导入 Blender 直接用 blender_transfer(direction='meshy_to_blender', meshy_id=…)；其它软件 / 交给用户就给 dest_dir 复制出去。"
         "这些路径也能直接作为 meshy_retexture / meshy_remesh / meshy_rig 的 model_path 复用。"
         "图片资产不需要下载（同步时已在本地），用 meshy_library_view 拿路径，可作 meshy_image_to_3d 的 image。",
         {"id": {"type": "string", "description": "资产 id"},

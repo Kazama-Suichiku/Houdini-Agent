@@ -13,6 +13,8 @@ from typing import Any, Dict
 
 from houdini_agent.plugins.blender.schema import _MODS, _OBJS, _PROPS, _ROT, _VEC, _fn
 
+_ANIM_ON = {"type": "string", "enum": ["object", "data", "shape_keys", "material", "world", "scene"],
+            "description": "关键帧挂在哪个数据块上，默认 object"}
 _TREE = {"material": {"type": "string"}, "world": {"type": "string"}, "node_group": {"type": "string"},
          "object": {"type": "string", "description": "物体名：看它的几何节点修改器"},
          "modifier": {"type": "string", "description": "object 有多个几何节点修改器时指定"},
@@ -43,8 +45,12 @@ TOOLS = [
          "selected_only": {"type": "boolean"}, "limit": {"type": "integer", "description": "默认 200，最多 2000"}}),
     _fn("blender_get_object", "一个物体的详情：变换（location、rotation 度、scale、dimensions）、世界包围盒、父子、集合、"
         "数据（网格点 / 边 / 面数、UV、属性、顶点组、形态键；灯光、相机、骨架参数）、修改器全部参数（几何节点修改器给节点组和输入值）、"
-        "约束、材质槽、自定义属性、动画（action、帧范围）。",
-        {"object": {"type": "string"}}, ["object"]),
+        "约束、材质槽、自定义属性、动画（action、帧范围）。有修改器时另给 evaluated：修改器 / 几何节点算完后的几何"
+        "（网格点面数和属性、点云、曲线、实例数和实例引用），几何节点修改器带 warnings（节点报的错误和警告）。"
+        "attribute 读一个计算后属性的数值（个数、每个分量的 min / max / mean、前 values 个值），用来检查几何节点的输出。",
+        {"object": {"type": "string"},
+         "attribute": {"type": "string", "description": "计算后的属性名，如 position、mask、instance_transform"},
+         "values": {"type": "integer", "description": "attribute 返回前几个值，默认 10，最多 500"}}, ["object"]),
     _fn("blender_create_object", "创建物体：网格基本体（primitive）、空物体、灯光、相机、曲线、文字。可设名字、变换、集合、父级、材质、"
         "修改器和任意属性。不用 bpy.ops，不依赖鼠标所在的视图。",
         {"primitive": {"type": "string", "enum": ["cube", "plane", "grid", "circle", "uv_sphere", "ico_sphere", "cylinder", "cone",
@@ -76,6 +82,27 @@ TOOLS = [
          "limit": {"type": "integer", "description": "默认 200"}}, ["kind"]),
     _fn("blender_get_data", "数据块详情：属性值、用户数；集合给物体和子集合。材质 / 世界 / 节点组的节点图用 blender_node_graph 看。",
         {"kind": {"type": "string", "enum": _KINDS}, "name": {"type": "string"}}, ["kind", "name"]),
+    _fn("blender_get_animation", "读动画：场景帧范围和 fps；给 object 列出它（以及它的数据块、形态键）当前动作的曲线："
+        "属性路径、分量、关键帧数、帧范围、插值、曲线修改器（如 CYCLES），前 keys 个关键帧 [帧, 值]（旋转换成度），"
+        "还有 NLA 轨道和驱动器。不给 object 列出场景里有动画的物体。骨架的骨骼曲线路径形如 pose.bones[\"手\"].rotation_quaternion，"
+        "用 path 只看包含这段文字的曲线。",
+        {"object": {"type": "string"}, "on": _ANIM_ON, "material": {"type": "string"},
+         "path": {"type": "string", "description": "只看路径里包含它的曲线"},
+         "keys": {"type": "integer", "description": "每条曲线返回前几个关键帧，默认 20，0 只给统计"}}),
+    _fn("blender_animate", "改动画，一次调用推一步撤销。set：打关键帧 [{path, index?, keys:[[帧, 值], …], interpolation?, easing?}]，"
+        "向量属性（location、rotation_euler、scale、颜色…）的值给列表，列表里写 null 的分量不打帧，给 index 只打这一个分量；"
+        "旋转角度用度。曲线不存在时自动建动作和曲线（4.4+ 自动建槽位）。delete：[{path, index?, frames?:[起, 止]}]，"
+        "不给 frames 删整条曲线。cycle：[{path?, on}] 给曲线加 / 去 CYCLES 循环（不给 path 作用于全部曲线）。"
+        "action：给当前动作改名。scene：{frame_start, frame_end, frame_current, fps} 改场景帧范围。"
+        "on 指定关键帧挂在哪：object（默认，变换和物体属性）/ data（灯光能量、相机焦距等，路径如 energy、lens）/ "
+        "shape_keys（路径 key_blocks[\"Smile\"].value）/ material（material 给材质名，路径 nodes[\"节点\"].inputs[0].default_value）/ "
+        "world / scene。复杂的绑定、约束、NLA 用 blender_execute_python。",
+        {"object": {"type": "string"}, "on": _ANIM_ON, "material": {"type": "string"},
+         "set": {"type": "array", "items": {"type": "object"}},
+         "delete": {"type": "array", "items": {"type": "object"}},
+         "cycle": {"type": "array", "items": {"type": "object"}},
+         "action": {"type": "string", "description": "当前动作的新名字"},
+         "scene": {"type": "object", "description": "{frame_start, frame_end, frame_current, fps}"}}),
     _fn("blender_node_graph", "看节点图：材质（material）、世界（world）、节点组（node_group）、物体上的几何节点修改器"
         "（object，可加 modifier）或合成器（compositor=true）。默认概览：节点组接口、节点列表（名字、类型、非默认设置、"
         "没连线的输入值、可用输出口）、连线、节点组节点，以及问题：输出没接、没接到输出的孤立节点、类型不兼容的连线。"
@@ -84,7 +111,8 @@ TOOLS = [
         dict(_TREE, node={"type": "string"}, search={"type": "string"},
              offset={"type": "integer"}, limit={"type": "integer", "description": "一页节点数，默认 80，最多 200"})),
     _fn("blender_node_edit", "批量改节点图，一次提交：先在副本上试跑，任何一步失败原图不动，返回出错的步骤；成功后推一步撤销。"
-        "返回新节点的实际名字（ids）和图里的问题（输出没接、孤立节点、不兼容连线）。目标参数同 blender_node_graph。"
+        "返回新节点的实际名字（ids）和图里的问题（输出没接、孤立节点、不兼容连线）；几何节点改完会求值一次，"
+        "用到它的修改器报的错误 / 警告放在 node_errors。目标参数同 blender_node_graph。"
         "ops 按顺序执行，节点用名字或本次新建时给的 id 引用，插口用名字、标识符或序号（同名插口按连线类型自动挑）："
         "add {type, id?, name?, label?, location?:[x,y], parent?, props?, inputs?}（type 写类名，可省前缀，如 SetPosition、"
         "TexNoise；节点组节点 type='group'、props.node_tree=组名）；"
@@ -122,21 +150,27 @@ TOOLS = [
     _fn("blender_restore_checkpoint", "回滚到一个检查点：先把当前状态再存一个检查点，然后在 Blender 里打开那份快照的副本"
         "（当前未保存的改动会被替换，但已存进新检查点）。原 .blend 文件不会被改动，确认后用 blender_save(path=原路径) 存回。",
         {"checkpoint_id": {"type": "string"}}, ["checkpoint_id"]),
-    _fn("blender_transfer", "在 Houdini 和 Blender 之间直接搬资产（两边都要连着）。"
+    _fn("blender_transfer", "在 Blender 和 Houdini / UE / Unity / Meshy 资产库之间直接搬资产（相关软件要连着）。"
         "direction=houdini_to_blender：把 Houdini 节点（SOP 或 OBJ 节点路径）的几何导出再导入 Blender，放进集合 collection"
         "（默认 From_Houdini）；format=glb（默认，带 UV、法线、Principled 材质和贴图）/ fbx（骨骼和蒙皮）/ abc（动画缓存，"
         "带 frame_range）/ usd（LOP 节点给 USD 舞台）。"
         "direction=blender_to_houdini：把 Blender 物体导出，在 Houdini /obj 下建一个 geo 节点读进来（glb 用 glTF SOP，"
         "abc 用 Alembic SOP，usd 用 USD Import SOP）。两边坐标系由导出导入器换算（Houdini Y 朝上、Blender Z 朝上，单位都是米）。"
+        "direction=blender_to_ue / blender_to_unity：用实测过的 FBX 设置导出 objects（省略为整个场景），再调 ue_import_files / "
+        "unity_import_files 导入到 destination（引擎里的文件夹，默认各自的 Imported），轴向、单位、缩放都已换算。"
+        "direction=meshy_to_blender：把 Meshy 资产库里的模型（meshy_id）下载成 GLB 导入 Blender（集合默认 From_Meshy）。"
         "中间文件留在 keep_dir（默认 App 缓存）。",
-        {"direction": {"type": "string", "enum": ["houdini_to_blender", "blender_to_houdini"]},
+        {"direction": {"type": "string", "enum": ["houdini_to_blender", "blender_to_houdini", "blender_to_ue",
+                                                  "blender_to_unity", "meshy_to_blender"]},
+         "meshy_id": {"type": "string", "description": "meshy_to_blender：资产库 id（meshy_library_search）"},
+         "destination": {"type": "string", "description": "blender_to_ue（/Game/…）/ blender_to_unity（Assets/…）的目标文件夹"},
          "houdini_nodes": {"type": "array", "items": {"type": "string"}, "description": "houdini_to_blender：节点路径，如 /obj/rock/OUT"},
          "objects": _OBJS,
          "format": {"type": "string", "enum": ["glb", "fbx", "abc", "usd"]},
          "frame_range": {"type": "array", "items": {"type": "integer"}, "description": "abc 的 [起, 止] 帧，省略只导当前帧"},
          "collection": {"type": "string"},
          "houdini_parent": {"type": "string", "description": "blender_to_houdini：放到哪个网络下，默认 /obj"},
-         "name": {"type": "string", "description": "Houdini 里 geo 节点的名字，默认 from_blender"},
+         "name": {"type": "string", "description": "Houdini 里 geo 节点 / 导给引擎的文件名，默认 from_blender"},
          "keep_dir": {"type": "string"}}, ["direction"]),
     _fn("blender_import_files", "导入文件：.glb / .gltf / .fbx / .obj / .usd / .usda / .usdc / .usdz / .abc / .stl / .ply。"
         "返回新建的物体。options 原样传给 Blender 的导入器（如 FBX 的 global_scale、use_custom_normals）。"
@@ -197,15 +231,15 @@ TOOLS = [
 _NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"blender_status", "blender_get_state", "blender_list_objects", "blender_get_object", "blender_select_objects",
             "blender_list_data", "blender_get_data", "blender_capture_view", "blender_render", "blender_api_search",
-            "blender_api_describe", "blender_node_graph", "blender_list_checkpoints"}
+            "blender_api_describe", "blender_node_graph", "blender_list_checkpoints", "blender_get_animation"}
 # 能和同轮其它只读调用一起执行的（纯读取）；同一个 Blender 内仍按通道排队
 PARALLEL = {"blender_status", "blender_get_state", "blender_list_objects", "blender_get_object", "blender_list_data",
             "blender_get_data", "blender_capture_view", "blender_api_search", "blender_api_describe", "blender_node_graph",
-            "blender_list_checkpoints"}
+            "blender_list_checkpoints", "blender_get_animation"}
 CONFIRM = _NAMES - READONLY
 # 执行前自动存检查点的（会改场景的）
 _MUTATING = {"blender_create_object", "blender_modify_objects", "blender_delete_objects", "blender_import_files",
-             "blender_node_edit", "blender_bake", "blender_execute_python", "blender_transfer"}
+             "blender_node_edit", "blender_bake", "blender_execute_python", "blender_transfer", "blender_animate"}
 
 _NOT_CONNECTED = ("没有连上 Blender（没有带 Houdini Agent Bridge 的 Blender 在运行）。先调用 blender_status 看情况，"
                   "再用 blender_setup(action='launch') 打开 Blender。")
@@ -299,7 +333,7 @@ def handle(ctx, name: str, kw: dict):
         if name == "blender_bake":
             checkpoints.auto(ctx, call, inst, name)
         return jobs.start(ctx, call, inst, name[len("blender_"):], kw)
-    if name in _MUTATING and not (name == "blender_transfer" and kw.get("direction") == "blender_to_houdini"):
+    if name in _MUTATING and not (name == "blender_transfer" and str(kw.get("direction") or "").startswith("blender_to_")):
         checkpoints.auto(ctx, call, inst, name)
     if name == "blender_open_file" and kw.get("discard_changes") and inst.get("dirty"):
         pre = checkpoints.save(call, inst, name, "打开别的文件前未保存的改动")

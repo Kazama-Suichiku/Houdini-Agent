@@ -10,7 +10,7 @@ metadata:
 
 # Blender animation & rigging
 
-Work in `blender_execute_python` (`import math` yourself — only bpy, bmesh, mathutils, np, C, D are preloaded). Inspect with `blender_get_object` (it reports action, frame range, vertex groups, shape keys, constraints). Look at a pose with `blender_capture_view(frame=["Rig"])` after `C.scene.frame_set(f)`. Export details: `blender-pipeline`.
+Keyframes, frame range and fps: `blender_animate` (`set=[{path:"location", keys:[[1,[0,0,0]],[24,[0,0,2]]], interpolation:"LINEAR"}]`, rotation in degrees, `null` skips a component, `index` keys one; `delete`, `cycle`, `action` rename, `scene={frame_start, frame_end, fps}`; `on="data"` for light / camera values, `on="shape_keys"`, `on="material"` + `material=` for node inputs; bone paths `pose.bones["Hand"].rotation_quaternion`). It handles 4.4+ layered actions / slots and canonical paths. Read curves with `blender_get_animation(object=…, path=…, keys=…)`. Rigging, constraints, drivers, NLA and baking: `blender_execute_python` (`import math` yourself — only bpy, bmesh, mathutils, np, C, D are preloaded). Inspect with `blender_get_object` (it reports action, frame range, vertex groups, shape keys, constraints). Look at a pose with `blender_capture_view(frame=["Rig"])` after `C.scene.frame_set(f)`. Export details: `blender-pipeline`.
 
 ## Scene timing
 `scn.frame_start / frame_end`, `scn.render.fps` (+ `fps_base`, real fps = fps / fps_base), `scn.frame_set(f)` (evaluates everything; `scn.frame_current = f` does not), preview range `scn.use_preview_range`, `scn.frame_preview_start/end`. Game engines: match the engine's sample rate (30 or 60) before keying.
