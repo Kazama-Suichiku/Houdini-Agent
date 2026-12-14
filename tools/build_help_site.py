@@ -60,7 +60,7 @@ UI = {
            "added": "新增", "improved": "已改进", "fixed": "已修复", "copy": "复制", "copied": "已复制",
            "moved": "这篇文章已移到新地址。", "foot_tag": "在 SideFX Houdini 里工作的 AI 助手。",
            "foot_product": "产品", "foot_help": "帮助", "foot_trademark": "SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。",
-           "desc": "Houdini Agent 帮助中心：安装、连接 Houdini、模型与账号、命令行版 hagent、Meshy、Unreal、记忆、Skill、隐私与故障排查。"},
+           "desc": "Houdini Agent 帮助中心：安装、连接 Houdini、模型与账号、命令行版 hagent、Meshy、Unreal、Unity、记忆、Skill、隐私与故障排查。"},
     "en": {"center": "Help Center", "home": "Home", "community": "Community", "downloads": "All versions", "download": "Download", "search": "Search help articles…",
            "hero": "How can we help?", "hero_sub": "Search for answers or browse Houdini Agent guides by topic.",
            "popular": "Popular:", "collections": "Topics", "featured": "Common articles", "articles": "articles", "article1": "article",
@@ -74,7 +74,7 @@ UI = {
            "added": "New", "improved": "Improved", "fixed": "Fixed", "copy": "Copy", "copied": "Copied",
            "moved": "This article has moved.", "foot_tag": "An AI assistant that works inside SideFX Houdini.",
            "foot_product": "Product", "foot_help": "Help", "foot_trademark": "SideFX and Houdini are trademarks of Side Effects Software Inc.; this project is not affiliated with them.",
-           "desc": "Houdini Agent Help Center: install, connect Houdini, models and accounts, the hagent command line, Meshy, Unreal, memory, skills, privacy and troubleshooting."},
+           "desc": "Houdini Agent Help Center: install, connect Houdini, models and accounts, the hagent command line, Meshy, Unreal, Unity, memory, skills, privacy and troubleshooting."},
 }
 
 CALLOUT = {"NOTE": ("说明", "Note", "info"), "TIP": ("提示", "Tip", "bulb"),
