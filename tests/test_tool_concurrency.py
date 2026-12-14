@@ -207,3 +207,86 @@ def test_anthropic_tool_pairing_repaired():
     assert not any(b.get("tool_use_id") == "zz" for b in u if isinstance(b, dict))
     roles = [m["role"] for m in out]
     assert roles == ["user", "assistant", "user", "assistant", "user"]
+
+
+def _openai_stream(chunks):
+    """用假的 SSE 响应跑 OpenAI 兼容流，返回产出的事件列表。"""
+    import json as _json
+    from houdini_agent.utils.ai_client_providers import AIClientProvidersMixin
+    from houdini_agent.utils.ai_client_streaming import AIClientStreamingMixin
+
+    lines = b"".join(b"data: " + _json.dumps(c).encode() + b"\n\n" for c in chunks) + b"data: [DONE]\n\n"
+
+    class _Resp:
+        status_code = 200
+        encoding = "utf-8"
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def iter_content(self, chunk_size=1024, decode_unicode=False):
+            yield lines
+
+    class _Session:
+        def post(self, url, json=None, headers=None, **kw):
+            return _Resp()
+
+    class _Client(AIClientProvidersMixin, AIClientStreamingMixin):
+        def __init__(self):
+            self._http_session = _Session()
+            self._max_retries = 1
+            self._chunk_timeout = 10
+            self._stop_event = threading.Event()
+        def _get_api_key(self, provider): return "sk-test"
+        def _get_api_url(self, provider, model): return "https://api.openai.com/v1/chat/completions"
+        def _is_anthropic_protocol(self, provider, model): return False
+        def _sub_kind(self, provider): return None
+
+    return list(_Client().chat_stream(messages=[{"role": "user", "content": "hi"}], model="gpt-x",
+                                      provider="openai", temperature=0.2))
+
+
+def _tc_delta(idx, name=None, args="", cid=None):
+    tc = {"index": idx, "function": {"arguments": args}}
+    if name:
+        tc["function"]["name"] = name
+    if cid:
+        tc["id"] = cid
+    return {"choices": [{"delta": {"tool_calls": [tc]}}]}
+
+
+def test_openai_stream_emits_each_call_as_soon_as_the_next_starts():
+    ev = _openai_stream([
+        _tc_delta(0, "read_file", '{"path":', "c0"), _tc_delta(0, args=' "a.txt"}'),
+        _tc_delta(1, "list_children", '{"node_path"', "c1"), _tc_delta(1, args=': "/obj"}'),
+        _tc_delta(2, "create_node", '{}', "c2"),
+        {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+    ])
+    kinds = [(e["type"], (e.get("tool_call") or {}).get("id")) for e in ev if e["type"] in ("tool_call", "tool_args_delta", "done")]
+    # 第 0 个调用在第 1 个调用的参数还没流完时就已发出；第 1 个在第 2 个开始时发出
+    i0 = kinds.index(("tool_call", "c0"))
+    i1 = kinds.index(("tool_call", "c1"))
+    assert i0 < i1 < kinds.index(("tool_call", "c2")) < kinds.index(("done", None))
+    later_deltas = [k for k in kinds[i0 + 1:i1] if k[0] == "tool_args_delta"]
+    assert len(later_deltas) == 2                                    # c1 的两段参数都在 c0 发出之后
+    calls = [e["tool_call"] for e in ev if e["type"] == "tool_call"]
+    assert [c["id"] for c in calls] == ["c0", "c1", "c2"]            # 每个只发一次、顺序不变
+    assert calls[0]["function"]["arguments"] == '{"path": "a.txt"}'
+
+
+def test_openai_stream_joined_args_still_split_at_end():
+    ev = _openai_stream([
+        _tc_delta(0, "read_file", '{"path": "a"}{"path": "b"}', "c0"),
+        {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+    ])
+    calls = [e["tool_call"] for e in ev if e["type"] == "tool_call"]
+    assert [c["function"]["arguments"] for c in calls] == ['{"path": "a"}', '{"path": "b"}']
+
+
+def test_openai_stream_incomplete_call_waits_for_the_end():
+    """参数不是合法 JSON 的调用不提前发出（可能是代理拼接，等结尾统一修复）。"""
+    ev = _openai_stream([
+        _tc_delta(0, "read_file", '{"path": "a"}{"path": "b"}', "c0"),
+        _tc_delta(1, "grep_files", '{"pattern": "x"}', "c1"),
+        {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+    ])
+    calls = [e["tool_call"] for e in ev if e["type"] == "tool_call"]
+    assert [c["function"]["arguments"] for c in calls] == ['{"path": "a"}', '{"path": "b"}', '{"pattern": "x"}']

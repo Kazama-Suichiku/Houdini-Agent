@@ -22,6 +22,67 @@ except ImportError:
     pass
 
 
+
+def _complete_call(entry: dict) -> bool:
+    """一个 OpenAI 兼容流里的工具调用是否已完整：有名字，参数是单个合法 JSON 对象。"""
+    fn = entry.get('function') or {}
+    if not fn.get('name'):
+        return False
+    try:
+        return isinstance(json.loads(fn.get('arguments') or '{}'), dict)
+    except (ValueError, TypeError):
+        return False
+
+
+def _split_joined_args(args_str: str) -> List[str]:
+    """部分中转代理把多个调用的参数拼成 {...}{...}：拆成各自合法的 JSON 对象。"""
+    parts, depth, start = [], 0, -1
+    for ci, ch in enumerate(args_str):
+        if ch == '{':
+            if depth == 0:
+                start = ci
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0 and start >= 0:
+                part = args_str[start:ci + 1]
+                try:
+                    json.loads(part)
+                    parts.append(part)
+                except Exception:
+                    pass
+                start = -1
+    return parts
+
+
+def _finalize_tool_calls(buffer: Dict[int, dict], emitted: set) -> List[dict]:
+    """输出结束时还没发出的工具调用（按 index 顺序），顺带拆开被代理拼接的参数。"""
+    import uuid
+    out: List[dict] = []
+    for idx in sorted(buffer):
+        if idx in emitted:
+            continue
+        entry = buffer[idx]
+        args_str = entry['function']['arguments'].strip()
+        out.append(entry)
+        if not args_str.startswith('{'):
+            continue
+        try:
+            json.loads(args_str)
+            continue
+        except (ValueError, TypeError):
+            pass
+        parts = _split_joined_args(args_str)
+        if not parts:
+            continue
+        print(f"[AI Client] 修复拼接的 tool_call arguments: 拆分为 {len(parts)} 个独立调用")
+        entry['function']['arguments'] = parts[0]
+        for extra in parts[1:]:
+            out.append({'id': f"call_{uuid.uuid4().hex[:24]}", 'type': 'function',
+                        'function': {'name': entry['function']['name'], 'arguments': extra}})
+    return out
+
+
 class AIClientStreamingMixin:
     """Streaming chat: Anthropic and OpenAI-compatible streaming."""
 
@@ -916,6 +977,7 @@ class AIClientStreamingMixin:
 
                     # 解析 SSE 流
                     tool_calls_buffer = {}  # 缓存工具调用片段
+                    emitted_calls = set()   # 已提前发出的调用 index（后面出现了更大的 index，说明它已生成完）
                     pending_usage = {}  # 收集 usage 数据
                     last_finish_reason = None
                     _got_reasoning = False  # 诊断：本轮是否收到 reasoning_content
@@ -932,7 +994,7 @@ class AIClientStreamingMixin:
 
                     def _process_sse_line(line):
                         """处理单行 SSE data，返回要 yield 的 dict 列表"""
-                        nonlocal tool_calls_buffer, pending_usage, last_finish_reason, _got_reasoning, _enable_thinking
+                        nonlocal tool_calls_buffer, emitted_calls, pending_usage, last_finish_reason, _got_reasoning, _enable_thinking
                         results = []
 
                         if not line.startswith('data: '):
@@ -1002,6 +1064,11 @@ class AIClientStreamingMixin:
                                         idx = max(tool_calls_buffer.keys()) + 1
 
                                 if idx not in tool_calls_buffer:
+                                    # ★ 新的调用开始 → 它前面的调用都已生成完：立刻发出，让 Agent 边输出边执行
+                                    for _k in sorted(tool_calls_buffer):
+                                        if _k < idx and _k not in emitted_calls and _complete_call(tool_calls_buffer[_k]):
+                                            emitted_calls.add(_k)
+                                            results.append({"type": "tool_call", "tool_call": tool_calls_buffer[_k]})
                                     tool_calls_buffer[idx] = {
                                         'id': tc_id,
                                         'type': 'function',
@@ -1029,62 +1096,10 @@ class AIClientStreamingMixin:
 
                         # 完成（先发送工具调用，但不 return，等后续 usage chunk / [DONE]）
                         if finish_reason:
-                            if tool_calls_buffer:
-                                # ★ 修复：检测并拆分被代理错误拼接的 arguments（如部分 Claude 中转代理）
-                                # 某些代理在流式传输时对多个工具调用使用相同 index，导致 arguments 被拼接为 {...}{...}
-                                import uuid as _uuid
-                                fixed_buffer = {}
-                                next_fix_idx = max(tool_calls_buffer.keys()) + 1
-                                for idx_k in sorted(tool_calls_buffer.keys()):
-                                    tc_entry = tool_calls_buffer[idx_k]
-                                    args_str = tc_entry['function']['arguments'].strip()
-                                    if args_str.startswith('{'):
-                                        try:
-                                            json.loads(args_str)
-                                            fixed_buffer[idx_k] = tc_entry
-                                        except (json.JSONDecodeError, ValueError):
-                                            # 尝试拆分拼接的多个 JSON 对象: {...}{...}
-                                            split_parts = []
-                                            depth = 0
-                                            start = -1
-                                            for ci, ch in enumerate(args_str):
-                                                if ch == '{':
-                                                    if depth == 0:
-                                                        start = ci
-                                                    depth += 1
-                                                elif ch == '}':
-                                                    depth -= 1
-                                                    if depth == 0 and start >= 0:
-                                                        part = args_str[start:ci+1]
-                                                        try:
-                                                            json.loads(part)
-                                                            split_parts.append(part)
-                                                        except Exception:
-                                                            pass
-                                                        start = -1
-                                            if split_parts:
-                                                print(f"[AI Client] 修复拼接的 tool_call arguments: 拆分为 {len(split_parts)} 个独立调用")
-                                                tc_entry['function']['arguments'] = split_parts[0]
-                                                fixed_buffer[idx_k] = tc_entry
-                                                for extra_args in split_parts[1:]:
-                                                    fixed_buffer[next_fix_idx] = {
-                                                        'id': f"call_{_uuid.uuid4().hex[:24]}",
-                                                        'type': 'function',
-                                                        'function': {
-                                                            'name': tc_entry['function']['name'],
-                                                            'arguments': extra_args
-                                                        }
-                                                    }
-                                                    next_fix_idx += 1
-                                            else:
-                                                fixed_buffer[idx_k] = tc_entry
-                                    else:
-                                        fixed_buffer[idx_k] = tc_entry
-                                tool_calls_buffer = fixed_buffer
-
-                                for idx_k in sorted(tool_calls_buffer.keys()):
-                                    results.append({"type": "tool_call", "tool_call": tool_calls_buffer[idx_k]})
-                                tool_calls_buffer = {}
+                            for _tc in _finalize_tool_calls(tool_calls_buffer, emitted_calls):
+                                results.append({"type": "tool_call", "tool_call": _tc})
+                            tool_calls_buffer = {}
+                            emitted_calls = set()
                             last_finish_reason = finish_reason
 
                         return results
@@ -1127,58 +1142,8 @@ class AIClientStreamingMixin:
                                 return
 
                     # 流结束但没有收到 [DONE]
-                    if tool_calls_buffer:
-                        # ★ 同样需要修复拼接的 arguments（与 finish_reason 分支保持一致）
-                        import uuid as _uuid2
-                        fixed_buffer2 = {}
-                        next_fix_idx2 = max(tool_calls_buffer.keys()) + 1
-                        for idx_k2 in sorted(tool_calls_buffer.keys()):
-                            tc_entry2 = tool_calls_buffer[idx_k2]
-                            args_str2 = tc_entry2['function']['arguments'].strip()
-                            if args_str2.startswith('{'):
-                                try:
-                                    json.loads(args_str2)
-                                    fixed_buffer2[idx_k2] = tc_entry2
-                                except (json.JSONDecodeError, ValueError):
-                                    split_parts2 = []
-                                    depth2 = 0
-                                    start2 = -1
-                                    for ci2, ch2 in enumerate(args_str2):
-                                        if ch2 == '{':
-                                            if depth2 == 0:
-                                                start2 = ci2
-                                            depth2 += 1
-                                        elif ch2 == '}':
-                                            depth2 -= 1
-                                            if depth2 == 0 and start2 >= 0:
-                                                part2 = args_str2[start2:ci2+1]
-                                                try:
-                                                    json.loads(part2)
-                                                    split_parts2.append(part2)
-                                                except Exception:
-                                                    pass
-                                                start2 = -1
-                                    if split_parts2:
-                                        print(f"[AI Client] 修复拼接的 tool_call arguments (尾部): 拆分为 {len(split_parts2)} 个独立调用")
-                                        tc_entry2['function']['arguments'] = split_parts2[0]
-                                        fixed_buffer2[idx_k2] = tc_entry2
-                                        for extra_args2 in split_parts2[1:]:
-                                            fixed_buffer2[next_fix_idx2] = {
-                                                'id': f"call_{_uuid2.uuid4().hex[:24]}",
-                                                'type': 'function',
-                                                'function': {
-                                                    'name': tc_entry2['function']['name'],
-                                                    'arguments': extra_args2
-                                                }
-                                            }
-                                            next_fix_idx2 += 1
-                                    else:
-                                        fixed_buffer2[idx_k2] = tc_entry2
-                            else:
-                                fixed_buffer2[idx_k2] = tc_entry2
-                        tool_calls_buffer = fixed_buffer2
-                        for idx in sorted(tool_calls_buffer.keys()):
-                            yield {"type": "tool_call", "tool_call": tool_calls_buffer[idx]}
+                    for _tc in _finalize_tool_calls(tool_calls_buffer, emitted_calls):
+                        yield {"type": "tool_call", "tool_call": _tc}
                     yield {"type": "done", "finish_reason": last_finish_reason or "stop", "usage": pending_usage}
                     return
 
