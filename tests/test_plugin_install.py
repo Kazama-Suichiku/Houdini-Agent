@@ -310,7 +310,7 @@ def test_remote_catalog_cache_only_if_not_older(fresh):
     f.parent.mkdir(parents=True, exist_ok=True)
     old = {"updated": "2000-01-01", "plugins": [{"id": "stale", "name": "s", "manifest": {"mcpServers": {}}}]}
     f.write_text(json.dumps({"fetched": 0, "data": old}), encoding="utf-8")
-    assert catalog.get("stale") is None and catalog.get("blender")
+    assert catalog.get("stale") is None and catalog.get("playwright")
     new = {"updated": "2999-01-01", "plugins": [{"id": "fresh-one", "name": "f", "manifest": {"mcpServers": {}}}]}
     f.write_text(json.dumps({"fetched": 0, "data": new}), encoding="utf-8")
     assert [e["id"] for e in catalog.entries()] == ["fresh-one"]
@@ -320,7 +320,7 @@ def test_remote_catalog_cache_only_if_not_older(fresh):
 
 def test_builtin_cards_and_details(fresh):
     cards = {c["id"]: c for c in views.cards("zh")}
-    assert [c for c in cards][:4] == ["core", "houdini", "unity", "unreal"]
+    assert [c for c in cards][:5] == ["core", "houdini", "blender", "unity", "unreal"]
     assert cards["houdini"]["kinds"] == ["app", "skills"] and cards["houdini"]["trust"] == "official"
     assert cards["core"]["required"] and cards["core"]["builtin"] and cards["core"]["publisher"] == "Houdini Agent"
     d = views.detail("houdini", "en")

@@ -138,3 +138,10 @@ def telemetry_mod(monkeypatch, tmp_path):
     monkeypatch.setattr(t, "_post", lambda url, events: (posted.append((url, list(events))) or True))
     t.posted = posted        # 方便测试断言
     return t
+
+
+@pytest.fixture(autouse=True)
+def no_blender_deploy(monkeypatch):
+    """Blender 插件启停时会在后台线程往 Blender 配置目录部署 / 删除 Bridge：测试里不碰用户真实的 Blender。"""
+    from houdini_agent.plugins.blender import setup as blender_setup
+    monkeypatch.setattr(blender_setup, "sync_async", lambda on=None: None)

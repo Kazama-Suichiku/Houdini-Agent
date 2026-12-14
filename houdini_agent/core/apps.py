@@ -28,6 +28,7 @@ LAUNCH_CONFIRM = {
     "repair_houdini_connection": {"action": ("launch_houdini",)},
     "ue_setup": {"action": ("launch", "create_project")},
     "unity_setup": {"action": ("launch", "create_project")},
+    "blender_setup": {"action": ("launch",)},
 }
 
 
@@ -57,6 +58,10 @@ def launch_card(tool_name: str, kwargs: dict, lang: str = "zh") -> Optional[Dict
         return {"app": HOUDINI, "title": ("Open %s?" if en else "打开 %s？") % name,
                 "detail": "The agent needs a live Houdini scene for this task." if en
                 else "这个任务要在 Houdini 场景里做，打开后会自动连上。"}
+    if tool_name == "blender_setup":
+        f = str(kw.get("file") or "").strip()
+        return {"app": "blender", "title": ("Open %s in Blender?" if en else "用 Blender 打开 %s？") % Path(f).name if f
+                else ("Open Blender?" if en else "打开 Blender？"), "detail": f}
     if tool_name == "unity_setup":
         if kw.get("action") == "create_project":
             path = str(kw.get("path") or "").strip()

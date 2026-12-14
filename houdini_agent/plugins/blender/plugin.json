@@ -1,0 +1,45 @@
+{
+  "id": "blender",
+  "name": "Blender",
+  "name_en": "Blender",
+  "kind": "app",
+  "description": "让 Agent 操作 Blender：建模与修改器、几何节点、材质与节点、UV 与烘焙、动画与绑定、Cycles / EEVEE 渲染、导入导出。",
+  "description_en": "Lets the agent work in Blender: modeling and modifiers, Geometry Nodes, materials and shader nodes, UVs and baking, animation and rigging, Cycles / EEVEE rendering, import and export.",
+  "overview": "让 Agent 在正在运行的 Blender 里工作：创建和修改物体、加修改器、搭几何节点和材质节点、展 UV 和烘焙贴图、做动画和绑定、设置相机灯光并渲染、导入导出 glTF / FBX / USD / OBJ 等格式，并截图（可标注物体编号和米制网格）检查结果。支持 Blender 4.2 LTS 及以上。\n\n不用安装或勾选任何东西：Houdini Agent 把一个小的 Bridge 脚本放进电脑上每个 Blender 版本的启动目录，Blender 启动时自动加载，只在本机监听、只和 Houdini Agent 通信。停用这个插件时脚本一并删除。启用前就开着的 Blender 保存后重启一次即可。每次修改都是一步撤销，可以 Ctrl+Z。Bridge 脚本以 GPL-3.0-or-later 发布（调用 Blender Python API 的代码按 Blender 的许可要求）。\n\n附带的 Skills 按任务分开（编辑器基础、建模、几何节点、材质、UV 与烘焙、动画与绑定、渲染、导入导出流程），Agent 遇到对应任务时自动读取。",
+  "overview_en": "Lets the agent work in a running Blender: create and edit objects, add modifiers, build Geometry Nodes and shader node trees, unwrap UVs and bake textures, animate and rig, set up cameras and lights and render, import and export glTF / FBX / USD / OBJ and more, and check results with screenshots (optionally annotated with object numbers and a metre grid). Blender 4.2 LTS and later.\n\nNothing to install or tick: Houdini Agent puts a small bridge script into the startup folder of every Blender version on this computer. Blender loads it at launch; it only listens on this computer and only talks to Houdini Agent. Turning this plugin off removes the script. Save and restart a Blender that was already open. Every change is one undo step, so Ctrl+Z works. The bridge script is GPL-3.0-or-later, as Blender requires for code using its Python API.\n\nThe bundled skills are split by task (editor basics, modeling, Geometry Nodes, materials, UVs and baking, animation and rigging, rendering, import / export pipeline) and the agent reads them when a task calls for it.",
+  "version": "1.0",
+  "author": {
+    "name": "Houdini Agent",
+    "url": "https://houdini-agent.com"
+  },
+  "homepage": "https://houdini-agent.com",
+  "repository": "https://github.com/Kazama-Suichiku/Houdini-Agent",
+  "license": "MIT",
+  "categories": [
+    "app",
+    "modeling",
+    "rendering"
+  ],
+  "icon": "brand:blender",
+  "tools": "agent_tools",
+  "skills": "skills",
+  "prompt": "prompt.md",
+  "host": "host",
+  "core_tools": [
+    "blender_status",
+    "blender_setup",
+    "blender_get_state",
+    "blender_list_objects",
+    "blender_get_object",
+    "blender_create_object",
+    "blender_modify_objects",
+    "blender_delete_objects",
+    "blender_get_data",
+    "blender_import_files",
+    "blender_export",
+    "blender_save",
+    "blender_capture_view",
+    "blender_execute_python"
+  ],
+  "default_enabled": true
+}

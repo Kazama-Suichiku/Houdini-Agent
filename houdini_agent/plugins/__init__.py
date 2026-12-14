@@ -31,7 +31,8 @@
                                             可选 PARALLEL（能和同轮其它只读调用一起执行的工具名集合，或 (name, args) -> bool）、
                                             LANE_SLOTS（同一软件同时处理几个调用，默认 1），见 utils/tool_concurrency
       "prompt": "prompt.md",                系统提示词里这个软件的一段（含 skill 路由）
-      "host": "host",                       子模块：status() / running() / open_targets() / open_app()
+      "host": "host",                       子模块：status() / running() / open_targets() / open_app()，
+                                            可选 on_enabled(on)（启停时调用）
       "core_tools": [...],                  软件连上后直接放进工具列表的常用工具
       "default_enabled": true,
       "required": false                     不能停用（核心 Skills）
@@ -346,7 +347,7 @@ def _discover() -> Dict[str, Plugin]:
         if _cache["key"] == key:
             return _cache["plugins"]
         out: Dict[str, Plugin] = {}
-        for d in sorted(_HERE.iterdir()):
+        for d in sorted(_HERE.iterdir(), key=lambda d: ({"core": 0, "houdini": 1}.get(d.name, 2), d.name)):
             if not d.is_dir() or not (d / "plugin.json").is_file():
                 continue
             try:
@@ -432,6 +433,10 @@ def set_enabled(pid: str, on: bool) -> None:
         st.update(disabled=sorted(dis), enabled=sorted(ena))     # 其余键（apps_chosen…）原样保留
         _write_state(st)
     bump()
+    try:
+        host_call(pid, "on_enabled", on)          # 软件插件随启停部署 / 清理自己放到外部软件里的文件
+    except Exception as e:
+        print("[plugins] %s on_enabled failed: %s" % (pid, e))
 
 
 def forget(pid: str) -> None:
