@@ -2,6 +2,21 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.7", "date": "2026-12-14",
+      "badge": "BLENDER",
+      "summary": {"zh": "新增 Blender 插件：Agent 可以在 Blender 里搭场景、建模、改几何节点和材质节点、烘焙贴图、做动画和渲染，自动存场景检查点，并能把模型直接搬到 Houdini、Unreal、Unity，或从 Meshy 资产库取模型。", "en": "New Blender plugin: the agent can build scenes, model, edit Geometry Nodes and shader nodes, bake textures, animate and render in Blender, saves scene checkpoints automatically, and moves models straight to Houdini, Unreal and Unity or from your Meshy library."},
+      "added": [
+        {"zh": "Blender 插件：连上 Blender 4.2 LTS 及以上版本（主要在 4.5 LTS 上验证），查看和修改场景、物体、修改器、材质，导入导出常见格式，截图时可以给物体标号，用 Python 处理其它操作；附带 8 个 Blender Skill。", "en": "Blender plugin: connects to Blender 4.2 LTS or later (verified mainly on 4.5 LTS) to inspect and change scenes, objects, modifiers and materials, import and export common formats, number objects in screenshots, and run Python for everything else; comes with 8 Blender skills."},
+        {"zh": "读取和修改 Blender 的几何节点、材质、世界和合成节点图，一次修改要么全部生效要么不变；改完几何节点会马上看到节点报的错误，还能读出修改器算完之后的点面数、实例数和属性值。", "en": "Read and edit Blender node graphs for Geometry Nodes, materials, worlds and the compositor; each change applies fully or not at all. Geometry Nodes errors show up right after an edit, and the agent can read what the modifiers actually produced: counts, instances and attribute values."},
+        {"zh": "Blender 烘焙贴图（基础色、金属度、粗糙度、法线、AO 等，支持高模烘低模）和渲染；成品渲染、动画序列和大贴图可以放到后台的 Blender 里做，你的 Blender 照常可用。", "en": "Bake textures in Blender (base color, metallic, roughness, normal, AO and more, including high to low poly) and render; final renders, animation sequences and large bakes can run in a background Blender while yours stays usable."},
+        {"zh": "Blender 动画：给物体、骨骼、灯光和相机参数、形态键、材质参数打关键帧，删帧，设插值、循环、帧范围和帧率。", "en": "Blender animation: keyframe objects, bones, light and camera settings, shape keys and material values; delete keys, set interpolation, cycling, frame range and frame rate."},
+        {"zh": "Blender 场景检查点：每轮对话第一次改场景前自动存一份，改坏了可以回到之前的状态，原文件不会被改动。", "en": "Blender scene checkpoints: the whole scene is saved before the first change in each turn, so you can go back to an earlier state without touching the original file."},
+        {"zh": "在 Blender 和 Houdini、Unreal、Unity 之间直接搬模型，轴向、单位和缩放自动换算（在 UE 5.7 和 Unity 2022.3 里实测过）；Meshy 资产库里的模型可以直接放进 Blender。", "en": "Move models directly between Blender and Houdini, Unreal or Unity with axes, units and scale converted (measured in UE 5.7 and Unity 2022.3), and put models from your Meshy library straight into Blender."}
+      ],
+      "improved": [],
+      "fixed": []
+    },
+    {
       "version": "3.1.6", "date": "2026-12-14",
       "badge": "FASTER TOOLS",
       "summary": {"zh": "工具执行更快、更省 token：只读查询边生成边执行并且并行跑，Claude 订阅改用 1 小时提示缓存，工具结果更精简。", "en": "Faster tools and fewer tokens: read-only calls start while the reply is still streaming and run in parallel, Claude subscriptions use a 1-hour prompt cache, and tool results are leaner."},
