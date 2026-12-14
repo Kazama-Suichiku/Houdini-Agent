@@ -311,7 +311,7 @@ class AIClientStreamingMixin:
         return anthropic_tools
 
     @staticmethod
-    def _apply_anthropic_cache_control(payload: Dict[str, Any]) -> None:
+    def _apply_anthropic_cache_control(payload: Dict[str, Any], long_ttl: bool = False) -> None:
         """为 Anthropic Messages API 挂载 prompt caching 断点（最多 4 个 ephemeral 断点）。
 
         对齐 Claude Agent SDK：
@@ -319,8 +319,9 @@ class AIClientStreamingMixin:
         2. tools[-1]（缓存全部工具定义）
         3. messages[-1] 最后一个非 thinking 内容块（为下一轮写入完整对话前缀缓存）
         4. messages[-3]（若对话 >= 3 条，提供滑动命中锚点）
+        long_ttl=True 时全部断点用 1 小时缓存（统一 TTL，不违反「长 TTL 在前」的规则）。
         """
-        ephemeral = {'type': 'ephemeral'}
+        ephemeral = {'type': 'ephemeral', 'ttl': '1h'} if long_ttl else {'type': 'ephemeral'}
 
         # 1. System prompt breakpoint
         sys_val = payload.get('system')
@@ -435,7 +436,7 @@ class AIClientStreamingMixin:
                 payload['tool_choice'] = {'type': 'any'}
 
         # 对齐 Claude Agent SDK：为 system / tools / messages 挂载 ephemeral 缓存断点
-        self._apply_anthropic_cache_control(payload)
+        self._apply_anthropic_cache_control(payload, self._long_cache_ttl(provider))
 
         # 请求头（Anthropic 格式）
         headers = {
@@ -454,7 +455,7 @@ class AIClientStreamingMixin:
                     json=payload,
                     headers=headers,
                     stream=True,
-                    timeout=(10, self._chunk_timeout),
+                    timeout=(10, max(self._chunk_timeout, 300) if self._sub_kind(provider) else self._chunk_timeout),
                     proxies={'http': None, 'https': None}
                 ) as response:
                     response.encoding = 'utf-8'
@@ -754,7 +755,7 @@ class AIClientStreamingMixin:
             if tool_choice == 'auto':
                 payload['tool_choice'] = {'type': 'auto'}
 
-        self._apply_anthropic_cache_control(payload)
+        self._apply_anthropic_cache_control(payload, self._long_cache_ttl(provider))
 
         headers = {
             'Content-Type': 'application/json',

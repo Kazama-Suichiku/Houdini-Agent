@@ -478,6 +478,10 @@ class CPAManager:
     def chat_url(self) -> str:
         return self.base_url() + "/chat/completions"
 
+    def messages_url(self) -> str:
+        """Claude 原生 Messages 接口（Claude 订阅走它：缓存断点、1 小时缓存、思考块都按 Anthropic 原样传）。"""
+        return self.base_url() + "/messages"
+
     def images_generations_url(self) -> str:
         return self.base_url() + "/images/generations"
 

@@ -268,13 +268,32 @@ def test_claude_sub_provider_routes_to_local_cpa(mgr, monkeypatch):
     (mgr.auth_dir / "claude-u.json").write_text(json.dumps({"type": "claude", "email": "u@y"}), encoding="utf-8")
     monkeypatch.setattr(mgr, "ensure_running", lambda timeout=20.0: True)
     assert c.has_api_key("claude_sub") is True and c.has_api_key("codex") is False
-    assert c._get_api_url("claude_sub", "claude-opus-5-5").endswith("/v1/chat/completions")
+    assert c._get_api_url("claude_sub", "claude-opus-5-5").endswith("/v1/messages")      # 原生 Messages 接口
+    assert c._is_anthropic_protocol("claude_sub", "claude-opus-5-5") and not c._is_anthropic_protocol("codex", "gpt-6.1-sol")
     assert c._get_vendor_name("claude_sub") == "Claude 订阅"
 
 
-def test_claude_sub_requests_effort_and_thinking(monkeypatch, mgr):
+def test_claude_sub_requests_effort_thinking_and_hour_cache(monkeypatch, mgr):
+    """Claude 订阅走 CPA 的原生 Messages：自适应思考 + 推理强度，所有缓存断点用 1 小时 TTL。"""
     p = _capture_payload("claude_sub", "claude-opus-5-5", True, monkeypatch, mgr, effort="high")
-    assert p.get("reasoning_effort") == "high" and p.get("reasoning") == {"summary": "detailed"}
+    assert p.get("thinking") == {"type": "adaptive", "display": "summarized"}
+    assert p.get("output_config") == {"effort": "high"} and "reasoning_effort" not in p
+    marks = [b["cache_control"] for b in p["system"] if isinstance(b, dict) and "cache_control" in b] if isinstance(p.get("system"), list) else []
+    for m in p["messages"]:
+        for b in (m["content"] if isinstance(m["content"], list) else []):
+            if "cache_control" in b:
+                marks.append(b["cache_control"])
+    assert marks and all(m == {"type": "ephemeral", "ttl": "1h"} for m in marks)
+
+
+def test_hour_cache_only_for_claude_endpoints():
+    from houdini_agent.utils.ai_client_providers import AIClientProvidersMixin as P
+    c = P()
+    assert c._long_cache_ttl("claude_sub")
+    for url, want in [("https://api.anthropic.com/v1/messages", True), ("https://proxy.example.com/v1/messages", False)]:
+        c._CUSTOM_API_URL = url
+        assert c._long_cache_ttl("custom") is want
+    assert not c._long_cache_ttl("openrouter")
 
 
 # ---------------------------------------------------------------- Codex image models & generation

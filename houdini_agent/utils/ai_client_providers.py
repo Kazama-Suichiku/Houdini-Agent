@@ -91,8 +91,23 @@ class AIClientProvidersMixin:
         return True
 
     def _is_anthropic_protocol(self, provider: str, model: str) -> bool:
-        """判断是否应使用 Anthropic Messages 协议（而非 OpenAI 协议）"""
-        return provider == 'custom' and bool(self._CUSTOM_ANTHROPIC_PROTOCOL)
+        """判断是否应使用 Anthropic Messages 协议（而非 OpenAI 协议）。
+        Claude 订阅经本机 CPA 的原生 /v1/messages：缓存断点和缓存时长由我们控制（OpenAI 兼容接口做不到）。"""
+        provider = (provider or '').lower()
+        return provider == 'claude_sub' or (provider == 'custom' and bool(self._CUSTOM_ANTHROPIC_PROTOCOL))
+
+    def _long_cache_ttl(self, provider: str) -> bool:
+        """提示缓存用 1 小时（默认 5 分钟）：Claude 订阅，或直连 api.anthropic.com 的自定义端点。
+        长任务（渲染、Meshy、用户隔几分钟才回复）中间停顿超过 5 分钟时，不用整段上下文全价重算。
+        其它 Anthropic 兼容端点不一定认 ttl 字段，保持默认。"""
+        provider = (provider or '').lower()
+        if provider == 'claude_sub':
+            return True
+        if provider == 'custom':
+            from urllib.parse import urlparse
+            host = (urlparse(str(self._CUSTOM_API_URL or '')).hostname or '').lower()
+            return host == 'anthropic.com' or host.endswith('.anthropic.com')
+        return False
 
     @staticmethod
     def _build_image_block(img_b64: str, img_mt: str, use_anthropic: bool) -> dict:
@@ -137,7 +152,7 @@ class AIClientProvidersMixin:
             if not manager.logged_in(self._sub_kind(provider)):
                 raise RuntimeError("%s尚未登录，请在模型菜单里点「登录」" % self._get_vendor_name(provider))
             manager.ensure_running()
-            return manager.chat_url()
+            return manager.messages_url() if provider == 'claude_sub' else manager.chat_url()
         elif provider == 'custom':
             raw = self._CUSTOM_API_URL or self.OPENAI_API_URL
             return self._normalize_chat_url(raw)
