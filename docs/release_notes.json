@@ -2,6 +2,18 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.6", "date": "2026-12-14",
+      "badge": "FASTER TOOLS",
+      "summary": {"zh": "工具执行更快、更省 token：只读查询边生成边执行并且并行跑，Claude 订阅改用 1 小时提示缓存，工具结果更精简。", "en": "Faster tools and fewer tokens: read-only calls start while the reply is still streaming and run in parallel, Claude subscriptions use a 1-hour prompt cache, and tool results are leaner."},
+      "added": [],
+      "improved": [
+        {"zh": "只读的工具调用在模型还在输出时就开始执行，多个查询并行跑（Houdini、Unreal、Unity、插件和 MCP 工具都支持，按软件各自排队互不阻塞）；OpenAI 兼容的模型也一样。", "en": "Read-only tool calls start while the model is still writing and run in parallel (Houdini, Unreal, Unity, plugin and MCP tools, each app with its own queue); OpenAI-compatible models too."},
+        {"zh": "Claude 订阅和直连 Anthropic 的模型使用 1 小时提示缓存：等渲染、等 Meshy 或隔一会儿再回复时，不用把整段对话按全价重算。", "en": "Claude subscriptions and direct Anthropic models use a 1-hour prompt cache, so pausing for a render, a Meshy job or a later reply no longer re-bills the whole conversation at full price."},
+        {"zh": "工具结果去掉了重复的说明文字，单个结果更短（超长输出存成文件按需读取）；模型会把相关的查询和修改合并到一次调用里，来回轮数更少。", "en": "Tool results drop repeated boilerplate and are capped shorter (long output is saved to a file to read on demand), and the model combines related queries and edits into one call, so tasks take fewer rounds."}
+      ],
+      "fixed": []
+    },
+    {
       "version": "3.1.5", "date": "2026-12-11",
       "badge": "UNITY",
       "summary": {"zh": "新增 Unity 接入：Agent 可以直接操作 Unity 编辑器，搭场景、导入 Houdini 资产、调材质和灯光、做地形、粒子、动画、Timeline、UI，写脚本并出包。", "en": "New Unity integration: the agent works directly in the Unity Editor to build scenes, import Houdini assets, tune materials and lighting, make terrain, particles, animation, Timelines and UI, write scripts and make builds."},
