@@ -37,10 +37,12 @@ try:
 except Exception:  # pragma: no cover - Blender ships numpy
     np = None
 
-REV = 2
+REV = 3
 BASE_PORT = 45600
 AGENT_FILE = "<houdini-agent>"
-MODIFYING = {"create_object", "modify_objects", "delete_objects", "import_files", "execute_python", "node_edit", "bake"}
+MODIFYING = {"create_object", "modify_objects", "delete_objects", "import_files", "execute_python", "node_edit", "bake",
+             "bake_material"}
+_py_changed = [True]      # 上一次 execute_python 有没有改动场景（没改就不推撤销步骤，免得弄乱用户的撤销历史）
 
 _jobs = queue.Queue()
 _stop = threading.Event()
@@ -1818,6 +1820,36 @@ def t_open_file(a):
     return {"success": True, "result": {"opening": path or "new", "pending": True}}
 
 
+def t_snapshot(a):
+    """把当前场景另存一份副本（检查点、后台任务用）：不改当前文件名，也不清“未保存”标记。"""
+    path = os.path.abspath(str(a.get("path") or ""))
+    if not path.lower().endswith(".blend"):
+        raise ToolError("path 要是 .blend")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    t0 = time.time()
+    _object_mode()
+    res = bpy.ops.wm.save_as_mainfile(filepath=path, copy=True, check_existing=False)
+    if "FINISHED" not in res or not os.path.isfile(path):
+        raise ToolError("保存副本失败（%s）" % sorted(res))
+    return {"success": True, "result": {"path": path, "bytes": os.path.getsize(path), "file": bpy.data.filepath,
+                                        "dirty": bpy.data.is_dirty, "seconds": round(time.time() - t0, 2)}}
+
+
+def t_bake_material(a):
+    """后台烘焙完成后，在正在用的 Blender 里用烘好的贴图建材质。"""
+    o = _obj(a.get("object"))
+    tex = {k: v for k, v in (a.get("textures") or {}).items() if os.path.isfile(str(v))}
+    if not tex:
+        raise ToolError("没有可用的贴图文件")
+    m = _baked_material(o, tex)
+    out = {"material": m.name}
+    if a.get("assign"):
+        o.data.materials.clear()
+        o.data.materials.append(m)
+        out["assigned"] = True
+    return {"success": True, "result": out}
+
+
 def t_save(a):
     path = str(a.get("path") or "")
     if path:
@@ -2160,6 +2192,13 @@ def t_execute_python(a):
     old = sys.gettrace()
     err = None
     t0 = time.time()
+    updates = [0]
+
+    def on_update(*_args):
+        updates[0] += 1
+
+    was_dirty = bpy.data.is_dirty
+    bpy.app.handlers.depsgraph_update_post.append(on_update)
     try:
         sys.settrace(tracer)
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
@@ -2172,6 +2211,12 @@ def t_execute_python(a):
         err = "%s: %s%s" % (type(e).__name__, e, ("\n" + "\n".join(lines[-4:])) if lines else "")
     finally:
         sys.settrace(old)
+        try:
+            bpy.context.evaluated_depsgraph_get()      # 让脚本里打了标记的改动现在就求值，触发上面的回调
+        except Exception:
+            pass
+        bpy.app.handlers.depsgraph_update_post.remove(on_update)
+        _py_changed[0] = bool(updates[0]) or (bpy.data.is_dirty and not was_dirty)
     out = buf.getvalue()
     if len(out) > 30000:
         out = out[:20000] + "\n…[省略 %d 字符]…\n" % (len(out) - 28000) + out[-8000:]
@@ -2346,6 +2391,7 @@ TOOLS = {
     "capture_view": t_capture_view, "render": t_render, "execute_python": t_execute_python,
     "api_search": t_api_search, "api_describe": t_api_describe,
     "node_graph": t_node_graph, "node_edit": t_node_edit, "bake": t_bake,
+    "snapshot": t_snapshot, "bake_material": t_bake_material,
 }
 
 
@@ -2364,7 +2410,7 @@ def _run_tool(name, args):
                 return {"success": False, "error": "用户已停止"}
             except Exception as e:
                 return {"success": False, "error": "%s: %s" % (type(e).__name__, e)}
-            if name in MODIFYING:
+            if name in MODIFYING and (name != "execute_python" or _py_changed[0]):
                 _undo_push("Houdini Agent: %s" % name)
             return res
     except Exception as e:

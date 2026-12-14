@@ -41,7 +41,7 @@
   <div class="hc-scrim" data-hc-close></div>
   <main class="hc-main"><article class="hc-page hc-article"><button class="hc-browse-btn" data-hc-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>浏览主题</button><div class="hc-search-wrap is-inline" data-hc-search><form class="hc-search" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="搜索帮助文章…" autocomplete="off" aria-label="搜索帮助文章…" /><kbd class="hc-kbd">/</kbd></form><div class="hc-results" hidden data-none="没有找到相关文章，换个说法试试。" data-unit="条结果" data-searching="正在搜索…"></div></div><nav class="hc-crumbs" aria-label="breadcrumb"><a href="/help/">帮助中心</a><i>›</i><a href="/help/blender/">Blender</a></nav><h1>Blender 中的撤销与安全限制</h1><div class="hc-meta"><a class="hc-meta-col" href="/help/blender/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>Blender</a><span>更新于 2026年12月14日</span></div><div class="hc-md"><p>Agent 在 Blender 里的改动走 Blender 自己的撤销，你可以直接在 Blender 里按 <code>Ctrl+Z</code>。这篇文章说明撤销怎么工作、哪些操作要你确认、哪些操作会写文件，以及有哪些安全限制。</p>
 <h2 id="撤销规则">撤销规则</h2>
-<p>Agent 每次会改动场景的工具调用在 Blender 里都是一个撤销步骤，名字是「Houdini Agent: 工具名」，可以在 Blender 的 编辑 › 撤销历史 里看到，按 <code>Ctrl+Z</code> 一步步撤回。一次执行的整段 Python 脚本也只算一步。</p>
+<p>Agent 每次会改动场景的工具调用在 Blender 里都是一个撤销步骤，名字是「Houdini Agent: 工具名」，可以在 Blender 的 编辑 › 撤销历史 里看到，按 <code>Ctrl+Z</code> 一步步撤回。一次执行的整段 Python 脚本也只算一步；只读取、没改动场景的脚本不产生撤销步骤。</p>
 <table>
 <thead>
 <tr>
@@ -71,13 +71,25 @@
 <td>能，整段算一步</td>
 </tr>
 <tr>
+<td>后台渲染、后台烘焙</td>
+<td>它们在场景副本上运行，不改你开着的场景；烘焙完成后新建的材质能撤销</td>
+</tr>
+<tr>
 <td>保存的 .blend、导出的模型、烘焙出的贴图等写到磁盘上的文件</td>
 <td>不能：需要时让 Agent 删掉，或用备份、版本控制恢复</td>
 </tr>
 </tbody>
 </table>
 <div class="hc-callout is-important"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>重要</div><p>Blender 的撤销历史只在当前打开的文件里有效，打开别的文件、新建文件或关掉 Blender 后就没了。重要的文件动手前先保存一份。</p></div>
-<p>Blender 的改动不进入对话里的改动卡片和「待确认」列表，回滚请直接在 Blender 里撤销。</p>
+<p>Blender 的改动不进入对话里的改动卡片和「待确认」列表，回滚请直接在 Blender 里撤销，或用下面的检查点。</p>
+<h2 id="检查点">检查点</h2>
+<p>每轮对话里，Agent 第一次改 Blender 场景前，会把整个场景另存一份检查点。不会改你的文件名，也不会清掉「未保存」标记。撤销历史没了（例如关过 Blender）或者改坏的步骤太多时，可以让 Agent 回到某个检查点。</p>
+<ul>
+<li>每个 .blend 保留最近 10 个检查点，存在 Houdini Agent 的数据文件夹里。</li>
+<li>回到检查点时，Agent 先把当前状态再存一个检查点，所以随时可以再回来。</li>
+<li>回到检查点会在 Blender 里打开那份检查点的副本，原来的 .blend 文件在你确认保存回去之前不会被改动。</li>
+<li>在有未保存改动时让 Agent 打开别的文件，Agent 会先把这些改动存成检查点。</li>
+</ul>
 <h2 id="执行前确认">执行前确认</h2>
 <ul>
 <li><strong>启动 Blender</strong>：Agent 启动 Blender 前一定先出卡片，例如「用 Blender 打开 castle.blend？」，即使关着「执行前确认」也会出现。</li>
@@ -86,7 +98,7 @@
 <h2 id="python-脚本">Python 脚本</h2>
 <p>Agent 执行的 Python 脚本能做 Blender Python 能做的一切，包括读写磁盘上的文件。对重要的文件，建议开启「执行前确认」，看过脚本要做什么再允许。</p>
 <h2 id="渲染">渲染</h2>
-<p>渲染时 Agent 会临时改动渲染设置（例如渲染器和采样数），渲完后恢复原样，不会留下改动。</p>
+<p>渲染时 Agent 会临时改动渲染设置（例如渲染器和采样数），渲完后恢复原样，不会留下改动。后台渲染和烘焙用的是场景副本，任务结束后副本会删除。</p>
 <h2 id="安全限制">安全限制</h2>
 <ul>
 <li>连接脚本只监听本机（127.0.0.1），只和这台电脑上的 Houdini Agent 通信，自己不会改动场景。</li>
@@ -95,7 +107,7 @@
 <li>在 <strong>插件</strong> 页停用 Blender 后，连接脚本会从每个 Blender 版本里删除。</li>
 <li>Blender 插件没有额外的用量统计。</li>
 </ul></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">这篇文章对你有帮助吗？</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>有帮助</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>没有帮助</button><p class="hc-helpful-a" data-yes="谢谢你的反馈。" data-no="抱歉没能帮上忙。在 Houdini Agent 里打开 帮助 › 发送反馈…，写下你遇到的情况，诊断信息会自动附上。" hidden></p></div><section class="hc-related"><h2>相关文章</h2><ul><li><a href="/help/blender/blender/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>让 Agent 连接 Blender</span></a></li><li><a href="/help/blender/blender-tasks/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Agent 能在 Blender 里做什么</span></a></li><li><a href="/help/chat/confirm-undo/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>如何在执行前确认和撤销改动</span></a></li></ul></section><nav class="hc-pager"><a class="hc-pg" href="/help/blender/blender-tasks/"><span>上一篇</span>Agent 能在 Blender 里做什么</a><span></span></nav></article></main>
-  <aside class="hc-toc" aria-label="本页内容"><div class="hc-toc-t">本页内容</div><a href="#撤销规则">撤销规则</a><a href="#执行前确认">执行前确认</a><a href="#python-脚本">Python 脚本</a><a href="#渲染">渲染</a><a href="#安全限制">安全限制</a></aside>
+  <aside class="hc-toc" aria-label="本页内容"><div class="hc-toc-t">本页内容</div><a href="#撤销规则">撤销规则</a><a href="#检查点">检查点</a><a href="#执行前确认">执行前确认</a><a href="#python-脚本">Python 脚本</a><a href="#渲染">渲染</a><a href="#安全限制">安全限制</a></aside>
 </div>
 <footer class="hc-footer"><div class="hc-footer-in"><div class="hc-foot-brand"><a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a><p>在 SideFX Houdini 里工作的 AI 助手。</p></div><div><h4>产品</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">下载</a></li><li><a href="/downloads/">历史版本</a></li><li><a href="/community/">社区</a></li><li><a href="/help/release-notes/">更新日志</a></li></ul></div><div><h4>帮助</h4><ul><li><a href="/help/">帮助中心</a></li><li><a href="/help/start/install-launch/">安装 Houdini Agent</a></li><li><a href="/help/trouble/">故障排查</a></li><li><a href="/help/privacy/">隐私与数据</a></li></ul></div><div><h4>法律</h4><ul><li><a href="/community/terms.html">服务条款</a></li><li><a href="/community/privacy.html">隐私政策</a></li><li><a href="/community/refund.html">退款政策</a></li><li><a href="mailto:support@dylven.com">联系我们</a></li></ul></div><div class="hc-foot-legal"><span>© 2026 Houdini Agent · MIT License</span><span>SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span></div></div></footer>
 <script src="/assets/site.js?v=163b85bc1b"></script>

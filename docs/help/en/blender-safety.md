@@ -5,7 +5,7 @@ The agent's changes in Blender go through Blender's own undo, so you can press `
 
 ## How undo works
 
-Each tool call the agent makes that changes the scene is one undo step in Blender, named "Houdini Agent: <tool name>". You can see them under **Edit › Undo History** in Blender and step back with `Ctrl+Z`. A whole Python script run in one call also counts as a single step.
+Each tool call the agent makes that changes the scene is one undo step in Blender, named "Houdini Agent: <tool name>". You can see them under **Edit › Undo History** in Blender and step back with `Ctrl+Z`. A whole Python script run in one call also counts as a single step; a script that only reads and changes nothing adds no undo step.
 
 | Change | Undoable with `Ctrl+Z` |
 |--------|------------------------|
@@ -14,12 +14,22 @@ Each tool call the agent makes that changes the scene is one undo step in Blende
 | Baking: the new textures and material | Yes (texture files already saved to disk stay) |
 | Models moved from Blender into Houdini | Yes, press `Ctrl+Z` in Houdini to remove the new geometry node |
 | Scene changes made by a Python script the agent runs | Yes, the whole script as one step |
+| Background renders and bakes | They run on a copy of the scene and don't change the scene you have open; the material created after a bake is undoable |
 | Files written to disk, such as saved .blend files, exported models and baked textures | No: ask the agent to delete them, or restore them from a backup or version control |
 
 > [!IMPORTANT]
 > Blender's undo history only lasts for the file that's currently open. Opening another file, creating a new one or closing Blender clears it. Save a copy of important files before you start.
 
-Blender changes don't appear in the chat's change cards or the pending changes list; to roll back, undo in Blender.
+Blender changes don't appear in the chat's change cards or the pending changes list; to roll back, undo in Blender or use the checkpoints below.
+
+## Checkpoints
+
+In each turn, before the agent first changes the Blender scene, it saves the whole scene as a checkpoint. Your file name stays the same and the unsaved-changes mark isn't cleared. When the undo history is gone (for example after Blender was closed), or too many steps went wrong, ask the agent to go back to a checkpoint.
+
+- The latest 10 checkpoints are kept for each .blend, in the Houdini Agent data folder.
+- Before going back, the agent saves the current state as another checkpoint, so you can always return.
+- Going back opens a copy of that checkpoint in Blender; your original .blend isn't changed until you confirm saving over it.
+- If you ask the agent to open another file while there are unsaved changes, it saves them as a checkpoint first.
 
 ## Confirmation before running
 
@@ -32,7 +42,7 @@ A Python script the agent runs can do anything Blender's Python can, including r
 
 ## Rendering
 
-To render, the agent temporarily changes render settings (such as the render engine and samples) and restores them afterwards, so nothing is left changed.
+To render, the agent temporarily changes render settings (such as the render engine and samples) and restores them afterwards, so nothing is left changed. Background renders and bakes use a copy of the scene, which is deleted when the job ends.
 
 ## Safety limits
 

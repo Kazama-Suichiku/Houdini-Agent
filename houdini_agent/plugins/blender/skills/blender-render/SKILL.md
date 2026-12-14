@@ -17,7 +17,7 @@ metadata:
 | Material + lighting approximation | `blender_capture_view(source="camera", shading="material")` (EEVEE look-dev, HDRI studio light) |
 | Scene lights, real engine, viewport quality | `blender_capture_view(source="camera", shading="rendered")` |
 | Actual frame with render settings | `blender_render(engine="CYCLES", samples=32, resolution_percentage=50)` — blocks Blender until done |
-| Final | `blender_render(engine=..., samples=..., resolution=[1920,1080], output="D:/out/shot.png")` |
+| Final, sequence, several cameras | `blender_render(background=true, engine=..., samples=..., resolution=[1920,1080], frames=[1,120], cameras=[...], output_dir="D:/out")` — renders a copy of the scene in a background Blender; the user keeps working and you get a completion message (no polling; `get_background_job` / `stop_background_job`) |
 
 `blender_render` keeps unspecified settings from the scene; `engine` takes `CYCLES` / `EEVEE` / `WORKBENCH` (the tool maps `EEVEE` to the right identifier). Current engine, resolution, camera: `blender_get_state`. Preview rule: Cycles 32–128 samples at 50 %; raise only for the final.
 

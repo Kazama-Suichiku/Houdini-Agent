@@ -22,8 +22,11 @@ def _bridge_tools():
 
 
 def test_every_bridge_tool_has_a_schema_and_back():
-    remote = {n for n in at._NAMES if n not in ("blender_status", "blender_setup", "blender_transfer")}
-    assert {"blender_" + t for t in _bridge_tools()} == remote
+    app_side = ("blender_status", "blender_setup", "blender_transfer", "blender_list_checkpoints",
+                "blender_restore_checkpoint")
+    remote = {n for n in at._NAMES if n not in app_side}
+    internal = {"snapshot", "bake_material"}      # 只给检查点 / 后台任务用，不直接给 Agent
+    assert {"blender_" + t for t in _bridge_tools() - internal} == remote
     assert at.PARALLEL <= at.READONLY and at.CONFIRM == at._NAMES - at.READONLY
     assert "blender_execute_python" in at.CONFIRM and "blender_capture_view" in at.PARALLEL
 
@@ -96,8 +99,8 @@ def test_not_connected_message(monkeypatch):
     monkeypatch.setattr(client, "active", lambda: None)
     r = at.handle(None, "blender_get_state", {})
     assert not r["success"] and "blender_status" in r["error"]
-    r = at.handle(None, "blender_import_files", {"files": ["Z:/nope.glb"]})
-    assert not r["success"] and "文件不存在" in r["error"]
+    r = at.handle(None, "blender_list_checkpoints", {})
+    assert not r["success"] and "blender_status" in r["error"]
 
 
 def test_transfer_houdini_code_compiles_and_needs_houdini():
@@ -135,3 +138,59 @@ def test_transfer_routes_both_ways(tmp_path):
     assert r["success"] and exp["path"].endswith("Ball.usdc") and exp["options"]["export_global_up_selection"] == "Y"
     assert exp["objects"] == ["Ball"] and r["result"]["node"] == "/obj/from_blender"
     assert not transfer.run(Ctx(), {"direction": "blender_to_houdini", "format": "fbx"}, blender)["success"]
+
+
+class _FakeBlender:
+    """模拟桥接：snapshot 写一个文件；open_file 记录打开的路径。"""
+    def __init__(self, file=""):
+        self.file, self.opened, self.calls = file, [], []
+
+    def __call__(self, tool, args):
+        self.calls.append(tool)
+        if tool == "snapshot":
+            Path(args["path"]).parent.mkdir(parents=True, exist_ok=True)
+            Path(args["path"]).write_bytes(b"BLENDER" + str(len(self.calls)).encode())
+            return {"success": True, "result": {"path": args["path"], "bytes": 8, "file": self.file, "dirty": True}}
+        if tool == "open_file":
+            self.opened.append(args["path"])
+            self.file = args["path"]
+            return {"success": True, "result": "ok"}
+        return {"success": True, "result": {}}
+
+
+def test_checkpoints_once_per_turn_and_restore_keeps_original(tmp_path, monkeypatch):
+    from houdini_agent.plugins.blender import checkpoints as cp
+    monkeypatch.setattr(cp, "root", lambda: tmp_path / "cp")
+    orig = str(tmp_path / "proj.blend")
+    bl = _FakeBlender(orig)
+    inst = {"port": 1, "pid": 9, "file": orig}
+
+    class Ctx:
+        _turn_id = "a"
+    assert cp.auto(Ctx, bl, inst, "blender_modify_objects")["success"]
+    assert cp.auto(Ctx, bl, inst, "blender_delete_objects") is None      # 同一轮只存一次
+    Ctx._turn_id = "b"
+    assert cp.auto(Ctx, bl, inst, "blender_delete_objects")["success"]
+    es = cp.entries_for(inst)
+    assert [e["tool"] for e in es] == ["blender_delete_objects", "blender_modify_objects"]
+    r = cp.restore(bl, inst, es[-1]["id"])
+    assert r["success"] and orig in r["result"]
+    opened = bl.opened[-1]
+    assert opened != es[-1]["path"] and Path(opened).read_bytes() == Path(es[-1]["path"]).read_bytes()
+    # 回滚后打开的是副本，检查点仍按原文件归类
+    inst2 = dict(inst, file=opened)
+    assert cp.origin(opened) == orig and len(cp.entries_for(inst2)) == 3
+    for i in range(cp.KEEP + 3):
+        cp.save(bl, inst, "t%d" % i)
+    assert len(cp.entries_for(inst)) == cp.KEEP
+    assert len(list((tmp_path / "cp").glob("proj_*/*.blend"))) == cp.KEEP
+
+
+def test_background_job_command_and_bridge_reuse(tmp_path):
+    from houdini_agent.plugins.blender import jobs
+    cmd = jobs._cmd("C:/B/blender.exe", tmp_path / "scene.blend", tmp_path / "job.json")
+    assert cmd.startswith("C:/B/blender.exe -b ") and "--python" in cmd and str(jobs.JOB_SCRIPT) in cmd
+    src = jobs.JOB_SCRIPT.read_text(encoding="utf-8")
+    assert src.splitlines()[0] == "# SPDX-License-Identifier: GPL-3.0-or-later"
+    assert "bridge.t_render(" in src and "bridge.t_bake(" in src
+    ast.parse(src)

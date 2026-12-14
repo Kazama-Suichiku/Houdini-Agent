@@ -12,14 +12,15 @@ Once Blender is connected, you can ask in plain language for the agent to build 
 | Changing objects | Move, rotate, scale, parent, hide and move to collections; assign materials; add and remove modifiers, including Geometry Nodes modifiers with their inputs |
 | Node graphs | Read and change the node graphs of materials, worlds, Geometry Nodes and the compositor: add and delete nodes, change settings and input values, link and unlink, add or remove node group inputs and outputs, auto-arrange. All steps of one change apply together; if a step fails, nothing changes and you are told which step failed |
 | Modeling | Model with Python, following the approaches in the skills |
-| UVs & baking | Unwrap UVs; bake materials to textures with Cycles: base color, metallic, roughness, normal, emission, alpha, AO, full lighting and more, including high-poly to low-poly. Textures are saved as files, plus a new material that uses them |
+| UVs & baking | Unwrap UVs; bake materials to textures with Cycles: base color, metallic, roughness, normal, emission, alpha, AO, full lighting and more, including high-poly to low-poly. Textures are saved as files, plus a new material that uses them. Large bakes can run in the background while you keep using Blender |
 | Animation & rigging | Keyframe animation, armatures and shape keys |
 | Cameras & lights | Place and adjust cameras and lights |
 | Import & export | Import .glb, .gltf, .fbx, .obj, .usd, .usda, .usdc, .usdz, .abc, .stl and .ply, and export to the same formats; export only the selected objects or the whole scene, with exporter options |
 | Files | Open, create and save .blend files |
 | Houdini transfer | With Houdini also connected, move a Houdini node's model into Blender, or Blender objects into Houdini, in one request; axes and units are converted |
 | Seeing the result | Capture the 3D view or a camera, optionally framing chosen objects first, in solid, material preview or rendered shading; optionally add annotations (see below) |
-| Rendering | Render a frame with Cycles, EEVEE or Workbench; previews use low samples for speed |
+| Rendering | Render a frame with Cycles, EEVEE or Workbench; previews use low samples for speed. Final frames, animation sequences and several cameras can render in the background, see below |
+| Checkpoints | Before the first change in each turn, the whole scene is saved automatically, so you can go back to an earlier state; see [Undo and safety limits in Blender](help:blender-safety) |
 | Python | Run Python in Blender; look up the exact Python API of the installed Blender version |
 
 ## Refer to objects by number
@@ -36,6 +37,7 @@ When taking a screenshot, the agent can add annotations: a yellow number next to
 | Export | "Export the selected objects as FBX for Unity" |
 | Checking | "Which objects in this scene use this material?" |
 | Rendering | "Render a low-sample EEVEE preview" |
+| Background rendering | "In the background, render frames 1 to 120 with Cycles, once for each of the two cameras" |
 
 ## Bundled skills
 
@@ -72,3 +74,12 @@ Houdini is Y-up and Blender is Z-up, and both use metres; positions and sizes co
 ## Next steps
 
 Before you start, learn how undo works and which operations write files; see [Undo and safety limits in Blender](help:blender-safety).
+
+## Background rendering and baking
+
+Final renders, animation sequences, several cameras and large bakes can run in the background: the agent saves a copy of the current scene and hands it to a separate Blender running in the background. The Blender you have open stays usable, and later changes don't affect the job.
+
+- When it finishes, the agent is notified and tells you where the output files are. When a bake finishes, a material using the new textures is created in the Blender you have open.
+- Renders go to a `renders` folder next to the .blend by default, and baked textures to a `textures` folder; sequences are named "camera name_frame number".
+- To stop partway, just tell the agent.
+- The background Blender uses your Blender preferences (such as the GPU render device) but does not load the startup scripts in your `scripts/startup` folder.

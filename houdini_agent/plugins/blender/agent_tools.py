@@ -100,7 +100,8 @@ TOOLS = [
         "EMISSION / ALPHA / AO / COMBINED / DIFFUSE（BASE_COLOR、METALLIC、ALPHA 直接读 Principled BSDF 的输入，不受光照影响）。"
         "from_objects 给了就是高模烘低模（selected to active：从这些物体烘到 object 上，配 cage_extrusion）。"
         "贴图存到 output_dir（默认 .blend 旁的 textures/），每通道一张 <物体>_<通道>.png；默认另建一个用这些贴图的材质"
-        " <物体>_baked（assign=true 时替换物体的材质）。烘焙期间 Blender 不响应，大分辨率和 AO / COMBINED 较慢。"
+        " <物体>_baked（assign=true 时替换物体的材质）。烘焙期间 Blender 不响应，大分辨率和 AO / COMBINED 较慢："
+        "2K 以上或 AO / COMBINED 用 background=true 交给后台 Blender（用当前场景的副本），完成后自动在 Blender 里建好材质并通知。"
         "先 run_skill('blender-uv-bake')。",
         {"object": {"type": "string", "description": "烘到这个物体（低模）"},
          "channels": {"type": "array", "items": {"type": "string"}, "description": "默认 [BASE_COLOR, ROUGHNESS, NORMAL]"},
@@ -114,7 +115,13 @@ TOOLS = [
          "format": {"type": "string", "enum": ["png", "exr", "tif", "jpg"]},
          "output_dir": {"type": "string"},
          "make_material": {"type": "boolean", "description": "默认 true"},
-         "assign": {"type": "boolean", "description": "把 <物体>_baked 材质换到物体上，默认 false"}}, ["object"]),
+         "assign": {"type": "boolean", "description": "把 <物体>_baked 材质换到物体上，默认 false"},
+         "background": {"type": "boolean"}}, ["object"]),
+    _fn("blender_list_checkpoints", "列出当前 .blend 的检查点：每轮第一次改 Blender 场景前自动存的整场景快照（每个文件保留最近 10 个）。"
+        "改坏了要回到之前的状态时用，比一步步撤销可靠（Blender 关掉后撤销历史就没了，检查点还在）。"),
+    _fn("blender_restore_checkpoint", "回滚到一个检查点：先把当前状态再存一个检查点，然后在 Blender 里打开那份快照的副本"
+        "（当前未保存的改动会被替换，但已存进新检查点）。原 .blend 文件不会被改动，确认后用 blender_save(path=原路径) 存回。",
+        {"checkpoint_id": {"type": "string"}}, ["checkpoint_id"]),
     _fn("blender_transfer", "在 Houdini 和 Blender 之间直接搬资产（两边都要连着）。"
         "direction=houdini_to_blender：把 Houdini 节点（SOP 或 OBJ 节点路径）的几何导出再导入 Blender，放进集合 collection"
         "（默认 From_Houdini）；format=glb（默认，带 UV、法线、Principled 材质和贴图）/ fbx（骨骼和蒙皮）/ abc（动画缓存，"
@@ -157,12 +164,21 @@ TOOLS = [
          "yaw": {"type": "number", "description": "frame 时的方位角（度，默认 45，从 -Y 方向看过去为 0）"},
          "margin": {"type": "number", "description": "frame 时的留边倍数，默认 1.2"},
          "width": {"type": "integer", "description": "默认 1280"}, "height": {"type": "integer", "description": "默认 720"}}),
-    _fn("blender_render", "用场景设置渲染一帧（Cycles / EEVEE / Workbench），返回图片和输出路径。渲染期间 Blender 不响应，"
-        "停止按钮也要等这一帧渲完：预览时把 samples 设低（Cycles 32～128）、resolution_percentage 设 50。",
+    _fn("blender_render", "用场景设置渲染（Cycles / EEVEE / Workbench）。默认在用户的 Blender 里渲一帧并返回图片：渲染期间 Blender "
+        "不响应，停止按钮也要等这一帧渲完，预览时把 samples 设低（Cycles 32～128）、resolution_percentage 设 50。"
+        "background=true：把当前场景存一份副本交给后台 Blender 渲染，立即返回 job_id，用户可以继续操作，完成后自动通知；"
+        "成品、动画序列（frames）、多机位（cameras）都用后台。",
         {"engine": {"type": "string", "enum": ["CYCLES", "EEVEE", "WORKBENCH"], "description": "省略用场景当前的"},
          "samples": {"type": "integer"}, "resolution": {"type": "array", "items": {"type": "integer"}, "description": "[宽, 高]"},
          "resolution_percentage": {"type": "integer"}, "camera": {"type": "string"}, "frame": {"type": "integer"},
-         "output": {"type": "string", "description": "输出图片路径（.png / .exr / .jpg），默认临时目录"}}),
+         "output": {"type": "string", "description": "输出图片路径（.png / .exr / .jpg），默认临时目录"},
+         "background": {"type": "boolean"},
+         "frames": {"type": "array", "items": {"type": "integer"}, "description": "background：[起, 止] 帧，渲成序列"},
+         "frame_step": {"type": "integer"},
+         "cameras": {"type": "array", "items": {"type": "string"}, "description": "background：每个相机各渲一遍"},
+         "output_dir": {"type": "string", "description": "background：输出文件夹（默认 .blend 旁的 renders/），"
+                                                         "序列命名 <相机>_<帧>.png"},
+         "format": {"type": "string", "enum": ["png", "jpg", "exr", "tif"]}}),
     _fn("blender_execute_python", "在 Blender 里执行 Python（已 import bpy、bmesh、mathutils、numpy as np；C = bpy.context，D = bpy.data），"
         "print 输出和 _result 变量的值会返回。变量在多次调用之间保留。专用工具做不到时用。"
         "相关的查询和修改写在同一段代码里一次做完，只 print 需要核对的内容。优先用数据 API（bpy.data、bmesh）而不是 bpy.ops："
@@ -181,11 +197,15 @@ TOOLS = [
 _NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"blender_status", "blender_get_state", "blender_list_objects", "blender_get_object", "blender_select_objects",
             "blender_list_data", "blender_get_data", "blender_capture_view", "blender_render", "blender_api_search",
-            "blender_api_describe", "blender_node_graph"}
+            "blender_api_describe", "blender_node_graph", "blender_list_checkpoints"}
 # 能和同轮其它只读调用一起执行的（纯读取）；同一个 Blender 内仍按通道排队
 PARALLEL = {"blender_status", "blender_get_state", "blender_list_objects", "blender_get_object", "blender_list_data",
-            "blender_get_data", "blender_capture_view", "blender_api_search", "blender_api_describe", "blender_node_graph"}
+            "blender_get_data", "blender_capture_view", "blender_api_search", "blender_api_describe", "blender_node_graph",
+            "blender_list_checkpoints"}
 CONFIRM = _NAMES - READONLY
+# 执行前自动存检查点的（会改场景的）
+_MUTATING = {"blender_create_object", "blender_modify_objects", "blender_delete_objects", "blender_import_files",
+             "blender_node_edit", "blender_bake", "blender_execute_python", "blender_transfer"}
 
 _NOT_CONNECTED = ("没有连上 Blender（没有带 Houdini Agent Bridge 的 Blender 在运行）。先调用 blender_status 看情况，"
                   "再用 blender_setup(action='launch') 打开 Blender。")
@@ -263,10 +283,31 @@ def handle(ctx, name: str, kw: dict):
         return _status()
     if name == "blender_setup":
         return _setup(kw, ctx)
-    from houdini_agent.plugins.blender import client
+    from houdini_agent.plugins.blender import checkpoints, client, jobs
+    try:
+        inst = client.active()
+    except Exception:
+        inst = None
+    if inst is None:
+        return {"success": False, "error": _NOT_CONNECTED}
+    call = lambda tool, args: _call(client, tool, args)  # noqa: E731
+    if name == "blender_list_checkpoints":
+        return {"success": True, "result": checkpoints.list_text(inst)}
+    if name == "blender_restore_checkpoint":
+        return checkpoints.restore(call, inst, kw.get("checkpoint_id"))
+    if name in ("blender_render", "blender_bake") and kw.get("background"):
+        if name == "blender_bake":
+            checkpoints.auto(ctx, call, inst, name)
+        return jobs.start(ctx, call, inst, name[len("blender_"):], kw)
+    if name in _MUTATING and not (name == "blender_transfer" and kw.get("direction") == "blender_to_houdini"):
+        checkpoints.auto(ctx, call, inst, name)
+    if name == "blender_open_file" and kw.get("discard_changes") and inst.get("dirty"):
+        pre = checkpoints.save(call, inst, name, "打开别的文件前未保存的改动")
+        if not pre.get("success"):
+            return {"success": False, "error": "当前文件有未保存的改动，存检查点失败，已中止打开：%s" % pre.get("error")}
     if name == "blender_transfer":
         from houdini_agent.plugins.blender import transfer
-        return transfer.run(ctx, kw, lambda tool, args: _call(client, tool, args))
+        return transfer.run(ctx, kw, call)
     if name == "blender_import_files":
         missing = [f for f in kw.get("files") or [] if not Path(str(f)).is_file()]
         if missing:

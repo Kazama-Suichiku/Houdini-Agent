@@ -25,14 +25,15 @@ Use the dedicated tools first; `blender_execute_python` only for what they canno
 | Delete, select + frame | `blender_delete_objects(children=)`, `blender_select_objects(focus=)` |
 | Datablocks (materials, meshes, node_groups, images, worlds …) | `blender_list_data(kind=)`, `blender_get_data(kind=, name=)` |
 | Node graphs (materials, worlds, GN groups / modifiers, compositor) | read `blender_node_graph`, change `blender_node_edit` (atomic batch) |
-| Texture baking | `blender_bake` (see `blender-uv-bake`) |
+| Texture baking | `blender_bake` (see `blender-uv-bake`); large bakes `background=true` |
+| Go back to an earlier state | `blender_list_checkpoints` → `blender_restore_checkpoint` |
 | Houdini ↔ Blender assets | `blender_transfer` (see `blender-pipeline`) |
 | Files in / out | `blender_import_files`, `blender_export` (see `blender-pipeline`) |
 | Open / new / save .blend | `blender_open_file(path= / new=true)`, `blender_save(path=)` |
-| Look at the result | `blender_capture_view(frame=[...], annotate=true)` or `source="camera"`; final image `blender_render` |
+| Look at the result | `blender_capture_view(frame=[...], annotate=true)` or `source="camera"`; final image `blender_render` (finals / sequences `background=true`) |
 | Everything else (bmesh, UV ops, zones, batch edits) | `blender_execute_python` |
 
-Modifying tools push one undo step per call; they never save. Call `blender_save` only when the user asks or a later step needs the file on disk. `blender_open_file` refuses while the file is dirty — ask before `discard_changes=true`.
+Modifying tools push one undo step per call (a `blender_execute_python` that changed nothing pushes none); they never save. Before the first change of each turn the whole scene is saved as a checkpoint (`blender_list_checkpoints`; `blender_restore_checkpoint` opens a copy of it, the original .blend stays untouched until `blender_save(path=original)`) — use it when undo history is gone or the damage spans many steps. Call `blender_save` only when the user asks or a later step needs the file on disk. `blender_open_file` refuses while the file is dirty — ask before `discard_changes=true`.
 
 ## Units and axes
 - Blender: **right-handed, Z up, −Y forward (front view looks along +Y)**, 1 unit = 1 m when `scene.unit_settings.scale_length == 1.0` and `system == 'METRIC'` (factory default). Check `blender_get_state` → units before trusting sizes; with another `scale_length`, displayed lengths ≠ internal values.
