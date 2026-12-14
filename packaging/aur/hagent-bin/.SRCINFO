@@ -1,6 +1,6 @@
 pkgbase = hagent-bin
 	pkgdesc = Houdini Agent command line (hagent): the AI agent for SideFX Houdini, in your terminal
-	pkgver = 3.1.5
+	pkgver = 3.1.6
 	pkgrel = 1
 	url = https://houdini-agent.com
 	arch = x86_64
@@ -9,7 +9,7 @@ pkgbase = hagent-bin
 	conflicts = hagent
 	options = !strip
 	options = !debug
-	source = HoudiniAgent-CLI-3.1.5-linux-x64.tar.gz::https://houdini-agent.com/download/HoudiniAgent-CLI-3.1.5-linux-x64.tar.gz
-	sha256sums = b7ad423c2c64010153a580b719cc330f14c1cb592432ad21502ae512103dcef3
+	source = HoudiniAgent-CLI-3.1.6-linux-x64.tar.gz::https://houdini-agent.com/download/HoudiniAgent-CLI-3.1.6-linux-x64.tar.gz
+	sha256sums = 659dbdf78672276db2223530eb07c342f7f591cbe80ecb760f6cf1c67d46ef60
 
 pkgname = hagent-bin
