@@ -51,7 +51,7 @@
 <tbody>
 <tr>
 <td>查看场景</td>
-<td>列出和查看场景、物体和各类数据块；读取材质、世界和节点组的完整节点图</td>
+<td>列出和查看场景、物体和各类数据块</td>
 </tr>
 <tr>
 <td>创建物体</td>
@@ -62,12 +62,16 @@
 <td>移动、旋转、缩放、设父级、隐藏、移到别的集合；指定材质；加删修改器，包括 Geometry Nodes 修改器并设置它的输入</td>
 </tr>
 <tr>
-<td>节点与建模</td>
-<td>按 Skill 里的做法用 Python 搭 Geometry Nodes 和着色器节点树、建模</td>
+<td>节点图</td>
+<td>查看和修改材质、世界、Geometry Nodes 和合成器的节点图：加删节点、改设置和输入值、连线断线、给节点组加删输入输出、自动排版。一次修改里的多个步骤要么全部生效，要么出错时一步都不改，并告诉你是哪一步出错</td>
+</tr>
+<tr>
+<td>建模</td>
+<td>按 Skill 里的做法用 Python 建模</td>
 </tr>
 <tr>
 <td>UV 与烘焙</td>
-<td>展 UV，把程序化材质烘焙成贴图</td>
+<td>展 UV；用 Cycles 把材质烘焙成贴图：基础色、金属度、粗糙度、法线、自发光、透明度、AO、完整光照等，也能从高模烘到低模。贴图保存成文件，并另建一个用这些贴图的材质</td>
 </tr>
 <tr>
 <td>动画与绑定</td>
@@ -84,6 +88,10 @@
 <tr>
 <td>文件</td>
 <td>打开、新建和保存 .blend</td>
+</tr>
+<tr>
+<td>和 Houdini 互传</td>
+<td>Houdini 也连着时，一句话把 Houdini 节点的模型搬进 Blender，或把 Blender 物体搬进 Houdini，坐标轴和单位自动换算</td>
 </tr>
 <tr>
 <td>看效果</td>
@@ -180,15 +188,49 @@
 </tr>
 </tbody>
 </table>
-<h2 id="把-houdini-的结果带到-blender">把 Houdini 的结果带到 Blender</h2>
-<ol class="hc-steps">
-<li>在 Houdini 里导出文件，例如让 Agent「把这个节点导出成 USD」。</li>
-<li>再让 Agent 把导出的文件导入 Blender。反过来从 Blender 导出给 Houdini、Unreal 或 Unity 也一样。</li>
-</ol>
-<div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>说明</div><p>不同软件的坐标轴和单位不一样，导入导出时的轴向和缩放可以直接交给 Agent 处理。</p></div>
+<h2 id="在-houdini-和-blender-之间搬模型">在 Houdini 和 Blender 之间搬模型</h2>
+<p>Houdini 和 Blender 都连着时，直接说要搬什么，例如「把 Houdini 里 /obj/rock 的结果放进 Blender」或「把 Blender 里选中的石头送到 Houdini」。Agent 会在一边导出、在另一边导入，不用你手动找文件。</p>
+<table>
+<thead>
+<tr>
+<th>方向</th>
+<th>格式</th>
+<th>适合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Houdini → Blender</td>
+<td>GLB（默认）</td>
+<td>静态模型，带 UV、法线、材质和贴图</td>
+</tr>
+<tr>
+<td></td>
+<td>FBX</td>
+<td>带骨骼和蒙皮的角色</td>
+</tr>
+<tr>
+<td></td>
+<td>Alembic</td>
+<td>动画缓存，可以指定帧范围</td>
+</tr>
+<tr>
+<td></td>
+<td>USD</td>
+<td>Solaris（LOP）里的舞台</td>
+</tr>
+<tr>
+<td>Blender → Houdini</td>
+<td>GLB（默认）、Alembic、USD</td>
+<td>在 Houdini 的 /obj 下新建一个几何节点读进来，是可以直接编辑的多边形</td>
+</tr>
+</tbody>
+</table>
+<p>Houdini 是 Y 轴朝上，Blender 是 Z 轴朝上，两边单位都是米，搬过去后位置和大小都会自动换算对。中间文件保存在 Houdini Agent 的缓存文件夹里，也可以让 Agent 存到你指定的文件夹。</p>
+<div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>说明</div><p>和 Unreal、Unity 之间交换模型仍然是导出文件再导入，导出设置交给 Agent 处理即可。</p></div>
 <h2 id="下一步">下一步</h2>
 <p>动手之前先了解怎么撤销、哪些操作会写文件，见 <a href="/help/blender/blender-safety/">Blender 中的撤销与安全限制</a>。</p></div><div class="hc-helpful" data-hc-helpful><span class="hc-helpful-q">这篇文章对你有帮助吗？</span><button data-v="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>有帮助</button><button data-v="no"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>没有帮助</button><p class="hc-helpful-a" data-yes="谢谢你的反馈。" data-no="抱歉没能帮上忙。在 Houdini Agent 里打开 帮助 › 发送反馈…，写下你遇到的情况，诊断信息会自动附上。" hidden></p></div><section class="hc-related"><h2>相关文章</h2><ul><li><a href="/help/blender/blender/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>让 Agent 连接 Blender</span></a></li><li><a href="/help/blender/blender-safety/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>Blender 中的撤销与安全限制</span></a></li><li><a href="/help/extend/skills/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></svg><span>使用和添加 Skill</span></a></li></ul></section><nav class="hc-pager"><a class="hc-pg" href="/help/blender/blender/"><span>上一篇</span>让 Agent 连接 Blender</a><a class="hc-pg is-next" href="/help/blender/blender-safety/"><span>下一篇</span>Blender 中的撤销与安全限制</a></nav></article></main>
-  <aside class="hc-toc" aria-label="本页内容"><div class="hc-toc-t">本页内容</div><a href="#能做的事">能做的事</a><a href="#用编号指代物体">用编号指代物体</a><a href="#怎么提要求">怎么提要求</a><a href="#附带的-skill">附带的 Skill</a><a href="#把-houdini-的结果带到-blender">把 Houdini 的结果带到 Blender</a><a href="#下一步">下一步</a></aside>
+  <aside class="hc-toc" aria-label="本页内容"><div class="hc-toc-t">本页内容</div><a href="#能做的事">能做的事</a><a href="#用编号指代物体">用编号指代物体</a><a href="#怎么提要求">怎么提要求</a><a href="#附带的-skill">附带的 Skill</a><a href="#在-houdini-和-blender-之间搬模型">在 Houdini 和 Blender 之间搬模型</a><a href="#下一步">下一步</a></aside>
 </div>
 <footer class="hc-footer"><div class="hc-footer-in"><div class="hc-foot-brand"><a class="brand" href="/"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>Houdini Agent</a><p>在 SideFX Houdini 里工作的 AI 助手。</p></div><div><h4>产品</h4><ul><li><a data-download href="/download/HoudiniAgent-Setup.exe">下载</a></li><li><a href="/downloads/">历史版本</a></li><li><a href="/community/">社区</a></li><li><a href="/help/release-notes/">更新日志</a></li></ul></div><div><h4>帮助</h4><ul><li><a href="/help/">帮助中心</a></li><li><a href="/help/start/install-launch/">安装 Houdini Agent</a></li><li><a href="/help/trouble/">故障排查</a></li><li><a href="/help/privacy/">隐私与数据</a></li></ul></div><div><h4>法律</h4><ul><li><a href="/community/terms.html">服务条款</a></li><li><a href="/community/privacy.html">隐私政策</a></li><li><a href="/community/refund.html">退款政策</a></li><li><a href="mailto:support@dylven.com">联系我们</a></li></ul></div><div class="hc-foot-legal"><span>© 2026 Houdini Agent · MIT License</span><span>SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span></div></div></footer>
 <script src="/assets/site.js?v=163b85bc1b"></script>

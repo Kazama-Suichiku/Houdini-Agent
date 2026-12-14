@@ -10,7 +10,20 @@ metadata:
 
 # Blender — Geometry Nodes
 
-Read before you change: `blender_get_data(kind="node_groups", name=...)` returns nodes (name, type, unlinked input values, settings), links and the group interface; `blender_get_object` shows a GN modifier's group and input values. Node type ids and socket names: `blender_api_describe(name="GeometryNodeDistributePointsOnFaces")` — sockets are looked up by **display name** (`node.inputs["Density"]`), which can repeat (Mix, Switch, Random Value) or be unavailable in the current mode; `inputs["..."]` matches names only, so then use the index or `next(s for s in node.inputs if s.identifier == "Min_001")`. Build graphs in one `blender_execute_python` call.
+Read before you change: `blender_node_graph(object="Ground")` (the object's GN modifier; or `node_group=`) returns the interface, nodes (name, type, non-default settings, unlinked input values), links and problems (output not linked, unused nodes, invalid links); `node="…"` gives one node's every setting with enum options and every socket with identifier; `path="Group Node/…"` enters nested groups. `blender_get_object` shows the modifier's input values.
+
+Edit with `blender_node_edit(object=…, ops=[…])`: one call per logical change, all ops atomic (tried on a copy first; any failure leaves the graph untouched and names the step). Typical:
+```json
+[{"op": "interface", "action": "add", "name": "Density", "socket_type": "FLOAT", "default": 5, "min": 0},
+ {"op": "add", "type": "DistributePointsOnFaces", "id": "d", "props": {"distribute_method": "POISSON"}},
+ {"op": "add", "type": "InstanceOnPoints", "id": "inst"}, {"op": "add", "type": "JoinGeometry", "id": "join"},
+ {"op": "connect", "from": "Group Input.Geometry", "to": "d.Mesh"},
+ {"op": "connect", "from": "Group Input.Density", "to": "d.Density Max"},
+ {"op": "connect", "from": "d.Points", "to": "inst.Points"},
+ {"op": "connect", "from": "inst", "to": "join"}, {"op": "connect", "from": "Group Input.Geometry", "to": "join"},
+ {"op": "connect", "from": "join", "to": "Group Output.Geometry"}, {"op": "layout"}]
+```
+Type names drop the prefix (`SetPosition`, `MeshIcoSphere`); sockets by display name, identifier or index — repeated names (Mix, Switch, Random Value) resolve to the enabled one matching the link type; a socket hidden by the node's mode needs `set` of `data_type` / `mode` first. Node type ids and sockets: `blender_api_describe(name="GeometryNodeDistributePointsOnFaces")`. Zones (repeat / simulation / foreach) and anything else the ops cannot express: `blender_execute_python` (Python below).
 
 ## Group + modifier
 

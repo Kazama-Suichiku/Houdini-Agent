@@ -7,15 +7,17 @@
 
 | 类别 | 例子 |
 |------|------|
-| 查看场景 | 列出和查看场景、物体和各类数据块；读取材质、世界和节点组的完整节点图 |
+| 查看场景 | 列出和查看场景、物体和各类数据块 |
 | 创建物体 | 基本体（立方体、平面、网格、圆、UV 球、棱角球、柱体、锥体、圆环、猴头）、空物体、灯光、相机、曲线、文字 |
 | 修改物体 | 移动、旋转、缩放、设父级、隐藏、移到别的集合；指定材质；加删修改器，包括 Geometry Nodes 修改器并设置它的输入 |
-| 节点与建模 | 按 Skill 里的做法用 Python 搭 Geometry Nodes 和着色器节点树、建模 |
-| UV 与烘焙 | 展 UV，把程序化材质烘焙成贴图 |
+| 节点图 | 查看和修改材质、世界、Geometry Nodes 和合成器的节点图：加删节点、改设置和输入值、连线断线、给节点组加删输入输出、自动排版。一次修改里的多个步骤要么全部生效，要么出错时一步都不改，并告诉你是哪一步出错 |
+| 建模 | 按 Skill 里的做法用 Python 建模 |
+| UV 与烘焙 | 展 UV；用 Cycles 把材质烘焙成贴图：基础色、金属度、粗糙度、法线、自发光、透明度、AO、完整光照等，也能从高模烘到低模。贴图保存成文件，并另建一个用这些贴图的材质 |
 | 动画与绑定 | 关键帧动画、骨架、形态键 |
 | 相机与灯光 | 布置和调整相机、灯光 |
 | 导入导出 | 导入 .glb、.gltf、.fbx、.obj、.usd、.usda、.usdc、.usdz、.abc、.stl、.ply，并能导出成同样的格式；可以只导出选中的物体或导出整个场景，并设置导出选项 |
 | 文件 | 打开、新建和保存 .blend |
+| 和 Houdini 互传 | Houdini 也连着时，一句话把 Houdini 节点的模型搬进 Blender，或把 Blender 物体搬进 Houdini，坐标轴和单位自动换算 |
 | 看效果 | 截取 3D 视图或某个相机的画面，可以先让视图对准指定物体，用实体、材质预览或渲染着色方式；可以在图上画标注（见下文） |
 | 渲染 | 用 Cycles、EEVEE 或 Workbench 渲染一帧，预览时用低采样快速出图 |
 | Python | 在 Blender 里执行 Python；查当前安装的 Blender 版本里准确的 Python API |
@@ -50,13 +52,22 @@ Agent 做 Blender 任务前会先读插件自带的 Skill，按其中验证过�
 | `blender-render` | 渲染 |
 | `blender-pipeline` | 导入导出流程：和 Houdini、Unreal、Unity、Meshy 之间交换模型 |
 
-## 把 Houdini 的结果带到 Blender
+## 在 Houdini 和 Blender 之间搬模型
 
-1. 在 Houdini 里导出文件，例如让 Agent「把这个节点导出成 USD」。
-2. 再让 Agent 把导出的文件导入 Blender。反过来从 Blender 导出给 Houdini、Unreal 或 Unity 也一样。
+Houdini 和 Blender 都连着时，直接说要搬什么，例如「把 Houdini 里 /obj/rock 的结果放进 Blender」或「把 Blender 里选中的石头送到 Houdini」。Agent 会在一边导出、在另一边导入，不用你手动找文件。
+
+| 方向 | 格式 | 适合 |
+|------|------|------|
+| Houdini → Blender | GLB（默认） | 静态模型，带 UV、法线、材质和贴图 |
+| | FBX | 带骨骼和蒙皮的角色 |
+| | Alembic | 动画缓存，可以指定帧范围 |
+| | USD | Solaris（LOP）里的舞台 |
+| Blender → Houdini | GLB（默认）、Alembic、USD | 在 Houdini 的 /obj 下新建一个几何节点读进来，是可以直接编辑的多边形 |
+
+Houdini 是 Y 轴朝上，Blender 是 Z 轴朝上，两边单位都是米，搬过去后位置和大小都会自动换算对。中间文件保存在 Houdini Agent 的缓存文件夹里，也可以让 Agent 存到你指定的文件夹。
 
 > [!NOTE]
-> 不同软件的坐标轴和单位不一样，导入导出时的轴向和缩放可以直接交给 Agent 处理。
+> 和 Unreal、Unity 之间交换模型仍然是导出文件再导入，导出设置交给 Agent 处理即可。
 
 ## 下一步
 

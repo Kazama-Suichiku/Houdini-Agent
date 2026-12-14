@@ -13,6 +13,11 @@ from typing import Any, Dict
 
 from houdini_agent.plugins.blender.schema import _MODS, _OBJS, _PROPS, _ROT, _VEC, _fn
 
+_TREE = {"material": {"type": "string"}, "world": {"type": "string"}, "node_group": {"type": "string"},
+         "object": {"type": "string", "description": "物体名：看它的几何节点修改器"},
+         "modifier": {"type": "string", "description": "object 有多个几何节点修改器时指定"},
+         "compositor": {"type": "boolean"},
+         "path": {"type": "string", "description": "逐层进入节点组：'组节点名/组节点名'"}}
 _KINDS = ["materials", "meshes", "node_groups", "images", "collections", "actions", "cameras", "lights", "worlds",
           "curves", "armatures", "textures", "scenes", "texts", "objects"]
 
@@ -69,9 +74,63 @@ TOOLS = [
     _fn("blender_list_data", "列出某类数据块（名字、用户数、伪用户，以及图片尺寸和路径、节点组类型、集合物体数等）。",
         {"kind": {"type": "string", "enum": _KINDS}, "name_filter": {"type": "string"},
          "limit": {"type": "integer", "description": "默认 200"}}, ["kind"]),
-    _fn("blender_get_data", "数据块详情：属性值；材质 / 世界 / 节点组给出整张节点图（节点名、类型、未连接输入的值、关键设置、连线），"
-        "节点组还给接口（输入输出）。改节点前先用它看清现状。",
+    _fn("blender_get_data", "数据块详情：属性值、用户数；集合给物体和子集合。材质 / 世界 / 节点组的节点图用 blender_node_graph 看。",
         {"kind": {"type": "string", "enum": _KINDS}, "name": {"type": "string"}}, ["kind", "name"]),
+    _fn("blender_node_graph", "看节点图：材质（material）、世界（world）、节点组（node_group）、物体上的几何节点修改器"
+        "（object，可加 modifier）或合成器（compositor=true）。默认概览：节点组接口、节点列表（名字、类型、非默认设置、"
+        "没连线的输入值、可用输出口）、连线、节点组节点，以及问题：输出没接、没接到输出的孤立节点、类型不兼容的连线。"
+        "path='组节点名/组节点名' 逐层进入节点组；node=节点名 看单个节点的全部设置（类型、当前值、枚举可选值）和全部插口"
+        "（含当前不可用的、标识符、连线）；search=关键词 过滤；大图分页（offset / limit）。改图前先看。",
+        dict(_TREE, node={"type": "string"}, search={"type": "string"},
+             offset={"type": "integer"}, limit={"type": "integer", "description": "一页节点数，默认 80，最多 200"})),
+    _fn("blender_node_edit", "批量改节点图，一次提交：先在副本上试跑，任何一步失败原图不动，返回出错的步骤；成功后推一步撤销。"
+        "返回新节点的实际名字（ids）和图里的问题（输出没接、孤立节点、不兼容连线）。目标参数同 blender_node_graph。"
+        "ops 按顺序执行，节点用名字或本次新建时给的 id 引用，插口用名字、标识符或序号（同名插口按连线类型自动挑）："
+        "add {type, id?, name?, label?, location?:[x,y], parent?, props?, inputs?}（type 写类名，可省前缀，如 SetPosition、"
+        "TexNoise；节点组节点 type='group'、props.node_tree=组名）；"
+        "set {node, props?, inputs?:{插口: 值}, name?, label?, location?, mute?, parent?}；"
+        "connect {from:'节点.输出口', to:'节点.输入口'}（口可省，自动取第一个可用的）；"
+        "disconnect {to:'节点.输入口'}（可加 from 只断来自它的；只给节点断开它全部输入）；delete {node} 或 {nodes:[…]}；"
+        "frame {nodes:[…], label}；interface {action: add/remove/set, name, in_out: INPUT/OUTPUT, socket_type?: FLOAT/INT/"
+        "BOOLEAN/VECTOR/COLOR/GEOMETRY/OBJECT/MATERIAL/…, default?, min?, max?, description?, rename?}（只有节点组有）；"
+        "layout {}（按数据流自动排版）。值：颜色 [r,g,b(,a)] 线性，枚举写标识符，数据块写名字。"
+        "搭几何节点 / 材质前先 run_skill('blender-geometry-nodes' / 'blender-materials')，类型和插口不确定时 blender_api_describe。",
+        dict(_TREE, ops={"type": "array", "items": {"type": "object"}, "description": "操作列表，每项带 op 字段"}), ["ops"]),
+    _fn("blender_bake", "用 Cycles 把材质烘焙成贴图（物体要有 UV）。channels：BASE_COLOR / METALLIC / ROUGHNESS / NORMAL / "
+        "EMISSION / ALPHA / AO / COMBINED / DIFFUSE（BASE_COLOR、METALLIC、ALPHA 直接读 Principled BSDF 的输入，不受光照影响）。"
+        "from_objects 给了就是高模烘低模（selected to active：从这些物体烘到 object 上，配 cage_extrusion）。"
+        "贴图存到 output_dir（默认 .blend 旁的 textures/），每通道一张 <物体>_<通道>.png；默认另建一个用这些贴图的材质"
+        " <物体>_baked（assign=true 时替换物体的材质）。烘焙期间 Blender 不响应，大分辨率和 AO / COMBINED 较慢。"
+        "先 run_skill('blender-uv-bake')。",
+        {"object": {"type": "string", "description": "烘到这个物体（低模）"},
+         "channels": {"type": "array", "items": {"type": "string"}, "description": "默认 [BASE_COLOR, ROUGHNESS, NORMAL]"},
+         "resolution": {"type": "integer", "description": "边长像素，默认 1024"},
+         "from_objects": {"type": "array", "items": {"type": "string"}, "description": "高模（可选）"},
+         "cage_extrusion": {"type": "number", "description": "高模烘低模时射线起点外扩（米），默认低模包围盒对角线的 3%；有没打到高模的斑块就加大"},
+         "max_ray_distance": {"type": "number"},
+         "margin": {"type": "integer", "description": "UV 岛外扩像素，默认 16"},
+         "samples": {"type": "integer", "description": "默认：颜色类通道 1，AO / DIFFUSE 64，COMBINED 128"},
+         "uv_map": {"type": "string"}, "normal_space": {"type": "string", "enum": ["TANGENT", "OBJECT"]},
+         "format": {"type": "string", "enum": ["png", "exr", "tif", "jpg"]},
+         "output_dir": {"type": "string"},
+         "make_material": {"type": "boolean", "description": "默认 true"},
+         "assign": {"type": "boolean", "description": "把 <物体>_baked 材质换到物体上，默认 false"}}, ["object"]),
+    _fn("blender_transfer", "在 Houdini 和 Blender 之间直接搬资产（两边都要连着）。"
+        "direction=houdini_to_blender：把 Houdini 节点（SOP 或 OBJ 节点路径）的几何导出再导入 Blender，放进集合 collection"
+        "（默认 From_Houdini）；format=glb（默认，带 UV、法线、Principled 材质和贴图）/ fbx（骨骼和蒙皮）/ abc（动画缓存，"
+        "带 frame_range）/ usd（LOP 节点给 USD 舞台）。"
+        "direction=blender_to_houdini：把 Blender 物体导出，在 Houdini /obj 下建一个 geo 节点读进来（glb 用 glTF SOP，"
+        "abc 用 Alembic SOP，usd 用 USD Import SOP）。两边坐标系由导出导入器换算（Houdini Y 朝上、Blender Z 朝上，单位都是米）。"
+        "中间文件留在 keep_dir（默认 App 缓存）。",
+        {"direction": {"type": "string", "enum": ["houdini_to_blender", "blender_to_houdini"]},
+         "houdini_nodes": {"type": "array", "items": {"type": "string"}, "description": "houdini_to_blender：节点路径，如 /obj/rock/OUT"},
+         "objects": _OBJS,
+         "format": {"type": "string", "enum": ["glb", "fbx", "abc", "usd"]},
+         "frame_range": {"type": "array", "items": {"type": "integer"}, "description": "abc 的 [起, 止] 帧，省略只导当前帧"},
+         "collection": {"type": "string"},
+         "houdini_parent": {"type": "string", "description": "blender_to_houdini：放到哪个网络下，默认 /obj"},
+         "name": {"type": "string", "description": "Houdini 里 geo 节点的名字，默认 from_blender"},
+         "keep_dir": {"type": "string"}}, ["direction"]),
     _fn("blender_import_files", "导入文件：.glb / .gltf / .fbx / .obj / .usd / .usda / .usdc / .usdz / .abc / .stl / .ply。"
         "返回新建的物体。options 原样传给 Blender 的导入器（如 FBX 的 global_scale、use_custom_normals）。"
         "从 Houdini / Meshy 来的文件先 run_skill('blender-pipeline')。",
@@ -122,10 +181,10 @@ TOOLS = [
 _NAMES = {t["function"]["name"] for t in TOOLS}
 READONLY = {"blender_status", "blender_get_state", "blender_list_objects", "blender_get_object", "blender_select_objects",
             "blender_list_data", "blender_get_data", "blender_capture_view", "blender_render", "blender_api_search",
-            "blender_api_describe"}
+            "blender_api_describe", "blender_node_graph"}
 # 能和同轮其它只读调用一起执行的（纯读取）；同一个 Blender 内仍按通道排队
 PARALLEL = {"blender_status", "blender_get_state", "blender_list_objects", "blender_get_object", "blender_list_data",
-            "blender_get_data", "blender_capture_view", "blender_api_search", "blender_api_describe"}
+            "blender_get_data", "blender_capture_view", "blender_api_search", "blender_api_describe", "blender_node_graph"}
 CONFIRM = _NAMES - READONLY
 
 _NOT_CONNECTED = ("没有连上 Blender（没有带 Houdini Agent Bridge 的 Blender 在运行）。先调用 blender_status 看情况，"
@@ -205,14 +264,21 @@ def handle(ctx, name: str, kw: dict):
     if name == "blender_setup":
         return _setup(kw, ctx)
     from houdini_agent.plugins.blender import client
+    if name == "blender_transfer":
+        from houdini_agent.plugins.blender import transfer
+        return transfer.run(ctx, kw, lambda tool, args: _call(client, tool, args))
     if name == "blender_import_files":
         missing = [f for f in kw.get("files") or [] if not Path(str(f)).is_file()]
         if missing:
             return {"success": False, "error": "文件不存在：%s" % ", ".join(missing)}
     if name == "blender_export" and kw.get("path"):
         kw = dict(kw, path=os.path.abspath(str(kw["path"])))
+    return _call(client, name[len("blender_"):], kw)
+
+
+def _call(client, tool, kw):
     try:
-        return client.call(name[len("blender_"):], kw)
+        return client.call(tool, kw)
     except LookupError:
         return {"success": False, "error": _NOT_CONNECTED}
     except client.BridgeBusyError as e:

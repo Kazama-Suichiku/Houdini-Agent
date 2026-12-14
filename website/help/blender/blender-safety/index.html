@@ -55,6 +55,18 @@
 <td>能</td>
 </tr>
 <tr>
+<td>修改节点图</td>
+<td>能，一次修改的所有步骤算一步</td>
+</tr>
+<tr>
+<td>烘焙：新建的贴图和材质</td>
+<td>能（磁盘上已保存的贴图文件不会删除）</td>
+</tr>
+<tr>
+<td>从 Blender 搬进 Houdini 的模型</td>
+<td>能，在 Houdini 里按 <code>Ctrl+Z</code> 撤销新建的几何节点</td>
+</tr>
+<tr>
 <td>Agent 执行的 Python 脚本对场景的改动</td>
 <td>能，整段算一步</td>
 </tr>
@@ -69,7 +81,7 @@
 <h2 id="执行前确认">执行前确认</h2>
 <ul>
 <li><strong>启动 Blender</strong>：Agent 启动 Blender 前一定先出卡片，例如「用 Blender 打开 castle.blend？」，即使关着「执行前确认」也会出现。</li>
-<li><strong>修改类工具</strong>：开启「执行前确认」时，会改场景或写文件的 Blender 工具（包括执行 Python、导入、导出、打开和保存文件）都需要你点「允许一次」，见 <a href="/help/chat/confirm-undo/">如何在执行前确认和撤销改动</a>。查看状态、列物体、读数据和节点图、截图、渲染预览和查 API 不需要确认。</li>
+<li><strong>修改类工具</strong>：开启「执行前确认」时，会改场景或写文件的 Blender 工具（包括执行 Python、修改节点图、烘焙、和 Houdini 互传、导入、导出、打开和保存文件）都需要你点「允许一次」，见 <a href="/help/chat/confirm-undo/">如何在执行前确认和撤销改动</a>。查看状态、列物体、读数据和节点图、截图、渲染预览和查 API 不需要确认。</li>
 </ul>
 <h2 id="python-脚本">Python 脚本</h2>
 <p>Agent 执行的 Python 脚本能做 Blender Python 能做的一切，包括读写磁盘上的文件。对重要的文件，建议开启「执行前确认」，看过脚本要做什么再允许。</p>

@@ -55,6 +55,18 @@
 <td>Yes</td>
 </tr>
 <tr>
+<td>Editing a node graph</td>
+<td>Yes, all steps of one change as one step</td>
+</tr>
+<tr>
+<td>Baking: the new textures and material</td>
+<td>Yes (texture files already saved to disk stay)</td>
+</tr>
+<tr>
+<td>Models moved from Blender into Houdini</td>
+<td>Yes, press <code>Ctrl+Z</code> in Houdini to remove the new geometry node</td>
+</tr>
+<tr>
 <td>Scene changes made by a Python script the agent runs</td>
 <td>Yes, the whole script as one step</td>
 </tr>
@@ -69,7 +81,7 @@
 <h2 id="confirmation-before-running">Confirmation before running</h2>
 <ul>
 <li><strong>Launching Blender</strong>: before the agent launches Blender it always shows a card, such as <strong>Open castle.blend in Blender?</strong>, even when <strong>Ask first</strong> is off.</li>
-<li><strong>Tools that change things</strong>: with <strong>Ask first</strong> on, every Blender tool that changes the scene or writes files (including running Python, importing, exporting, and opening and saving files) needs you to click <strong>Allow once</strong>; see <a href="/help/en/chat/confirm-undo/">Confirm and undo changes before they run</a>. Checking status, listing objects, reading data and node graphs, screenshots, preview renders and API lookups don't.</li>
+<li><strong>Tools that change things</strong>: with <strong>Ask first</strong> on, every Blender tool that changes the scene or writes files (including running Python, editing node graphs, baking, Houdini transfers, importing, exporting, and opening and saving files) needs you to click <strong>Allow once</strong>; see <a href="/help/en/chat/confirm-undo/">Confirm and undo changes before they run</a>. Checking status, listing objects, reading data and node graphs, screenshots, preview renders and API lookups don't.</li>
 </ul>
 <h2 id="python-scripts">Python scripts</h2>
 <p>A Python script the agent runs can do anything Blender's Python can, including reading and writing files on disk. For important files, turn on <strong>Ask first</strong> and check what a script does before you allow it.</p>

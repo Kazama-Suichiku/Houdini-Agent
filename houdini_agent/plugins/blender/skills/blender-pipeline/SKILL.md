@@ -43,7 +43,7 @@ Exporters convert axes; keep the Blender scene in metres with `scale_length = 1.
  "object_types": ["MESH", "ARMATURE", "EMPTY"], "path_mode": "COPY", "embed_textures": False}
 ```
 **Unity (FBX)** — same, plus `"apply_scale_options": "FBX_SCALE_ALL"`; for static meshes only, `"bake_space_transform": True` removes the root −90° X rotation (experimental, documented as broken with armatures/animation — for rigs leave it off and enable `bakeAxisConversion` in Unity, see Unity skill `unity-import`).
-**Houdini** — glTF/GLB (`export_yup` default True) or USD (`convert_orientation`, Y up) or Alembic for caches; FBX with `FBX_SCALE_UNITS` also lands 1:1 in metres. Houdini side: Houdini skills such as `game-engine-export`.
+**Houdini** — with Houdini connected use `blender_transfer`: `direction="houdini_to_blender", houdini_nodes=["/obj/rock/OUT"]` (glb default — UV, normals, Principled material; `fbx` for skeleton + skin; `abc` + `frame_range` for animated caches; `usd` for a LOP node) or `direction="blender_to_houdini", objects=[…]` (glb / abc / usd into a new `/obj` geo node, unpacked polygons). Axes and units are converted (checked: a Blender sphere at (3,0,1) lands at (3,1,0) in Houdini, a Houdini 2×1×3 box is 2×3×1 in Blender). Manual route: glTF/GLB (`export_yup` default True) or USD (`convert_orientation`, Y up) or Alembic; FBX with `FBX_SCALE_UNITS` also lands 1:1 in metres. Houdini side: Houdini skills such as `game-engine-export`.
 
 ### FBX scale options (verified on the written file, scene in metres, `global_scale=1`)
 | `apply_scale_options` | File unit (`UnitScaleFactor`) | Object scale in file |
@@ -109,7 +109,7 @@ Negative scale flips normals on apply — recalc (`bpy.ops.mesh.normals_make_con
 ## Checks after import
 1. `blender_list_objects(collection="Imported")` — expected objects, no stray empties/cameras; `blender_get_object` → `dimensions` (wrong by 100 = cm/m mix-up → fix `global_scale` / `apply_scale_options`), rotation (unexpected ±90° X = axis settings).
 2. Normals: `blender_capture_view(frame=[...], shading="solid")`; dark/inverted faces → recalc; faceted where it should be smooth → `import_shading`/`use_custom_normals`, or `bpy.ops.object.shade_auto_smooth(angle=math.radians(30))` (4.1+, adds a "Smooth by Angle" modifier).
-3. Materials & textures: `blender_get_data(kind="material", name=...)`; `blender_list_data(kind="image")` for sizes/paths; `blender_capture_view(shading="material")`.
+3. Materials & textures: `blender_node_graph(material=...)`; `blender_list_data(kind="image")` for sizes/paths; `blender_capture_view(shading="material")`.
 4. Rigs: bone count, vertex groups, play a frame.
 
 ## Batch export (one file per object)

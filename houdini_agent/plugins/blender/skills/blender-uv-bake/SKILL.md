@@ -10,7 +10,7 @@ metadata:
 
 # Blender UV & bake
 
-All of this runs in `blender_execute_python` (UV ops and bakes have no dedicated tool). Check the result with `blender_get_object` (UV layers) and `blender_capture_view(shading="material")`. Materials / node editing: `blender-materials`. Mesh cleanup before unwrapping: `blender-modeling`.
+Bake with `blender_bake(object=…, channels=[…], resolution=…)`: it handles engine, selection, target image nodes, colour spaces, the emission route for BASE_COLOR / METALLIC / ALPHA (read straight from the Principled inputs, so metal does not bake black), saving PNG/EXR and building a `<object>_baked` material; `from_objects=[high]` bakes high → low (raise `cage_extrusion` if the normal map shows blotches where rays missed). Use the Python below only for passes it does not cover (SHADOW, POSITION, custom sockets) or many objects into one atlas. UV unwrapping runs in `blender_execute_python`. Check the result with `blender_get_object` (UV layers) and `blender_capture_view(shading="material")`. Materials / node editing: `blender-materials`. Mesh cleanup before unwrapping: `blender-modeling`.
 
 ## UV layers (data API)
 | Task | Code |

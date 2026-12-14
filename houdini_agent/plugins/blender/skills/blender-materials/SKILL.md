@@ -10,7 +10,7 @@ metadata:
 
 # Blender — materials and shading
 
-Quick path: `blender_create_object(material="Rock")` / `blender_modify_objects(material="Rock")` assign (and create, if missing) a Principled material. Anything more → `blender_execute_python`. Read a graph first with `blender_get_data(kind="materials", name=...)` (worlds: `kind="worlds"`); socket names of any node: `blender_api_describe(name="ShaderNodeBsdfPrincipled")`. Preview: `blender_capture_view(shading="material")` (EEVEE) or `blender_render`.
+Quick path: `blender_create_object(material="Rock")` / `blender_modify_objects(material="Rock")` assign (and create, if missing) a Principled material. Read a graph with `blender_node_graph(material="Rock")` (`world=` for worlds, `node=` for one node's settings and sockets) and change it with `blender_node_edit(material="Rock", ops=[…])` — add / set / connect / disconnect / delete / frame / layout, atomic, e.g. `{"op": "add", "type": "TexNoise", "id": "n", "inputs": {"Scale": 8}}`, `{"op": "connect", "from": "n.Fac", "to": "Principled BSDF.Roughness"}`, `{"op": "set", "node": "Principled BSDF", "inputs": {"Metallic": 1}}`. `blender_execute_python` (Python below) for batch work across many materials. Socket names of any node: `blender_api_describe(name="ShaderNodeBsdfPrincipled")`. Preview: `blender_capture_view(shading="material")` (EEVEE) or `blender_render`.
 
 ## New node material
 

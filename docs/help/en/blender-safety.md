@@ -10,6 +10,9 @@ Each tool call the agent makes that changes the scene is one undo step in Blende
 | Change | Undoable with `Ctrl+Z` |
 |--------|------------------------|
 | Creating, modifying and deleting objects, adding and removing modifiers, assigning materials, importing models | Yes |
+| Editing a node graph | Yes, all steps of one change as one step |
+| Baking: the new textures and material | Yes (texture files already saved to disk stay) |
+| Models moved from Blender into Houdini | Yes, press `Ctrl+Z` in Houdini to remove the new geometry node |
 | Scene changes made by a Python script the agent runs | Yes, the whole script as one step |
 | Files written to disk, such as saved .blend files, exported models and baked textures | No: ask the agent to delete them, or restore them from a backup or version control |
 
@@ -21,7 +24,7 @@ Blender changes don't appear in the chat's change cards or the pending changes l
 ## Confirmation before running
 
 - **Launching Blender**: before the agent launches Blender it always shows a card, such as **Open castle.blend in Blender?**, even when **Ask first** is off.
-- **Tools that change things**: with **Ask first** on, every Blender tool that changes the scene or writes files (including running Python, importing, exporting, and opening and saving files) needs you to click **Allow once**; see [Confirm and undo changes before they run](help:confirm-undo). Checking status, listing objects, reading data and node graphs, screenshots, preview renders and API lookups don't.
+- **Tools that change things**: with **Ask first** on, every Blender tool that changes the scene or writes files (including running Python, editing node graphs, baking, Houdini transfers, importing, exporting, and opening and saving files) needs you to click **Allow once**; see [Confirm and undo changes before they run](help:confirm-undo). Checking status, listing objects, reading data and node graphs, screenshots, preview renders and API lookups don't.
 
 ## Python scripts
 

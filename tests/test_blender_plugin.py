@@ -22,7 +22,7 @@ def _bridge_tools():
 
 
 def test_every_bridge_tool_has_a_schema_and_back():
-    remote = {n for n in at._NAMES if n not in ("blender_status", "blender_setup")}
+    remote = {n for n in at._NAMES if n not in ("blender_status", "blender_setup", "blender_transfer")}
     assert {"blender_" + t for t in _bridge_tools()} == remote
     assert at.PARALLEL <= at.READONLY and at.CONFIRM == at._NAMES - at.READONLY
     assert "blender_execute_python" in at.CONFIRM and "blender_capture_view" in at.PARALLEL
@@ -98,3 +98,40 @@ def test_not_connected_message(monkeypatch):
     assert not r["success"] and "blender_status" in r["error"]
     r = at.handle(None, "blender_import_files", {"files": ["Z:/nope.glb"]})
     assert not r["success"] and "文件不存在" in r["error"]
+
+
+def test_transfer_houdini_code_compiles_and_needs_houdini():
+    from houdini_agent.plugins.blender import transfer
+    for fmt in transfer.H2B_FORMATS:
+        compile(transfer.houdini_export_code(["/obj/a/OUT"], "D:/x", fmt, [1, 24] if fmt == "abc" else None), "h", "exec")
+    for fmt in transfer.B2H_FORMATS:
+        compile(transfer.houdini_import_code(["D:/x/a.%s" % fmt], fmt, "/obj", "from_blender"), "h", "exec")
+    r = at.handle(object(), "blender_transfer", {"direction": "houdini_to_blender", "houdini_nodes": ["/obj/a"]})
+    assert not r["success"] and "Houdini" in r["error"]
+
+
+def test_transfer_routes_both_ways(tmp_path):
+    from houdini_agent.plugins.blender import transfer
+    calls = []
+
+    class Ctx:
+        def app_cache_dir(self):
+            return str(tmp_path)
+
+        def app_houdini_python(self, code, timeout=120, undo_label=""):
+            calls.append(("houdini", code))
+            if "createNode(\"geo\"" in code:
+                return {"success": True, "value": {"node": "/obj/from_blender", "points": 8}}
+            return {"success": True, "value": {"files": ["D:/x/a.glb"], "errors": []}}
+
+    def blender(tool, args):
+        calls.append((tool, args))
+        return {"success": True, "result": {"new_count": 1}}
+
+    r = transfer.run(Ctx(), {"direction": "houdini_to_blender", "houdini_nodes": ["/obj/a/OUT"]}, blender)
+    assert r["success"] and calls[-1] == ("import_files", {"files": ["D:/x/a.glb"], "collection": "From_Houdini"})
+    r = transfer.run(Ctx(), {"direction": "blender_to_houdini", "objects": ["Ball"], "format": "usd"}, blender)
+    exp = next(c for c in calls if c[0] == "export")[1]
+    assert r["success"] and exp["path"].endswith("Ball.usdc") and exp["options"]["export_global_up_selection"] == "Y"
+    assert exp["objects"] == ["Ball"] and r["result"]["node"] == "/obj/from_blender"
+    assert not transfer.run(Ctx(), {"direction": "blender_to_houdini", "format": "fbx"}, blender)["success"]

@@ -37,10 +37,10 @@ try:
 except Exception:  # pragma: no cover - Blender ships numpy
     np = None
 
-REV = 1
+REV = 2
 BASE_PORT = 45600
 AGENT_FILE = "<houdini-agent>"
-MODIFYING = {"create_object", "modify_objects", "delete_objects", "import_files", "execute_python"}
+MODIFYING = {"create_object", "modify_objects", "delete_objects", "import_files", "execute_python", "node_edit", "bake"}
 
 _jobs = queue.Queue()
 _stop = threading.Event()
@@ -909,10 +909,7 @@ def _graph(tree):
                 pass
         if ins:
             d["inputs"] = ins
-        hidden = [s.name for s in n.inputs if not s.enabled]
-        d["outputs"] = [_sock_key(n.outputs, s) for s in n.outputs if s.enabled]
-        if hidden and len(hidden) < 12:
-            d["disabled_inputs"] = hidden
+        d["outputs"] = [_sock_key(n.outputs, s) for s in n.outputs if s.enabled and s.bl_idname != "NodeSocketVirtual"]
         nodes.append(d)
     links = []
     for l in tree.links:
@@ -955,13 +952,749 @@ def t_get_data(a):
                               limit=80)
     tree = d if isinstance(d, bpy.types.NodeTree) else getattr(d, "node_tree", None)
     if tree is not None:
-        out["graph"] = _graph(tree)
-    if isinstance(d, bpy.types.NodeTree):
-        out["interface"] = _interface(d)
+        out["node_tree"] = "%d 个节点；看图用 blender_node_graph(%s=%r)" % (
+            len(tree.nodes), {"materials": "material", "worlds": "world"}.get(kind, "node_group"), d.name)
     if kind == "collections":
         out["objects"] = [o.name for o in d.objects][:200]
         out["children"] = [c.name for c in d.children]
     return {"success": True, "result": out}
+
+
+# ───────────────────────────── tools: node graphs ─────────────────────────────
+
+_TYPE_PREFIX = {"GeometryNodeTree": ("GeometryNode", "FunctionNode", "ShaderNode", "Node"),
+                "ShaderNodeTree": ("ShaderNode", "Node"), "CompositorNodeTree": ("CompositorNode", "Node"),
+                "TextureNodeTree": ("TextureNode", "Node")}
+_GROUP_NODE = {"GeometryNodeTree": "GeometryNodeGroup", "ShaderNodeTree": "ShaderNodeGroup",
+               "CompositorNodeTree": "CompositorNodeGroup", "TextureNodeTree": "TextureNodeGroup"}
+PAGE = 80
+
+
+def _comp_tree(sc):
+    t = getattr(sc, "compositing_node_group", None)      # 5.0+
+    if t is None:
+        t = getattr(sc, "node_tree", None)
+    return t
+
+
+def _tree_target(a):
+    """(tree, owner, trail)。owner 是可整体复制试跑的数据块（材质 / 世界 / 节点组），合成器为场景。"""
+    if a.get("material"):
+        owner = bpy.data.materials.get(str(a["material"]))
+        if owner is None:
+            raise ToolError("没有材质 %r（blender_list_data kind=materials）" % a["material"])
+        if owner.node_tree is None:
+            owner.use_nodes = True
+        tree, trail = owner.node_tree, ["材质 " + owner.name]
+    elif a.get("world"):
+        owner = bpy.data.worlds.get(str(a["world"]))
+        if owner is None:
+            raise ToolError("没有世界 %r" % a["world"])
+        if owner.node_tree is None:
+            owner.use_nodes = True
+        tree, trail = owner.node_tree, ["世界 " + owner.name]
+    elif a.get("node_group"):
+        owner = tree = bpy.data.node_groups.get(str(a["node_group"]))
+        if tree is None:
+            raise ToolError("没有节点组 %r（blender_list_data kind=node_groups）" % a["node_group"])
+        trail = ["节点组 " + tree.name]
+    elif a.get("object"):
+        o = _obj(a["object"])
+        mods = [m for m in o.modifiers if m.type == "NODES" and (not a.get("modifier") or m.name == a["modifier"])]
+        if not mods:
+            raise ToolError("物体 %s 没有%s几何节点修改器" % (o.name, (" 名为 %s 的" % a["modifier"]) if a.get("modifier") else ""))
+        if mods[0].node_group is None:
+            raise ToolError("修改器 %s 没有指定节点组" % mods[0].name)
+        owner = tree = mods[0].node_group
+        trail = ["%s › %s → 节点组 %s" % (o.name, mods[0].name, tree.name)]
+    elif a.get("compositor"):
+        owner = bpy.context.scene
+        tree = _comp_tree(owner)
+        if tree is None:
+            raise ToolError("场景还没有合成节点树（先用 blender_execute_python 建：4.x scene.use_nodes=True；5.x 新建 "
+                            "CompositorNodeTree 赋给 scene.compositing_node_group）")
+        trail = ["合成器（场景 %s）" % owner.name]
+    else:
+        raise ToolError("指定节点图：material / world / node_group / object（几何节点修改器，可加 modifier）/ compositor 之一")
+    for seg in [s.strip() for s in str(a.get("path") or "").split("/") if s.strip()]:
+        n = tree.nodes.get(seg)
+        if n is None:
+            raise ToolError("%s 里没有节点 %s" % (trail[-1], seg))
+        sub = getattr(n, "node_tree", None)
+        if sub is None:
+            raise ToolError("%s 不是节点组节点，进不去" % seg)
+        owner = tree = sub
+        trail.append("%s → 节点组 %s" % (seg, sub.name))
+    return tree, owner, trail
+
+
+def _output_nodes(tree):
+    t = tree.bl_idname
+    if t == "ShaderNodeTree":
+        outs = [n for n in tree.nodes if n.bl_idname in ("ShaderNodeOutputMaterial", "ShaderNodeOutputWorld",
+                                                         "ShaderNodeOutputLight", "NodeGroupOutput")]
+        act = [n for n in outs if getattr(n, "is_active_output", False)]
+        return act or outs
+    if t == "CompositorNodeTree":
+        return [n for n in tree.nodes if n.bl_idname in ("CompositorNodeComposite", "CompositorNodeViewer",
+                                                         "CompositorNodeOutputFile", "NodeGroupOutput")]
+    return [n for n in tree.nodes if n.bl_idname == "NodeGroupOutput"]
+
+
+def _reachable(tree):
+    seen = set()
+    stack = list(_output_nodes(tree))
+    into = {}
+    for l in tree.links:
+        into.setdefault(l.to_node.name, []).append(l.from_node)
+    while stack:
+        n = stack.pop()
+        if n.name in seen:
+            continue
+        seen.add(n.name)
+        stack.extend(into.get(n.name, ()))
+    return seen
+
+
+def _graph_notes(tree):
+    notes = {}
+    outs = _output_nodes(tree)
+    if not outs:
+        notes["no_output"] = "没有输出节点，整张图不生效"
+    else:
+        dead = [n.name for n in outs if not any(s.is_linked for s in n.inputs if s.enabled)]
+        if dead:
+            notes["output_unlinked"] = dead
+    live = _reachable(tree)
+    orphans = [n.name for n in tree.nodes if n.name not in live and n.bl_idname not in ("NodeFrame", "NodeGroupInput", "NodeReroute")
+               and not n.bl_idname.startswith("ShaderNodeOutput")]
+    if orphans:
+        notes["unused_nodes"] = orphans[:40]
+    bad = ["%s.%s → %s.%s" % (l.from_node.name, l.from_socket.name, l.to_node.name, l.to_socket.name)
+           for l in tree.links if not l.is_valid]
+    if bad:
+        notes["invalid_links"] = bad
+    return notes
+
+
+def _sock_info(s, inputs):
+    d = {"name": s.name, "identifier": s.identifier, "type": s.bl_idname.replace("NodeSocket", "")}
+    if not s.enabled:
+        d["enabled"] = False
+    if s.is_linked:
+        d["links"] = (["%s.%s" % (l.from_node.name, _sock_key(l.from_node.outputs, l.from_socket)) for l in s.links] if inputs
+                      else ["%s.%s" % (l.to_node.name, _sock_key(l.to_node.inputs, l.to_socket)) for l in s.links])
+    elif inputs and hasattr(s, "default_value"):
+        try:
+            d["value"] = _js(s.default_value)
+        except Exception:
+            pass
+    return d
+
+
+def _node_detail(tree, n):
+    d = {"name": n.name, "type": n.bl_idname, "label": n.label, "location": [round(n.location.x), round(n.location.y)],
+         "parent": n.parent.name if n.parent else None, "mute": n.mute}
+    props = []
+    for p in n.bl_rna.properties:
+        if p.identifier in _NODE_BASE or p.type == "COLLECTION":
+            continue
+        e = _prop_info(p)
+        try:
+            e["value"] = _js(getattr(n, p.identifier))
+        except Exception:
+            pass
+        props.append(e)
+    d["props"] = props
+    d["inputs"] = [_sock_info(s, True) for s in n.inputs]
+    d["outputs"] = [_sock_info(s, False) for s in n.outputs]
+    if getattr(n, "node_tree", None) is not None:
+        d["node_tree"] = n.node_tree.name
+        d["hint"] = "path='%s' 进入这个节点组" % n.name
+    return d
+
+
+def t_node_graph(a):
+    global _NODE_BASE
+    if _NODE_BASE is None:
+        _NODE_BASE = {p.identifier for p in bpy.types.Node.bl_rna.properties}
+    tree, owner, trail = _tree_target(a)
+    out = {"tree": tree.name, "tree_type": tree.bl_idname, "where": " / ".join(trail)}
+    if a.get("node"):
+        n = tree.nodes.get(str(a["node"]))
+        if n is None:
+            raise ToolError("%s 里没有节点 %s" % (trail[-1], a["node"]))
+        out["node"] = _node_detail(tree, n)
+        return {"success": True, "result": out}
+    if not tree.is_embedded_data:
+        out["interface"] = _interface(tree)
+    g = _graph(tree)
+    nodes = g["nodes"]
+    q = [w for w in str(a.get("search") or "").lower().split() if w]
+    if q:
+        nodes = [d for d in nodes if all(w in json.dumps(d, ensure_ascii=False).lower() for w in q)]
+    off = max(0, int(a.get("offset") or 0))
+    lim = max(1, min(int(a.get("limit") or PAGE), 200))
+    out["node_count"] = len(tree.nodes)
+    out["nodes"] = nodes[off:off + lim]
+    if off + lim < len(nodes):
+        out["next_offset"] = off + lim
+    keep = {d["name"] for d in out["nodes"]}
+    out["links"] = [l for l in g["links"] if not q or l["from"].split(".")[0] in keep or l["to"].split(".")[0] in keep]
+    if any(getattr(n, "node_tree", None) is not None for n in tree.nodes):
+        out["group_nodes"] = ["%s（节点组 %s）" % (n.name, n.node_tree.name) for n in tree.nodes
+                              if getattr(n, "node_tree", None) is not None][:40]
+    out.update(_graph_notes(tree))
+    if isinstance(owner, bpy.types.NodeTree) and owner.bl_idname == "GeometryNodeTree":
+        users = ["%s › %s" % (o.name, m.name) for o in bpy.data.objects for m in o.modifiers
+                 if m.type == "NODES" and m.node_group == owner]
+        if users:
+            out["used_by"] = users[:20]
+    return {"success": True, "result": out}
+
+
+# ---- node_edit ----
+
+def _node_type(tree, t):
+    t = str(t or "").strip()
+    if not t:
+        raise ToolError("add 需要 type（节点类型，如 GeometryNodeSetPosition、ShaderNodeTexNoise）")
+    if t.lower() == "group":
+        return _GROUP_NODE.get(tree.bl_idname, "GeometryNodeGroup")
+    cands = [t] + [p + t for p in _TYPE_PREFIX.get(tree.bl_idname, ("Node",)) if not t.startswith(p)]
+    for c in cands:
+        cls = getattr(bpy.types, c, None)
+        if cls is not None and issubclass(cls, bpy.types.Node):
+            return c
+    raise ToolError("没有节点类型 %s（blender_api_search 查类名，如 'SetPosition'）" % t)
+
+
+def _find_node(tree, ref, ids):
+    ref = str(ref or "")
+    name = ids.get(ref, ref)
+    n = tree.nodes.get(name)
+    if n is None:
+        raise ToolError("没有节点 %s" % ref)
+    return n
+
+
+def _pick_socket(node, key, outputs, peer=None):
+    socks = list(node.outputs if outputs else node.inputs)
+    side = "输出" if outputs else "输入"
+    if key is None or key == "":
+        en = [s for s in socks if s.enabled and s.bl_idname != "NodeSocketVirtual"]
+        if not outputs:
+            free = [s for s in en if not s.is_linked]
+            if peer is not None:
+                same = [s for s in free if s.type == peer.type]
+                if same:
+                    return same[0]
+            en = free or en
+        if not en:
+            raise ToolError("节点 %s 没有可用的%s口" % (node.name, side))
+        return en[0]
+    if isinstance(key, int):
+        if 0 <= key < len(socks):
+            return socks[key]
+        raise ToolError("节点 %s 没有第 %d 个%s口" % (node.name, key, side))
+    key = str(key)
+    for s in socks:
+        if s.identifier == key:
+            return s
+    named = [s for s in socks if s.name == key] or [s for s in socks if s.name.lower() == key.lower()]
+    on = [s for s in named if s.enabled]
+    if on:
+        if peer is not None and len(on) > 1:
+            same = [s for s in on if s.type == peer.type]
+            if same:
+                return same[0]
+        return on[0]
+    if named:
+        raise ToolError("节点 %s 的%s口 %s 当前不可用（要先改节点设置，如 data_type / mode）" % (node.name, side, key))
+    avail = ["%s%s" % (s.name, "" if s.name == s.identifier else "[%s]" % s.identifier) for s in socks if s.enabled]
+    raise ToolError("节点 %s 没有%s口 %s；可用：%s" % (node.name, side, key, ", ".join(avail)))
+
+
+def _split_ref(v):
+    """'Node.Socket' → (node, socket)；节点名里可能有点，按最后一个点分。"""
+    v = str(v)
+    if "." in v:
+        i = v.rfind(".")
+        return v[:i], v[i + 1:]
+    return v, None
+
+
+def _set_input(node, key, value):
+    s = _pick_socket(node, key, False)
+    if not hasattr(s, "default_value"):
+        raise ToolError("%s.%s 没有可设的值（只能连线）" % (node.name, s.name))
+    prop = s.bl_rna.properties.get("default_value")
+    s.default_value = _coerce(prop, value)
+
+
+def _set_node(tree, n, op, warns):
+    if op.get("name"):
+        n.name = str(op["name"])
+    if "label" in op:
+        n.label = str(op.get("label") or "")
+    if op.get("location"):
+        n.location = (float(op["location"][0]), float(op["location"][1]))
+    if "mute" in op:
+        n.mute = bool(op["mute"])
+    if op.get("parent") is not None:
+        n.parent = tree.nodes.get(str(op["parent"])) if op["parent"] else None
+    props = dict(op.get("props") or {})
+    nt = props.pop("node_tree", None)          # 先换节点组，插口才会出现
+    if nt is not None:
+        g = bpy.data.node_groups.get(str(nt))
+        if g is None:
+            raise ToolError("没有节点组 %s" % nt)
+        n.node_tree = g
+    for k, v in props.items():
+        if "." in k or "[" in k:
+            _set_path(n, k, v)
+            continue
+        prop = n.bl_rna.properties.get(k)
+        if prop is None:
+            raise ToolError("节点 %s（%s）没有属性 %s（blender_node_graph node=… 看可设属性）" % (n.name, n.bl_idname, k))
+        setattr(n, k, _coerce(prop, v))
+    for k, v in (op.get("inputs") or {}).items():
+        _set_input(n, int(k) if isinstance(k, str) and k.isdigit() else k, v)
+
+
+def _apply_ops(tree, ops):
+    ids, created, warns = {}, [], []
+    right = max([n.location.x + n.width for n in tree.nodes] or [0.0])
+    for i, op in enumerate(ops):
+        kind = str(op.get("op") or "")
+        try:
+            if kind == "add":
+                n = tree.nodes.new(_node_type(tree, op.get("type")))
+                if not op.get("location"):
+                    right += 220
+                    n.location = (right, 0)
+                _set_node(tree, n, op, warns)
+                if op.get("id"):
+                    ids[str(op["id"])] = n.name
+                created.append(n.name)
+            elif kind == "set":
+                _set_node(tree, _find_node(tree, op.get("node"), ids), op, warns)
+            elif kind == "connect":
+                fn, fs = _split_ref(op.get("from"))
+                tn, ts = _split_ref(op.get("to"))
+                fn, tn = _find_node(tree, fn, ids), _find_node(tree, tn, ids)
+                fsock = _pick_socket(fn, op.get("from_output", fs), True)
+                tsock = _pick_socket(tn, op.get("to_input", ts), False, peer=fsock)
+                l = tree.links.new(fsock, tsock)
+                if not l.is_valid:
+                    warns.append("第 %d 步：%s.%s → %s.%s 类型不兼容（连线标红）" % (i, fn.name, fsock.name, tn.name, tsock.name))
+            elif kind == "disconnect":
+                tn, ts = _split_ref(op.get("to") or op.get("node"))
+                n = _find_node(tree, tn, ids)
+                key = op.get("to_input", ts)
+                socks = [_pick_socket(n, key, False)] if key not in (None, "") else list(n.inputs)
+                removed = 0
+                for s in socks:
+                    for l in list(s.links):
+                        if op.get("from") and l.from_node.name != ids.get(_split_ref(op["from"])[0], _split_ref(op["from"])[0]):
+                            continue
+                        tree.links.remove(l)
+                        removed += 1
+                if not removed:
+                    warns.append("第 %d 步：%s 上没有要断开的连线" % (i, n.name))
+            elif kind == "delete":
+                names = op.get("nodes") or [op.get("node")]
+                for ref in names:
+                    tree.nodes.remove(_find_node(tree, ref, ids))
+            elif kind == "frame":
+                fr = tree.nodes.new("NodeFrame")
+                fr.label = str(op.get("label") or op.get("text") or "")
+                if op.get("id"):
+                    ids[str(op["id"])] = fr.name
+                for ref in op.get("nodes") or []:
+                    _find_node(tree, ref, ids).parent = fr
+                created.append(fr.name)
+            elif kind == "interface":
+                _interface_op(tree, op)
+            elif kind == "layout":
+                _layout(tree)
+            else:
+                raise ToolError("未知操作 %r（add / set / connect / disconnect / delete / frame / interface / layout）" % kind)
+        except ToolError as e:
+            raise ToolError("第 %d 步（%s）失败：%s" % (i, kind or "?", e))
+        except Exception as e:
+            raise ToolError("第 %d 步（%s）失败：%s: %s" % (i, kind or "?", type(e).__name__, e))
+    return ids, created, warns
+
+
+_SOCKET_TYPES = {"FLOAT": "NodeSocketFloat", "INT": "NodeSocketInt", "BOOLEAN": "NodeSocketBool", "VECTOR": "NodeSocketVector",
+                 "COLOR": "NodeSocketColor", "RGBA": "NodeSocketColor", "STRING": "NodeSocketString", "GEOMETRY": "NodeSocketGeometry",
+                 "OBJECT": "NodeSocketObject", "COLLECTION": "NodeSocketCollection", "MATERIAL": "NodeSocketMaterial",
+                 "IMAGE": "NodeSocketImage", "ROTATION": "NodeSocketRotation", "MATRIX": "NodeSocketMatrix",
+                 "SHADER": "NodeSocketShader", "MENU": "NodeSocketMenu", "TEXTURE": "NodeSocketTexture"}
+
+
+def _interface_op(tree, op):
+    if not hasattr(tree, "interface") or not isinstance(tree, bpy.types.NodeTree) or tree.is_embedded_data:
+        raise ToolError("只有节点组有接口（材质 / 世界的节点树没有）")
+    action = str(op.get("action") or "add")
+    in_out = str(op.get("in_out") or "INPUT").upper()
+    name = str(op.get("name") or "")
+    items = [it for it in tree.interface.items_tree if getattr(it, "item_type", "") == "SOCKET"]
+    item = next((it for it in items if it.name == name and it.in_out == in_out), None)
+    if action == "remove":
+        if item is None:
+            raise ToolError("接口里没有 %s %s" % (in_out, name))
+        tree.interface.remove(item)
+        return
+    if action == "add":
+        st = str(op.get("socket_type") or "FLOAT")
+        st = _SOCKET_TYPES.get(st.upper(), st)
+        item = tree.interface.new_socket(name, in_out=in_out, socket_type=st)
+    elif item is None:
+        raise ToolError("接口里没有 %s %s" % (in_out, name))
+    for k, attr in (("default", "default_value"), ("min", "min_value"), ("max", "max_value"), ("description", "description"),
+                    ("subtype", "subtype")):
+        if k in op and hasattr(item, attr):
+            prop = item.bl_rna.properties.get(attr)
+            setattr(item, attr, _coerce(prop, op[k]))
+    if op.get("rename"):
+        item.name = str(op["rename"])
+    if action == "add" and in_out == "INPUT" and "default" in op:
+        # 已经挂着这个节点组的修改器按新建时的值（0）补了输入，改成新默认值
+        for o in bpy.data.objects:
+            for m in o.modifiers:
+                if m.type == "NODES" and m.node_group == tree and item.identifier in m.keys():
+                    try:
+                        m[item.identifier] = item.default_value
+                    except Exception:
+                        pass
+
+
+def _layout(tree):
+    """按到输出的最长距离分列，从右往左排；列内按原来的纵向顺序。"""
+    nodes = [n for n in tree.nodes if n.bl_idname != "NodeFrame"]
+    outs = {l.from_node.name: [] for l in tree.links}
+    for l in tree.links:
+        outs[l.from_node.name].append(l.to_node.name)
+    depth = {}
+
+    def d(name, seen=()):
+        if name in depth:
+            return depth[name]
+        if name in seen:
+            return 0
+        v = 1 + max([d(t, seen + (name,)) for t in outs.get(name, [])] or [-1])
+        depth[name] = v
+        return v
+
+    cols = {}
+    for n in nodes:
+        cols.setdefault(d(n.name), []).append(n)
+    for c, ns in cols.items():
+        ns.sort(key=lambda n: -n.location.y)
+        y = 0.0
+        for n in ns:
+            n.location = (-c * 260.0, y)
+            y -= max(n.dimensions.y, 120.0) + 40.0
+
+
+def _copy_owner(owner):
+    if isinstance(owner, bpy.types.Material):
+        coll = "materials"
+    elif isinstance(owner, bpy.types.World):
+        coll = "worlds"
+    elif isinstance(owner, bpy.types.NodeTree) and not owner.is_embedded_data:
+        coll = "node_groups"
+    else:
+        return None, None, None              # 4.x 合成器的节点树嵌在场景里，直接改
+    cp = owner.copy()
+    return cp, coll, (cp if coll == "node_groups" else cp.node_tree)
+
+
+def t_node_edit(a):
+    global _NODE_BASE
+    if _NODE_BASE is None:
+        _NODE_BASE = {p.identifier for p in bpy.types.Node.bl_rna.properties}
+    ops = a.get("ops") or []
+    if not isinstance(ops, list) or not ops:
+        raise ToolError("ops 为空")
+    tree, owner, trail = _tree_target(a)
+    if getattr(owner, "library", None) is not None:
+        raise ToolError("%s 是链接进来的数据块，不能改" % trail[-1])
+    cp, coll, cp_tree = _copy_owner(owner)
+    if cp is not None:                       # 先在副本上试跑：任何一步失败，原图不动
+        try:
+            _apply_ops(cp_tree, ops)
+        finally:
+            getattr(bpy.data, coll).remove(cp)
+    ids, created, warns = _apply_ops(tree, ops)
+    out = {"where": " / ".join(trail), "node_count": len(tree.nodes)}
+    if ids:
+        out["ids"] = ids
+    if created:
+        out["created"] = created
+    if warns:
+        out["warnings"] = warns
+    out.update(_graph_notes(tree))
+    return {"success": True, "result": out}
+
+
+# ───────────────────────────── tools: bake ─────────────────────────────
+
+# 通道 → (Cycles 烘焙类型, 色彩空间, 借道自发光读的 Principled 输入)
+_BAKE = {
+    "BASE_COLOR": ("EMIT", "sRGB", "Base Color"),
+    "METALLIC": ("EMIT", "Non-Color", "Metallic"),
+    "ROUGHNESS": ("ROUGHNESS", "Non-Color", None),
+    "NORMAL": ("NORMAL", "Non-Color", None),
+    "EMISSION": ("EMIT", "sRGB", None),
+    "ALPHA": ("EMIT", "Non-Color", "Alpha"),
+    "AO": ("AO", "Non-Color", None),
+    "COMBINED": ("COMBINED", "sRGB", None),
+    "DIFFUSE": ("DIFFUSE", "sRGB", None),
+}
+_BAKE_SAMPLES = {"AO": 64, "COMBINED": 128, "DIFFUSE": 64}
+
+
+def _active_output(tree):
+    outs = [n for n in tree.nodes if n.bl_idname == "ShaderNodeOutputMaterial"]
+    for n in outs:
+        if n.is_active_output and n.target in ("ALL", "CYCLES"):
+            return n
+    return outs[0] if outs else None
+
+
+def _principled_of(tree, out):
+    """沿材质输出的 Surface 往上找第一个 Principled BSDF（经过 Mix Shader 时取第一个）。"""
+    if out is None or not out.inputs["Surface"].is_linked:
+        return None
+    stack, seen = [out.inputs["Surface"].links[0].from_node], set()
+    while stack:
+        n = stack.pop(0)
+        if n.name in seen:
+            continue
+        seen.add(n.name)
+        if n.bl_idname == "ShaderNodeBsdfPrincipled":
+            return n
+        for s in n.inputs:
+            stack.extend(l.from_node for l in s.links)
+    return next((n for n in tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+
+
+class _EmitRoute:
+    """临时把 Principled 的某个输入接到自发光再接到材质输出，烘 EMIT 就得到这个通道；结束后恢复原连线。"""
+
+    def __init__(self, mats, channel):
+        self.mats, self.channel, self.saved, self.missing = mats, channel, [], []
+
+    def __enter__(self):
+        for m in self.mats:
+            t = m.node_tree
+            out = _active_output(t)
+            p = _principled_of(t, out)
+            if out is None or p is None or self.channel not in p.inputs:
+                self.missing.append(m.name)
+                continue
+            src = p.inputs[self.channel]
+            em = t.nodes.new("ShaderNodeEmission")
+            em.inputs["Strength"].default_value = 1.0
+            if src.is_linked:
+                t.links.new(src.links[0].from_socket, em.inputs["Color"])
+            else:
+                v = src.default_value
+                em.inputs["Color"].default_value = (list(v)[:3] + [1.0]) if hasattr(v, "__len__") else (v, v, v, 1.0)
+            prev = out.inputs["Surface"].links[0].from_socket if out.inputs["Surface"].is_linked else None
+            t.links.new(em.outputs["Emission"], out.inputs["Surface"])
+            self.saved.append((t, out, em, prev))
+        return self
+
+    def __exit__(self, *exc):
+        for t, out, em, prev in self.saved:
+            t.nodes.remove(em)
+            if prev is not None:
+                t.links.new(prev, out.inputs["Surface"])
+
+
+def _bake_mats(o):
+    mats = [s.material for s in o.material_slots if s.material is not None]
+    if not mats:
+        m = bpy.data.materials.new(o.name + "_bake")
+        m.use_nodes = True
+        o.data.materials.append(m)
+        mats = [m]
+    for m in mats:
+        if m.node_tree is None:
+            m.use_nodes = True
+    return mats
+
+
+def t_bake(a):
+    o = _obj(a.get("object"))
+    if o.type != "MESH":
+        raise ToolError("%s 不是网格" % o.name)
+    if not o.data.uv_layers:
+        raise ToolError("%s 没有 UV：先展 UV（run_skill('blender-uv-bake')）" % o.name)
+    chans = [str(c).upper() for c in (a.get("channels") or ["BASE_COLOR", "ROUGHNESS", "NORMAL"])]
+    bad = [c for c in chans if c not in _BAKE]
+    if bad:
+        raise ToolError("不支持的通道 %s；可选 %s" % (bad, ", ".join(_BAKE)))
+    sources = [_obj(n) for n in a.get("from_objects") or []]
+    res = int(a.get("resolution") or 1024)
+    ext = str(a.get("format") or "png").lower().lstrip(".")
+    if ext not in ("png", "exr", "tif", "jpg"):
+        raise ToolError("format 只支持 png / exr / tif / jpg")
+    fmt = {"png": "PNG", "exr": "OPEN_EXR", "tif": "TIFF", "jpg": "JPEG"}[ext]
+    folder = a.get("output_dir")
+    if not folder:
+        base = bpy.data.filepath
+        folder = os.path.join(os.path.dirname(base), "textures") if base else os.path.join(tempfile.gettempdir(), "houdini_agent_bake")
+    folder = os.path.abspath(folder)
+    os.makedirs(folder, exist_ok=True)
+    uv = a.get("uv_map")
+    if uv and uv not in o.data.uv_layers:
+        raise ToolError("%s 没有 UV %s（有：%s）" % (o.name, uv, ", ".join(l.name for l in o.data.uv_layers)))
+
+    sc = bpy.context.scene
+    vl = bpy.context.view_layer
+    _object_mode()
+    saved = {"engine": sc.render.engine, "samples": sc.cycles.samples, "sel": [x for x in vl.objects if x.select_get()],
+             "active": vl.objects.active, "uv": o.data.uv_layers.active.name if o.data.uv_layers.active else None,
+             "use_denoise": getattr(sc.cycles, "use_denoising", None)}
+    target_mats = _bake_mats(o)
+    src_mats = []
+    for s in (sources or [o]):
+        if s.type != "MESH":
+            raise ToolError("%s 不是网格" % s.name)
+        src_mats += [m for m in _bake_mats(s) if m not in src_mats]
+    results, notes = {}, []
+    t0 = time.time()
+    tmp_nodes = []
+    try:
+        sc.render.engine = "CYCLES"
+        if saved["use_denoise"] is not None:
+            sc.cycles.use_denoising = False
+        if uv:
+            o.data.uv_layers.active = o.data.uv_layers[uv]
+        for x in saved["sel"]:
+            x.select_set(False)
+        for s in sources:
+            s.select_set(True)
+        o.select_set(True)
+        vl.objects.active = o
+        bk = sc.render.bake
+        bk.use_selected_to_active = bool(sources)
+        if sources:
+            diag = (Vector(_world_bbox(o)[1]) - Vector(_world_bbox(o)[0])).length
+            bk.cage_extrusion = float(a["cage_extrusion"]) if a.get("cage_extrusion") is not None else round(0.03 * diag, 4)
+            bk.max_ray_distance = float(a.get("max_ray_distance", 0.0))
+        bk.margin = int(a.get("margin", 16))
+        bk.target = "IMAGE_TEXTURES"
+        for ch in chans:
+            btype, cs, route = _BAKE[ch]
+            img_name = "%s_%s" % (o.name, ch.lower())
+            img = bpy.data.images.get(img_name)
+            if img is not None and (img.size[0] != res or img.size[1] != res):
+                bpy.data.images.remove(img)
+                img = None
+            if img is None:
+                img = bpy.data.images.new(img_name, res, res, alpha=(ch == "ALPHA"), float_buffer=(ext == "exr"))
+            img.colorspace_settings.name = cs
+            for m in target_mats:
+                n = m.node_tree.nodes.new("ShaderNodeTexImage")
+                n.image = img
+                n.location = (-600, -600)
+                m.node_tree.nodes.active = n
+                tmp_nodes.append((m.node_tree, n))
+            sc.cycles.samples = int(a.get("samples") or _BAKE_SAMPLES.get(ch, 1))
+            kw = {"type": btype, "use_selected_to_active": bool(sources), "margin": int(a.get("margin", 16))}
+            if uv:
+                kw["uv_layer"] = uv
+            if btype == "DIFFUSE":
+                kw["pass_filter"] = {"COLOR"} if ch == "DIFFUSE" and not a.get("lit") else {"DIRECT", "INDIRECT", "COLOR"}
+            if btype == "NORMAL":
+                kw["normal_space"] = str(a.get("normal_space") or "TANGENT")
+            if route:
+                with _EmitRoute(src_mats, route) as r:
+                    if r.missing:
+                        notes.append("%s：这些材质没找到 Principled BSDF，按黑色处理：%s" % (ch, ", ".join(r.missing)))
+                    bpy.ops.object.bake(**kw)
+            else:
+                bpy.ops.object.bake(**kw)
+            path = os.path.join(folder, "%s.%s" % (img_name, ext))
+            img.filepath_raw = path
+            img.file_format = fmt
+            img.save()
+            results[ch] = path
+            for t, n in tmp_nodes:
+                t.nodes.remove(n)
+            tmp_nodes = []
+    finally:
+        for t, n in tmp_nodes:
+            try:
+                t.nodes.remove(n)
+            except Exception:
+                pass
+        sc.render.engine = saved["engine"]
+        sc.cycles.samples = saved["samples"]
+        if saved["use_denoise"] is not None:
+            sc.cycles.use_denoising = saved["use_denoise"]
+        if saved["uv"] and saved["uv"] in o.data.uv_layers:
+            o.data.uv_layers.active = o.data.uv_layers[saved["uv"]]
+        for x in vl.objects:
+            x.select_set(x in saved["sel"])
+        vl.objects.active = saved["active"]
+    out = {"object": o.name, "textures": results, "resolution": res, "seconds": round(time.time() - t0, 1)}
+    if notes:
+        out["notes"] = notes
+    if a.get("make_material", True):
+        m = _baked_material(o, results)
+        out["material"] = m.name
+        if a.get("assign"):
+            o.data.materials.clear()
+            o.data.materials.append(m)
+            out["assigned"] = True
+    return {"success": True, "result": out}
+
+
+def _baked_material(o, tex):
+    name = o.name + "_baked"
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.use_nodes = True
+    t = m.node_tree
+    t.nodes.clear()
+    out = t.nodes.new("ShaderNodeOutputMaterial")
+    out.location = (400, 0)
+    p = t.nodes.new("ShaderNodeBsdfPrincipled")
+    t.links.new(p.outputs[0], out.inputs["Surface"])
+    y = 300
+
+    def img(ch):
+        nonlocal y
+        n = t.nodes.new("ShaderNodeTexImage")
+        n.image = bpy.data.images.load(tex[ch], check_existing=True)
+        n.image.colorspace_settings.name = _BAKE[ch][1]
+        n.label = ch.lower()
+        n.location = (-500, y)
+        y -= 300
+        return n
+
+    color = "BASE_COLOR" if "BASE_COLOR" in tex else ("DIFFUSE" if "DIFFUSE" in tex else ("COMBINED" if "COMBINED" in tex else None))
+    if color:
+        t.links.new(img(color).outputs["Color"], p.inputs["Base Color"])
+    for ch, sock in (("METALLIC", "Metallic"), ("ROUGHNESS", "Roughness"), ("ALPHA", "Alpha")):
+        if ch in tex:
+            t.links.new(img(ch).outputs["Color"], p.inputs[sock])
+    if "NORMAL" in tex:
+        nm = t.nodes.new("ShaderNodeNormalMap")
+        nm.location = (-200, -400)
+        t.links.new(img("NORMAL").outputs["Color"], nm.inputs["Color"])
+        t.links.new(nm.outputs["Normal"], p.inputs["Normal"])
+    if "EMISSION" in tex:
+        es = "Emission Color" if "Emission Color" in p.inputs else "Emission"
+        t.links.new(img("EMISSION").outputs["Color"], p.inputs[es])
+        p.inputs["Emission Strength"].default_value = 1.0
+    return m
 
 
 # ───────────────────────────── tools: files ─────────────────────────────
@@ -1612,6 +2345,7 @@ TOOLS = {
     "import_files": t_import_files, "export": t_export, "open_file": t_open_file, "save": t_save,
     "capture_view": t_capture_view, "render": t_render, "execute_python": t_execute_python,
     "api_search": t_api_search, "api_describe": t_api_describe,
+    "node_graph": t_node_graph, "node_edit": t_node_edit, "bake": t_bake,
 }
 
 

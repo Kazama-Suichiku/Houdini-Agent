@@ -71,7 +71,7 @@ def active() -> Optional[dict]:
 def _timeout(name: str, args: dict) -> float:
     if name == "execute_python":
         return float(args.get("timeout") or 120) + 60.0
-    if name == "render":
+    if name in ("render", "bake"):
         return 7200.0
     if name in ("import_files", "export"):
         return 1800.0

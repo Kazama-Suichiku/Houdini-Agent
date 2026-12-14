@@ -23,11 +23,14 @@ Use the dedicated tools first; `blender_execute_python` only for what they canno
 | Primitive / empty / light / camera / curve / text with transform, material, modifiers, properties | `blender_create_object` |
 | Move / rotate / scale / rename / reparent / hide / move to collection / material / modifiers / any property | `blender_modify_objects` |
 | Delete, select + frame | `blender_delete_objects(children=)`, `blender_select_objects(focus=)` |
-| Datablocks (materials, meshes, node_groups, images, worlds …) | `blender_list_data(kind=)`; node graphs and GN interface: `blender_get_data(kind=, name=)` |
+| Datablocks (materials, meshes, node_groups, images, worlds …) | `blender_list_data(kind=)`, `blender_get_data(kind=, name=)` |
+| Node graphs (materials, worlds, GN groups / modifiers, compositor) | read `blender_node_graph`, change `blender_node_edit` (atomic batch) |
+| Texture baking | `blender_bake` (see `blender-uv-bake`) |
+| Houdini ↔ Blender assets | `blender_transfer` (see `blender-pipeline`) |
 | Files in / out | `blender_import_files`, `blender_export` (see `blender-pipeline`) |
 | Open / new / save .blend | `blender_open_file(path= / new=true)`, `blender_save(path=)` |
 | Look at the result | `blender_capture_view(frame=[...], annotate=true)` or `source="camera"`; final image `blender_render` |
-| Everything else (bmesh, node building, batch edits) | `blender_execute_python` |
+| Everything else (bmesh, UV ops, zones, batch edits) | `blender_execute_python` |
 
 Modifying tools push one undo step per call; they never save. Call `blender_save` only when the user asks or a later step needs the file on disk. `blender_open_file` refuses while the file is dirty — ask before `discard_changes=true`.
 
