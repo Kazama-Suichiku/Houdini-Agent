@@ -354,14 +354,31 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
     }
   };
 
-  const onPaste = (e: React.ClipboardEvent) => {
-    const files = Array.from(e.clipboardData?.files || []).filter((f) => /^image\//.test(f.type));
-    const hasImage = files.length > 0 || Array.from(e.clipboardData?.items || []).some((i) => i.type.startsWith("image/"));
-    if (!hasImage) return;
-    e.preventDefault();
-    // 后端直接读系统剪贴板（与 QML 版一致），不依赖页面拿到文件路径
-    act("pasteImage");
+  // 截图、网页里复制的图片、资源管理器里复制的图片文件，Chromium 都给成 clipboardData.files；
+  // 直接读文件内容，和拖拽走同一条路（后端读剪贴板只认位图，复制文件时会说没有图片）
+  const pasteImages = (d: DataTransfer | null) => {
+    const files = Array.from(d?.files || []).filter((f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp|gif)$/i.test(f.name));
+    if (files.length) { attachFiles(files); return true; }
+    if (Array.from(d?.items || []).some((i) => i.type.startsWith("image/"))) { act("pasteImage"); return true; }
+    return false;
   };
+  const onPaste = (e: React.ClipboardEvent) => {
+    if (pasteImages(e.clipboardData)) e.preventDefault();
+  };
+
+  // 焦点不在任何输入框时（刚点过消息区等）按 Ctrl+V，图片也贴到这里
+  useEffect(() => {
+    if (variant !== "dock") return;
+    const onWinPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.closest("input, textarea, [contenteditable=''], [contenteditable='true']"))) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (pasteImages(e.clipboardData)) { e.preventDefault(); focusEnd(); }
+    };
+    window.addEventListener("paste", onWinPaste);
+    return () => window.removeEventListener("paste", onWinPaste);
+  });
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
