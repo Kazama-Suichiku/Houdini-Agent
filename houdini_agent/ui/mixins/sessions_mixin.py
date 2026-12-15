@@ -316,13 +316,8 @@ class ControllerSessionsMixin:
         self.queueChanged.emit()
         self._refresh_tokens()
 
-    def _load_active(self):
-        s = self._sessions[self._active]
-        s.pop("unread", None)
-        prev_provider, prev_model = self._provider, self._model_name
-        if self._switch_fg_rt(s["id"]):
-            self._after_fg_change(prev_provider, prev_model)
-            return
+    def _load_record(self, s, emit=True):
+        """把会话记录 s 的聊天行、历史、供应商与模型载入当前运行时。emit=False：后台运行时，不通知界面。"""
         # 切换/新建会话时清掉上一会话残留的附带图片，避免它泄漏到新会话的图生图里。
         self._last_attached_images = []
         rows = copy.deepcopy(s.get("rows", []))
@@ -346,9 +341,9 @@ class ControllerSessionsMixin:
                 self._model_name = m
             if self._is_custom_key(p):
                 self._apply_custom_provider(self._custom_provider(p))
-            if changed_p:
+            if changed_p and emit:
                 self.providerChanged.emit()
-            if changed_m:
+            if changed_m and emit:
                 self.modelChanged.emit()
         if self._session:
             self._session.load_conversation(copy.deepcopy(s.get("history", [])), s.get("ctx_state"))
@@ -359,6 +354,31 @@ class ControllerSessionsMixin:
         self._plan_idmap = {}
         if hasattr(self, "_session_allowed_tools"):
             self._session_allowed_tools.clear()
+
+    def _wake_session(self, sid):
+        """让不在前台的会话 sid 有一个后台运行时（已有就直接用）：从会话记录加载，
+        之后可在里面起一轮；跑完由 _ui_done 回收。会话不存在返回 None。"""
+        rt = self._bg_rts.get(sid)
+        if rt is not None:
+            return rt
+        s = next((x for x in self._sessions if x["id"] == sid), None)
+        if s is None:
+            return None
+        rt = self._new_rt(sid, inherit=self._fg_rt)
+        rt.vals["_session"] = self._acquire_backend()
+        rt.vals["_model"] = ChatModel()
+        self._bg_rts[sid] = rt
+        self._run_in(rt, self._load_record, s, False)
+        return rt
+
+    def _load_active(self):
+        s = self._sessions[self._active]
+        s.pop("unread", None)
+        prev_provider, prev_model = self._provider, self._model_name
+        if self._switch_fg_rt(s["id"]):
+            self._after_fg_change(prev_provider, prev_model)
+            return
+        self._load_record(s)
         self._after_fg_change(self._provider, self._model_name)
 
     @Slot(result="QVariantList")

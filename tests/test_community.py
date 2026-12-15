@@ -442,7 +442,7 @@ def _fake_controller():
         def app_stop_requested(self):
             return self.stop
 
-        def app_enqueue_feedback(self, text, label=""):
+        def app_enqueue_feedback(self, text, label="", sid=None):
             self.feedback.append(text)
     return C()
 

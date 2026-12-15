@@ -11,6 +11,9 @@ from PySide6.QtCore import QSettings, QTimer, Slot
 from ..controller_shared import MESHY_LABELS, _MESHY_URLS, _MESHY_UTM, _meshy
 
 
+from .. import session_runtime as _srt
+
+
 class ControllerMeshyMixin:
     @Slot(str)
     def openMeshy(self, kind):
@@ -219,10 +222,12 @@ class ControllerMeshyMixin:
             evt.set()
             self.toast.emit(self.tr("已转入后台，完成后自动通知"))
 
-    def _enqueue_bg_feedback(self, text, label=""):
-        """把一条后台完成结果排队，并通知主线程投递给 agent。"""
+    def _enqueue_bg_feedback(self, text, label="", sid=None):
+        """把一条后台完成结果排队（记下发起它的会话 sid），并通知主线程投递给 agent。"""
+        if sid is None:
+            sid = _srt.current_sid()
         with self._meshy_bg_lock:
-            self._meshy_bg_feedback.append(text)
+            self._meshy_bg_feedback.append((sid, text))
         try:
             self.toast.emit(self.tr("后台任务完成") + (("：" + label) if label else ""))
         except Exception:
@@ -278,26 +283,40 @@ class ControllerMeshyMixin:
 
     @Slot()
     def _flush_bg_feedback(self):
-        """主线程：若 agent 空闲，则把已完成的后台任务结果作为新一轮发给它继续。"""
-        if self._running:
-            return   # 当前还在跑——等这轮结束后由 _ui_done 再调用一次
+        """主线程：把已完成的后台任务结果作为新一轮发给发起它的会话。
+        那个会话在前台就在前台跑；不在前台就在后台运行时里跑（完成后侧栏标未读）；
+        它正在跑则留在队列里，等这轮结束后由 _ui_done 再调用一次。会话已删除的投前台。"""
         with self._meshy_bg_lock:
             if not self._meshy_bg_feedback:
                 return
-            batch = list(self._meshy_bg_feedback)
+            items = list(self._meshy_bg_feedback)
             self._meshy_bg_feedback = []
             # 清掉已完成且已投递的后台任务
             for k in [k for k, v in self._meshy_bg.items() if v.get("done")]:
                 self._meshy_bg.pop(k, None)
-        text = "\n\n".join(batch)
-        if not self._session:
-            # 无后端（预览）时只提示
-            self.toast.emit(self.tr("后台任务完成"))
-            return
-        # 静默喂给 agent：不往聊天窗口里塞这条原始后台反馈（避免困扰用户）。
-        # agent 收到后据此继续，它后续的动作/回复会正常显示。
-        self._log_chat("BG", text)
-        self._start_run(text, tools=None, max_iter=None, images=None)
+        known = {s["id"] for s in self._sessions}
+        fg = self._fg_rt
+        groups = {}
+        for sid, text in items:
+            groups.setdefault(sid if sid in known else fg.sid, []).append(text)
+        keep = []
+        for sid, texts in groups.items():
+            rt = fg if sid == fg.sid else self._wake_session(sid)
+            if rt is None or rt.running or not rt.vals.get("_session"):
+                if rt is not None and not rt.vals.get("_session"):
+                    self.toast.emit(self.tr("后台任务完成"))   # 无后端（预览）时只提示
+                    self._maybe_retire(rt)
+                    continue
+                keep.extend((sid, t) for t in texts)
+                continue
+            # 静默喂给 agent：不往聊天窗口里塞这条原始后台反馈（避免困扰用户）。
+            # agent 收到后据此继续，它后续的动作/回复会正常显示。
+            text = "\n\n".join(texts)
+            self._run_in(rt, self._log_chat, "BG", text)
+            self._run_in(rt, self._start_run, text, None, None, None)
+        if keep:
+            with self._meshy_bg_lock:
+                self._meshy_bg_feedback[:0] = keep
 
     @Slot(result="QVariantMap")
     def _meshy_task_status(self, kwargs):

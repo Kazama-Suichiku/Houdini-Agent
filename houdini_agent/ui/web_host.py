@@ -146,6 +146,23 @@ def create_view(parent=None, controller=None, model=None, window_host=None,
             url.setFragment(route)
         view.load(url)
 
+    # 视频的全屏按钮：页面请求全屏时接受，并让所在窗口跟着全屏 / 还原（不处理时 Qt 默认拒绝，按钮无反应）
+    def _on_fullscreen(req, v=view):
+        req.accept()
+        win = v.window()
+        if win is None:
+            return
+        if req.toggleOn():
+            v._fs_prev_state = win.windowState()
+            win.showFullScreen()
+        elif win.isFullScreen():
+            prev = getattr(v, "_fs_prev_state", Qt.WindowNoState)
+            if prev & Qt.WindowMaximized:
+                win.showMaximized()
+            else:
+                win.showNormal()
+    page.fullScreenRequested.connect(_on_fullscreen)
+
     try:
         view.setContextMenuPolicy(Qt.NoContextMenu)
     except Exception:

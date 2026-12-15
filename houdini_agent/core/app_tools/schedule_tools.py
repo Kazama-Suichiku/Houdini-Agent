@@ -215,7 +215,7 @@ def tick(ctx: Any, now: Optional[float] = None) -> List[str]:
         text = "【定时任务】%s\n%s" % (label, t.get("prompt", ""))
         if enqueue is not None:
             try:
-                enqueue(text, label)
+                enqueue(text, label, sid=None)   # 调度线程不属于任何会话：投前台
             except Exception as e:
                 print("[schedule] 投递失败 %s: %s" % (t.get("id"), e))
     return [t["id"] for t in fired]

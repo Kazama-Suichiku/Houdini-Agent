@@ -58,7 +58,7 @@ class FakeCtx:
     def app_active_instance(self):
         return {"active": True, "houdini": "20.5.410"}
 
-    def app_enqueue_feedback(self, text, label=""):
+    def app_enqueue_feedback(self, text, label="", sid=None):
         self.feedback.append((text, label))
 
     def app_houdini_python(self, code, timeout=None, undo_label=""):

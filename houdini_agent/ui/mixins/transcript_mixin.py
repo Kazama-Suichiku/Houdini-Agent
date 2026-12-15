@@ -456,8 +456,8 @@ class ControllerTranscriptMixin:
                 self._later(0, self._begin_plan_execution)
         rt = self._cur_rt()
         foreground = rt is self._fg_rt
-        # 本轮结束后，若有已完成的后台 Meshy 任务结果在排队，投递给 agent 继续（投给前台会话）
-        if foreground and self._meshy_bg_feedback:
+        # 本轮结束后，若有已完成的后台任务结果在排队（可能等的正是这个会话），再投递一次
+        if self._meshy_bg_feedback:
             QTimer.singleShot(0, self._flush_bg_feedback)
         # 长任务 / 后台会话完成：桌面托盘通知 + 侧栏标记
         sess = self._rt_session()

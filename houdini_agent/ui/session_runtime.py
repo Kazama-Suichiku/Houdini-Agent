@@ -21,6 +21,9 @@ import traceback
 from contextlib import contextmanager
 
 _RT = contextvars.ContextVar("hagent_session_runtime", default=None)
+# 进入运行时那一刻它所属的会话 id。运行时空闲后可能被改派给别的会话（rt.sid 会变），
+# 而这一轮里开出的线程（后台任务、子代理…）要记住的是当时的会话。
+_SID = contextvars.ContextVar("hagent_session_id", default=None)
 
 # 按会话独立的 Controller 字段
 RUN_ATTRS = (
@@ -74,12 +77,19 @@ def current():
     return _RT.get()
 
 
+def current_sid():
+    """当前线程发起时所属的会话 id；None = 前台 / 不属于任何会话。"""
+    return _SID.get()
+
+
 @contextmanager
 def use(rt):
     tok = _RT.set(rt)
+    stok = _SID.set(rt.sid if rt is not None else None)
     try:
         yield rt
     finally:
+        _SID.reset(stok)
         _RT.reset(tok)
 
 

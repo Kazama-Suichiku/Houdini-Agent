@@ -11,6 +11,11 @@ from houdini_agent.utils.app_dirs import data_root
 from ...bridge.client import BridgeBusyError
 
 
+from .. import session_runtime as _srt
+
+_ORIGIN = object()
+
+
 class ControllerAppToolsMixin:
     # ---- 调用其它工具（走完整执行链：确认门/bridge/主线程）----
     def app_run_tool(self, name, **kwargs):
@@ -59,10 +64,11 @@ class ControllerAppToolsMixin:
             "success": False, "error": "bridge 返回异常", "stdout": "", "value": None}
 
     # ---- 后台完成 → 投递给 Agent ----
-    def app_enqueue_feedback(self, text, label=""):
+    def app_enqueue_feedback(self, text, label="", sid=_ORIGIN):
+        """后台完成的结果投给发起它的会话（默认按调用线程记下的会话；sid=None 投前台）。"""
         fn = getattr(self, "_enqueue_bg_feedback", None)
         if fn is not None:
-            fn(text, label)
+            fn(text, label, _srt.current_sid() if sid is _ORIGIN else sid)
 
     def app_active_hip(self):
         for inst in (getattr(self, "_houdini_instances", None) or []):

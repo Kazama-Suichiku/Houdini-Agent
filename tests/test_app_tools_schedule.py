@@ -16,7 +16,7 @@ class Ctx:
     def app_cache_dir(self):
         return self.d
 
-    def app_enqueue_feedback(self, text, label=""):
+    def app_enqueue_feedback(self, text, label="", sid=None):
         self.sent.append((text, label))
 
 

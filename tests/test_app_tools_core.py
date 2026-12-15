@@ -18,7 +18,7 @@ class FakeCtx:
         self.app_session = session
         self._mode = mode
 
-    def app_enqueue_feedback(self, text, label=""):
+    def app_enqueue_feedback(self, text, label="", sid=None):
         self.fed.append((label, text))
 
     def app_active_hip(self):

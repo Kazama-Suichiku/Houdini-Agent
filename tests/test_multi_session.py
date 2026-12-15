@@ -416,3 +416,34 @@ def test_switching_does_not_reorder_and_list_is_by_last_chat(ctl):
     c.switchSession(0)
     assert b["updated"] == 100.0 and n["updated"] == 200.0
     assert [x["id"] for x in c.sessionItems()] == order
+
+
+def test_background_feedback_goes_back_to_its_session(ctl):
+    """会话 A 里开的后台任务在用户切到 B 之后才完成：结果投回 A（在后台接着跑），不串到 B。"""
+    c = ctl
+    a_sid = c._sessions[c._active]["id"]
+    c.send("开渲染")
+    a = c._session
+    assert a.progress.wait(5)
+    done = threading.Event()
+
+    def job():   # 本轮里开出的后台线程（同 bg_jobs 的输出泵线程）
+        done.wait(10)
+        c.app_enqueue_feedback("【后台任务完成】渲染", "渲染")
+    c._run_in(c._fg_rt, lambda: threading.Thread(target=job, daemon=True).start())
+    a.gate.set()
+    assert _pump(lambda: not c._running)
+
+    c.newSession()                 # A 已空闲：前台运行时被改派给 B（rt.sid 变了）
+    b_sid = c._sessions[c._active]["id"]
+    done.set()
+    assert _pump(lambda: a_sid in c._running_sids())
+    rt = c._bg_rts[a_sid]
+    assert rt.vals["_session"].progress.wait(5)
+    assert rt.vals["_session"].ran == ["【后台任务完成】渲染"]
+    rt.vals["_session"].gate.set()
+    assert _pump(lambda: not c._any_running() and a_sid not in c._bg_rts)
+    a_rows = next(s for s in c._sessions if s["id"] == a_sid)["rows"]
+    assert _texts(a_rows)[-1] == "A:开始：【后台任务完成】渲染。完成：【后台任务完成】渲染"
+    assert c._model._items == [] and c._sessions[c._active]["id"] == b_sid
+    assert _item(c, a_sid)["unread"]
