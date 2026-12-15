@@ -399,7 +399,8 @@ class AIClientStreamingMixin:
         # 消息转换
         system_text, anth_messages = self._convert_messages_to_anthropic(messages)
 
-        eff_max_tokens = max_tokens or 16384
+        # 当前 Claude 模型的自适应思考和正文共用 max_tokens：给足额度，否则高强度思考加长脚本会被截断
+        eff_max_tokens = max_tokens or (64000 if self.claude_effort_levels(model) else 16384)
         payload: Dict[str, Any] = {
             'model': model,
             'messages': anth_messages,

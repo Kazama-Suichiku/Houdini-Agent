@@ -250,7 +250,7 @@ def test_kind_helpers():
     assert cpa.kind_of("deepseek") is None
     assert cpa.default_models("claude")[0] == "claude-opus-5-5"
     assert cpa.effort_levels("claude", "claude-opus-5-5") == ["low", "medium", "high", "xhigh", "max"]
-    assert cpa.default_effort("claude", "claude-opus-5-5") == "medium"
+    assert cpa.default_effort("claude", "claude-opus-5-5") == "xhigh"
     assert cpa.model_context("claude", "claude-opus-5-5") == 1000000
     assert cpa.model_context("codex", "gpt-6.1-sol") == 500000
 

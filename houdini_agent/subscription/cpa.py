@@ -170,7 +170,11 @@ def effort_levels(kind, model) -> list:
 
 
 def default_effort(kind, model) -> str:
-    if kind in ("claude", "antigravity"):
+    if kind == "claude":
+        # 原生 /v1/messages 的自适应思考：high 比旧 OpenAI 兼容接口的 high 想得少，
+        # 长的 Agent 任务（建模、动画、多轮看图修改）默认用 xhigh
+        return "xhigh"
+    if kind == "antigravity":
         return "medium"
     return codex_default_effort(model)
 
