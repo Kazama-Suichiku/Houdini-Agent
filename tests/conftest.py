@@ -145,3 +145,10 @@ def no_blender_deploy(monkeypatch):
     """Blender 插件启停时会在后台线程往 Blender 配置目录部署 / 删除 Bridge：测试里不碰用户真实的 Blender。"""
     from houdini_agent.plugins.blender import setup as blender_setup
     monkeypatch.setattr(blender_setup, "sync_async", lambda on=None: None)
+
+
+@pytest.fixture(autouse=True)
+def no_title_request(monkeypatch):
+    """第一条消息会在后台请求模型起对话标题：测试里不发真实请求（标题保持占位）。"""
+    from houdini_agent.core import session_title
+    monkeypatch.setattr(session_title, "generate", lambda *a, **k: "")

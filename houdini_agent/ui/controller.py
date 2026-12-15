@@ -77,6 +77,7 @@ class Controller(
     promptSuggestionChanged = Signal()          # 输入框占位符里的"预测下一句"
     promptSuggestionEnabledChanged = Signal()
     _sigSuggest = Signal(str, int)              # (预测文本, 生成代号) → 主线程
+    _sigTitle = Signal(str, str, str)           # (会话 id, 占位标题, 生成的标题) → 主线程
     sceneChanged = Signal()
     runningChanged = Signal()
     stoppingChanged = Signal()   # 已请求停止、等待生效的过渡态

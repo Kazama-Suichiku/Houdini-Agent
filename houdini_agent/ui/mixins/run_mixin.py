@@ -74,8 +74,7 @@ class ControllerRunMixin:
         # name the session from its first user message
         sess = self._rt_session()
         if sess is not None and sess["title"] == "新对话":
-            sess["title"] = text[:14]
-            self.sessionsChanged.emit()
+            self._title_start(sess, text)
         supports_vision = self._current_model_supports_vision()
         attached = (attachments or self._take_attachments())[0]
         # 记下最近一次附带的图片(data URI)，供 meshy_image_to_image 做图生图时引用。

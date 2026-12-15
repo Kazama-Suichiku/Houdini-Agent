@@ -17,6 +17,9 @@ from PySide6.QtCore import QSettings, Slot
 from houdini_agent.core import prompt_suggestion as ps
 
 
+from houdini_agent.core import session_title as _title
+
+
 class ControllerSuggestMixin:
     # 信号与属性（promptSuggestion / promptSuggestionEnabled）声明在 Controller 上（Qt 要求在 QObject 类里）
 
@@ -27,6 +30,7 @@ class ControllerSuggestMixin:
         v = QSettings("HoudiniAI", "Assistant").value("prompt_suggestion", True)
         self._suggest_enabled = str(v).lower() not in ("false", "0")
         self._sigSuggest.connect(self._ui_suggest)
+        self._sigTitle.connect(self._ui_title)
 
     @Slot(bool)
     def setPromptSuggestionEnabled(self, on):
@@ -122,6 +126,44 @@ class ControllerSuggestMixin:
             self._sigSuggest.emit(text, gen)
 
         threading.Thread(target=work, daemon=True).start()
+
+    # ---- 对话标题 ----
+    def _title_start(self, sess, text):
+        """第一条消息：先用开头几个字占位，后台让模型起标题（见 core.session_title）。"""
+        hold = _title.placeholder(text)
+        sess["title"] = hold
+        self.sessionsChanged.emit()
+        backend = self._session
+        if backend is None or not self._provider:
+            return
+        model, provider = self._model_name, self._provider
+        if self._is_custom_key(provider):
+            self._apply_custom_provider(self._custom_provider(provider))
+            provider = "custom"
+        from houdini_agent.core.app_tools.subagent import _new_client
+        client = _new_client(backend.client)
+        client._stop_event = threading.Event()   # 停止这一轮不打断起标题
+        sid = sess["id"]
+
+        def work():
+            try:
+                title = _title.generate(client, text, model, provider)
+            except Exception as e:
+                print("[title] 生成失败:", e)
+                return
+            if title:
+                self._sigTitle.emit(sid, hold, title)
+
+        threading.Thread(target=work, name="session-title", daemon=True).start()
+
+    @Slot(str, str, str)
+    def _ui_title(self, sid, hold, title):
+        s = next((x for x in self._sessions if x["id"] == sid), None)
+        if s is None or s.get("title") != hold:
+            return          # 会话已删除，或用户这期间改过名
+        s["title"] = title
+        self.sessionsChanged.emit()
+        self._save_all()
 
     @Slot(str, int)
     def _ui_suggest(self, text, gen):
