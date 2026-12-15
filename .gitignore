@@ -6,6 +6,8 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+# Unity 插件源码里的 Editor/Build 功能区（不是构建产物）
+!houdini_agent/plugins/unity/unity_package/**/Editor/Build/
 
 # Build artifacts (PyInstaller test/variant builds + installer output)
 dist_*/

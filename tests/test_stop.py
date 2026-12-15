@@ -180,7 +180,8 @@ def test_safe_calls_start_while_model_is_still_streaming():
         on_tool_call=lambda n, args: a.ui.append(n))
     assert res["ok"]
     assert a.started["read_file"] < a.t_done and a.started["get_node_parameters"] < a.t_done   # 输出没结束就已在跑
-    assert a.started["create_node"] >= a.t_done and a.started["list_children"] > a.started["create_node"]
+    assert a.started["create_node"] >= a.t_done and a.started["list_children"] >= a.started["create_node"]
+    assert a.executed.index("list_children") > a.executed.index("create_node")   # 时钟精度粗（Windows CI 约 16ms）时时刻可能相等
     assert a.ui == ["read_file", "get_node_parameters", "create_node", "list_children"]          # 界面顺序不乱
     tools = [m for m in res["new_messages"] if m.get("role") == "tool"]
     assert [m["tool_call_id"] for m in tools] == ["c0", "c1", "c2", "c3"]
