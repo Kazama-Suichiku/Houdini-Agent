@@ -6,6 +6,7 @@ import re
 import time
 from PySide6.QtCore import QTimer, Slot
 from houdini_agent.utils.app_dirs import display
+from ..controller_shared import fmt_duration
 
 
 class ControllerTranscriptMixin:
@@ -465,7 +466,7 @@ class ControllerTranscriptMixin:
         try:
             elapsed = time.monotonic() - getattr(self, "_t0", time.monotonic())
             if (elapsed >= 8.0 or not foreground) and not err and not stopped:
-                self.desktopNotify.emit(title, self.tr("任务已完成（用时 %.1f 秒）") % elapsed)
+                self.desktopNotify.emit(title, self.tr("任务已完成（用时 %s）") % fmt_duration(elapsed, self._lang))
         except Exception:
             pass
         if not foreground and sess is not None:

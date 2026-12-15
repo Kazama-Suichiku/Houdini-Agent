@@ -18,7 +18,7 @@ import { PlanCard, PlanStreamCard } from "./Plan";
 import { CommunityPublishCard } from "../community/PublishCard";
 import { SteerBubble } from "./Steer";
 import { openLightbox } from "./Lightbox";
-import { absTime, fmtTokens, relTime, sameJson, segmentBlocks } from "./util";
+import { absTime, fmtSecs, fmtTokens, relTime, sameJson, segmentBlocks } from "./util";
 
 /* ---------------- 相对时间 ---------------- */
 
@@ -195,7 +195,7 @@ export const AiMessage = memo(function AiMessage({ row, live, running }: { row: 
   useEffect(() => setRated(Number(p.rated || 0)), [p.rated]);
 
   const meta: string[] = [];
-  if (p.duration_s > 0) meta.push(`${Number(p.duration_s).toFixed(1)}s`);
+  if (p.duration_s > 0) meta.push(fmtSecs(Number(p.duration_s), L));
   if (p.tool_calls > 0) meta.push(t(L, `${p.tool_calls} 次工具调用`, `${p.tool_calls} tool calls`));
   if (p.turn_tokens > 0) meta.push(`${fmtTokens(p.turn_tokens)} tokens`);
 

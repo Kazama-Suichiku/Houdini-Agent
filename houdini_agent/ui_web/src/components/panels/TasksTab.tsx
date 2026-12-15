@@ -11,6 +11,7 @@ import { rpc } from "../dialogs/rpc";
 import { useInspector, type BgHistory, type InspState } from "./InspectorTab";
 import { act, useSessions } from "../sidebar/rpc";
 import { phaseText } from "./phase";
+import { fmtSecs } from "../transcript/util";
 
 export function TasksTab() {
   const lang = useLang();
@@ -188,11 +189,7 @@ function History({ items, fail }: { items: BgHistory[]; fail: number }) {
 
 function fmtDur(a: number, b: number, lang: ReturnType<typeof useLang>) {
   if (!a || !b || b < a) return "";
-  const s = Math.round(b - a);
-  if (s < 60) return t(lang, `${s}秒`, `${s}s`);
-  const m = Math.floor(s / 60);
-  if (m < 60) return t(lang, `${m}分钟 ${s % 60}秒`, `${m}m ${s % 60}s`);
-  return t(lang, `${Math.floor(m / 60)}小时 ${m % 60}分钟`, `${Math.floor(m / 60)}h ${m % 60}m`);
+  return fmtSecs(b - a, lang);
 }
 
 function fmtTime(ts: number) {

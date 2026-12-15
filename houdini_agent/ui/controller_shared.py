@@ -156,8 +156,20 @@ _MESHY_URLS = {
     "docs":      "https://docs.meshy.ai",
 }
 
+def fmt_duration(sec, lang="zh"):
+    """时长给人看：不到 1 分钟 "42 秒"，再长 "18 分 7 秒" / "1 小时 3 分 20 秒"（英文 42s / 18m 7s / 1h 3m 20s）。"""
+    s = max(0, int(round(float(sec or 0))))
+    h, m, s = s // 3600, s % 3600 // 60, s % 60
+    if lang == "en":
+        parts = (["%dh" % h] if h else []) + (["%dm" % m] if h or m else []) + ["%ds" % s]
+    else:
+        parts = (["%d 小时" % h] if h else []) + (["%d 分" % m] if h or m else []) + ["%d 秒" % s]
+    return " ".join(parts)
+
+
 # UI strings — Chinese -> English (used by Controller.tr when lang == 'en')
 UI_EN = {
+    "任务已完成（用时 %s）": "Done (took %s)",
     "保存设置失败": "Couldn't save the setting",
     "安装失败": "Install failed", "已安装 %s": "Installed %s", "保存失败": "Save failed", "已卸载 %s": "Uninstalled %s", "卸载失败": "Uninstall failed",
     "插件目录已更新": "Plugin catalog updated",

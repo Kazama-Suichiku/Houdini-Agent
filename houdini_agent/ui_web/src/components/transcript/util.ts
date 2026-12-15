@@ -46,12 +46,17 @@ export function parseSecs(v: unknown): number {
   return total;
 }
 
+/** 时长给人看：42 秒 / 18 分 7 秒 / 1 小时 3 分 20 秒（英文 42s / 18m 7s / 1h 3m 20s） */
 export function fmtSecs(sec: number, lang: "zh" | "en"): string {
   if (sec < 1) return lang === "en" ? "<1s" : "不到 1 秒";
-  if (sec < 60) return lang === "en" ? `${Math.round(sec)}s` : `${Math.round(sec)} 秒`;
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return lang === "en" ? `${m}m ${s}s` : `${m} 分 ${s} 秒`;
+  const total = Math.round(sec);
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  const en = lang === "en";
+  const parts: string[] = [];
+  if (h) parts.push(en ? `${h}h` : `${h} 小时`);
+  if (h || m) parts.push(en ? `${m}m` : `${m} 分`);
+  parts.push(en ? `${s}s` : `${s} 秒`);
+  return parts.join(" ");
 }
 
 export function fmtTokens(n: number): string {
