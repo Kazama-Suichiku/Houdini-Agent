@@ -2,6 +2,20 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.8", "date": "2026-12-15",
+      "badge": "VISION FIX",
+      "summary": {"zh": "修复用 Claude 订阅时模型看不到截图和图片的问题；后台任务完成的通知回到发起它的对话；对话里的视频可以全屏。", "en": "Fixes the model not seeing screenshots and images on a Claude subscription; background task results go back to the conversation that started them; videos in the chat can go full screen."},
+      "added": [],
+      "improved": [
+        {"zh": "Blender 做镜头、角色和动画时，Agent 会逐帧看渲染结果、列出问题改完再看，要求精致时用 Cycles 出成片。", "en": "For Blender shots, characters and animation the agent now reviews rendered frames, lists the defects, fixes them and looks again, and renders polished finals in Cycles."}
+      ],
+      "fixed": [
+        {"zh": "用 Claude 订阅时，视口截图、读取的图片和渲染图没有发给模型，模型只能凭数值判断画面（3.1.6 引入）。", "en": "On a Claude subscription, viewport screenshots, loaded images and renders were not sent to the model, so it judged the picture from numbers only (since 3.1.6)."},
+        {"zh": "后台任务（渲染、烘焙、子代理、Meshy 生成）完成后，结果会回到发起它的对话；那个对话不在前台时在后台继续，完成后标未读。以前会投进当前打开的对话。", "en": "Background tasks (renders, bakes, subagents, Meshy jobs) now report back to the conversation that started them, which continues in the background and is marked unread if it is not open. Before, results went to whichever conversation was open."},
+        {"zh": "对话里视频的全屏按钮没有反应。", "en": "The full-screen button on videos in the chat did nothing."}
+      ]
+    },
+    {
       "version": "3.1.7", "date": "2026-12-14",
       "badge": "BLENDER",
       "summary": {"zh": "新增 Blender 插件：Agent 可以在 Blender 里搭场景、建模、改几何节点和材质节点、烘焙贴图、做动画和渲染，自动存场景检查点，并能把模型直接搬到 Houdini、Unreal、Unity，或从 Meshy 资产库取模型。", "en": "New Blender plugin: the agent can build scenes, model, edit Geometry Nodes and shader nodes, bake textures, animate and render in Blender, saves scene checkpoints automatically, and moves models straight to Houdini, Unreal and Unity or from your Meshy library."},
