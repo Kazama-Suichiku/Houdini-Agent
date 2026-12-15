@@ -25,7 +25,7 @@ from .schemas import (
     MUTATING_TOOLS, VISION_RETURN_TOOLS, LOCAL_TOOLS, ALL_TOOL_NAMES,
 )
 from .network_ops import (
-    run_network, run_network_parallel, generate_concepts, concepts_to_3d,
+    run_network, run_network_parallel, generate_concepts,
     parse_image_model, MESHY_IMAGE_MODELS,
     run_animations, search_animations,
     BATCH_TOOLS, MAX_PARALLEL,
@@ -40,7 +40,7 @@ __all__ = [
     "MESHY_TOOLS", "NETWORK_TOOLS", "HOUDINI_TOOLS", "CONFIRM_TOOLS",
     "MUTATING_TOOLS", "VISION_RETURN_TOOLS", "LOCAL_TOOLS", "ALL_TOOL_NAMES",
     "BATCH_TOOLS", "MAX_PARALLEL",
-    "run_network", "run_network_parallel", "generate_concepts", "concepts_to_3d",
+    "run_network", "run_network_parallel", "generate_concepts",
     "parse_image_model", "MESHY_IMAGE_MODELS",
     "run_animations", "search_animations",
     "library",

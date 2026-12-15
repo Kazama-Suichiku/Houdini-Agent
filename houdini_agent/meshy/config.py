@@ -14,6 +14,13 @@ from shared.common_utils import load_config, save_config, get_cache_dir
 
 API_BASE = "https://api.meshy.ai"
 
+# 图生 3D 默认几何模型：Meshy T3（默认出四边面，面数 100–15000 quads）。
+# 用户明确指定模型或要高模 / 影视级细节时才换（latest = Meshy 7.5，可加 geometry_resolution）。
+DEFAULT_3D_MODEL = "meshy-t3-preview"
+HIGH_DETAIL_3D_MODEL = "latest"
+# Smart Topology 模型：直接按 target_polycount 出网格；v1 接口要求同时带 model_type=smart-topology
+SMART_TOPOLOGY_MODELS = ("meshy-t3-preview", "meshy-t2.5", "meshy-t2", "meshy-smart-topology-latest")
+
 # 各能力对应的 endpoint 前缀（注意 text-to-3d 是 v2，其余是 v1）
 ENDPOINTS = {
     "image-to-3d":   "/openapi/v1/image-to-3d",

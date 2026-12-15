@@ -99,6 +99,31 @@ def _clamp_poly(v, default=30000):
     return max(_POLY_MIN, min(n, _POLY_MAX))
 
 
+# Smart Topology 模型的面数范围（超出 Meshy 直接 400）；(模型, 拓扑) → (最小, 最大)
+_SMART_POLY_RANGE = {
+    ("meshy-t3-preview", "quad"): (100, 15000),
+    ("meshy-t3-preview", "triangle"): (100, 30000),
+    ("meshy-t2.5", None): (100, 30000),
+    ("meshy-smart-topology-latest", None): (100, 30000),
+    ("meshy-t2", None): (100, 15000),
+}
+
+
+def _model_poly(model, topology, v):
+    """按几何模型钳 target_polycount；不传返回 None（Smart Topology 用 Meshy 默认，标准模型 30000）。"""
+    if v in (None, ""):
+        return None
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None
+    if model in config.SMART_TOPOLOGY_MODELS:
+        key = (model, topology or "quad") if model == "meshy-t3-preview" else (model, None)
+        lo, hi = _SMART_POLY_RANGE[key]
+        return max(lo, min(n, hi))
+    return max(_POLY_MIN, min(n, _POLY_MAX))
+
+
 def _norm_topology(v, default="triangle"):
     v = str(v or "").strip().lower()
     return v if v in _VALID_TOPOLOGY else default
@@ -169,6 +194,13 @@ def _download_assets(client, task, task_id):
                 "模型已在云端生成成功（credits 已消耗，任务号 %s），但下载到本地失败：%s。"
                 "可稍后在资产库中重新拉取该资产。" % (task_id, e))
 
+    fbx_url = model_urls.get("fbx")
+    if fbx_url:
+        try:
+            out["fbx"] = client.download(fbx_url, os.path.join(dest, "model.fbx"))
+        except Exception as e:
+            out.setdefault("texture_errors", []).append("fbx: %s" % e)
+
     tex_list = task.get("texture_urls") or []
     if tex_list:
         tex = tex_list[0] or {}
@@ -208,6 +240,8 @@ def _summary(verb, data):
         lines.append("task_id: %s" % tid)
     if glb:
         lines.append("glb: %s" % glb)
+    if data.get("fbx"):
+        lines.append("fbx（保留四边面，glb 已三角化）: %s" % data["fbx"])
     if tex:
         lines.append("贴图: %s" % tex)
     if data.get("texture_errors"):
@@ -241,14 +275,20 @@ def _produce_image_to_3d(client, kwargs, should_stop, on_progress=None):
     if not image:
         raise MeshyError("缺少 image")
     image_arg = _image_to_arg(image)
-    topo = _norm_topology(kwargs.get("topology"), "triangle")
-    poly = _clamp_poly(kwargs.get("target_polycount"))
+    geo_res = kwargs.get("geometry_resolution") or None
+    model = str(kwargs.get("ai_model") or "").strip()
+    if not model:
+        # 默认 Meshy T3；要 Ultra 细节（2k/4k）只有标准模型支持，自动换高模
+        model = config.HIGH_DETAIL_3D_MODEL if geo_res in ("2k", "4k") else config.DEFAULT_3D_MODEL
+    topo = _norm_topology(kwargs.get("topology"), None)
+    poly = _model_poly(model, topo, kwargs.get("target_polycount"))
+    # T3 四边面：GLB 只能存三角面，同时要一份 FBX 保留四边面
+    formats = ["glb", "fbx"] if model == "meshy-t3-preview" and topo != "triangle" else None
     enable_pbr = bool(kwargs.get("enable_pbr", True))
     task_id = client.create_image_to_3d(
-        image_arg, enable_pbr=enable_pbr,
-        topology=topo, target_polycount=poly,
-        model_type=kwargs.get("model_type") or None,
-        geometry_resolution=kwargs.get("geometry_resolution") or None,
+        image_arg, enable_pbr=enable_pbr, ai_model=model,
+        topology=topo, target_polycount=poly, target_formats=formats,
+        geometry_resolution=geo_res,
         texture_model=kwargs.get("texture_model") or None,
         texture_prompt=kwargs.get("texture_prompt") or None,
         texture_resolution=kwargs.get("texture_resolution") or None,
@@ -749,81 +789,6 @@ def generate_concepts(prompts, ai_model=DEFAULT_IMAGE_MODEL, aspect_ratio="1:1",
     out = [r for r in results if r]
     if not out:
         raise MeshyError("概念图生成失败：" + (errors[0] if errors else "未知原因"))
-    return out
-
-
-def concepts_to_3d(concepts, enable_pbr=True, topology="triangle",
-                   target_polycount=30000, on_progress=None, should_stop=None,
-                   errors_out=None):
-    """对选中的概念图并行做 image-to-3d（每张 3D 都会消耗 credits）。
-    返回 [data]，每个含 glb/texture_dir/concept_index；全失败抛 MeshyError。
-    errors_out（可选 list）：回填部分失败信息。"""
-    concepts = list(concepts or [])
-    if len(concepts) > MAX_PARALLEL:
-        # 上限保护：每张概念图→3D 都计费，绝不能因异常输入提交几十上百个任务。
-        concepts = concepts[:MAX_PARALLEL]
-    topology = _norm_topology(topology, "triangle")
-    target_polycount = _clamp_poly(target_polycount)
-    client = MeshyClient()
-    total = max(1, len(concepts))
-    results = [None] * total
-    lock = threading.Lock()
-
-    prog = [0] * total
-    errors = []
-
-    def report():
-        if on_progress:
-            with lock:
-                avg = sum(prog) // total
-                done = sum(1 for p in prog if p >= 100)
-            _safe_call(on_progress, "生成 3D", avg, "%d/%d" % (done, total))
-
-    def one(k, c):
-        def wp(p, s):
-            with lock:
-                prog[k] = p
-            report()
-        # 用已下载的概念图(base64)做 image-to-3d —— 比 input_task_id 跨产品串接更稳
-        img = c.get("image")
-        image_arg = None
-        if img:
-            try:
-                image_arg = _image_to_arg(img)
-            except Exception as ie:
-                # 本地概念图丢失/不可读：不直接判这张失败，Meshy 概念图可回退用云端 task_id 串接；
-                # Codex 本地图片无法走 Meshy task_id，直接报错。
-                if not c.get("task_id") or c.get("provider") == "codex" or str(c.get("task_id", "")).startswith("codex-"):
-                    raise
-                print("[meshy] 概念图本地文件不可用，回退到 input_task_id：%s" % ie)
-        tid = client.create_image_to_3d(
-            image=image_arg,
-            input_task_id=(None if image_arg else c.get("task_id")),
-            enable_pbr=enable_pbr, topology=topology,
-            target_polycount=target_polycount)
-        print("[meshy] image-to-3d submitted: %s (concept %s)" % (tid, c.get("index")))
-        task = client.wait("image-to-3d", tid, on_progress=wp, should_stop=should_stop)
-        data = _download_assets(client, task, tid)
-        data["concept_index"] = c.get("index")
-        with lock:
-            prog[k] = 100
-        report()
-        return data
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(total, MAX_PARALLEL)) as ex:
-        futs = {ex.submit(one, k, c): k for k, c in enumerate(concepts)}
-        for f in concurrent.futures.as_completed(futs):
-            k = futs[f]
-            try:
-                results[k] = f.result()
-            except Exception as e:
-                errors.append(str(e))
-                print("[meshy] concept->3d failed:", e)
-    out = [r for r in results if r]
-    if errors_out is not None:
-        errors_out.extend(errors)
-    if not out:
-        raise MeshyError("选中概念图的 3D 生成全部失败：" + (errors[0] if errors else "未知原因"))
     return out
 
 

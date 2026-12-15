@@ -163,27 +163,30 @@ class MeshyClient:
         return self._post("image-to-image", body)
 
     def create_image_to_3d(self, image=None, input_task_id=None, should_texture=True,
-                           enable_pbr=True, topology="triangle", target_polycount=30000,
-                           ai_model="latest", target_formats=None,
-                           model_type=None, geometry_resolution=None,
+                           enable_pbr=True, topology=None, target_polycount=None,
+                           ai_model=config.DEFAULT_3D_MODEL, target_formats=None,
+                           geometry_resolution=None,
                            texture_model=None, texture_prompt=None,
                            texture_image_url=None, texture_resolution=None,
                            pose_mode=None):
         body = {
             "should_texture": bool(should_texture),
             "enable_pbr": bool(enable_pbr),
-            "should_remesh": True,
-            "topology": topology,
-            "target_polycount": int(target_polycount),
             "ai_model": ai_model,
             "target_formats": target_formats or ["glb"],
         }
-        # Smart Topology（meshy-t2/t2.5）：直接生成目标面数的三角网格，游戏资产正解；
-        # 官方约定 should_remesh/decimation_mode 在该模式下被忽略。
-        if model_type:
-            body["model_type"] = model_type
-            if model_type == "smart-topology":
-                body.pop("should_remesh", None)
+        if ai_model in config.SMART_TOPOLOGY_MODELS:
+            # Smart Topology：直接按目标面数出网格，不 remesh；v1 必须带 model_type。
+            # topology / target_polycount 不传时用 Meshy 的默认（T3 是四边面 7500 quads）。
+            body["model_type"] = "smart-topology"
+            if topology:
+                body["topology"] = topology
+            if target_polycount:
+                body["target_polycount"] = int(target_polycount)
+        else:
+            body["should_remesh"] = True
+            body["topology"] = topology or "triangle"
+            body["target_polycount"] = int(target_polycount or 30000)
         if geometry_resolution in ("2k", "4k"):
             body["geometry_resolution"] = geometry_resolution
         if texture_model:

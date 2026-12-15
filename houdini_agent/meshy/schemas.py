@@ -26,19 +26,22 @@ _IMAGE_TO_3D = {
                           "description": "图片 URL / base64 data URI / 本地路径（推荐：text_to_image 产出的本地图）"},
                 "count": {"type": "integer",
                           "description": "并行生成的模型变体数量，默认 1，最多 4"},
-                "topology": {"type": "string", "enum": ["quad", "triangle"],
-                             "description": "拓扑类型，默认 triangle"},
-                "target_polycount": {"type": "integer",
-                                     "description": "目标面数，100–300000，默认 30000"},
-                "enable_pbr": {"type": "boolean", "description": "是否生成 PBR 贴图，默认 true"},
-                "model_type": {"type": "string", "enum": ["standard", "smart-topology"],
-                               "description": "smart-topology（meshy-t2/t2.5）直接生成目标面数三角网格——游戏低模首选"},
                 "ai_model": {"type": "string",
-                             "description": "几何模型：latest(7.1)/meshy-6/meshy-6-lite/meshy-t2/meshy-t2.5"},
+                             "description": "几何模型，默认 meshy-t3-preview（Meshy T3，干净的四边面网格）。"
+                                            "除非用户明确指定模型，或要高模 / 影视级细节，否则省略。"
+                                            "高模用 latest（Meshy 7.5，可配 geometry_resolution）；"
+                                            "其它：meshy-7.1 / meshy-6 / meshy-6-lite / meshy-t2.5（三角面低模）/ meshy-t2"},
+                "topology": {"type": "string", "enum": ["quad", "triangle"],
+                             "description": "Meshy T3 默认 quad（四边面，结果另附保留四边面的 fbx），要三角面传 triangle；"
+                                            "meshy-t2/t2.5 只出三角面；标准模型 remesh 后的拓扑，默认 triangle"},
+                "target_polycount": {"type": "integer",
+                                     "description": "目标面数，不传用模型默认。Meshy T3 四边面 100–15000（默认 7500 个四边面），"
+                                                    "三角面 100–30000；meshy-t2.5 100–30000；meshy-t2 100–15000；标准模型 100–300000（默认 30000）"},
+                "enable_pbr": {"type": "boolean", "description": "是否生成 PBR 贴图，默认 true"},
                 "geometry_resolution": {"type": "string", "enum": ["standard", "2k", "4k"],
-                                        "description": "Ultra 细节档（2k/4k 需 meshy-7.1/latest，多耗 credits）"},
+                                        "description": "Ultra 细节档（只有 latest / meshy-7.1 支持，多耗 credits；不传 ai_model 时自动用 latest）"},
                 "texture_model": {"type": "string",
-                                  "description": "贴图模型：meshy-7(PBR 8K)/meshy-n1(参考图 2K)/meshy-6-lite(低耗)"},
+                                  "description": "贴图模型：meshy-7(PBR 8K)/meshy-n1(参考图 2K，不能贴四边面)/meshy-6-lite(低耗)"},
                 "texture_prompt": {"type": "string", "description": "贴图风格指导文本"},
                 "texture_resolution": {"type": "string", "enum": ["2k", "4k", "8k"],
                                        "description": "贴图分辨率（4k/8k 需 Meshy7/6 贴图模型）"},

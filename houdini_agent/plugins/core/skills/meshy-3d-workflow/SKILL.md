@@ -50,12 +50,29 @@ meshy_image_to_3d(image="<本地路径>", count=1)
 import_3d_asset(...)                        # 导入 /obj 下 geo 节点
 ```
 
+### 几何模型（默认 Meshy T3）
+
+`meshy_image_to_3d` 默认用 **Meshy T3**（`meshy-t3-preview`）：直接出干净的四边面网格，面数 100–15000 个四边面
+（默认 7500），便于编辑、细分、绑定。**不要传 `ai_model`**，除非：
+- 用户明确点名某个模型 → 用它；
+- 用户要高模 / 影视级 / 最大细节 → `ai_model="latest"`（Meshy 7.5），需要时加 `geometry_resolution="2k"|"4k"`
+  （只传 `geometry_resolution` 也会自动换成 latest）。
+
+T3 的几条限制：
+- 四边面只保存在 fbx 里，glb 会拆成三角面。结果里会同时给 glb 和 fbx，要四边面就导入 fbx。
+- 要三角面传 `topology="triangle"`（面数 100–30000）。
+- 贴图别用 `meshy-n1`，它贴不了四边面。用默认贴图模型或 `meshy-7` / `meshy-6-lite`。
+- T3 的结果不能再拿去 `meshy_remesh`。要改面数就重新生成，并传 `target_polycount`。
+- 只吃一张图：多视角照片走 `meshy_multi_image_to_3d`（标准模型）。
+
 ### 质量选项（按需上参数）
 
 | 需求 | 参数 |
 |------|------|
-| 影视级细节 | `geometry_resolution="4k"`（需 meshy-7.1/latest，费 credits） |
-| 游戏低模 | `model_type="smart-topology"` + `ai_model="meshy-t2.5"` + `target_polycount=8000`（直接出目标面数，无需 remesh） |
+| 一般资产（默认） | 什么都不传：Meshy T3 四边面 |
+| 指定面数预算 | `target_polycount=3000`（T3 四边面上限 15000） |
+| 高模 / 影视级细节 | `ai_model="latest"` + `geometry_resolution="4k"`（费 credits） |
+| 三角面游戏低模 | `ai_model="meshy-t2.5"` + `target_polycount=8000`（100–30000） |
 | 四足/角色绑定预处理 | `pose_mode="a-pose"` |
 | 只要白模 | `should_texture=false` |
 | PBR 材质 | `enable_pbr=true`（metallic/roughness/normal） |
