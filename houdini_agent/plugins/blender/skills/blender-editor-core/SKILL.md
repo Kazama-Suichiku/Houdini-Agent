@@ -104,6 +104,14 @@ me_new = D.meshes.new_from_object(ev)                                     # pers
 - One call = one undo step; put related query + change in one call. Long loops: bulk `foreach_get` / `foreach_set` with numpy instead of per-element Python.
 - Stop/timeout interrupts at the next Python line, not inside a slow operator.
 
+## Work the user judges by eye (shots, characters, animation)
+- Numeric checks prove contacts and ranges, not looks. Look at the images: `blender_capture_view(source="camera", shading="material")`, `blender_render` stills, `read_image` on rendered frames.
+- Critique each image like the viewer will: silhouette and proportions, intersections and floating parts, contacts, framing, lighting, whether materials read as intended. Write the concrete defects down, fix them, look again. One look is not a review; stop when you can no longer name a visible defect.
+- Motion: check several frames across a cycle (extremes and in-betweens), or a contact sheet of frames from the whole range, before the final render.
+- "精致 / polished / high quality": spend the time. Build secondary shapes (bevels, subdivision, layered parts), real materials and lighting, and render the final in Cycles with denoising unless the look is stylised. Fast previews are for checking, not for the deliverable.
+- Scene built from scratch: keep the build script in a file (`write_file`) and rebuild from it after each fix (`exec(open(r"D:/…/build.py", encoding="utf-8").read())` in `blender_execute_python`), so fixes stay in one place instead of piling up as patches.
+- If an image comes back without visible content, say you could not see it; do not describe it.
+
 ## RNA paths for `properties`
 `properties` on create/modify is `{rna_path: value}` relative to the object (same syntax as `obj.path_resolve`):
 

@@ -37,6 +37,25 @@ def test_anthropic_convert_roundtrips_thinking_blocks():
     assert blocks[2]['type'] == 'tool_use'
 
 
+def test_anthropic_keeps_native_image_blocks():
+    """原生协议下截图 / read_image 注入的图片已是 Anthropic 格式（type=image），转换时不能丢。"""
+    from houdini_agent.utils.ai_client_streaming import AIClientStreamingMixin
+    from houdini_agent.utils.ai_client_providers import AIClientProvidersMixin
+    img = AIClientProvidersMixin._build_image_block("QUJD", "image/png", True)
+    msgs = [
+        {'role': 'user', 'content': 'go'},
+        {'role': 'assistant', 'content': '', 'tool_calls': [{
+            'id': 'toolu_1', 'type': 'function',
+            'function': {'name': 'read_image', 'arguments': '{"path": "a.png"}'}}]},
+        {'role': 'tool', 'tool_call_id': 'toolu_1', 'content': 'loaded'},
+        {'role': 'user', 'content': [{'type': 'text', 'text': '[图片已加载: a.png]'}, img]},
+    ]
+    _sys, anth = AIClientStreamingMixin._convert_messages_to_anthropic(msgs)
+    parts = [b for m in anth if m['role'] == 'user' and isinstance(m['content'], list) for b in m['content']]
+    images = [b for b in parts if b.get('type') == 'image']
+    assert images == [{'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': 'QUJD'}}]
+
+
 def test_anthropic_stream_thinking_and_effort():
     """当前 Claude 模型：自适应思考 + output_config.effort（不传 budget_tokens / temperature，否则 400）；
     其它走 Anthropic 协议的模型（如 Custom 端点）保持思考预算。"""

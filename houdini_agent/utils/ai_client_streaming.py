@@ -124,6 +124,9 @@ class AIClientStreamingMixin:
                     for part in content:
                         if part.get('type') == 'text':
                             anth_content.append({'type': 'text', 'text': part['text']})
+                        elif part.get('type') == 'image' and isinstance(part.get('source'), dict):
+                            # 已是 Anthropic 格式（_build_image_block 在原生协议下直接生成）：原样带上
+                            anth_content.append({'type': 'image', 'source': dict(part['source'])})
                         elif part.get('type') == 'image_url':
                             url = part.get('image_url', {}).get('url', '')
                             if url.startswith('data:'):
