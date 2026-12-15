@@ -2,6 +2,16 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.10", "date": "2026-12-15",
+      "badge": "CRASH FIX",
+      "summary": {"zh": "修复对话里有视频时，软件可能突然闪退的问题。", "en": "Fixes a sudden crash that could happen when the chat contains a video."},
+      "added": [],
+      "improved": [],
+      "fixed": [
+        {"zh": "对话里显示视频后，输入法、读屏或自动化工具读取界面时，软件可能直接闪退。现在聊天内容不再提供给读屏软件。", "en": "With a video in the chat, the app could crash when an input method, screen reader or automation tool read the window. The chat content is no longer exposed to screen readers."}
+      ]
+    },
+    {
       "version": "3.1.9", "date": "2026-12-15",
       "badge": "DEEPER THINKING",
       "summary": {"zh": "Claude 订阅恢复 3.1.6 之前的思考深度：默认推理强度改为超高，单次回复上限提高；对话标题由 AI 生成，时长按时分秒显示。", "en": "Claude subscriptions think as deeply as before 3.1.6: the default effort is now xhigh and each reply has a higher token limit. Conversation titles are written by the AI, and durations read in hours, minutes and seconds."},
