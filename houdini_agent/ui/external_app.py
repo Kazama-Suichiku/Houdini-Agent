@@ -623,6 +623,12 @@ def main():
     # 窗口用 D3D11 合成。默认的 flip 交换链在拖动放大时，新露出的区域在下一帧之前是纯黑；
     # 改用 blt 交换链后 DWM 先沿用旧内容，黑边基本消失（实测缺口帧 27% → 3%），窗口边缘也更跟手。
     os.environ.setdefault("QT_D3D_NO_FLIP", "1")
+    # 不让网页内容生成无障碍树：Windows UI Automation 客户端（输入法、读屏、自动化工具）查询时，
+    # 视频进度条等控件被重绘后 Qt 仍会交出已销毁的 QAccessibleInterface，
+    # 在 QAccessibleInterface::valueInterface 里访问违规闪退（Qt6Gui.dll 0xc0000005）。
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    if "--disable-renderer-accessibility" not in flags:
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-renderer-accessibility").strip()
     if QApplication.instance() is None:
         # QtWebEngine 要求在创建 QApplication 之前共享 OpenGL 上下文
         QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
