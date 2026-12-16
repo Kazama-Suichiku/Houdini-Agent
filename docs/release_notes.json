@@ -2,6 +2,27 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.12", "date": "2026-12-16",
+      "badge": "BUG FIXES",
+      "summary": {"zh": "集中修复一批问题：工具结果过期或重复执行、会话之间状态串用、Houdini 撤销不完整、更新途中重开应用等。Meshy 图生 3D 默认改用 Meshy T3。", "en": "A round of bug fixes: stale or repeated tool calls, state leaking between conversations, incomplete undo in Houdini, reopening the app during an update, and more. Meshy image-to-3D now uses Meshy T3 by default."},
+      "added": [],
+      "improved": [
+        {"zh": "Meshy 图生 3D 默认用 Meshy T3，生成四边面模型；你要高模或点名别的模型时才换。", "en": "Meshy image-to-3D uses Meshy T3 by default and produces quad meshes; it switches only when you ask for a high-poly model or name another model."},
+        {"zh": "内容很长的 Skill 现在能分页读完整，以前超过 2 万字符的部分会丢掉。", "en": "Long skills are now read in pages to the end; anything past 20,000 characters used to be dropped."},
+        {"zh": "确认卡和提问卡 5 分钟没人回应会显示「已失效」，Agent 知道你只是没回应，不再当成拒绝。", "en": "Confirmation and question cards with no response for 5 minutes are marked as expired, and the agent knows you didn't respond instead of treating it as a refusal."},
+        {"zh": "会话清单文件损坏后，会从各个会话文件自动重建。", "en": "If the conversation list file is damaged, it is rebuilt from the individual conversation files."}
+      ],
+      "fixed": [
+        {"zh": "Agent 改完场景后再查询，可能读到改之前的旧结果；回复中途断线重试时，可能把执行过的工具再执行一遍；工具参数不完整时仍会执行。", "en": "After changing the scene the agent could read results from before the change; a connection lost mid-reply could run tools a second time; tool calls with incomplete arguments were still run."},
+        {"zh": "待撤销的改动、Agent / Ask / Plan 模式和计划状态会串到别的会话。", "en": "Pending changes, the Agent / Ask / Plan mode and plan state could leak into other conversations."},
+        {"zh": "回退、编辑重发和分叉对话时，可能截错历史或丢掉附带的图片；刚发出消息就点停止可能不起作用。", "en": "Rewinding, editing and resending, or forking a conversation could cut the history in the wrong place or lose attached images; pressing Stop right after sending could have no effect."},
+        {"zh": "Houdini：撤销有时还原不完整；保存 HDA 成功却报失败；执行出错的请求会再跑一遍。", "en": "Houdini: undo sometimes restored only part of a change; saving an HDA could report failure after succeeding; a request that failed was run a second time."},
+        {"zh": "Meshy 任务转入后台后，卡片和任务列表的状态不对。", "en": "Meshy jobs moved to the background showed the wrong status on their card and in the task list."},
+        {"zh": "更新途中重新打开应用会和文件替换冲突，现在等更新完自动打开；更新后连点几次图标不会再被误判成闪退而退回旧版。", "en": "Reopening the app during an update could clash with the file replacement; it now opens by itself when the update is done. Clicking the icon several times after an update no longer counts as crashes and rolls back to the old version."},
+        {"zh": "命令行：中文管道输入和部分系统上的 --help 会出错；用 -p 时供应商、模型等参数写错，现在先报错退出，不会照样发送。", "en": "CLI: piped non-English text and --help failed on some systems; with -p, a wrong provider, model or similar option now stops with an error instead of sending anyway."}
+      ]
+    },
+    {
       "version": "3.1.11", "date": "2026-12-16",
       "badge": "PASTE FIX",
       "summary": {"zh": "Ctrl+V 粘贴图片更可靠：复制的图片文件也能直接贴进输入框。", "en": "Pasting images with Ctrl+V is more reliable: copied image files paste straight into the input box."},
