@@ -2,6 +2,18 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.13", "date": "2026-12-16",
+      "badge": "SCREENSHOT FIX",
+      "summary": {"zh": "修复 Agent 截取 Houdini 窗口时得到一片黑的问题。", "en": "Fixes black images when the agent takes a screenshot of the Houdini window."},
+      "added": [],
+      "improved": [
+        {"zh": "Houdini 窗口最小化、截不到画面时，Agent 会直接说明原因，不再拿一张黑图继续判断。", "en": "When Houdini is minimized and can't be captured, the agent says so instead of working from a black image."}
+      ],
+      "fixed": [
+        {"zh": "截取 Houdini 主窗口、网络编辑器、参数面板等得到的图片全黑，Agent 看不到界面。现在能截到实际画面；在 Windows 上，窗口被别的窗口挡住时也可以。", "en": "Screenshots of the Houdini main window, network editor, parameter pane and other panes came out black, so the agent couldn't see the interface. They now show the actual picture, and on Windows this works even when another window covers Houdini."}
+      ]
+    },
+    {
       "version": "3.1.12", "date": "2026-12-16",
       "badge": "BUG FIXES",
       "summary": {"zh": "集中修复一批问题：工具结果过期或重复执行、会话之间状态串用、Houdini 撤销不完整、更新途中重开应用等。Meshy 图生 3D 默认改用 Meshy T3。", "en": "A round of bug fixes: stale or repeated tool calls, state leaking between conversations, incomplete undo in Houdini, reopening the app during an update, and more. Meshy image-to-3D now uses Meshy T3 by default."},
