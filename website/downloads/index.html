@@ -205,7 +205,11 @@ hagent --version</pre>
 <script src="/assets/site.js?v=163b85bc1b"></script>
 <script>
 const RELEASES = [
-  {ver:"3.1.12", date:"2026-12-16", size:"175.2 MB", latest:true, series:"3.1", milestone:false, badge:"BUG FIXES",
+  {ver:"3.1.13", date:"2026-12-16", size:"175.2 MB", latest:true, series:"3.1", milestone:false, badge:"SCREENSHOT FIX",
+   sha:"9afdb72afcc23fb057d8f9f950f28cf4d411a6d08c0054dc86cca16089b4a4bc",
+   zh:"修复 Agent 截取 Houdini 窗口时得到一片黑的问题。",
+   en:"Fixes black images when the agent takes a screenshot of the Houdini window."},
+  {ver:"3.1.12", date:"2026-12-16", size:"175.2 MB", latest:false, series:"3.1", milestone:false, badge:"BUG FIXES",
    sha:"371eb603b5634c12a7ec80b84d56f011a3fb18d0a14b90b581907c155c64625d",
    zh:"集中修复一批问题：工具结果过期或重复执行、会话之间状态串用、Houdini 撤销不完整、更新途中重开应用等。Meshy 图生 3D 默认改用 Meshy T3。",
    en:"A round of bug fixes: stale or repeated tool calls, state leaking between conversations, incomplete undo in Houdini, reopening the app during an update, and more. Meshy image-to-3D now uses Meshy T3 by default."},

@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 
 PackageIdentifier: HoudiniAgent.HoudiniAgent
-PackageVersion: 3.1.12
+PackageVersion: 3.1.13
 InstallerType: inno
 Scope: user
 InstallModes:
@@ -16,12 +16,12 @@ Commands:
 - hagent
 ProductCode: '{B7E4B9C2-3A6D-4F18-9C2E-1D5A7F0E9C44}_is1'
 AppsAndFeaturesEntries:
-- DisplayName: Houdini Agent 3.1.12
+- DisplayName: Houdini Agent 3.1.13
   Publisher: Houdini Agent
   ProductCode: '{B7E4B9C2-3A6D-4F18-9C2E-1D5A7F0E9C44}_is1'
 Installers:
 - Architecture: x64
-  InstallerUrl: https://houdini-agent.com/download/HoudiniAgent-Setup-3.1.12.exe
-  InstallerSha256: 371EB603B5634C12A7EC80B84D56F011A3FB18D0A14B90B581907C155C64625D
+  InstallerUrl: https://houdini-agent.com/download/HoudiniAgent-Setup-3.1.13.exe
+  InstallerSha256: 9AFDB72AFCC23FB057D8F9F950F28CF4D411A6D08C0054DC86CCA16089B4A4BC
 ManifestType: installer
 ManifestVersion: 1.6.0
