@@ -12,6 +12,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtCore import QCoreApplication
 
 from test_multi_session import FakeBackend, _item, _pump, _texts, ctl, qapp  # noqa: F401  （夹具）
 from houdini_agent.ui.agent_session import MSG_ID, BaseAgentSession, carry_msg_ids
@@ -419,6 +420,7 @@ def _in_worker(c, fn):
     th = threading.Thread(target=lambda: out.append(c._run_in(c._cur_rt(), fn)))
     th.start()
     assert _pump(lambda: not th.is_alive())
+    QCoreApplication.processEvents()        # 线程退出前最后发的信号可能还在队列里
     return out[0]
 
 
