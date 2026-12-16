@@ -213,16 +213,13 @@ class AIClientAgentMixin:
         err_lower = err.lower()
         is_context_exceeded = any(k in err_lower for k in (
             'context_length_exceeded', 'maximum context length',
-            'max_tokens', 'token limit', 'too many tokens',
+            'context limit', 'prompt is too long', 'token limit', 'too many tokens',
             'request too large', 'payload too large',
             'context window', 'input too long',
         )) or ('HTTP 413' in err)
-        is_server_transient = any(k in err for k in (
-            'HTTP 429', 'HTTP 500', 'HTTP 502', 'HTTP 503', 'HTTP 504', 'HTTP 529', 'no available',
+        is_server_transient = any(k in err_lower for k in (
+            'http 429', 'http 500', 'http 502', 'http 503', 'http 504', 'http 529', 'no available',
             'rate limit', 'overloaded',
-            'InvalidChunkLength', 'ChunkedEncodingError',
-            'Connection broken', 'IncompleteRead',
-            'ConnectionReset', 'RemoteDisconnected',
             '连接错误', '连接中断',
         ))
         is_image_schema_error = (
@@ -371,6 +368,27 @@ class AIClientAgentMixin:
             + int(total_usage.get('cache_miss_tokens', 0) or 0)
         )
         return (min(hit, denom) / denom) if denom > 0 else 0.0
+
+    @staticmethod
+    def _parse_tool_args(args_str: Any) -> Optional[dict]:
+        """工具调用的 arguments 字符串 → dict；解析不出来返回 None（调用方不能拿空参数去执行）。
+
+        空串 / null = 无参数。中转代理偶尔把两个 JSON 拼在一起：取第一个完整对象。
+        code 开头的 BOM（模型从文件里带出来的）去掉，否则 Python 直接报 SyntaxError。"""
+        s = args_str.strip() if isinstance(args_str, str) else ""
+        if not s:
+            return {}
+        try:
+            args, _end = json.JSONDecoder().raw_decode(s)
+        except ValueError:
+            return None
+        if args is None:
+            return {}
+        if not isinstance(args, dict):
+            return None
+        if isinstance(args.get("code"), str):
+            args["code"] = args["code"].lstrip("\ufeff")
+        return args
 
     @staticmethod
     def _tool_signature(tool_name: str, arguments: dict) -> str:
@@ -656,13 +674,11 @@ class AIClientAgentMixin:
                     if tname == 'fetch_webpage':
                         return self._stoppable(self._execute_fetch_webpage, targs)
                     return self._stoppable(self._tool_executor, tname, **targs)
-                except TypeError as e:
-                    if 'multiple values' in str(e) or 'unexpected keyword' in str(e):
+                except Exception as e:
+                    if isinstance(e, TypeError) and ('multiple values' in str(e) or 'unexpected keyword' in str(e)):
                         return {"success": False, "error":
                                 "参数不匹配: %s（检查工具参数名是否正确）" % e}
-                    raise
-                except Exception as e:
-                    return {"success": False, "error": "工具执行异常: %s" % e}
+                    return {"success": False, "error": "工具执行异常: %s: %s" % (type(e).__name__, e)}
 
             # ★ 边输出边执行（对齐 Claude Code）：本轮开头连续的可并行调用，一生成完就开始跑；
             # 第一个不能并行的调用出现后不再提前执行，其余输出结束后照常执行（utils/tool_concurrency）
@@ -769,12 +785,7 @@ class AIClientAgentMixin:
                     if _early.open:
                         _fn_ = tc.get('function') or {}
                         _n_ = _fn_.get('name', '')
-                        try:
-                            _a_ = json.loads(_fn_.get('arguments') or '{}')
-                        except (ValueError, TypeError):
-                            _a_ = None
-                        if not isinstance(_a_, dict):
-                            _a_ = None
+                        _a_ = self._parse_tool_args(_fn_.get('arguments'))
                         if _early.offer(id(tc), _n_, _a_, run_now=_a_ is not None and not _must_not_run(_n_, _a_)):
                             _early_calls[id(tc)] = (_n_, _a_)
                             if on_tool_call:
@@ -956,34 +967,19 @@ class AIClientAgentMixin:
             # 添加助手消息（确保 tool_call ID 完整）
             self._ensure_tool_call_ids(round_tool_calls)
 
-            # ★ 防御性修复：确保每个 tool_call 的 arguments 是合法 JSON
-            # 某些中转代理可能产生拼接的无效 JSON，存入历史后会导致下一轮 API 400 错误
+            # 历史里的 arguments 必须是合法 JSON（否则下一轮 API 400）；解析不出来的不执行，把原因告诉模型
+            _bad_args = set()
             for _tc in round_tool_calls:
-                _args_str = _tc.get('function', {}).get('arguments', '{}')
+                _parsed = self._parse_tool_args(_tc['function'].get('arguments'))
+                if _parsed is None:
+                    _bad_args.add(id(_tc))
+                    print(f"[AI Client] 工具参数不是合法 JSON，不执行: {_tc['function'].get('name', '')}")
                 try:
-                    json.loads(_args_str)
-                except (json.JSONDecodeError, ValueError):
-                    # arguments 不是合法 JSON，尝试提取第一个完整 JSON 对象
-                    _depth = 0
-                    _start = -1
-                    _fixed = None
-                    for _ci, _ch in enumerate(_args_str):
-                        if _ch == '{':
-                            if _depth == 0:
-                                _start = _ci
-                            _depth += 1
-                        elif _ch == '}':
-                            _depth -= 1
-                            if _depth == 0 and _start >= 0:
-                                _candidate = _args_str[_start:_ci+1]
-                                try:
-                                    json.loads(_candidate)
-                                    _fixed = _candidate
-                                except Exception:
-                                    pass
-                                break
-                    _tc['function']['arguments'] = _fixed if _fixed else '{}'
-                    print(f"[AI Client] 修正了无效的 tool_call arguments -> {_tc['function']['arguments'][:80]}")
+                    _valid = isinstance(json.loads(_tc['function'].get('arguments') or ''), dict)
+                except ValueError:
+                    _valid = False
+                if not _valid:
+                    _tc['function']['arguments'] = json.dumps(_parsed or {}, ensure_ascii=False)
 
             assistant_msg = {'role': 'assistant', 'tool_calls': round_tool_calls}
             # content 为空时必须传 None（null）而非空字符串
@@ -1003,12 +999,8 @@ class AIClientAgentMixin:
                 tool_id = tool_call.get('id', '')
                 function = tool_call.get('function', {})
                 tool_name = function.get('name', '')
-                args_str = function.get('arguments', '{}')
-                try:
-                    arguments = json.loads(args_str)
-                except Exception:
-                    arguments = {}
-                parsed_calls.append((tool_id, tool_name, arguments, tool_call))
+                arguments = self._parse_tool_args(function.get('arguments'))
+                parsed_calls.append((tool_id, tool_name, arguments or {}, tool_call))
 
             # 执行前就通知界面（运行中的工具行，停止时可标成"已停止"）
             if on_tool_call:
@@ -1023,10 +1015,16 @@ class AIClientAgentMixin:
             # --- 先检查去重缓存 ---
             blocked_flags = [False] * len(parsed_calls)
             _early_res = _early.collect()          # 输出期间已提前跑完的调用
+            _write_before = False                  # 同批里前面有写操作：后面的场景查询不能再用旧缓存
             for idx, (tid, tname, targs, _tc) in enumerate(parsed_calls):
+                if id(_tc) in _bad_args:
+                    results_ordered[idx] = {"success": False, "error": (
+                        "工具参数不是合法的 JSON，未执行。检查引号和反斜杠转义后重新调用；代码很长就分几次写。")}
+                    continue
                 if id(_tc) in _early_res:
                     results_ordered[idx] = _early_res[id(_tc)]
                     continue
+                _write_before = _write_before or not _tc_mod.is_safe(tname, targs)
                 dedup_key = self._tool_signature(tname, targs)
                 fail_count = failed_tool_signatures.get(dedup_key, 0)
                 if fail_count >= self._FAILED_TOOL_REPEAT_LIMIT:
@@ -1034,7 +1032,8 @@ class AIClientAgentMixin:
                     blocked_flags[idx] = True
                     print(f"[AI Client] 🛑 重复失败保护: {tname}({json.dumps(targs, ensure_ascii=False, default=str)[:100]})")
                     continue
-                if tname in _DEDUP_TOOLS and dedup_key in _turn_dedup_cache:
+                if (tname in _DEDUP_TOOLS and dedup_key in _turn_dedup_cache
+                        and not (_write_before and tname in _SCENE_DEDUP_TOOLS)):
                     # ★ 缓存命中：直接返回之前的结果
                     results_ordered[idx] = _turn_dedup_cache[dedup_key]
                     dedup_flags[idx] = True
@@ -1128,18 +1127,9 @@ class AIClientAgentMixin:
                     print(f"[AI Client] ⏭️ 早期终止: 跳过 {_early_skip_count} 个冗余查询")
 
             # --- 缓存维护 ---
-            # 只要本轮执行了任何会改变场景状态/参数/连接/布局/实例的工具，
-            # 立即清除全部场景状态查询缓存（只保留静态文档/节点类型查询），避免脏读旧参数！
-            _SCENE_MUTATING_TOOLS = frozenset({
-                'create_node', 'create_nodes_batch', 'delete_node', 'connect_nodes',
-                'create_wrangle_node', 'copy_node', 'set_display_flag', 'undo_redo',
-                'set_node_parameter', 'batch_set_parameters', 'execute_python',
-                'run_skill', 'layout_nodes', 'collapse_into_subnet',
-                'save_hip', 'open_hip', 'restore_checkpoint', 'switch_houdini_instance', 'run_in_houdini_instance',
-                'transfer_nodes_between_instances', 'edit_node_code',
-            })
+            # 本轮执行了任何可能有副作用的工具（判断与并行执行同一套：is_safe），就清掉全部场景查询缓存
             has_mutation = any(
-                pc[1] in _SCENE_MUTATING_TOOLS
+                not _tc_mod.is_safe(pc[1], pc[2])
                 for idx_m, pc in enumerate(parsed_calls)
                 if not dedup_flags[idx_m]
             )
@@ -1151,7 +1141,7 @@ class AIClientAgentMixin:
 
             # 将新执行的查询工具结果写入去重缓存（同批次有变更时不缓存场景查询，只缓存静态文档查询）
             for idx, (tid, tname, targs, _tc) in enumerate(parsed_calls):
-                if not dedup_flags[idx] and results_ordered[idx]:
+                if not dedup_flags[idx] and self._is_tool_success(results_ordered[idx]):
                     if tname in _STATIC_DEDUP_TOOLS or (tname in _SCENE_DEDUP_TOOLS and not has_mutation):
                         dedup_key = self._tool_signature(tname, targs)
                         _turn_dedup_cache[dedup_key] = results_ordered[idx]
@@ -1485,49 +1475,39 @@ class AIClientAgentMixin:
 
     def _parse_json_tool_calls(self, content: str) -> List[Dict]:
         """从文本内容中解析 JSON 格式的工具调用（改进版：支持多种格式）"""
-        import re
-
-        tool_calls = []
-
-        # 1. 清理XML标签（如果AI错误输出了XML格式）
         content = re.sub(r'</?tool_call[^>]*>', '', content)
         content = re.sub(r'<arg_key>([^<]+)</arg_key>\s*<arg_value>([^<]+)</arg_value>', r'"\1": "\2"', content)
 
-        # 2. 匹配 ```json ... ``` 代码块
-        json_blocks = re.findall(r'```(?:json)?\s*\n?({[^`]+})\s*\n?```', content, re.DOTALL)
-
-        # 3. 如果没有代码块，尝试直接匹配JSON对象
-        if not json_blocks:
-            # 尝试匹配独立的JSON对象（不在代码块中）
-            json_pattern = r'\{\s*"(?:tool|name)"\s*:\s*"[^"]+"\s*,\s*"(?:args|arguments)"\s*:\s*\{[^}]+\}\s*\}'
-            json_blocks = re.findall(json_pattern, content, re.DOTALL)
-
-        for block in json_blocks:
+        # 逐个 JSON 对象解析，不用正则猜边界：代码参数里的花括号、反引号、尖括号都是正常内容
+        decoder = json.JSONDecoder(strict=False)      # 允许字符串里直接换行（多行代码）
+        tool_calls = []
+        pos = content.find('{')
+        while pos >= 0:
             try:
-                # 清理可能的格式问题
-                block = block.strip()
-                # 修复常见的JSON格式错误
-                block = re.sub(r',\s*}', '}', block)  # 移除末尾多余逗号
-                block = re.sub(r',\s*]', ']', block)  # 移除数组末尾多余逗号
-
-                data = json.loads(block)
-                if 'tool' in data:
-                    tool_calls.append({
-                        'name': data['tool'],
-                        'arguments': data.get('args', data.get('arguments', {}))
-                    })
-                elif 'name' in data:
-                    # 兼容 {"name": "xxx", "arguments": {...}} 格式
-                    tool_calls.append({
-                        'name': data['name'],
-                        'arguments': data.get('arguments', data.get('args', {}))
-                    })
-            except (json.JSONDecodeError, KeyError) as e:
-                # 记录解析失败但不中断
-                print(f"[AI Client] JSON解析失败: {e}, 内容: {block[:100]}")
-                continue
-
+                data, end = decoder.raw_decode(content, pos)
+            except ValueError:
+                data, end = self._json_with_trailing_commas(decoder, content, pos)
+            if isinstance(data, dict):
+                name = data.get('tool') or data.get('name')
+                args = data.get('args', data.get('arguments', {} if 'tool' in data else None))
+                if isinstance(name, str) and isinstance(args, dict):
+                    tool_calls.append({'name': name, 'arguments': args})
+            pos = content.find('{', end)
         return tool_calls
+
+    @staticmethod
+    def _json_with_trailing_commas(decoder, content: str, pos: int):
+        """容忍模型多写的末尾逗号；仍解析不了就跳过这个花括号。返回 (对象或 None, 下一个位置)。"""
+        stop = content.find('```', pos)
+        block = content[pos:stop if stop >= 0 else len(content)]
+        fixed = re.sub(r',(\s*[}\]])', r'\1', block)
+        if fixed != block:
+            try:
+                data, _ = decoder.raw_decode(fixed)
+                return data, pos + len(block)
+            except ValueError:
+                pass
+        return None, pos + 1
 
     def agent_loop_json_mode(self,
                               messages: List[Dict[str, Any]],
@@ -1679,6 +1659,7 @@ class AIClientAgentMixin:
             if on_iteration_start:
                 on_iteration_start(iteration)
 
+            should_retry = False
             # 流式请求（不传 tools 参数）
             for chunk in self._chat_stream_stoppable(
                 messages=working_messages,
@@ -1745,7 +1726,8 @@ class AIClientAgentMixin:
                             wait_seconds = 5 * server_error_retries
                             self._notice(on_notice, "服务端暂时不可用，%d 秒后重试（%d/%d）…" % (wait_seconds, server_error_retries, max_server_retries))
                             self._stop_event.wait(wait_seconds)   # 停止时立即醒来，循环开头会按停止收尾
-                        break  # 退出 for，回到 while 重试
+                        should_retry = True
+                        break
                     return {
                         'ok': False, 'error': err_msg,
                         'content': full_content, 'tool_calls_history': tool_calls_history,
@@ -1765,12 +1747,13 @@ class AIClientAgentMixin:
                         _last_actual_tokens = _actual
                     break
 
-            # 清理内容中的XML标签和格式问题（使用预编译正则）
+            if should_retry:
+                continue
+
+            # 只清理已知的模型标签：正文和工具参数里的代码会有 a<b、#include <x> 这类尖括号
             cleaned_content = round_content
             for _pat in self._RE_CLEAN_PATTERNS:
                 cleaned_content = _pat.sub('', cleaned_content)
-            # 清理其他可能的XML标签
-            cleaned_content = re.sub(r'<[^>]+>', '', cleaned_content)  # 清理所有剩余的XML标签
 
             # 解析 JSON 工具调用
             tool_calls = self._parse_json_tool_calls(cleaned_content)
@@ -1992,7 +1975,6 @@ class AIClientAgentMixin:
             cleaned_round = round_content
             for _pat in self._RE_CLEAN_PATTERNS:
                 cleaned_round = _pat.sub('', cleaned_round)
-            cleaned_round = re.sub(r'<[^>]+>', '', cleaned_round)  # 清理所有剩余的XML标签
             # 只添加非空且不重复的内容
             if cleaned_round.strip():
                 # 检查是否与已有内容重复（简单去重：如果内容完全相同，跳过）

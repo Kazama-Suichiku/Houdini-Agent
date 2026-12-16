@@ -517,20 +517,19 @@ if _max is None:
     _max = max(1, len([i for i in _n.inputs() if i is not None]))
 _min = int(_A.get("min_inputs") or 0)
 _install = bool(_A.get("install", True))
+# install 会把原节点换成资产实例，原来的 _n 随之失效：创建后只能用返回的 _asset
+_category = _n.type().category().name()
+_path = _n.path()
 _asset = _n.createDigitalAsset(name=_A["type_name"], hda_file_name=_hda_path,
                                description=_A.get("label") or _A["type_name"],
                                min_num_inputs=_min, max_num_inputs=int(_max),
                                version=_A.get("version") or None,
                                change_node_type=_install)
 _tn = _A["type_name"]
-_path = _n.path()
-try:
-    if _install:
-        _tn = _asset.type().name()
-        _path = _asset.path()
-except Exception:
-    pass
-_result = {"type_name": _tn, "category": _n.type().category().name(), "hda_path": _hda_path,
+if _install:
+    _tn = _asset.type().name()
+    _path = _asset.path()
+_result = {"type_name": _tn, "category": _category, "hda_path": _hda_path,
            "node": _path, "installed": _install, "collapsed": bool(_nodes)}
 '''
 

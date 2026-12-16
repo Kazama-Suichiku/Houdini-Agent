@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import http.server
 import json
 import re
@@ -207,7 +208,7 @@ class _Callback:
                 page = ("<h3>%s</h3><p>%s</p>" % (
                     "登录成功 / Signed in" if ok else "登录失败 / Sign-in failed",
                     "可以关闭这个页面，回到 Houdini Agent。<br>You can close this tab and return to Houdini Agent."
-                    if ok else (cb.result.get("error_description") or cb.result.get("error") or "")))
+                    if ok else html.escape(cb.result.get("error_description") or cb.result.get("error") or "")))
                 body = ("<!doctype html><meta charset=utf-8><title>Houdini Agent</title>"
                         "<body style='font-family:sans-serif;padding:40px'>%s</body>" % page).encode("utf-8")
                 self.send_response(200)

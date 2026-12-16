@@ -96,6 +96,19 @@ class AIClientStreamingMixin:
     ]
 
     @staticmethod
+    def _request_failure(e: Exception) -> tuple:
+        """请求异常 → (能不能重试, 给用户看的说明)。"""
+        ex = requests.exceptions
+        if isinstance(e, ex.Timeout):
+            return True, "请求超时（已多次重试）"
+        if isinstance(e, ex.ConnectionError):
+            return True, f"连接错误: {e}"
+        if isinstance(e, ex.ChunkedEncodingError) or any(k in str(e) for k in (
+                'InvalidChunkLength', 'Connection broken', 'IncompleteRead', 'ConnectionReset', 'RemoteDisconnected')):
+            return True, f"连接中断: {e}"
+        return False, f"请求失败: {e}"
+
+    @staticmethod
     def _convert_messages_to_anthropic(messages: List[Dict[str, Any]]) -> tuple:
         """将 OpenAI 格式的消息列表转换为 Anthropic Messages API 格式。
 
@@ -452,6 +465,7 @@ class AIClientStreamingMixin:
 
         print(f"[AI Client] Anthropic protocol: {api_url} model={model}")
 
+        emitted = False     # 已经吐出过内容 / 工具调用
         for attempt in range(self._max_retries):
             try:
                 with self._http_session.post(
@@ -665,13 +679,14 @@ class AIClientStreamingMixin:
                                 continue
 
                             # Anthropic SSE: "event: xxx" 行后跟 "data: {...}" 行
-                            if one_line.startswith('event: '):
-                                _event_type = one_line[7:].strip()
+                            if one_line.startswith('event:'):
+                                _event_type = one_line[6:].strip()
                                 continue
 
-                            if one_line.startswith('data: '):
-                                data_str = one_line[6:]
+                            if one_line.startswith('data:'):
+                                data_str = one_line[5:].strip()
                                 for item in _process_anthropic_event(_event_type, data_str):
+                                    emitted = True
                                     yield item
                                     if item.get('type') in ('done', 'error'):
                                         _should_return = True
@@ -685,10 +700,10 @@ class AIClientStreamingMixin:
                     if _line_buf.strip():
                         for line in _line_buf.strip().split('\n'):
                             line = line.strip()
-                            if line.startswith('event: '):
-                                _event_type = line[7:].strip()
-                            elif line.startswith('data: '):
-                                for item in _process_anthropic_event(_event_type, line[6:]):
+                            if line.startswith('event:'):
+                                _event_type = line[6:].strip()
+                            elif line.startswith('data:'):
+                                for item in _process_anthropic_event(_event_type, line[5:].strip()):
                                     yield item
                                     if item.get('type') in ('done', 'error'):
                                         return
@@ -698,37 +713,19 @@ class AIClientStreamingMixin:
                         yield {"type": "done", "finish_reason": _last_stop_reason or "stop", "usage": _pending_usage}
                     return
 
-            except requests.exceptions.Timeout:
-                if attempt < self._max_retries - 1:
-                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
-                        yield {"type": "stopped", "message": "用户停止了请求"}
-                        return
-                    continue
-                yield {"type": "error", "error": f"请求超时（已重试 {self._max_retries} 次）"}
-                return
-            except requests.exceptions.ConnectionError as e:
-                if attempt < self._max_retries - 1:
-                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
-                        yield {"type": "stopped", "message": "用户停止了请求"}
-                        return
-                    continue
-                yield {"type": "error", "error": f"连接错误: {str(e)}"}
-                return
             except Exception as e:
-                err_str = str(e)
-                is_transient = any(k in err_str for k in (
-                    'InvalidChunkLength', 'ChunkedEncodingError',
-                    'Connection broken', 'IncompleteRead',
-                    'ConnectionReset', 'RemoteDisconnected',
-                ))
-                if is_transient and attempt < self._max_retries - 1:
-                    wait = self._retry_delay * (attempt + 1)
-                    print(f"[AI Client] Anthropic 连接中断 ({err_str[:80]}), {wait}s 后重试")
-                    if self._stop_event.wait(wait):   # 等待重试期间按了停止：不再发下一次请求
+                retry, message = self._request_failure(e)
+                if retry and emitted:
+                    # 内层重试会把已发出的工具调用再发一遍：报错，让 Agent 循环作废本轮后重新请求
+                    yield {"type": "error", "error": f"连接中断: {e}"}
+                    return
+                if retry and attempt < self._max_retries - 1:
+                    print(f"[AI Client] {message[:120]}，重试 ({attempt + 1}/{self._max_retries})")
+                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
                         yield {"type": "stopped", "message": "用户停止了请求"}
                         return
                     continue
-                yield {"type": "error", "error": f"请求失败: {err_str}"}
+                yield {"type": "error", "error": message}
                 return
 
     def _chat_anthropic(self,
@@ -945,6 +942,7 @@ class AIClientStreamingMixin:
 
         # 重试逻辑
         print(f"[AI Client] Requesting {api_url} with model {model}")
+        emitted = False     # 已经吐出过内容 / 工具调用
         for attempt in range(self._max_retries):
             try:
                 with self._http_session.post(
@@ -1002,12 +1000,12 @@ class AIClientStreamingMixin:
                         nonlocal tool_calls_buffer, emitted_calls, pending_usage, last_finish_reason, _got_reasoning, _enable_thinking
                         results = []
 
-                        if not line.startswith('data: '):
+                        if not line.startswith('data:'):
                             return results
 
-                        data_str = line[6:]
+                        data_str = line[5:].strip()
 
-                        if data_str.strip() == '[DONE]':
+                        if data_str == '[DONE]':
                             _reason_tokens = pending_usage.get('reasoning_tokens', 0)
                             print(f"[AI Client] Received [DONE], reasoning={'YES' if _got_reasoning else 'NO'}(tokens={_reason_tokens}), usage={pending_usage}")
                             results.append({"type": "done", "finish_reason": last_finish_reason or "stop", "usage": pending_usage})
@@ -1018,7 +1016,16 @@ class AIClientStreamingMixin:
                         except json.JSONDecodeError:
                             return results
 
-                        choices = data.get('choices', [])
+                        # 状态码已经是 200、流到一半才报的错（OpenRouter、各类中转）
+                        if data.get('error'):
+                            _err = data['error']
+                            _msg = str((_err.get('message') if isinstance(_err, dict) else _err) or _err)
+                            _code = _err.get('code') if isinstance(_err, dict) else None
+                            results.append({"type": "error",
+                                            "error": f"HTTP {_code}: {_msg}" if str(_code).isdigit() else _msg})
+                            return results
+
+                        choices = data.get('choices') or []
                         usage_data = data.get('usage')
 
                         # usage-only chunk
@@ -1029,7 +1036,7 @@ class AIClientStreamingMixin:
                             return results
 
                         choice = choices[0]
-                        delta = choice.get('delta', {})
+                        delta = choice.get('delta') or {}
                         finish_reason = choice.get('finish_reason')
 
                         # 思考内容（仅在 enable_thinking=True 时显示）
@@ -1082,11 +1089,11 @@ class AIClientStreamingMixin:
 
                                 if tc_id:
                                     tool_calls_buffer[idx]['id'] = tc_id
-                                if 'function' in tc:
+                                if tc.get('function'):
                                     fn = tc['function']
                                     if 'name' in fn and fn['name']:
                                         tool_calls_buffer[idx]['function']['name'] = fn['name']
-                                    if 'arguments' in fn:
+                                    if fn.get('arguments'):
                                         tool_calls_buffer[idx]['function']['arguments'] += fn['arguments']
                                         # ★ 广播 tool_call 参数增量 → UI 流式预览
                                         _tname = tool_calls_buffer[idx]['function'].get('name', '')
@@ -1131,8 +1138,9 @@ class AIClientStreamingMixin:
                                 continue
 
                             for item in _process_sse_line(one_line):
+                                emitted = True
                                 yield item
-                                if item.get('type') == 'done':
+                                if item.get('type') in ('done', 'error'):
                                     _should_return = True
 
                         if _should_return:
@@ -1143,7 +1151,7 @@ class AIClientStreamingMixin:
                     if _line_buf.strip():
                         for item in _process_sse_line(_line_buf.strip()):
                             yield item
-                            if item.get('type') == 'done':
+                            if item.get('type') in ('done', 'error'):
                                 return
 
                     # 流结束但没有收到 [DONE]
@@ -1152,38 +1160,19 @@ class AIClientStreamingMixin:
                     yield {"type": "done", "finish_reason": last_finish_reason or "stop", "usage": pending_usage}
                     return
 
-            except requests.exceptions.Timeout:
-                if attempt < self._max_retries - 1:
-                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
-                        yield {"type": "stopped", "message": "用户停止了请求"}
-                        return
-                    continue
-                yield {"type": "error", "error": f"请求超时（已重试 {self._max_retries} 次）"}
-                return
-            except requests.exceptions.ConnectionError as e:
-                if attempt < self._max_retries - 1:
-                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
-                        yield {"type": "stopped", "message": "用户停止了请求"}
-                        return
-                    continue
-                yield {"type": "error", "error": f"连接错误: {str(e)}"}
-                return
             except Exception as e:
-                err_str = str(e)
-                # InvalidChunkLength / ChunkedEncodingError 等连接中断可重试
-                is_transient = any(k in err_str for k in (
-                    'InvalidChunkLength', 'ChunkedEncodingError',
-                    'Connection broken', 'IncompleteRead',
-                    'ConnectionReset', 'RemoteDisconnected',
-                ))
-                if is_transient and attempt < self._max_retries - 1:
-                    wait = self._retry_delay * (attempt + 1)
-                    print(f"[AI Client] 连接中断 ({err_str[:80]}), {wait}s 后重试 ({attempt+1}/{self._max_retries})")
-                    if self._stop_event.wait(wait):   # 等待重试期间按了停止：不再发下一次请求
+                retry, message = self._request_failure(e)
+                if retry and emitted:
+                    # 内层重试会把已发出的工具调用再发一遍：报错，让 Agent 循环作废本轮后重新请求
+                    yield {"type": "error", "error": f"连接中断: {e}"}
+                    return
+                if retry and attempt < self._max_retries - 1:
+                    print(f"[AI Client] {message[:120]}，重试 ({attempt + 1}/{self._max_retries})")
+                    if self._stop_event.wait(self._retry_delay * (attempt + 1)):   # 等待重试期间按了停止：不再发下一次请求
                         yield {"type": "stopped", "message": "用户停止了请求"}
                         return
                     continue
-                yield {"type": "error", "error": f"请求失败: {err_str}"}
+                yield {"type": "error", "error": message}
                 return
 
     def chat(self,
