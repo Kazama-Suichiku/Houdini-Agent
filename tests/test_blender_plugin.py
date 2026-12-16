@@ -2,6 +2,7 @@
 """Blender 插件：工具表与 Bridge 对得上、提示词点名的都存在、部署 / 清理只动自己的文件。"""
 
 import ast
+import json
 import re
 from pathlib import Path
 
@@ -230,3 +231,72 @@ def test_transfer_to_engines_and_from_meshy(tmp_path, monkeypatch):
     r = transfer.run(object(), {"direction": "meshy_to_blender", "meshy_id": "abc"}, blender)
     assert r["success"] and calls[-1] == ("import_files", {"files": [str(tmp_path / "abc.glb")], "collection": "From_Meshy"})
     assert not transfer.run(object(), {"direction": "meshy_to_blender"}, blender)["success"]
+
+
+def test_transfer_names_update_and_report(tmp_path):
+    """不同物体不共用文件名，再传一次更新同一个资产，引擎没导入就不算成功。"""
+    from houdini_agent.plugins.blender import transfer
+    files, reply = [], {}
+
+    class Ctx:
+        def app_cache_dir(self):
+            return str(tmp_path)
+
+        def app_run_tool(self, name, **kw):
+            files.append((name, Path(kw["files"][0]).name, kw))
+            return dict({"success": True}, **reply)
+
+    def send(engine, *objs, **kw):
+        return transfer.run(Ctx(), dict(kw, direction="blender_to_" + engine, objects=list(objs)),
+                            lambda tool, args: {"success": True, "result": {}})
+
+    reply = {"imported": [{"path": "Assets/Imported/x.fbx"}]}
+    for objs in (["椅子"], ["桌子"], ["椅子"], ["a", "b"], ["a", "c"], ["b", "a"], ["a/b"], ["a:b"]):
+        assert send("unity", *objs)["success"]
+    n = [f[1] for f in files]
+    assert n[0] == n[2] == "椅子.fbx" and n[1] == "桌子.fbx"
+    assert n[3] == n[5] != n[4] and n[6] != n[7]
+    assert all(f[2]["overwrite"] is True for f in files)
+    assert send("unity", "椅子")["result"]["imported"] == reply
+    reply = {"imported": [], "skipped": {"D:/x.fbx": "目标已存在"}}
+    r = send("unity", "椅子")
+    assert not r["success"] and "目标已存在" in r["error"]
+    reply = {"result": {"destination": "/Game/Imported", "results": [], "failed": ["D:/x.fbx"]}}
+    r = send("ue", "Cube.001")
+    assert not r["success"] and files[-1][2]["replace"] is True
+    reply = {"result": {"results": [{"file": "x", "imported": ["/Game/Imported/x"]}]}}
+    assert send("ue", "Cube_001")["success"] and files[-1][1] == "Cube_001.fbx" != files[-2][1]
+
+
+def _run_job(tmp_path, monkeypatch, args):
+    """用假的 bpy 和桥执行后台渲染脚本，返回 [(相机, 文件名)] 和结果。"""
+    import sys
+    import types
+    from houdini_agent.plugins.blender import jobs
+    job = tmp_path / "job.json"
+    job.write_text(json.dumps({"kind": "render", "args": dict(args, output_dir=str(tmp_path / "out"))}), encoding="utf-8")
+    cam = types.SimpleNamespace(name="MainCam")
+    bpy = types.SimpleNamespace(context=types.SimpleNamespace(scene=types.SimpleNamespace(camera=cam, frame_current=1)))
+    monkeypatch.setitem(sys.modules, "bpy", bpy)
+    monkeypatch.setattr(sys, "argv", ["blender", "--", str(job)])
+    shots = []
+
+    def t_render(a):
+        shots.append((a["camera"], Path(a["output"]).name))
+        return {"success": True, "result": {"path": a["output"]}}
+    src = jobs.JOB_SCRIPT.read_text(encoding="utf-8").replace("spec.loader.exec_module(bridge)", "")
+    g = {"__file__": str(jobs.JOB_SCRIPT), "__name__": "job"}
+    body, call = src.rsplit("main()", 1)
+    exec(compile(body, "job", "exec"), g)
+    g["bridge"].t_render = t_render
+    g["main"]()
+    return shots, json.loads(Path(str(job) + ".result.json").read_text(encoding="utf-8"))
+
+
+def test_background_render_cameras(tmp_path, monkeypatch):
+    shots, res = _run_job(tmp_path, monkeypatch, {"camera": "CloseUp"})
+    assert res["success"] and shots == [("CloseUp", "render.png")]
+    assert _run_job(tmp_path, monkeypatch, {})[0] == [("MainCam", "render.png")]
+    shots, _ = _run_job(tmp_path, monkeypatch, {"cameras": ["正面", "侧面", "a/b", "a:b"]})
+    assert [s[0] for s in shots] == ["正面", "侧面", "a/b", "a:b"] and len({s[1] for s in shots}) == 4
+    assert shots[0][1] == "正面_0001.png"

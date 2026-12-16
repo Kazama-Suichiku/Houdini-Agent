@@ -224,3 +224,25 @@ def test_open_hip_rejects_bad_paths(tmp_path):
     (tmp_path / "a.txt").write_text("x")
     assert "只能打开" in cp.handle(ctx, "open_hip", {"file_path": str(tmp_path / "a.txt")})["error"]
     assert ctx.calls == []
+
+
+def test_first_checkpoint_is_retried(tmp_path, monkeypatch):
+    """首个改场景工具执行时没连上 / Houdini 正忙：之后的工具还会再试，并如实标注不是改动前。"""
+    ctx = FakeCtx(tmp_path)
+    inst, ctx._houdini_instances = ctx._houdini_instances, []
+    assert cp.maybe_auto_checkpoint(ctx, "create_node", "late") is None
+    ctx._houdini_instances = inst                          # 工具执行时自动重连上了
+    assert cp.maybe_auto_checkpoint(ctx, "set_node_parameter", "late")["note"] == "本轮中途"
+    assert cp.maybe_auto_checkpoint(ctx, "set_node_parameter", "late") is None      # 存成了就不再存
+
+    real, tries = cp.save_checkpoint, []
+
+    def busy(*a, **k):
+        tries.append(1)
+        return {"success": False, "error": "Houdini 正忙"}
+    monkeypatch.setattr(cp, "save_checkpoint", busy)
+    assert cp.maybe_auto_checkpoint(ctx, "create_node", "busy") is None
+    assert cp.maybe_auto_checkpoint(ctx, "create_node", "busy") is None and len(tries) == 1     # 刚失败不立刻重试
+    monkeypatch.setattr(cp, "RETRY_INTERVAL", 0)
+    monkeypatch.setattr(cp, "save_checkpoint", real)
+    assert cp.maybe_auto_checkpoint(ctx, "create_node", "busy")["note"] == "本轮中途"

@@ -213,7 +213,7 @@ class ControllerFileToolsMixin:
         entry = _registry.get(skill_name)
         if entry is None:
             return {"success": False, "error": "Skill 不存在: %s。用 list_skills 查看可用的 skill。" % skill_name}
-        return _run_skillmd(skill_name, entry, str((kwargs or {}).get("resource") or ""))
+        return _run_skillmd(skill_name, entry, kwargs.get("resource"), kwargs.get("offset"))
 
     def _dispatch_file_tool(self, tool_name, kwargs):
         if tool_name == "read_image":

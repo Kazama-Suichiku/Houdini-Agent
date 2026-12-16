@@ -303,7 +303,7 @@ def _produce_multi_image_to_3d(client, kwargs, should_stop, on_progress=None):
     urls = kwargs.get("image_urls") or []
     if isinstance(urls, str):
         urls = [urls]
-    urls = [u for u in urls if u][:4]
+    urls = [_image_to_arg(u) for u in urls if u][:4]
     if len(urls) < 1:
         raise MeshyError("multi-image-to-3d 需要 1-4 张不同视角的图片（image_urls）")
     task_id = client.create_multi_image_to_3d(

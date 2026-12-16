@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional
 
 KEEP_PER_SCENE = 20
 PROGRESS_INTERVAL = 600   # 秒：长任务中途的进度快照间隔
+RETRY_INTERVAL = 20       # 秒：首个快照没存成（Houdini 正忙、刚断开）时，隔多久才再试
 
 # 权威来源：bridge/server.py _MUTATING（save_hip 不改场景内容，不需要检查点）
 # + 本包新增的改场景工具。restore_checkpoint 自己会先存 pre-restore，故不在此列。
@@ -199,7 +200,8 @@ def prune(d: Path, keep: int = KEEP_PER_SCENE) -> List[dict]:
 
 
 _lock = threading.Lock()
-# turn_id → {"last": 上次快照时间, "dirty": 之后是否有改动, "progress": 本轮进度快照 (目录, id)}
+# turn_id → {"saved": 本轮首个快照已存成, "last": 上次快照（或尝试）的时间, "dirty": 之后是否有改动,
+#            "progress": 本轮进度快照 (目录, id)}
 _turns: "OrderedDict[str, dict]" = OrderedDict()
 
 
@@ -299,20 +301,25 @@ def maybe_auto_checkpoint(ctx, tool_name: str, turn_id: Any) -> Optional[dict]:
         key = str(turn_id)
         with _lock:
             st = _turns.get(key)
-            first = st is None
-            if first:
-                st = _turns[key] = {"last": time.time(), "dirty": False, "progress": None}
+            if st is None:
+                st = _turns[key] = {"saved": False, "last": 0.0, "dirty": False, "progress": None}
                 while len(_turns) > 500:
                     _turns.popitem(last=False)
         if not _connected(ctx):
+            st["dirty"] = True          # 工具执行时会自动重连，改动照样可能发生
             return None
-        if first:
-            res = save_checkpoint(ctx, tool_name=tool_name, turn_id=turn_id, note="改动前")
-            st["last"] = time.time()
+        if not st["saved"]:
+            if time.time() - st["last"] < RETRY_INTERVAL:
+                return None
+            # 前面的改场景工具没存成快照就执行了：现在存的已经不是改动前的样子，如实标注
+            note = "本轮中途" if st["dirty"] else "改动前"
             st["dirty"] = True          # 即将执行的这个工具就是改动
+            res = save_checkpoint(ctx, tool_name=tool_name, turn_id=turn_id, note=note)
+            st["last"] = time.time()
             if not res.get("success"):
                 print("[checkpoints] 自动检查点失败:", str(res.get("error", ""))[:300])
                 return None
+            st["saved"] = True
             return res.get("entry")
         # 快照取的是「本工具执行前」的状态，包含此前的所有改动
         due = st["dirty"] and time.time() - st["last"] >= PROGRESS_INTERVAL

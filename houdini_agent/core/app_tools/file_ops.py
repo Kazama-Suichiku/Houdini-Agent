@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import os
 import re
 import sys
@@ -235,15 +234,15 @@ def _walk_match(root: str, pattern: str, limit: int, budget: float = GLOB_TIME_B
     """返回 (匹配文件, 是否因超时没走完)。没有 ** 的模式只往下走它写明的层数（*/*.x 只看一层子目录）。"""
     pat = pattern.replace("\\", "/")
     out = []
+    rx = _glob_to_regex(pat)
     if "/" not in pat:
         try:
             for e in os.scandir(root):
-                if e.is_file() and fnmatch.fnmatch(e.name.lower(), pat.lower()):
+                if e.is_file() and rx.match(e.name):
                     out.append(e.path)
         except Exception:
             pass
         return out, False
-    rx = _glob_to_regex(pat)
     max_depth = None if "**" in pat else pat.count("/")
     deadline = time.time() + budget
     for dirpath, dirnames, filenames in os.walk(root):
@@ -266,6 +265,10 @@ def _walk_match(root: str, pattern: str, limit: int, budget: float = GLOB_TIME_B
 
 
 def _glob_to_regex(pat: str):
+    return re.compile(_glob_source(pat) + r"\Z", re.IGNORECASE)
+
+
+def _glob_source(pat: str) -> str:
     i, n, res = 0, len(pat), ""
     while i < n:
         c = pat[i]
@@ -284,14 +287,19 @@ def _glob_to_regex(pat: str):
         elif c == "{":
             j = pat.find("}", i)
             if j > i:
-                res += "(?:" + "|".join(re.escape(x) for x in pat[i + 1:j].split(",")) + ")"
+                res += "(?:" + "|".join(_glob_source(x) for x in pat[i + 1:j].split(",")) + ")"
                 i = j
             else:
                 res += re.escape(c)
+        elif c == "[" and pat.find("]", i + 2) > 0:
+            j = pat.find("]", i + 2)
+            body = pat[i + 1:j].replace("\\", r"\\")
+            res += "[" + ("^" + body[1:] if body[0] in "!^" else body) + "]"
+            i = j
         else:
             res += re.escape(c)
         i += 1
-    return re.compile(res + r"\Z", re.IGNORECASE)
+    return res
 
 
 def glob_files(kw: dict) -> dict:
@@ -331,14 +339,23 @@ def _is_binary(path: str) -> bool:
         return True
 
 
+# str.splitlines 认的单字节行分隔符
+_LINE_BREAKS = bytes.maketrans(b"\r\x0b\x0c\x1c\x1d\x1e", b"\n" * 6)
+
+
 def _prefilter(files: List[str], pattern: str, flags: int, multiline: bool) -> List[str]:
     """多线程读字节、用字节正则先筛一遍，只留可能命中的文件（顺序不变）。
     整个 UE 引擎源码（4 万多个文件）约 3 秒；以前逐个解码再分行，30 秒内走不完。
-    模式含非 ASCII 时（文件可能是 GBK）不预筛，交给后面的逐文件解码。"""
-    try:
-        rxb = re.compile(pattern.encode("ascii"), flags | (re.DOTALL | re.MULTILINE if multiline else 0))
-    except (UnicodeEncodeError, re.error):
+    只排除肯定不命中的：正式匹配是逐行做的，所以这里 ^ / $ 按行算、各种行分隔符统一成 \\n；
+    含环视或 \\A \\Z 的模式、非 ASCII 模式（文件可能是 GBK）不预筛；
+    非 ASCII 文件按字节和按字符结果可能不同（. 、[^…] 和 \\w 一类只吃一个字节），模式里有这些就留给后面解码。"""
+    if re.search(r"\(\?<?[=!]|\\[AZ]", pattern):
         return files
+    try:
+        rxb = re.compile(pattern.encode("ascii"), flags | re.MULTILINE | (re.DOTALL if multiline else 0))
+    except (ValueError, re.error):
+        return files
+    bytewise = re.search(r"\.|\[\^|\\[ac-zA-Z]", re.sub(r"\\[^\w\s]", "", pattern)) is None
 
     def hit(fp):
         try:
@@ -346,7 +363,11 @@ def _prefilter(files: List[str], pattern: str, flags: int, multiline: bool) -> L
                 return False
             with open(fp, "rb") as fh:
                 b = fh.read()
-            return b"\0" not in b[:4096] and rxb.search(b) is not None
+            if b"\0" in b[:4096]:
+                return False
+            if not multiline:
+                b = b.translate(_LINE_BREAKS)
+            return rxb.search(b) is not None or not (bytewise or b.isascii())
         except Exception:
             return False
 

@@ -45,6 +45,7 @@ except ImportError:
     HAS_DOC_RAG = False
     print("[MCP Client] DocRAG 模块未找到，本地文档检索功能不可用")
 
+from .tools import undo_ops
 from .tools.network_inspect import NetworkInspectMixin
 from .tools.node_ops import NodeOpsMixin
 from .tools.param_ops import ParamOpsMixin
@@ -231,72 +232,17 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
             lines.append("")  # 空行分隔
 
-            # 遍历所有参数模板（完整列表）
-            parm_group = node_type.parmTemplateGroup()
-            if not parm_group:
-                lines.append("(无参数)")
-                return {"success": True, "result": "\n".join(lines)}
-
+            # 节点上的全部参数：文件夹里的、附加的、多实例块展开的都在内；文件夹本身只列多实例块（值是实例数）
             count = 0
-            for pt in parm_group.parmTemplates():
+            for parm_tuple in node.parmTuples():
                 try:
-                    if pt.isHidden():
+                    pt = parm_tuple.parmTemplate()
+                    ptype = pt.type().name()
+                    if pt.isHidden() or ptype in ("Label", "Separator", "FolderSet"):
                         continue
-                    name = pt.name()
-                    ptype = pt.type().name() if hasattr(pt, 'type') else "?"
-                    label = pt.label() if hasattr(pt, 'label') else ""
-
-                    # 获取默认值
-                    default = None
-                    try:
-                        default = pt.defaultValue()
-                        if isinstance(default, float):
-                            default = round(default, 4)
-                        elif isinstance(default, tuple):
-                            default = tuple(round(v, 4) if isinstance(v, float) else v for v in default)
-                    except Exception:
-                        pass
-
-                    # 获取当前值
-                    current = None
-                    try:
-                        parm = node.parm(name)
-                        if parm:
-                            current = parm.eval()
-                            if isinstance(current, float):
-                                current = round(current, 4)
-                            elif isinstance(current, tuple):
-                                current = tuple(round(v, 4) if isinstance(v, float) else v for v in current)
-                    except Exception:
-                        pass
-
-                    # 菜单选项（如果有）
-                    menu_items = ""
-                    if ptype == "Menu" and hasattr(pt, 'menuItems'):
-                        try:
-                            items = pt.menuItems()
-                            labels = pt.menuLabels() if hasattr(pt, 'menuLabels') else items
-                            if items and len(items) <= 10:
-                                pairs = [f"{it}({lb})" if lb != it else it
-                                         for it, lb in zip(items, labels)]
-                                menu_items = f" options=[{', '.join(pairs)}]"
-                            elif items:
-                                menu_items = f" options=[{', '.join(items[:8])}...]"
-                        except Exception:
-                            pass
-
-                    is_default = (current == default) if current is not None and default is not None else None
-                    marker = "" if is_default else " *"  # * 标记非默认值
-                    if isinstance(current, str) and "\n" in current:
-                        current = '<%d 行文本，原文用 read_node_code(node_path="%s", parm_name="%s")>' % (
-                            current.count("\n") + 1, node_path, name)
-                    if isinstance(default, str) and "\n" in default:
-                        default = "<%d 行文本>" % (default.count("\n") + 1)
-
-                    lines.append(
-                        f"- {name} ({ptype}, {label}): "
-                        f"default={default}, current={current}{marker}{menu_items}"
-                    )
+                    if ptype == "Folder" and not parm_tuple.isMultiParmParent():
+                        continue
+                    lines.append(self._parameter_line(node_path, parm_tuple, pt, ptype))
                     count += 1
                 except Exception:
                     continue
@@ -312,6 +258,43 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         except Exception as e:
             return {"success": False, "error": f"获取参数失败: {str(e)}"}
 
+    @staticmethod
+    def _parameter_line(node_path: str, parm_tuple, pt, ptype: str) -> str:
+        """一个参数一行：类型、标签、默认值、当前值（* 表示改过）、表达式或未展开的原文、菜单选项。"""
+        name = parm_tuple.name()
+
+        def tidy(values):
+            values = [round(v, 4) if isinstance(v, float) else v for v in values]
+            values = ["<%d 行文本>" % (v.count("\n") + 1) if isinstance(v, str) and "\n" in v else v for v in values]
+            return values[0] if len(values) == 1 else tuple(values)
+
+        line = f"- {name} ({ptype}, {pt.label()}): "
+        if ptype == "Button":
+            return line + "按钮"
+        default = pt.defaultValue() if hasattr(pt, "defaultValue") else None
+        if default is not None:
+            line += "default=%r, " % (tidy(default if isinstance(default, tuple) else (default,)),)
+        values = parm_tuple.eval()
+        line += "current=%r%s" % (tidy(values), "" if parm_tuple.isAtDefault() else " *")
+        if any(isinstance(v, str) and "\n" in v for v in values):
+            line += ' <原文用 read_node_code(node_path="%s", parm_name="%s")>' % (node_path, name)
+        else:
+            sources = []
+            for parm in parm_tuple:
+                shown = undo_ops.shown_value(hou, parm)
+                if shown != parm.eval():
+                    sources.append("%s=%s" % (parm.name(), shown))
+            if sources:
+                line += " 来源[%s]" % ", ".join(sources)
+        if hasattr(pt, "menuItems"):
+            items, labels = pt.menuItems(), pt.menuLabels()
+            if items and len(items) <= 10:
+                line += " options=[%s]" % ", ".join(
+                    f"{it}({lb})" if lb != it else it for it, lb in zip(items, labels))
+            elif items:
+                line += " options=[%s...]" % ", ".join(items[:8])
+        return line
+
     def _tool_set_node_parameter(self, args: Dict[str, Any]) -> Dict[str, Any]:
         node_path = args.get("node_path", "")
         param_name = args.get("param_name", "")
@@ -326,11 +309,7 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         ok, msg, snapshot = self.set_parameter(node_path, param_name, value)
         result = {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
         if ok and snapshot:
-            # ★ 参数前后值一致时不生成 checkpoint，避免显示无意义的"修改"
-            old_v = snapshot.get("old_value")
-            new_v = snapshot.get("new_value")
-            if old_v != new_v:
-                result["_undo_snapshot"] = snapshot  # 供 UI 撤销使用，不会发给 AI
+            result["_undo_snapshot"] = snapshot  # 供 UI 撤销使用，不会发给 AI
         return result
 
     def _tool_create_node(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -350,7 +329,7 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         nodes = args.get("nodes", [])
         if not nodes:
             return {"success": False, "error": "缺少 nodes 参数"}
-        plan = {"nodes": nodes, "connections": args.get("connections", [])}
+        plan = {"nodes": nodes, "connections": args.get("connections", []), "parent_path": args.get("parent_path")}
         ok, msg = self.create_network(plan)
         return {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
 
@@ -381,7 +360,7 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         keyword = args.get("keyword", "")
         if not keyword:
             return {"success": False, "error": "缺少 keyword 参数"}
-        ok, msg = self.search_nodes(keyword, args.get("limit", 10))
+        ok, msg = self.search_nodes(keyword, int(args.get("limit") or 10), args.get("category") or "all")
         return {"success": ok, "result": msg if ok else "", "error": "" if ok else msg}
 
     def _tool_list_children(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -832,9 +811,9 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
             return {"success": False, "error": "未检测到 Houdini API"}
         check_items = args.get("check_items") or []
         expected = str(args.get("expected_result") or "").strip()
-        ok, err_text = self.check_node_errors_text(None)   # 全场景检查
+        ok, found = self.check_node_errors(whole_scene=True)
         if not ok:
-            return {"success": False, "error": "错误检查失败: %s" % err_text}
+            return {"success": False, "error": "错误检查失败: %s" % found.get("error")}
 
         # 疑似孤立节点：SOP 无输入、非常规入口类型、自身无报错
         _entry_types = {"file", "filecache", "null", "objectmergesop",
@@ -842,7 +821,7 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
                         "geo", "attribfrommap"}
         orphans = []
         try:
-            for n in hou.node("/obj").allSubChildren():
+            for n in hou.node("/obj").allSubChildren(recurse_in_locked_nodes=False):
                 try:
                     if not isinstance(n, hou.SopNode):
                         continue
@@ -859,11 +838,17 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
             pass
         orphans = orphans[:20]
 
-        passed = ("错误数: 0" in err_text)
+        passed = not found["errors"]
         lines = ["## 验证报告", "期望结果: %s" % (expected or "（未提供）")]
         if check_items:
             lines.append("检查项: %s" % ", ".join(str(x) for x in check_items[:10]))
-        lines.append(err_text)
+        lines.append("检查范围: 整个场景 %d 个节点（没有 cook 过的节点还没有错误信息）" % found["total_nodes"])
+        if found["errors"]:
+            lines.append("")
+            lines.append("### 错误（%d 条）:" % found["error_count"])
+            lines.extend("- **%s** (%s): %s" % (e["node_path"], e["node_type"], e["message"]) for e in found["errors"])
+        if found.get("note"):
+            lines.append(found["note"])
         if orphans:
             lines.append("")
             lines.append("### 疑似孤立节点（无输入且非常规入口类型，共 %d 个，请确认是否预期）:"
@@ -978,6 +963,13 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         if hou is None:
             return {"success": False, "error": "Houdini 环境不可用"}
 
+        page = int(args.get("page") or 1)
+        cache_key = "perf_stop_and_report:latest"
+        hint = f'perf_stop_and_report(page={page})'
+        if page > 1 and cache_key in self._tool_page_cache:      # 翻看上一份报告，不需要正在运行的 profile
+            return {"success": True, "result": self._paginate_tool_result(
+                self._tool_page_cache[cache_key], cache_key, hint, page)}
+
         if self._active_perf_profile is None:
             return {"success": False, "error": "没有活跃的性能 profile。请先调用 perf_start_profile 启动。"}
 
@@ -1064,10 +1056,6 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
 
         full_report = "\n".join(report_parts)
 
-        # 使用分页返回
-        page = int(args.get("page", 1))
-        cache_key = "perf_stop_and_report:latest"
-        hint = f'perf_stop_and_report(page={page})'
         return {"success": True, "result": self._paginate_tool_result(
             full_report, cache_key, hint, page)}
 
@@ -1081,17 +1069,17 @@ class HoudiniMCP(NetworkInspectMixin, NodeOpsMixin, ParamOpsMixin, ExecOpsMixin,
         "get_node_parameters": 'get_node_parameters(node_path="/obj/geo1/box1", page=1)',
         "set_node_parameter": 'set_node_parameter(node_path="/obj/geo1/box1", param_name="sizex", value=2.0)',
         "create_node": 'create_node(parent_path="/obj/geo1", node_type="box", node_name="box1")',
-        "create_nodes_batch": 'create_nodes_batch(parent_path="/obj/geo1", nodes=[{"type":"box","name":"box1"},...])',
-        "create_wrangle_node": 'create_wrangle_node(parent_path="/obj/geo1", vex_code="@P.y += 1;", name="my_wrangle")',
+        "create_nodes_batch": 'create_nodes_batch(parent_path="/obj/geo1", nodes=[{"id":"a","type":"box","name":"box1"},{"id":"b","type":"xform"}], connections=[{"from":"a","to":"b","input":0}])',
+        "create_wrangle_node": 'create_wrangle_node(parent_path="/obj/geo1", vex_code="@P.y += 1;", node_name="my_wrangle")',
         "connect_nodes": 'connect_nodes(from_path="/obj/geo1/box1", to_path="/obj/geo1/merge1", input_index=0)',
         "delete_node": 'delete_node(node_path="/obj/geo1/box1")',
         "search_node_types": 'search_node_types(keyword="scatter", category="sop")',
         "list_children": 'list_children(network_path="/obj/geo1", page=1)',
         "read_selection": 'read_selection()',
         "set_display_flag": 'set_display_flag(node_path="/obj/geo1/box1")',
-        "copy_node": 'copy_node(source_path="/obj/geo1/box1", dest_parent="/obj/geo1", new_name="box1_copy")',
+        "copy_node": 'copy_node(source_path="/obj/geo1/box1", dest_network="/obj/geo1", new_name="box1_copy")',
         "batch_set_parameters": 'batch_set_parameters(node_paths=["/obj/geo1/box1"], param_name="size", value=2.0) 或 batch_set_parameters(node_path="/obj/geo1/box1", parameters={"sizex":2,"sizey":3})',
-        "find_nodes_by_param": 'find_nodes_by_param(network_path="/obj/geo1", param_name="file", param_value="*.bgeo")',
+        "find_nodes_by_param": 'find_nodes_by_param(network_path="/obj/geo1", param_name="file", value="*.bgeo")',
         "save_hip": 'save_hip(file_path="C:/path/to/file.hip")',
         "undo_redo": 'undo_redo(action="undo")',
         "execute_python": 'execute_python(code="import hou; print(hou.node(\\"/obj\\").children())")',

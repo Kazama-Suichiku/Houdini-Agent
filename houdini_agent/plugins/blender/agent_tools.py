@@ -139,6 +139,7 @@ TOOLS = [
          "max_ray_distance": {"type": "number"},
          "margin": {"type": "integer", "description": "UV 岛外扩像素，默认 16"},
          "samples": {"type": "integer", "description": "默认：颜色类通道 1，AO / DIFFUSE 64，COMBINED 128"},
+         "lit": {"type": "boolean", "description": "DIFFUSE 通道：true 连光照一起烘，默认只烘颜色"},
          "uv_map": {"type": "string"}, "normal_space": {"type": "string", "enum": ["TANGENT", "OBJECT"]},
          "format": {"type": "string", "enum": ["png", "exr", "tif", "jpg"]},
          "output_dir": {"type": "string"},
@@ -157,7 +158,8 @@ TOOLS = [
         "direction=blender_to_houdini：把 Blender 物体导出，在 Houdini /obj 下建一个 geo 节点读进来（glb 用 glTF SOP，"
         "abc 用 Alembic SOP，usd 用 USD Import SOP）。两边坐标系由导出导入器换算（Houdini Y 朝上、Blender Z 朝上，单位都是米）。"
         "direction=blender_to_ue / blender_to_unity：用实测过的 FBX 设置导出 objects（省略为整个场景），再调 ue_import_files / "
-        "unity_import_files 导入到 destination（引擎里的文件夹，默认各自的 Imported），轴向、单位、缩放都已换算。"
+        "unity_import_files 导入到 destination（引擎里的文件夹，默认各自的 Imported），轴向、单位、缩放都已换算；"
+        "改过的物体再传一次会更新同名资产（覆盖）。"
         "direction=meshy_to_blender：把 Meshy 资产库里的模型（meshy_id）下载成 GLB 导入 Blender（集合默认 From_Meshy）。"
         "中间文件留在 keep_dir（默认 App 缓存）。",
         {"direction": {"type": "string", "enum": ["houdini_to_blender", "blender_to_houdini", "blender_to_ue",
@@ -170,7 +172,7 @@ TOOLS = [
          "frame_range": {"type": "array", "items": {"type": "integer"}, "description": "abc 的 [起, 止] 帧，省略只导当前帧"},
          "collection": {"type": "string"},
          "houdini_parent": {"type": "string", "description": "blender_to_houdini：放到哪个网络下，默认 /obj"},
-         "name": {"type": "string", "description": "Houdini 里 geo 节点 / 导给引擎的文件名，默认 from_blender"},
+         "name": {"type": "string", "description": "Houdini 里 geo 节点（中文会换成字母加短哈希）/ 导给引擎的文件名；引擎默认用物体名"},
          "keep_dir": {"type": "string"}}, ["direction"]),
     _fn("blender_import_files", "导入文件：.glb / .gltf / .fbx / .obj / .usd / .usda / .usdc / .usdz / .abc / .stl / .ply。"
         "返回新建的物体。options 原样传给 Blender 的导入器（如 FBX 的 global_scale、use_custom_normals）。"

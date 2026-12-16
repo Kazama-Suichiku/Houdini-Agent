@@ -4,6 +4,7 @@
 # It reuses the bridge's render / bake code on the scene copy (the user's open Blender keeps working) and writes
 # <job.json>.result.json with what it produced. Progress lines go to stdout.
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -26,13 +27,19 @@ def say(msg):
     print("[houdini-agent] %s" % msg, flush=True)
 
 
+def file_label(cam):
+    """相机名能直接当文件名就原样用（含中文）；有字符要替换时补原名的短哈希，不同相机不会写进同一个文件。"""
+    name = re.sub(r"[^\w.-]+", "_", cam)
+    return name if name == cam else "%s_%s" % (name, hashlib.sha1(cam.encode("utf-8")).hexdigest()[:6])
+
+
 def render():
     a = JOB["args"]
     import bpy
     sc = bpy.context.scene
-    cams = a.get("cameras") or [sc.camera.name if sc.camera else None]
+    cams = list(dict.fromkeys(a.get("cameras") or [a.get("camera") or (sc.camera.name if sc.camera else None)]))
     if cams == [None]:
-        raise RuntimeError("场景没有活动相机，也没给 cameras")
+        raise RuntimeError("场景没有活动相机，也没给 camera / cameras")
     if a.get("frames"):
         f0, f1 = int(a["frames"][0]), int(a["frames"][1])
         step = max(1, int(a.get("frame_step") or 1))
@@ -49,7 +56,7 @@ def render():
     for cam in cams:
         for fr in frames:
             n += 1
-            name = "%s_%04d.%s" % (re.sub(r"[^A-Za-z0-9_.-]+", "_", cam), fr, ext) if len(cams) > 1 or len(frames) > 1 \
+            name = "%s_%04d.%s" % (file_label(cam), fr, ext) if len(cams) > 1 or len(frames) > 1 \
                 else "%s.%s" % (a.get("name") or "render", ext)
             args = {k: a[k] for k in ("engine", "samples", "resolution", "resolution_percentage") if a.get(k)}
             args.update(camera=cam, frame=fr, output=os.path.join(folder, name))

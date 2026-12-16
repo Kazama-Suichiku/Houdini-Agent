@@ -10,6 +10,8 @@ HoudiniMCP.execute_tool 对不在派发表内的工具经 meshy.houdini_handler(
 
 import os
 
+from houdini_agent.utils.mcp.naming import node_name
+
 from . import config
 
 
@@ -127,9 +129,7 @@ def import_3d_asset(args):
     texture_dir = args.get("texture_dir")
     build_material = bool(args.get("build_material", True))
     obj = hou.node("/obj")
-    base_name = args.get("name") or os.path.splitext(os.path.basename(glb_path))[0]
-    # 清洗成合法节点名
-    base_name = "".join(c if (c.isalnum() or c == "_") else "_" for c in base_name) or "meshy_asset"
+    base_name = node_name(args.get("name") or os.path.splitext(os.path.basename(glb_path))[0], "meshy_asset")
 
     ext = os.path.splitext(glb_path)[1].lower()
     try:
@@ -233,14 +233,8 @@ def import_rigged_character(args):
     if subnet is None:
         return _err("FBX 导入未返回节点（可能是空 FBX 或不含可导入内容）")
 
-    nm = args.get("name")
-    if nm:
-        safe = "".join(c if (c.isalnum() or c == "_") else "_" for c in str(nm))
-        if safe:
-            try:
-                subnet.setName(_unique_name(subnet.parent(), safe), unique_name=True)
-            except Exception:
-                pass
+    if args.get("name"):
+        subnet.setName(_unique_name(subnet.parent(), node_name(args["name"], "meshy_rig")), unique_name=True)
 
     try:
         subnet.moveToGoodPosition()

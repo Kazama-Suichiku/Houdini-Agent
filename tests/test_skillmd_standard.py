@@ -196,3 +196,58 @@ def test_skill_tools_run_app_side_without_houdini(monkeypatch):
     assert ctl._dispatch_skill_tool("run_skill", {"skill_name": "agent-runtime"})["success"]
     miss = ctl._dispatch_skill_tool("run_skill", {"skill_name": "nope"})
     assert not miss["success"] and "list_skills" in miss["error"]
+
+
+def _read_all_pages(name, resource=""):
+    """照着「继续读」给的 offset 一页页读完，返回拼起来的正文。"""
+    import re
+    parts, offset = [], 0
+    while True:
+        r = run_skill(name, {"resource": resource, "offset": offset})
+        assert r["success"], r
+        text = r["result"]
+        assert len(text) < 20000                 # AIClient._compress_tool_result 的上限，超过会被抽掉中段
+        m = re.search(r'\n\n\[已显示第 \d+-\d+ 字符.*继续读：run_skill\("%s", .*offset=(\d+)\)\]$' % re.escape(name), text)
+        parts.append(text[:m.start()] if m else text)
+        if not m:
+            return "".join(parts)
+        assert int(m.group(1)) > offset
+        offset = int(m.group(1))
+
+
+def test_long_skill_is_paged_and_nothing_is_lost(tmp_path):
+    body = "".join("第 %05d 行 说明\n" % i for i in range(5000))
+    d = _write_skill(tmp_path, "md-skill-long", body=body)
+    (d / "references").mkdir()
+    (d / "references" / "BIG.md").write_text("x" * 45000, encoding="utf-8")     # 没有换行也能翻页
+    rec, err = _parse_skill_md(d / "SKILL.md")
+    assert rec is not None, err
+    rec["dir"] = d
+    _load_all()
+    _registry["md-skill-long"] = rec
+    try:
+        first = run_skill("md-skill-long", {})["result"]
+        assert first.startswith("## 可用资源") and "- references/BIG.md" in first    # 清单在最前，不会被分页截掉
+        assert _read_all_pages("md-skill-long").endswith(rec["body"])
+        assert _read_all_pages("md-skill-long", "references/BIG.md") == "x" * 45000
+        assert "超出范围" in run_skill("md-skill-long", {"offset": 10 ** 7})["error"]
+        assert "整数" in run_skill("md-skill-long", {"offset": "abc"})["error"]
+    finally:
+        _registry.pop("md-skill-long")
+
+
+def test_every_builtin_skill_can_be_read_to_the_end():
+    _load_all()
+    for name, rec in list(_registry.items()):
+        assert _read_all_pages(name).endswith(rec["body"]), name
+
+
+def test_run_skill_tool_passes_offset_through():
+    from houdini_agent.ui.mixins import file_tools_mixin as ftm
+    from houdini_agent.utils.ai_client import HOUDINI_TOOLS
+    schema = next(t["function"] for t in HOUDINI_TOOLS if t["function"]["name"] == "run_skill")
+    assert schema["parameters"]["properties"]["offset"]["type"] == "integer"
+    cls = next(c for c in vars(ftm).values() if isinstance(c, type) and hasattr(c, "_dispatch_skill_tool"))
+    page2 = cls._dispatch_skill_tool(None, "run_skill", {"skill_name": "ue-niagara", "offset": 19000})
+    assert page2["success"] and page2["result"] == run_skill("ue-niagara", {"offset": 19000})["result"]
+    assert page2["result"] != run_skill("ue-niagara", {})["result"]

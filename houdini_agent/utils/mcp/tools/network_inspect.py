@@ -553,11 +553,14 @@ class NetworkInspectMixin:
 
         return True, "\n".join(lines)
 
-    def check_node_errors(self, node_path: Optional[str] = None) -> Tuple[bool, Dict[str, Any]]:
+    def check_node_errors(self, node_path: Optional[str] = None,
+                          whole_scene: bool = False) -> Tuple[bool, Dict[str, Any]]:
         """检查节点或网络中的错误和警告
 
         Args:
             node_path: 节点路径。如果是网络路径，检查其下所有节点。如果为 None，检查当前网络。
+            whole_scene: 查整个场景的错误（不看警告）。不进锁定资产内部——里面的错误资产节点自己会报；
+                只读已有的 cook 结果，不触发 cook。
 
         Returns:
             (success, data) 其中 data 包含 errors 和 warnings 列表
@@ -567,7 +570,9 @@ class NetworkInspectMixin:
 
         try:
             # 确定要检查的节点
-            if node_path:
+            if whole_scene:
+                target = hou.node("/")
+            elif node_path:
                 target = hou.node(node_path)
                 if target is None:
                     return False, {"error": f"未找到节点: {node_path}"}
@@ -589,7 +594,9 @@ class NetworkInspectMixin:
             }
 
             # 如果是容器节点，检查所有子节点
-            if hasattr(target, 'children') and target.children():
+            if whole_scene:
+                nodes_to_check = target.allSubChildren(recurse_in_locked_nodes=False)
+            elif hasattr(target, 'children') and target.children():
                 nodes_to_check = target.allSubChildren() if hasattr(target, 'allSubChildren') else target.children()
             else:
                 nodes_to_check = [target]
@@ -616,7 +623,7 @@ class NetworkInspectMixin:
                         results["error_count"] += 1
 
                     # 检查警告
-                    warnings = node.warnings() if hasattr(node, 'warnings') else []
+                    warnings = node.warnings() if hasattr(node, 'warnings') and not whole_scene else []
                     for warn in warnings:
                         if results["warning_count"] >= _MAX_ITEMS:
                             results.setdefault("truncated", True)
@@ -659,13 +666,13 @@ class NetworkInspectMixin:
             lines.append("")
             lines.append("### 错误:")
             for err in data['errors']:
-                lines.append(f"- **{err['node_name']}** ({err['node_type']}): {err['message']}")
+                lines.append(f"- **{err['node_path']}** ({err['node_type']}): {err['message']}")
 
         if data['warnings']:
             lines.append("")
             lines.append("### 警告:")
             for warn in data['warnings']:
-                lines.append(f"- **{warn['node_name']}** ({warn['node_type']}): {warn['message']}")
+                lines.append(f"- **{warn['node_path']}** ({warn['node_type']}): {warn['message']}")
 
         if not data['errors'] and not data['warnings']:
             lines.append("")
@@ -728,8 +735,11 @@ class NetworkInspectMixin:
 
         return index
 
-    def search_nodes(self, keyword: str, limit: int = 12) -> Tuple[bool, str]:
-        """搜索节点类型（使用缓存）"""
+    # 工具参数里的类别写法 → hou 的类别名；cop 同时指新旧两套 COP
+    _CATEGORY_NAMES = {"obj": ("object",), "cop": ("cop", "cop2"), "rop": ("driver",)}
+
+    def search_nodes(self, keyword: str, limit: int = 12, category: str = "all") -> Tuple[bool, str]:
+        """搜索节点类型（使用缓存），category 限定类别"""
         if hou is None:
             return False, "未检测到 Houdini API"
         if not keyword:
@@ -740,13 +750,20 @@ class NetworkInspectMixin:
 
         # 使用缓存的节点类型索引
         index = self._get_node_types_index()
+        category = str(category or "all").lower()
+        if category != "all":
+            names = self._CATEGORY_NAMES.get(category, (category,))
+            index = {k: v for k, v in index.items() if k in names}
+            if not index:
+                return False, f"没有 '{category}' 这个节点类别"
         for cat_name, types in index.items():
             for type_name, desc, full_path in types:
                 if kw in full_path.lower() or kw in desc.lower():
                     matches.append(f"- `{full_path}` — {desc}")
 
         if not matches:
-            return False, f"未找到包含 '{keyword}' 的节点类型"
+            where = "" if category == "all" else f"（类别 {category}）"
+            return False, f"未找到包含 '{keyword}' 的节点类型{where}"
 
         if len(matches) > limit:
             extra = len(matches) - limit

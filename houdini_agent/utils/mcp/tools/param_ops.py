@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import fnmatch
+import math
 from typing import Any, Optional, Dict, List, Tuple
+
+from . import undo_ops
 
 try:
     import hou  # type: ignore
@@ -16,7 +20,8 @@ class ParamOpsMixin:
 
         Returns:
             (success, message, undo_snapshot)
-            undo_snapshot 包含 node_path, param_name, old_value, new_value
+            undo_snapshot 包含 node_path, param_name, old_value, new_value（显示用）和 parms（还原用）；
+            内容没有变化时为 None
         """
         if hou is None:
             return False, "未检测到 Houdini API", None
@@ -51,17 +56,11 @@ class ParamOpsMixin:
 
             if isinstance(value, (list, tuple)):
                 try:
-                    # 快照旧值（元组参数）
-                    old_value = list(parm_tuple.eval())
+                    old_value = [undo_ops.shown_value(hou, p) for p in parm_tuple]
+                    before = [undo_ops.parm_state(hou, p) for p in parm_tuple]
                     parm_tuple.set(value)
                     new_value = list(parm_tuple.eval())
-                    snapshot = {
-                        "node_path": node_path,
-                        "param_name": param_name,
-                        "old_value": old_value,
-                        "new_value": new_value,
-                        "is_tuple": True,
-                    }
+                    snapshot = self._parm_change(node_path, param_name, old_value, new_value, before, parm_tuple)
                     return True, f"已设置 {node_path} {param_name}: {old_value} → {new_value}", snapshot
                 except Exception as exc:
                     return False, f"设置失败: {exc}", None
@@ -69,26 +68,21 @@ class ParamOpsMixin:
                 return False, f"参数 {param_name} 需要列表或元组值", None
 
         try:
-            # 快照旧值（标量参数）
-            try:
-                old_expr = parm.expression()
-                old_lang = str(parm.expressionLanguage())
-                old_value = {"expr": old_expr, "lang": old_lang}
-            except Exception:
-                old_value = parm.eval()
-
+            old_value = undo_ops.shown_value(hou, parm)
+            before = [undo_ops.parm_state(hou, parm)]
             parm.set(value)
             actual_value = parm.eval()
-            snapshot = {
-                "node_path": node_path,
-                "param_name": param_name,
-                "old_value": old_value,
-                "new_value": actual_value,
-                "is_tuple": False,
-            }
+            snapshot = self._parm_change(node_path, param_name, old_value, actual_value, before, [parm])
             return True, f"已设置 {node_path} {param_name}: {old_value} → {actual_value}", snapshot
         except Exception as exc:
             return False, f"设置失败: {exc}", None
+
+    @staticmethod
+    def _parm_change(node_path, param_name, old_value, new_value, before, parms) -> Optional[Dict[str, Any]]:
+        if [undo_ops.parm_state(hou, p) for p in parms] == before:
+            return None
+        return {"node_path": node_path, "param_name": param_name,
+                "old_value": old_value, "new_value": new_value, "parms": before}
 
     def batch_set_parameters(self, node_paths: List[str], param_name: str,
                              value: Any = None, node_path: str = "",
@@ -155,6 +149,22 @@ class ParamOpsMixin:
 
         return True, msg
 
+    @staticmethod
+    def _value_matches(parm, current: Any, wanted: Any) -> bool:
+        """数值按大小比（2、2.0、"2" 相同）；字符串比展开前和展开后的内容，菜单也认选项名，支持 * 和 ? 通配。"""
+        if isinstance(current, (int, float)):
+            try:
+                return math.isclose(current, float(wanted), rel_tol=1e-6, abs_tol=1e-9)
+            except (TypeError, ValueError):
+                return parm.evalAsString() == str(wanted)
+        texts = {str(current)}
+        if isinstance(current, str):
+            texts.add(parm.unexpandedString())
+        wanted = str(wanted)
+        if "*" in wanted or "?" in wanted:
+            return any(fnmatch.fnmatchcase(t, wanted) for t in texts) or wanted in texts
+        return wanted in texts
+
     def find_nodes_by_param(self, param_name: str, value: Any = None,
                             network_path: Optional[str] = None,
                             recursive: bool = True) -> Tuple[bool, str]:
@@ -175,8 +185,12 @@ class ParamOpsMixin:
             for node in parent.children():
                 parm = node.parm(param_name)
                 if parm:
-                    parm_value = parm.eval()
-                    if value is None or str(parm_value) == str(value):
+                    try:
+                        parm_value = parm.eval()
+                        hit = value is None or self._value_matches(parm, parm_value, value)
+                    except Exception:            # 表达式本身有错的参数没有值可比
+                        hit = False
+                    if hit:
                         results.append(f"- {node.path()}: {param_name}={parm_value}")
                 if recursive and hasattr(node, 'children'):
                     search_in(node)
@@ -189,4 +203,5 @@ class ParamOpsMixin:
                 header += f" = {value}"
             return True, header + ":\n" + "\n".join(results[:50])
 
-        return False, f"未找到包含参数 '{param_name}' 的节点"
+        what = f" = {value}" if value is not None else ""
+        return False, f"{network.path()} 下没有参数 '{param_name}'{what} 的节点"

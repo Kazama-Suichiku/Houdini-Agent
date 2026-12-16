@@ -186,6 +186,7 @@ HOUDINI_TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
+                    "parent_path": {"type": "string", "description": "在哪个网络里创建，如 /obj/geo1；省略用当前网络"},
                     "nodes": {
                         "type": "array",
                         "items": {
@@ -713,8 +714,8 @@ HOUDINI_TOOLS = [
             "description": (
                 "加载一个 Skill 的完整指令/参考文档（Agent Skills 标准的渐进披露："
                 "系统提示只有 name+description，用本工具把正文拿进上下文再照做）。"
-                "params 里的 resource 可选：指向 skill 的 references/ 文件读取更细的参考。"
-                ""
+                "resource 可选：指向 skill 的 references/ 文件读取更细的参考。"
+                "长文分页返回：结果末尾写着「继续读」时，按它给的 offset 再调一次，读完再动手。"
             ),
             "parameters": {
                 "type": "object",
@@ -726,6 +727,10 @@ HOUDINI_TOOLS = [
                     "resource": {
                         "type": "string",
                         "description": "可选。skill 内参考文件的相对路径（如 references/NODES.md）"
+                    },
+                    "offset": {
+                        "type": "integer",
+                        "description": "可选。从第几个字符接着读，用上一页末尾给出的值；默认 0"
                     }
                 },
                 "required": ["skill_name"]

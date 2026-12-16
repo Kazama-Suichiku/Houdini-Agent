@@ -254,3 +254,29 @@ def test_session_stop_reaches_houdini(monkeypatch):
             break
         time.sleep(0.01)
     assert sent == ["app", "houdini"]
+
+
+def test_failing_main_thread_call_runs_once(monkeypatch):
+    """hdefereval 会把 fn 的异常原样抛回来：照样抛给调用方，不能在 socket 线程里再执行一遍。"""
+    import sys
+    import types
+    monkeypatch.setattr(server, "_MAIN_GATE", server.threading.Semaphore(1))
+    monkeypatch.setattr(server, "_INFLIGHT_INFO", {})
+    monkeypatch.setitem(sys.modules, "hdefereval",
+                        types.SimpleNamespace(executeInMainThreadWithResult=lambda fn: fn()))
+    calls = []
+
+    def fn():
+        calls.append(1)
+        raise ValueError("boom")
+
+    with pytest.raises(ValueError, match="boom"):
+        server._gated("app_exec", fn)
+    assert calls == [1]
+    assert server._MAIN_GATE._value == 1                    # 门只放开一次
+
+
+def test_main_thread_runs_directly_without_hdefereval(monkeypatch):
+    import sys
+    monkeypatch.setitem(sys.modules, "hdefereval", None)     # import 时抛 ImportError，同 hython
+    assert server._main_thread(lambda: 7) == 7

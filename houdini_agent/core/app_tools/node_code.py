@@ -101,7 +101,7 @@ _result = {"parm": _p.path(), "code": _code, "lang": _lang, "locked_hda": _hda}
 
 _WRITE_CODE = _FIND_PARM + r'''
 import hashlib as _hl
-if _hl.sha1(_code.encode("utf-8")).hexdigest() != _A["expect"]:
+if _hl.sha1(_code.replace("\r\n", "\n").encode("utf-8")).hexdigest() != _A["expect"]:
     _result = {"stale": True}
 else:
     if _hda and _A["allow_hda_edit"]:

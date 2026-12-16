@@ -14,11 +14,13 @@ Blender 一侧走 Bridge 的 import_files / export。中间文件放在 App 缓�
 
 from __future__ import annotations
 
+import hashlib
 import json
-import re
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List
+
+from houdini_agent.utils.mcp.naming import asset_name, node_name
 
 H2B_FORMATS = ("glb", "fbx", "abc", "usd")
 B2H_FORMATS = ("glb", "abc", "usd")
@@ -49,8 +51,17 @@ _result = any(o.type == 'ARMATURE' or (o.type == 'MESH' and o.find_armature() is
 _ENGINE_NAME = {"ue": "UE", "unity": "Unity"}
 
 
-def _safe(name: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.-]+", "_", name).strip("_") or "asset"
+# 引擎里资产名还能用的符号：UE 会把点换成下划线（Cube.001 和 Cube_001 变成同一个资产），所以不留点
+_ENGINE_KEEP = {"ue": "-", "unity": "-."}
+
+
+def _export_name(kw: Dict[str, Any], objs: List[str]) -> str:
+    """这次传输的名字：给了 name 用 name；单个物体用物体名；多个物体按物体组合区分，免得两批不同的东西互相覆盖。"""
+    if kw.get("name"):
+        return str(kw["name"])
+    if len(objs) > 1:
+        return "from_blender_%s" % hashlib.sha1("\n".join(sorted(objs)).encode("utf-8")).hexdigest()[:6]
+    return objs[0] if objs else "from_blender"
 
 
 def _spec(spec: dict) -> str:
@@ -75,6 +86,8 @@ for path in SPEC["nodes"]:
     base = re.sub(r"[^A-Za-z0-9_.-]+", "_", path.strip("/").replace("/", "_")) or "asset"
     fmt = SPEC["fmt"]
     target = os.path.join(SPEC["folder"], base + "." + fmt).replace("\\", "/")
+    if target in files:                         # /obj/a/b 和 /obj/a_b
+        target = "%s_%d.%s" % (target[:-len(fmt) - 1], len(files), fmt)
     rop = None
     try:
         if fmt == "usd":
@@ -134,7 +147,7 @@ _result = {"files": files, "errors": errors}
 def houdini_import_code(files: List[str], fmt: str, parent: str, name: str) -> str:
     spec = {"files": files, "fmt": fmt, "parent": parent, "name": name}
     return _spec(spec) + r'''
-net =hou.node(SPEC["parent"])
+net = hou.node(SPEC["parent"])
 if net is None:
     raise hou.OperationFailed("找不到网络 %s" % SPEC["parent"])
 geo = net.createNode("geo", SPEC["name"])
@@ -198,8 +211,7 @@ def _blender_to_engine(ctx: Any, engine: str, kw: Dict[str, Any], folder: Path, 
     if run_tool is None:
         return {"success": False, "error": "这里调不了 %s 的工具（要在 Houdini Agent 主程序里用）" % _ENGINE_NAME[engine]}
     objs = [str(o) for o in kw.get("objects") or []]
-    name = _safe(kw.get("name") or (objs[0] if len(objs) == 1 else "from_blender"))
-    path = folder / (name + ".fbx")
+    path = folder / (asset_name(_export_name(kw, objs), _ENGINE_KEEP[engine]) + ".fbx")
     opts, rig = dict(ENGINE_FBX[engine]), False
     if engine == "unity":
         chk = blender_call("execute_python", {"code": _HAS_RIG % json.dumps(objs)})
@@ -212,18 +224,25 @@ def _blender_to_engine(ctx: Any, engine: str, kw: Dict[str, Any], folder: Path, 
     res = blender_call("export", args)
     if not res.get("success"):
         return {"success": False, "error": "Blender 导出失败：%s" % res.get("error")}
-    imp = {"files": [str(path)]}
+    imp = {"files": [str(path)], "replace" if engine == "ue" else "overwrite": True}      # 再传一次就更新同一个资产
     if kw.get("destination"):
         imp["destination"] = str(kw["destination"])
     r = run_tool(_ENGINE_TOOL[engine], **imp)
     if not isinstance(r, dict) or not r.get("success"):
         err = r.get("error") if isinstance(r, dict) else r
         return {"success": False, "error": "已从 Blender 导出 %s，但 %s 导入失败：%s" % (path, _ENGINE_NAME[engine], err)}
+    # UE 的结果在 result 里，Unity 的平铺在最外层
+    got = r["result"] if isinstance(r.get("result"), dict) else {
+        k: v for k, v in r.items() if k not in ("success", "result", "error") and not k.startswith("_")}
+    missed = got.get("skipped") or got.get("failed")
+    if missed:
+        return {"success": False, "error": "已从 Blender 导出 %s，但 %s 没有导入它：%s" % (
+            path, _ENGINE_NAME[engine], json.dumps(missed, ensure_ascii=False))}
     axes = ("Z 朝上、厘米；物体位置会烘进网格" if engine == "ue"
             else "Y 朝上、米、缩放 1；带骨架，骨架根节点在 Unity 里有 X -90° 旋转，属正常" if rig
             else "Y 朝上、米，无多余旋转，缩放 1")
     return {"success": True, "result": {"file": str(path), "exported": res.get("result") or {},
-                                        "imported": r.get("result"),
+                                        "imported": got or r.get("result"),
                                         "axes": "已按 %s 换算坐标和单位（%s）" % (_ENGINE_NAME[engine], axes)}}
 
 
@@ -274,14 +293,14 @@ def run(ctx: Any, kw: Dict[str, Any], blender_call: Callable[[str, dict], dict])
                                                "FBX 导入）" % " / ".join(B2H_FORMATS)}
         objs = [str(o) for o in kw.get("objects") or []]
         ext = {"glb": "glb", "abc": "abc", "usd": "usdc"}[fmt]
-        path = folder / ("%s.%s" % (_safe(kw.get("name") or (objs[0] if len(objs) == 1 else "from_blender")), ext))
+        path = folder / ("%s.%s" % (node_name(_export_name(kw, objs)), ext))
         args = {"path": str(path), "options": dict(_BLENDER_EXPORT_OPTIONS[fmt])}
         if objs:
             args["objects"] = objs
         res = blender_call("export", args)
         if not res.get("success"):
             return {"success": False, "error": "Blender 导出失败：%s" % res.get("error")}
-        name = _safe(kw.get("name") or "from_blender")
+        name = node_name(kw.get("name") or "from_blender")
         r = houdini(houdini_import_code([path.as_posix()], fmt, str(kw.get("houdini_parent") or "/obj"), name), timeout=600,
                     undo_label="Houdini Agent: 从 Blender 导入")
         if not r.get("success"):

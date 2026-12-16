@@ -174,3 +174,23 @@ def test_post_retries_on_429(monkeypatch):
     monkeypatch.setattr(c, "_headers", lambda: {}, raising=False)
     assert c._post("image-to-3d", {}) == "task-1"
     assert sleeps == [1.0, 1.0]
+
+
+def test_multi_image_sends_local_files_as_data_uri(tmp_path, monkeypatch):
+    from houdini_agent.meshy import network_ops
+    img = tmp_path / "正面.jpg"
+    img.write_bytes(b"JPG")
+    sent = []
+
+    class Client:
+        def create_multi_image_to_3d(self, urls, **kw):
+            sent.extend(urls)
+            return "t1"
+
+        def wait(self, *a, **k):
+            return {}
+    monkeypatch.setattr(network_ops, "_download_assets", lambda *a: {"task_id": "t1"})
+    network_ops._produce_multi_image_to_3d(Client(), {"image_urls": [str(img), "https://x/y.png", ""]}, None)
+    assert sent == ["data:image/jpeg;base64,SlBH", "https://x/y.png"]
+    with pytest.raises(network_ops.MeshyError):
+        network_ops._produce_multi_image_to_3d(Client(), {"image_urls": [str(tmp_path / "没有.png")]}, None)

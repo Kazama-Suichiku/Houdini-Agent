@@ -82,16 +82,67 @@ class AIClientContextMixin:
         cook_note = result.get('_cook_note') if isinstance(result, dict) else None
 
         if result.get('success'):
-            content = str(result.get('result', '') or '')
-            if tool_name not in self._SELF_PAGED_TOOLS:
-                cap = 20000 if tool_name in self._DOC_TOOLS else 8000
-                content = self._cap_text(content, max_chars=cap)
-            if cook_note:
-                content = f"{content}\n{cook_note}"
-            return content
+            text = str(result.get('result', '') or '')
+            cap = 20000 if tool_name in self._DOC_TOOLS else 8000
+            content = text if tool_name in self._SELF_PAGED_TOOLS else self._cap_text(text, max_chars=cap)
+            shown = 'result'
+        else:
+            text = str(result.get('error', '未知错误') or '未知错误')
+            cap = 8000
+            content = self._cap_text(text, max_chars=4000)
+            shown = 'error'
+        extra = self._extra_fields_json(result, text, shown)
+        if extra:
+            extra = self._cap_text(extra, max_chars=max(cap - len(content), 2000))
+            content = f"{content}\n{extra}" if content else extra
+        if cook_note and shown == 'result':
+            content = f"{content}\n{cook_note}"
+        return content
 
-        error = str(result.get('error', '未知错误') or '未知错误')
-        return self._cap_text(error, max_chars=4000)
+    # 不给模型的字段：传输层标记，以及 data（给界面用的结构化副本，正文已经写成文字）
+    _RESULT_PLUMBING = frozenset({'success', 'id', 'busy', 'data'})
+    _BLOB_RE = re.compile(r'(?:data:[\w.+/-]*;base64,.*|[A-Za-z0-9+/_-]{512,}={0,2})', re.DOTALL)
+
+    @classmethod
+    def _model_value(cls, value):
+        """去掉私有键（_ 开头）、空值和 base64 / 二进制内容；没有可给模型看的内容时返回 None。"""
+        if isinstance(value, dict):
+            kept = {str(k): cls._model_value(v) for k, v in value.items() if not str(k).startswith('_')}
+            return {k: v for k, v in kept.items() if v is not None} or None
+        if isinstance(value, (list, tuple, set, frozenset)):
+            return [v for v in map(cls._model_value, value) if v is not None] or None
+        if isinstance(value, (bytes, bytearray, memoryview)):
+            return f"<二进制数据 {len(value)} 字节，已省略>"
+        if isinstance(value, str):
+            if not value.strip():
+                return None
+            if cls._BLOB_RE.fullmatch(value.strip()):
+                return f"<base64 数据 {len(value)} 字符，已省略>"
+        return value
+
+    @classmethod
+    def _said_in(cls, value, text: str) -> bool:
+        """这个值的内容是否已经原样出现在正文里（数字、布尔和很短的字符串无法判断，按没出现算）。"""
+        if isinstance(value, dict):
+            return all(cls._said_in(v, text) for v in value.values())
+        if isinstance(value, list):
+            return all(cls._said_in(v, text) for v in value)
+        return isinstance(value, str) and len(value.strip()) >= 4 and value.strip() in text
+
+    @classmethod
+    def _extra_fields_json(cls, result: dict, text: str, shown: str) -> str:
+        """正文之外的返回字段（Unity 的平铺结果、Blender 的 property_errors、失败时的 result / output…）
+        排成一行紧凑 JSON；没有就返回空串。"""
+        extra = {}
+        for key, raw in result.items():
+            if key == shown or key in cls._RESULT_PLUMBING or str(key).startswith('_'):
+                continue
+            if key in ('result', 'error') and isinstance(raw, str) and raw.strip() in text:
+                continue            # execute_python 失败时的部分输出已经拼在 error 里
+            value = cls._model_value(raw)
+            if value is not None and not cls._said_in(value, text):
+                extra[str(key)] = value
+        return json.dumps(extra, ensure_ascii=False, separators=(',', ':'), default=str) if extra else ''
 
     # ------------------------------------------------------------------
     # 消息清洗：确保 tool_calls / tool 配对合法

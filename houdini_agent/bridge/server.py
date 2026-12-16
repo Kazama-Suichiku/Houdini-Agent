@@ -81,9 +81,10 @@ def _json_default(obj):
 def _main_thread(fn):
     try:
         import hdefereval
-        return hdefereval.executeInMainThreadWithResult(fn)
-    except Exception:
+    except ImportError:          # 没有界面的 Houdini（hython / 批处理）：当前线程直接执行
         return fn()
+    # fn 自己抛出的异常照原样传给调用方：fn 已经执行过，绝不能在 socket 线程里再执行一遍
+    return hdefereval.executeInMainThreadWithResult(fn)
 
 
 # 主线程门：所有要进主线程的请求（工具、app_exec、scene_context、撤销、导入导出）共用。
@@ -600,65 +601,11 @@ def _execute_tool(payload):
         return {"success": False, "error": str(exc), "busy": True}
 
 
-def _restore_from_snapshot(hou, snap, parent_override=None, _depth=0):
-    """从 _snapshot_node 快照递归重建节点（delete 撤销的安全实现）。
-    替代旧的 hou.undos.performUndo()——那会回滚 undo 栈顶的用户手动编辑。"""
-    if not snap or _depth > 20:
-        return None
-    parent = parent_override or hou.node(snap.get("parent_path", ""))
-    if parent is None:
-        return None
-    node_type = snap.get("node_type", "")
-    if not node_type:
-        return None
-    has_children = bool(snap.get("children"))
-    try:
-        if has_children:
-            new_node = parent.createNode(node_type, snap.get("node_name", ""),
-                                         run_init_scripts=False, load_contents=False)
-        else:
-            new_node = parent.createNode(node_type, snap.get("node_name", ""))
-    except Exception:
-        return None
-    try:
-        pos = snap.get("position")
-        if pos and len(pos) == 2:
-            new_node.setPosition(hou.Vector2(pos[0], pos[1]))
-    except Exception:
-        pass
-    for pn, val in (snap.get("params") or {}).items():
-        try:
-            parm = new_node.parm(pn)
-            if parm is None:
-                continue
-            if isinstance(val, dict) and "expr" in val:
-                lang = (hou.exprLanguage.Python
-                        if "python" in str(val.get("lang", "")).lower()
-                        else hou.exprLanguage.Hscript)
-                parm.setExpression(val["expr"], lang)
-            else:
-                parm.set(val)
-        except Exception:
-            continue
-    try:
-        if snap.get("display_flag") and hasattr(new_node, "setDisplayFlag"):
-            new_node.setDisplayFlag(True)
-        if snap.get("render_flag") and hasattr(new_node, "setRenderFlag"):
-            new_node.setRenderFlag(True)
-    except Exception:
-        pass
-    for ch in snap.get("children") or []:
-        try:
-            _restore_from_snapshot(hou, ch, parent_override=new_node, _depth=_depth + 1)
-        except Exception:
-            continue
-    return new_node
-
-
 def _undo_node_op(ctx):
     ctx = ctx or {}
     def run():
         import hou
+        from houdini_agent.utils.mcp.tools import undo_ops
         op = ctx.get("op")
         try:
             if op == "create":
@@ -667,43 +614,19 @@ def _undo_node_op(ctx):
                     if n is not None:
                         n.destroy()
             elif op == "modify":
-                snap = ctx.get("snapshot") or {}
-                n = hou.node(snap.get("node_path", ""))
-                if n is not None:
-                    pn = snap.get("param_name", "")
-                    old = snap.get("old_value")
-                    if snap.get("is_tuple"):
-                        pt = n.parmTuple(pn)
-                        if pt is not None:
-                            pt.set(old)
-                    else:
-                        pm = n.parm(pn)
-                        if pm is not None:
-                            if isinstance(old, dict) and "expr" in old:
-                                lang = (hou.exprLanguage.Python
-                                        if "python" in str(old.get("lang", "")).lower()
-                                        else hou.exprLanguage.Hscript)
-                                pm.setExpression(old["expr"], lang)
-                            else:
-                                pm.set(old)
+                problems = undo_ops.restore_parms(hou, (ctx.get("snapshot") or {}).get("parms") or [])
+                if problems:
+                    return {"success": False, "error": "没有完全还原：" + "；".join(problems)}
             elif op == "delete":
-                paths = ctx.get("paths", []) or []
                 snap = ctx.get("snapshot") or {}
-                restored = []
-                if snap and snap.get("node_type"):
-                    # 快照重建（安全）：绝不碰全局 undo 栈——performUndo 会把
-                    # 用户在 agent 操作之后做的手动编辑一并回滚。
-                    n = _restore_from_snapshot(hou, snap)
-                    if n is not None:
-                        restored.append(n.path())
-                if restored:
-                    return {"success": True, "result": "restored: %s" % ", ".join(restored)}
-                if paths:
-                    # 无快照兜底：只提示用户手动恢复，不做危险的全局 undo
+                if not snap:
                     return {"success": False, "error":
-                            "删除发生在快照机制之前，无法自动恢复；请用 Houdini 撤销(Ctrl+Z)手动恢复，"
+                            "这次删除没有快照，无法自动恢复；请用 Houdini 撤销(Ctrl+Z)手动恢复，"
                             "或让 agent 重新创建等价节点。"}
-                return {"success": False, "error": "no snapshot to restore"}
+                path, problems = undo_ops.restore_node(hou, snap)
+                if problems:
+                    return {"success": False, "error": "已恢复 %s，但没有完全还原：%s" % (path, "；".join(problems))}
+                return {"success": True, "result": "restored: %s" % path}
             else:
                 return {"success": False, "error": "unknown undo op: %s" % op}
             return {"success": True, "result": "undone"}

@@ -161,6 +161,8 @@ def layout_nodes(
     parent = None
     if parent_path:
         parent = hou.node(parent_path)
+        if parent is None:
+            return False, f"未找到网络: {parent_path}", []
     if parent is None:
         # 尝试当前网络编辑器的 pwd
         try:

@@ -5,6 +5,8 @@ import re
 import traceback
 from typing import Any, Optional, Dict, List, Tuple
 
+from . import undo_ops
+
 try:
     import hou  # type: ignore
 except Exception:
@@ -306,13 +308,14 @@ class NodeOpsMixin:
         return True, ' '.join(diff_parts)
 
     def create_network(self, plan: Dict[str, Any]) -> Tuple[bool, str]:
-        """批量创建节点网络"""
+        """批量创建节点网络；plan 里给了 parent_path 就建在那里，否则建在当前网络"""
         if hou is None:
             return False, "未检测到 Houdini API"
 
-        network = self._current_network()
+        parent_path = plan.get("parent_path") if isinstance(plan, dict) else None
+        network = hou.node(parent_path) if parent_path else self._current_network()
         if network is None:
-            return False, "未找到当前网络"
+            return False, f"未找到父网络: {parent_path}" if parent_path else "未找到当前网络"
 
         node_specs = plan.get("nodes") if isinstance(plan, dict) else None
         if not node_specs:
@@ -504,140 +507,6 @@ class NodeOpsMixin:
         except Exception as exc:
             return False, f"连接失败: {exc}"
 
-    @staticmethod
-    def _snapshot_node(node, _depth: int = 0) -> Optional[Dict[str, Any]]:
-        """在删除前快照节点状态（用于撤销重建）
-
-        ★ 递归快照：自动保存所有子节点树，确保删除父节点后可完整恢复。
-
-        Args:
-            node: 要快照的 Houdini 节点
-            _depth: 递归深度（内部使用，防止无限递归）
-
-        Returns:
-            快照字典，包含重建节点及其完整子树所需的全部信息；失败返回 None
-        """
-        if _depth > 20:  # 防止极端嵌套导致栈溢出
-            return None
-        try:
-            node_type = node.type()
-            parent = node.parent()
-            if not node_type or not parent:
-                return None
-
-            # 基本信息
-            snapshot: Dict[str, Any] = {
-                "parent_path": parent.path(),
-                "node_type": node_type.name(),
-                "node_name": node.name(),
-                "position": [node.position()[0], node.position()[1]],
-            }
-
-            # 非默认参数值
-            params = {}
-            try:
-                for parm in node.parms():
-                    try:
-                        # 跳过锁定/不可写参数
-                        if parm.isLocked():
-                            continue
-                        # 表达式优先保存
-                        try:
-                            expr = parm.expression()
-                            if expr:
-                                params[parm.name()] = {"expr": expr, "lang": str(parm.expressionLanguage())}
-                                continue
-                        except Exception:
-                            pass
-                        # isAtDefault 是官方正确姿势：tuple 默认值类型不匹配的旧比较
-                        # （defaultValue() 返回 tuple vs eval() 返回标量）会把每个参数
-                        # 都误判为"已修改"，快照无谓膨胀。
-                        if not parm.isAtDefault():
-                            params[parm.name()] = parm.eval()
-                    except Exception:
-                        continue
-            except Exception:
-                pass
-            snapshot["params"] = params
-
-            # 输入连接
-            input_connections = []
-            try:
-                for i, conn in enumerate(node.inputs()):
-                    if conn is not None:
-                        input_connections.append({
-                            "input_index": i,
-                            "source_path": conn.path(),
-                        })
-            except Exception:
-                pass
-            snapshot["input_connections"] = input_connections
-
-            # 输出连接
-            output_connections = []
-            try:
-                for conn in node.outputConnections():
-                    output_connections.append({
-                        "output_index": conn.outputIndex(),
-                        "dest_path": conn.outputNode().path() if conn.outputNode() else "",
-                        "dest_input_index": conn.inputIndex(),
-                    })
-            except Exception:
-                pass
-            snapshot["output_connections"] = output_connections
-
-            # 标志位
-            try:
-                snapshot["display_flag"] = node.isDisplayFlagSet() if hasattr(node, 'isDisplayFlagSet') else False
-                snapshot["render_flag"] = node.isRenderFlagSet() if hasattr(node, 'isRenderFlagSet') else False
-            except Exception:
-                snapshot["display_flag"] = False
-                snapshot["render_flag"] = False
-
-            # ★ 递归快照子节点树 — 确保删除父节点后可完整恢复子节点
-            children_snapshots = []
-            try:
-                children = node.children()
-                if children:
-                    for child in children:
-                        try:
-                            child_snap = NodeOpsMixin._snapshot_node(child, _depth + 1)
-                            if child_snap:
-                                children_snapshots.append(child_snap)
-                        except Exception:
-                            continue
-            except Exception:
-                pass
-            if children_snapshots:
-                snapshot["children"] = children_snapshots
-
-            # ★ 快照子节点间的内部连接（兄弟节点之间的连线）
-            # 外部连接已在各子节点的 input_connections / output_connections 中记录，
-            # 但恢复时子节点是逐个创建的，内部连接需要在所有子节点创建完毕后单独恢复。
-            internal_connections = []
-            try:
-                if children:
-                    child_paths = set(c.path() for c in children)
-                    for child in children:
-                        try:
-                            for i, inp in enumerate(child.inputs()):
-                                if inp is not None and inp.path() in child_paths:
-                                    internal_connections.append({
-                                        "src_name": inp.name(),
-                                        "dest_name": child.name(),
-                                        "dest_input": i,
-                                    })
-                        except Exception:
-                            continue
-            except Exception:
-                pass
-            if internal_connections:
-                snapshot["internal_connections"] = internal_connections
-
-            return snapshot
-        except Exception:
-            return None
-
     def delete_node_by_path(self, node_path: str) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
         """按路径删除节点（删除前自动快照，支持撤销重建）
 
@@ -653,7 +522,7 @@ class NodeOpsMixin:
 
         try:
             # 删除前快照（用于撤销）
-            snapshot = self._snapshot_node(node)
+            snapshot = undo_ops.snapshot_node(hou, node)
 
             full_path = node.path()
             parent = node.parent()
@@ -671,6 +540,8 @@ class NodeOpsMixin:
                 pass
 
             node.destroy()
+            if snapshot:
+                undo_ops.note_deleted(hou, snapshot)
 
             # 返回完整路径 + diff 信息
             diff_parts = [f"已删除节点: {full_path}"]
@@ -684,6 +555,9 @@ class NodeOpsMixin:
                 diff_parts.append(f"原输入: {', '.join(input_nodes)}")
             if output_conns:
                 diff_parts.append(f"原输出到: {', '.join(output_conns[:3])}")
+
+            if not snapshot:
+                diff_parts.append("（没能保存快照，界面上的撤销用不了；要恢复用 undo_redo）")
 
             return True, ' '.join(diff_parts), snapshot
         except Exception as exc:

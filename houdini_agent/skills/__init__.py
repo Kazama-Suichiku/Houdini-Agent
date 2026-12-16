@@ -267,14 +267,49 @@ def _load_skillmd_from_dir(skill_dir: Path, prefix: str = "", source: str = "use
         _registry[reg_name] = rec
 
 
-def _run_skillmd(name, rec, resource=""):
-    """执行 SKILL.md skill：返回指令正文或指定资源文件内容（渐进披露）。"""
+# 一次返回的总字符数（资源清单 + 正文 + 续读提示）。run_skill 的结果进上下文时上限 20000 字符
+# （AIClient._compress_tool_result），超过会被抽掉中段，所以这里必须更小。
+_PAGE_CHARS = 19500
+
+
+def _page(name, text, offset, resource="", head=""):
+    """从 offset 起取一页：按行断开，后面还有内容时在末尾写明下一页怎么读。"""
+    if offset and offset >= len(text):
+        return {"success": False, "error": "offset=%d 超出范围：全文共 %d 字符" % (offset, len(text))}
+    limit = offset + _PAGE_CHARS - len(head)
+    if limit >= len(text):
+        return {"success": True, "result": head + text[offset:]}
+    end = text.rfind("\n", offset + (limit - offset) // 2, limit) + 1 or limit
+    args = ('resource="%s", ' % resource if resource else "") + "offset=%d" % end
+    return {"success": True, "result": '%s%s\n\n[已显示第 %d-%d 字符，共 %d 字符，后面还有。继续读：run_skill("%s", %s)]' % (
+        head, text[offset:end], offset, end, len(text), name, args)}
+
+
+def _resource_head(listing):
+    """首页开头的资源清单；文件特别多时只列前面一部分，给正文留出位置。"""
+    if not listing:
+        return ""
+    shown, size = [], 0
+    for x in listing:
+        size += len(x) + 3
+        if size > _PAGE_CHARS // 3:
+            shown.append("- …（还有 %d 个文件没列出）" % (len(listing) - len(shown)))
+            break
+        shown.append("- %s" % x)
+    return "## 可用资源（用 resource 参数按需读取）\n" + "\n".join(shown) + "\n\n"
+
+
+def _run_skillmd(name, rec, resource="", offset=0):
+    """执行 SKILL.md skill：返回指令正文或指定资源文件内容（渐进披露），长文按 offset 分页。"""
     base = rec.get("dir")
     if base is None:
         return {"error": "skill 目录丢失"}
-    resource = str(resource or "").strip()
+    try:
+        offset = max(0, int(offset or 0))
+    except (TypeError, ValueError):
+        return {"success": False, "error": "offset 必须是整数"}
+    asked = resource = str(resource or "").strip()
     if not resource:
-        body = rec.get("body") or ""
         listing = []
         for sub in ("references", "scripts", "assets"):
             sd = base / sub
@@ -282,11 +317,7 @@ def _run_skillmd(name, rec, resource=""):
                 for f in sorted(sd.rglob("*")):
                     if f.is_file():
                         listing.append("%s/%s" % (sub, f.relative_to(sd).as_posix()))
-        out = body
-        if listing:
-            out += ("\n\n## 可用资源（用 resource 参数按需读取）\n"
-                    + "\n".join("- %s" % x for x in listing))
-        return {"success": True, "result": out[:20000]}
+        return _page(name, rec.get("body") or "", offset, head="" if offset else _resource_head(listing))
     # 安全读取：只允许 skill 目录内、一层相对路径；
     # 跨 skill 共享资源用 "@<skill-name>/..." 显式语法（如版本索引集中在
     # labs-nodes，各 labs 功能 skill 共享它的 references，不物理复制 5 份）。
@@ -306,9 +337,9 @@ def _run_skillmd(name, rec, resource=""):
         return {"success": False, "error": "资源不存在: %s" % resource}
     try:
         text = target.read_text(encoding="utf-8", errors="replace")
-        return {"success": True, "result": text[:20000]}
-    except Exception as e:
+    except OSError as e:
         return {"success": False, "error": "读取失败: %s" % e}
+    return _page(name, text, offset, resource=asked)
 
 
 _SKILL_DIR_KEY = "user_skill_dir"
@@ -462,7 +493,7 @@ def run_skill(skill_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
         return {"error": f"Skill 不存在: {skill_name}\n可用 skill: {available}"}
 
     # 所有 skill 都是 SKILL.md（开放标准）——渐进披露读取
-    return _run_skillmd(skill_name, entry, str(params.get("resource") or ""))
+    return _run_skillmd(skill_name, entry, params.get("resource"), params.get("offset"))
 
 
 def reload_skills():
