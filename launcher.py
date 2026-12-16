@@ -26,9 +26,17 @@ def launch_external_agent():
         sys.path.insert(0, repo_root)
     if tool_path not in sys.path:
         sys.path.insert(0, tool_path)
+    frozen = getattr(sys, "frozen", False)
     try:
+        if frozen:
+            from houdini_agent.utils import updater
+            if updater.hand_over_to_updater():
+                return 0            # 后台正在替换文件：先退出，换完由脚本打开
         from houdini_agent.ui import external_app
-        return external_app.main()
+        code = external_app.main()
+        if frozen and code == 0:
+            updater.clear_startup_attempts()
+        return code
     except Exception:
         _report_startup_failure()
         return 1

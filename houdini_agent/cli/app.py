@@ -222,8 +222,10 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv == ["--update"]:            # 习惯写法，等同 hagent update
         argv = ["update"]
+    term.setup_console()                # 先切 UTF-8：--help 和参数错误在 parse_args 里就打印了
     a = build_parser().parse_args(argv)
-    term.setup_console(color=False if a.no_color else None)
+    if a.no_color:
+        term.setup_console(color=False)
     if a.version:
         print("Houdini Agent CLI %s" % app_version())
         return 0
@@ -240,7 +242,7 @@ def main(argv=None):
         from . import direct
         return direct.run(a)
     if a.prompt == "-":
-        a.prompt = sys.stdin.read()
+        a.prompt = term.read_stdin()
     return App(a).run()
 
 
@@ -375,7 +377,15 @@ class App:
 
         if not self._select_session():
             return 1
-        self._apply_overrides()
+        bad = self._apply_overrides()
+        if bad and self.batch:
+            # 非交互：参数不对就不发送，免得用错的模型花钱还得到看似正常的回答
+            for msg in bad:
+                print("错误：" + msg, file=sys.stderr)
+            self._shutdown()
+            return 2
+        if bad:
+            self.exit_code = 2
 
         # Ctrl+C：Qt 事件循环里 Python 拿不到控制权，定时器让信号处理函数有机会执行
         signal.signal(signal.SIGINT, lambda *_: self._on_sigint())
@@ -569,13 +579,13 @@ class App:
         return None
 
     def _apply_overrides(self):
-        """命令行参数只管这一次运行：改完立刻把桌面版的默认值写回去。"""
+        """命令行参数只管这一次运行：改完立刻把桌面版的默认值写回去。返回没能生效的参数说明。"""
         from PySide6.QtCore import QSettings
         s = QSettings("HoudiniAI", "Assistant")
         keys = ("last_provider", "last_model", "reasoning_effort")
         saved = {k: s.value(k) for k in keys}
         try:
-            self._apply_overrides_now()
+            return self._apply_overrides_now()
         finally:
             for k, v in saved.items():
                 if v is None:
@@ -585,18 +595,20 @@ class App:
 
     def _apply_overrides_now(self):
         a, ctl = self.a, self.ctl
-        if a.provider and not ctl.setProvider(a.provider):
-            self.note("没有这个供应商：%s（/provider 查看）" % a.provider, "red")
-        if a.model:
-            r = ctl.runSlash("/model " + a.model)
-            if not r.get("ok"):
-                self.exit_code = 2
+        bad = []
+        if a.provider and a.provider != ctl._provider and not ctl.setProvider(a.provider):
+            bad.append("没有这个供应商：%s（/provider 查看）" % a.provider)
+            self.note(bad[-1], "red")
+        if a.model and not ctl.runSlash("/model " + a.model).get("ok"):
+            bad.append("没有这个模型：%s（/model 查看）" % a.model)
         if a.mode:
             ctl.setMode(a.mode)
-        if a.effort:
-            ctl.runSlash("/effort " + a.effort)
+        if a.effort and not ctl.runSlash("/effort " + a.effort).get("ok"):
+            bad.append("当前模型不支持推理强度：%s（可选：%s）" % (a.effort, " / ".join(ctl._effort_levels())))
         for p in a.image:
-            self._attach(p)
+            if not self._attach(p):
+                bad.append("图片没有附上：%s" % p)
+        return bad
 
     def _banner(self):
         if self.batch:
@@ -1436,14 +1448,17 @@ class App:
             self.note("已撤销 #" + arg.lstrip("#"))
 
     def _attach(self, path):
+        """附一张图，返回是否附上。"""
         p = Path(path.strip().strip('"')).expanduser()
         if not p.is_file():
             self.note("找不到图片：%s" % p, "red")
-            return
+            return False
         before = len(self.ctl._pending_images)
         self.ctl.attachImage(p.resolve().as_uri())
-        if len(self.ctl._pending_images) > before:
+        added = len(self.ctl._pending_images) > before
+        if added:
             self.note("已附图：%s（随下一条消息发送）" % p.name)
+        return added
 
     def cmd_image(self, arg):
         if not arg:
@@ -1626,9 +1641,10 @@ class App:
         except Exception as e:
             self.note("检查失败：%s" % e, "red")
             return
-        latest = info.get("version") or info.get("latest") or ""
-        if info.get("available") or info.get("has_update"):
-            self.note("有新版本 %s：https://houdini-agent.com/downloads/" % latest, "green")
+        if info.get("error"):
+            self.note("检查失败：%s" % info["error"], "red")
+        elif info.get("has_update"):
+            self.note("有新版本 %s：https://houdini-agent.com/downloads/" % info["remote_version"], "green")
         else:
             self.note("已是最新版本 %s" % app_version(), "green")
 

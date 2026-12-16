@@ -7,6 +7,9 @@ import hashlib
 import json
 import os
 import shutil
+import time
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -355,7 +358,7 @@ class TestSilentBackgroundUpdate:
 
         def fake_popen(cmd, **kw):
             calls.append((cmd, kw))
-            return object()
+            return SimpleNamespace(pid=4321)
 
         monkeypatch.setattr(subprocess, "Popen", fake_popen)
         res = updater.apply_staged_update(
@@ -369,6 +372,8 @@ class TestSilentBackgroundUpdate:
         flags = calls[0][1].get("creationflags", 0)
         assert not (flags & getattr(subprocess, "DETACHED_PROCESS", 0))
         assert (state_dir / "updates" / "apply_update.ps1").is_file()
+        # 脚本自己写锁之前，锁已经指明脚本进程和安装目录
+        assert (state_dir / "updates" / "applying.lock").read_text(encoding="utf-8").split("\n")[:2] == ["4321", str(app_dir)]
 
     @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell swap test")
     @pytest.mark.parametrize("in_app_dir", [False, True])
@@ -835,3 +840,192 @@ def test_patch_succeeds_and_writes_no_failure_record(tmp_path):
     assert (app / "_internal" / "m3.pyd").read_text() == "new" and (app / "_internal" / "new_only.py").is_file()
     assert (tmp_path / "rb" / "_internal" / "m3.pyd").read_text() == "old"
     assert not failed.exists()
+
+
+# ---------------- 替换期间又打开应用 / 启动失败计数 ----------------
+
+@pytest.fixture
+def swap_env(tmp_path, monkeypatch):
+    """临时状态目录 + 假进程表：procs = {进程号: 启动时刻}。"""
+    state, app = tmp_path / "state", tmp_path / "app"
+    (state / "updates").mkdir(parents=True)
+    app.mkdir()
+    procs = {}
+    monkeypatch.setattr(updater, "_user_state_dir", lambda: state)
+    monkeypatch.setattr(updater, "app_install_dir", lambda: app)
+    monkeypatch.setattr(updater, "_process_started", lambda pid: procs.get(pid, 0.0))
+    return SimpleNamespace(updates=state / "updates", app=app, procs=procs, lock=state / "updates" / "applying.lock",
+                           request=state / "updates" / "relaunch.request")
+
+
+def _lock(env, pid=700, folder=None, age=0):
+    # 与 PowerShell 5.1 的 Set-Content -Encoding UTF8 一致：带 BOM、CRLF
+    env.lock.write_bytes(("﻿%d\r\n%s\r\n" % (pid, env.app if folder is None else folder)).encode("utf-8"))
+    t = time.time() - age
+    os.utime(env.lock, (t, t))
+
+
+def test_app_opened_during_swap_hands_over_to_script(swap_env):
+    _lock(swap_env)
+    swap_env.procs[700] = time.time() - 5
+    assert updater.hand_over_to_updater() is True
+    assert swap_env.request.is_file() and swap_env.lock.is_file()
+
+
+@pytest.mark.parametrize("case", ["no_lock", "dead_script", "pid_reused", "hung_script", "other_install", "garbage"])
+def test_app_starts_normally_when_no_script_will_open_it(swap_env, case):
+    if case != "no_lock":
+        _lock(swap_env, age={"pid_reused": 60, "hung_script": 3600, "garbage": 60}.get(case, 0),
+              folder=swap_env.app.parent / "other" if case == "other_install" else None)
+    if case in ("hung_script", "other_install"):
+        swap_env.procs[700] = swap_env.lock.stat().st_mtime - 5
+    if case == "pid_reused":
+        swap_env.procs[700] = time.time() - 10               # 锁写完之后才启动的，不是脚本
+    if case == "garbage":
+        swap_env.lock.write_bytes(b"")
+        os.utime(swap_env.lock, (1, 1))
+    assert updater.hand_over_to_updater() is False
+    assert updater.wait_for_pending_update(timeout=0.5) is False
+    assert not swap_env.request.exists()
+    if case in ("dead_script", "pid_reused", "hung_script"):
+        assert not swap_env.lock.exists()
+    if case == "other_install":
+        assert swap_env.lock.exists()                         # 别的安装正在更新，锁不能删
+
+
+@pytest.mark.parametrize("script_took_it", [True, False])
+def test_script_ending_while_app_hands_over_leaves_exactly_one_starter(swap_env, monkeypatch, script_took_it):
+    """登记和脚本收尾撞在一起：脚本拿走登记就由脚本打开，没拿走就自己启动，并收回登记。"""
+    states = iter(["ours", ""])
+
+    def state():
+        s = next(states)
+        if s == "" and script_took_it:
+            swap_env.request.unlink()
+        return s
+
+    monkeypatch.setattr(updater, "_swap_state", state)
+    assert updater.hand_over_to_updater() is script_took_it
+    assert not swap_env.request.exists() and not list(swap_env.updates.glob("relaunch.request*"))
+
+
+def test_lock_without_folder_is_waited_for(swap_env):
+    """看不出替换的是哪个目录：不能指望脚本来打开，等它结束再启动。"""
+    swap_env.lock.write_text("700", encoding="utf-8")
+    swap_env.procs[700] = time.time() - 5
+    assert updater.hand_over_to_updater() is False
+    assert updater.wait_for_pending_update(timeout=0.3) is True
+
+
+def _pending(env):
+    rb = env.updates / "rollback"
+    (rb / "_internal").mkdir(parents=True)
+    (rb / "_internal" / "VERSION").write_text("1.0.0")
+    (env.app / "_internal").mkdir()
+    (env.app / "_internal" / "VERSION").write_text("2.0.0")
+    (env.updates / "pending_verify.json").write_text(json.dumps({
+        "from_version": "1.0.0", "to_version": "2.0.0", "mode": "patch", "attempts": 0,
+        "app_dir": str(env.app), "rollback_dir": str(rb)}), encoding="utf-8-sig")
+
+
+def _launch(env, monkeypatch, pid, started):
+    env.procs[pid] = started
+    monkeypatch.setattr(updater.os, "getpid", lambda: pid)
+    return updater.check_startup_health(max_failures=2)
+
+
+def test_repeated_opens_while_first_is_alive_do_not_roll_back(swap_env, monkeypatch):
+    _pending(swap_env)
+    assert _launch(swap_env, monkeypatch, 101, 1000.0)["attempts"] == 1
+    for pid in (102, 103, 104):
+        r = _launch(swap_env, monkeypatch, pid, 1000.0 + pid)
+        assert r["attempts"] == 1 and not r["rolled_back"]
+    assert (swap_env.app / "_internal" / "VERSION").read_text() == "2.0.0"
+
+
+@pytest.mark.parametrize("reuse_pid", [False, True])
+def test_crash_loop_rolls_back_on_third_launch(swap_env, monkeypatch, reuse_pid):
+    _pending(swap_env)
+    for n in (1, 2):
+        r = _launch(swap_env, monkeypatch, 101 if reuse_pid else 100 + n, 1000.0 * n)
+        assert r["attempts"] == n and not r["rolled_back"]
+        if not reuse_pid:
+            swap_env.procs.clear()                            # 闪退
+    assert _launch(swap_env, monkeypatch, 101 if reuse_pid else 103, 3000.0)["rolled_back"] is True
+    assert (swap_env.app / "_internal" / "VERSION").read_text() == "1.0.0"
+
+
+def test_quick_normal_close_is_not_a_failure(swap_env, monkeypatch):
+    """更新后 5 秒内就正常关掉应用，重复多次也不回滚；另一个进程的计数不受影响。"""
+    _pending(swap_env)
+    for n in range(1, 5):
+        assert _launch(swap_env, monkeypatch, 100 + n, 1000.0 * n)["attempts"] == 1
+        updater.clear_startup_attempts()
+        swap_env.procs.clear()
+    _launch(swap_env, monkeypatch, 201, 9000.0)
+    monkeypatch.setattr(updater.os, "getpid", lambda: 202)
+    updater.clear_startup_attempts()
+    assert json.loads((swap_env.updates / "pending_verify.json").read_text(encoding="utf-8"))["attempts"] == 1
+
+
+@pytest.mark.parametrize("code,hand_over,ran,cleared", [(0, False, 1, 1), (1, False, 1, 0), (0, True, 0, 0)])
+def test_launcher_hands_over_or_clears_after_normal_exit(monkeypatch, code, hand_over, ran, cleared):
+    import importlib.util
+    pytest.importorskip("PySide6")
+    from houdini_agent.ui import external_app
+    spec = importlib.util.spec_from_file_location("ha_launcher_t", Path(__file__).resolve().parents[1] / "launcher.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    runs, clears = [], []
+    monkeypatch.setattr(updater.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(updater, "hand_over_to_updater", lambda: hand_over)
+    monkeypatch.setattr(updater, "clear_startup_attempts", lambda: clears.append(1))
+    monkeypatch.setattr(external_app, "main", lambda: runs.append(1) or code)
+    assert mod.launch_external_agent() == code
+    assert (len(runs), len(clears)) == (ran, cleared)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows process times")
+def test_process_started_tells_live_from_exited():
+    import subprocess
+    p = subprocess.Popen([updater.sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        assert abs(updater._process_started(p.pid) - time.time()) < 30
+    finally:
+        p.communicate(b"\n", timeout=30)
+    assert updater._process_started(p.pid) == 0.0             # 句柄还开着，但已经退出
+    assert updater._process_started(0) == 0.0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")
+@pytest.mark.parametrize("busy", [True, False])
+def test_patch_refuses_while_app_runs_and_opens_it_when_asked(tmp_path, busy):
+    """安装目录里还有程序在运行：补丁一个文件都不改。期间用户打开过应用：不论成败，脚本结束时打开它。"""
+    import subprocess
+    app, staged = tmp_path / "app", tmp_path / "patch"
+    _fake_app(app, "old")
+    exe = app / "Houdini Agent.exe"                           # 用 ping.exe 当替身：不带参数启动会立刻退出
+    shutil.copyfile(os.path.join(os.environ["SystemRoot"], "System32", "PING.EXE"), exe)
+    (staged / "_internal").mkdir(parents=True)
+    (staged / "_internal" / "VERSION").write_text("new")
+    failed, lock, request = tmp_path / "failed.json", tmp_path / "applying.lock", tmp_path / "relaunch.request"
+    request.write_text("")
+    os.utime(request, (time.time() - 60,) * 2)                # 已经等了一分钟，不再等满两分钟
+    running = subprocess.Popen([str(exe), "-n", "120", "127.0.0.1"], stdout=subprocess.DEVNULL,
+                               creationflags=subprocess.CREATE_NO_WINDOW) if busy else None
+    try:
+        log = _run_swap_script(tmp_path, app, staged, mode="patch", extra=(
+            "-FailedFile", str(failed), "-RollbackDir", str(tmp_path / "rb"),
+            "-LockFile", str(lock), "-RelaunchFile", str(request)))
+    finally:
+        if running:
+            running.kill()
+            running.wait()
+    assert (app / "_internal" / "VERSION").read_text() == ("old" if busy else "new")
+    assert ("patch succeeded" in log) is not busy
+    assert failed.exists() is busy
+    if busy:
+        assert "Houdini Agent.exe" in json.loads(failed.read_text(encoding="utf-8"))["reason"]
+        assert (staged / "_internal" / "VERSION").is_file()
+    assert "relaunching" in log and "relaunch error" not in log
+    assert not lock.exists() and not list(tmp_path.glob("relaunch.request*"))

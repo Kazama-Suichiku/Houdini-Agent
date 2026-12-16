@@ -15,6 +15,8 @@ from pathlib import Path
 
 from houdini_agent.bridge.client import BridgeClient, registered_ports, registration_for_port
 
+from .term import decode_input
+
 
 def _print(obj):
     print(obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1, default=str))
@@ -24,17 +26,21 @@ def _args_json(raw):
     if not raw:
         return {}
     if raw.startswith("@"):
-        raw = Path(raw[1:]).read_text(encoding="utf-8")
-    val = json.loads(raw)
+        raw = decode_input(Path(raw[1:]).read_bytes())
+    try:
+        val = json.loads(raw)
+    except ValueError as e:
+        raise SystemExit("工具参数不是合法的 JSON：%s\n"
+                         "命令行可能吃掉了引号（PowerShell 5.1 会），把参数写进文件再用 @文件 传，例如 @args.json" % e)
     if not isinstance(val, dict):
         raise SystemExit("工具参数必须是 JSON 对象")
     return val
 
 
 def _client(port, timeout):
+    """没指定端口时用最近登记、而且还在线的实例（Houdini 异常退出会留下过期的登记）。"""
     if port is None:
-        ports = registered_ports()
-        port = ports[0] if ports else None
+        port = next((p for p in registered_ports() if BridgeClient(port=p).ping(timeout=2.0)), None)
     return BridgeClient(port=port, request_timeout=timeout)
 
 
@@ -64,7 +70,7 @@ def run(a):
             _print(res)
             return 0 if not isinstance(res, dict) or res.get("success", True) else 2
         elif a.cmd == "py":
-            code = Path(a.code[1:]).read_text(encoding="utf-8") if a.code.startswith("@") else a.code
+            code = decode_input(Path(a.code[1:]).read_bytes()) if a.code.startswith("@") else a.code
             res = client.execute_tool("execute_python", {"code": code})
             _print(res)
             return 0 if not isinstance(res, dict) or res.get("success", True) else 2

@@ -259,3 +259,167 @@ def test_bash_completion_completes():
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["Agent Ask Plan", "context completion", "--port"]
+
+
+def _cli_env(**extra):
+    import os
+    env = dict(os.environ, PYTHONUTF8="0", **extra)
+    return env
+
+
+def test_help_prints_on_a_western_code_page():
+    """输出重定向时 Python 用系统代码页；cp1252 装不下中文帮助。"""
+    import subprocess
+    import sys
+    from pathlib import Path
+    r = subprocess.run([sys.executable, "-m", "houdini_agent.cli", "--help"], capture_output=True,
+                       cwd=Path(__file__).resolve().parents[1], env=_cli_env(PYTHONIOENCODING="cp1252"), timeout=120)
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
+    assert "Houdini Agent" in r.stdout.decode("utf-8")
+
+
+def test_decode_input_accepts_utf8_bom_utf16_and_the_system_code_page(monkeypatch):
+    text = "做一棵树"
+    monkeypatch.setattr(term.locale, "getencoding", lambda: "cp936")
+    for enc in ("utf-8", "utf-8-sig", "utf-16", "cp936"):
+        assert term.decode_input(text.encode(enc)) == text, enc
+
+
+class _Pipe:
+    """像管道那样的 stdin：文本层是系统代码页、遇到非法字节就报错。"""
+    def __init__(self, data):
+        import io
+        self._t = io.TextIOWrapper(io.BytesIO(data), encoding="cp1252", errors="strict")
+
+    def __getattr__(self, name):
+        return getattr(self._t, name)
+
+
+def test_piped_stdin_is_read_whatever_the_code_page(monkeypatch):
+    import sys
+    data = "检查 ”报错” 的节点\n第二行\n".encode("utf-8")           # ” 的 UTF-8 里有 cp1252 没定义的 0x9D
+    lines, eof = [], []
+    monkeypatch.setattr(sys, "stdin", _Pipe(data))
+    term.LineReader(lines.append, lambda: eof.append(1), merge_paste=False)._loop()
+    assert lines == ["检查 ”报错” 的节点", "第二行"] and eof == [1]
+
+    sent = []
+    monkeypatch.setattr(sys, "stdin", _Pipe(data))
+    monkeypatch.setattr(cli_app, "App", lambda a: SimpleNamespace(run=lambda: sent.append(a.prompt) or 0))
+    assert cli_app.main(["-p", "-"]) == 0
+    assert sent == [data.decode("utf-8")]
+
+
+def test_stdin_read_error_is_reported(monkeypatch, capsys):
+    def broken():
+        raise OSError("设备断开")
+    monkeypatch.setattr(term, "_read_line", broken)
+    eof = []
+    term.LineReader(lambda t: None, lambda: eof.append(1))._loop()
+    assert eof == [1] and "设备断开" in capsys.readouterr().err
+
+
+def test_tool_args_json_errors_and_bom_files(tmp_path):
+    import pytest
+    from houdini_agent.cli import direct
+    with pytest.raises(SystemExit, match="不是合法的 JSON(.|\n)*@文件"):
+        direct._args_json("{network_path: /obj}")               # PowerShell 5.1 把双引号吃掉后的样子
+    f = tmp_path / "args.json"
+    f.write_text('{"path": "/obj/树"}', encoding="utf-8-sig")    # PowerShell 5.1 的 Set-Content -Encoding UTF8
+    assert direct._args_json("@%s" % f) == {"path": "/obj/树"}
+
+
+def test_py_file_with_bom(tmp_path, monkeypatch):
+    from houdini_agent.cli import direct
+    f = tmp_path / "a.py"
+    f.write_text("print('树')", encoding="utf-8-sig")
+    got = []
+    monkeypatch.setattr(direct, "_client", lambda port, timeout: SimpleNamespace(
+        execute_tool=lambda name, args: got.append(args["code"]) or {"success": True}))
+    assert direct.run(SimpleNamespace(cmd="py", port=None, timeout=5, code="@%s" % f)) == 0
+    assert got == ["print('树')"]
+
+
+def test_direct_commands_pick_a_live_instance(monkeypatch):
+    """异常退出的 Houdini 留下的登记比在线的还新：跳过它。"""
+    from houdini_agent.cli import direct
+
+    class FakeClient:
+        def __init__(self, port=None, request_timeout=0):
+            self.port = port
+
+        def ping(self, timeout=None):
+            return {"status": "ok"} if self.port == 5002 else None
+
+    monkeypatch.setattr(direct, "BridgeClient", FakeClient)
+    monkeypatch.setattr(direct, "registered_ports", lambda: [5001, 5002, 5003])
+    assert direct._client(None, 5).port == 5002
+    assert direct._client(5001, 5).port == 5001                  # 明确指定的端口不改
+    monkeypatch.setattr(direct, "registered_ports", lambda: [5001])
+    assert direct._client(None, 5).port is None                  # 都不在线：交给默认解析
+
+
+def test_update_command_shows_version_and_errors(monkeypatch):
+    from houdini_agent.utils import updater
+    app = _app()
+    notes = []
+    app.note = lambda text, style="gray": notes.append((text, style))
+    base = {"has_update": False, "local_version": "3.0.0", "remote_version": "3.0.1", "error": ""}
+    for extra in ({"has_update": True}, {"error": "网络不通"}, {}):
+        monkeypatch.setattr(updater, "check_update", lambda extra=extra: dict(base, **extra))
+        app.cmd_update("")
+    assert "有新版本 3.0.1" in notes[0][0]
+    assert notes[1] == ("检查失败：网络不通", "red")
+    assert "已是最新版本" in notes[2][0]
+
+
+def _run_app(monkeypatch, argv):
+    """真的 Controller 跑一遍启动，到进入事件循环为止；返回 (退出码, 发出的消息, 是否进了事件循环)。"""
+    import os
+    import pytest
+    pytest.importorskip("PySide6")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtWidgets import QApplication
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.houdini_coordinator import HoudiniCoordinator
+    sent, looped = [], []
+    monkeypatch.setattr(Controller, "send", lambda self, text: sent.append(text) or True)
+    monkeypatch.setattr(HoudiniCoordinator, "start", lambda self: None)
+    for cls in (QCoreApplication, QApplication):               # 同一进程里别的测试可能先建了无界面的 QCoreApplication
+        monkeypatch.setattr(cls, "exec", lambda *a: looped.append(1) or 0)
+    monkeypatch.setattr(QCoreApplication, "setQuitOnLastWindowClosed", lambda *a: None, raising=False)
+    monkeypatch.setattr(cli_app.signal, "signal", lambda *a: None)
+    monkeypatch.setattr(cli_app.App, "_quiet_internal_prints", lambda self: None)
+    return cli_app.App(cli_app.build_parser().parse_args(argv)).run(), sent, bool(looped)
+
+
+def test_print_mode_refuses_bad_overrides_before_sending(monkeypatch, capsys, tmp_path):
+    for argv, msg in ((["--model", "no-such-model-xyz"], "没有这个模型：no-such-model-xyz"),
+                      (["--provider", "nope"], "没有这个供应商：nope"),
+                      (["--effort", "warp9"], "warp9"),
+                      (["--image", str(tmp_path / "none.png")], "图片没有附上")):
+        code, sent, looped = _run_app(monkeypatch, ["-p", "hi"] + argv)
+        assert (code, sent, looped) == (2, [], False), argv
+        assert msg in capsys.readouterr().err
+
+
+def test_print_mode_accepts_the_current_provider(monkeypatch, capsys):
+    """setProvider 对「已经是它」也返回 False，不能当成供应商不存在。"""
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    _keep = QApplication.instance() or QApplication([])  # noqa: F841
+    code, _, looped = _run_app(monkeypatch, ["-p", "hi", "--provider", Controller(ChatModel())._provider])
+    assert (code, looped) == (0, True), capsys.readouterr().err
+
+
+def test_interactive_mode_warns_but_starts(monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(sys, "stdin", _Pipe(b""))
+    monkeypatch.setattr(cli_app.App, "_start_line_reader", lambda self: None)
+    code, _, looped = _run_app(monkeypatch, ["--provider", "nope"])
+    assert looped and code == 2
+    assert "没有这个供应商：nope" in capsys.readouterr().out

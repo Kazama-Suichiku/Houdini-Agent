@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """终端：UTF-8 / ANSI 颜色、宽度、行输入（读线程 + 粘贴合并 + Ctrl+C）。"""
 
+import locale
 import os
 import re
 import shutil
@@ -35,6 +36,24 @@ def setup_console(color=None):
     if color is None:
         color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     _COLOR = bool(color)
+
+
+def decode_input(data):
+    """管道 / 文件送进来的字节：先按 UTF-8（可带 BOM）或带 BOM 的 UTF-16 解，
+    不是的话按系统代码页解（cmd 的 echo、PowerShell 5.1 的 Set-Content）。"""
+    try:
+        return data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode(locale.getencoding(), errors="replace")
+
+
+def read_stdin():
+    """读完整个标准输入。"""
+    return sys.stdin.read() if sys.stdin.isatty() else decode_input(sys.stdin.buffer.read())
+
+
+def _read_line():
+    return sys.stdin.readline() if sys.stdin.isatty() else decode_input(sys.stdin.buffer.readline())
 
 
 _ANSI = re.compile(chr(27) + r"\[[0-9;]*m")
@@ -174,10 +193,11 @@ class LineReader:
     def _loop(self):
         while True:
             try:
-                line = sys.stdin.readline()
+                line = _read_line()
             except (EOFError, KeyboardInterrupt):
                 line = None
-            except Exception:
+            except Exception as e:
+                print("读取输入失败：%s" % e, file=sys.stderr)
                 line = None
             if not line:
                 if time.monotonic() - self.last_interrupt < 1.0:

@@ -749,7 +749,13 @@ def full_zip_sources(cache=None) -> list:
 
 
 def _apply_lock_file() -> Path:
+    """替换脚本运行期间存在：第一行是脚本的进程号，第二行是它正在替换的安装目录。"""
     return _updates_dir() / "applying.lock"
+
+
+def _relaunch_request_file() -> Path:
+    """替换期间用户又打开了应用：留下它，脚本结束后（不论成败）打开应用。"""
+    return _updates_dir() / "relaunch.request"
 
 
 def _pending_verify_file() -> Path:
@@ -1142,6 +1148,7 @@ _SWAP_SCRIPT_TEMPLATE = r"""param(
     [string]$FromVer = "",
     [string]$ToVer = "",
     [string]$FailedFile = "",
+    [string]$RelaunchFile = "",
     [string]$UninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E4B9C2-3A6D-4F18-9C2E-1D5A7F0E9C44}_is1"
 )
 $ErrorActionPreference = "Stop"
@@ -1319,14 +1326,14 @@ function WriteVerifyMeta($bakPath) {
 
 Log ("start mode=" + $Mode + " wait_pid=" + $WaitPid + " app=" + $AppDir + " staged=" + $StagedDir + " relaunch=" + $Relaunch)
 
-# Acquire lock file so reopening app immediately waits for swap completion
+# While this file exists, a reopened app exits at once and asks (RelaunchFile) to be started afterwards
 if ($LockFile) {
     try {
         $lockParent = Split-Path -Parent $LockFile
         if ($lockParent -and -not (Test-Path -LiteralPath $lockParent)) {
             New-Item -ItemType Directory -Path $lockParent -Force | Out-Null
         }
-        Set-Content -LiteralPath $LockFile -Value ($PID.ToString()) -Encoding UTF8
+        Set-Content -LiteralPath $LockFile -Value @($PID.ToString(), $AppDir) -Encoding UTF8
     } catch {}
 }
 
@@ -1335,9 +1342,12 @@ $newDir = Join-Path $AppDir "_update_new"
 $swapped = $false
 
 try {
-    # 1. Wait for the old app and every other process started from the install folder (up to 2 min)
-    $deadline = (Get-Date).AddSeconds(120)
-    while ((Get-Date) -lt $deadline) {
+    # 1. Wait for the old app and every other process started from the install folder (up to 2 min,
+    # or 20 s after the user has asked for the app again)
+    $started = Get-Date
+    while (((Get-Date) - $started).TotalSeconds -lt 120) {
+        if ($RelaunchFile -and (Test-Path -LiteralPath $RelaunchFile) -and
+            ((Get-Date) - [System.IO.File]::GetLastWriteTime($RelaunchFile)).TotalSeconds -ge 20) { break }
         $alive = ($WaitPid -gt 0) -and (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue)
         if (-not $alive -and @(AppProcs).Count -eq 0) { break }
         Start-Sleep -Milliseconds 500
@@ -1347,13 +1357,11 @@ try {
     if (-not (Test-Path -LiteralPath $StagedDir)) {
         throw ("StagedDir not found: " + $StagedDir)
     }
-    if ($Mode -ne "patch") {
-        $busy = @(AppProcs)
-        if ($busy.Count -gt 0) {
-            # Nothing has been touched yet; the staged update stays and is tried again next time.
-            $script:FailReason = "安装目录里还有程序在运行（" + (($busy | ForEach-Object { $_.Name }) -join ", ") + "），这次没有改动任何文件。关掉它后点「重启以重试更新」。"
-            throw ("still running from the install folder: " + (($busy | ForEach-Object { $_.Name + " #" + $_.ProcessId }) -join ", "))
-        }
+    $busy = @(AppProcs)
+    if ($busy.Count -gt 0) {
+        # Nothing has been touched yet; the staged update stays and is tried again next time.
+        $script:FailReason = "安装目录里还有程序在运行（" + (($busy | ForEach-Object { $_.Name }) -join ", ") + "），这次没有改动任何文件。关掉它后点「重启以重试更新」。"
+        throw ("still running from the install folder: " + (($busy | ForEach-Object { $_.Name + " #" + $_.ProcessId }) -join ", "))
     }
 
     if ($Mode -eq "patch") {
@@ -1507,7 +1515,10 @@ try {
     # The relaunched app shows this on the update card instead of offering the same restart again.
     if ($Mode -ne "restore") { WriteFailed $script:FailReason }
 } finally {
-    if ($LockFile -and (Test-Path -LiteralPath $LockFile)) {
+    # An app starting right now may have the lock open for reading: retry, it must be gone before
+    # the relaunch request is checked below.
+    for ($retry = 0; $retry -lt 50 -and $LockFile -and (Test-Path -LiteralPath $LockFile); $retry++) {
+        if ($retry -gt 0) { Start-Sleep -Milliseconds 100 }
         Remove-Item -LiteralPath $LockFile -Force -ErrorAction SilentlyContinue
     }
 }
@@ -1525,8 +1536,22 @@ if ($swapped -and $Mode -ne "patch") {
     }
 }
 
-# A failed restore must not relaunch: the broken version would start, fail and restore again.
-if ($Relaunch -eq 1 -and ($Mode -ne "restore" -or $swapped)) {
+# The user opened the app while this script was running; that process has exited and counts on us.
+# Checked after the lock is gone: renaming decides which side takes the request (see hand_over_to_updater).
+$asked = $false
+if ($RelaunchFile -and (Test-Path -LiteralPath $RelaunchFile)) {
+    try {
+        $taken = $RelaunchFile + "." + $PID
+        [System.IO.File]::Move($RelaunchFile, $taken)
+        $asked = $true
+        Remove-Item -LiteralPath $taken -Force -ErrorAction SilentlyContinue
+    } catch {
+        Log ("relaunch request not taken: " + $_.Exception.Message)
+    }
+}
+
+# A failed restore must not relaunch by itself: the broken version would start, fail and restore again.
+if ($asked -or ($Relaunch -eq 1 -and ($Mode -ne "restore" -or $swapped))) {
     $exe = Join-Path $AppDir "Houdini Agent.exe"
     if (Test-Path -LiteralPath $exe) {
         Log ("relaunching " + $exe)
@@ -1555,6 +1580,7 @@ def _launch_swap_helper(staged_dir, relaunch=True, mode="swap", to_version=""):
     script = udir / "apply_update.ps1"
     script.write_text(_SWAP_SCRIPT_TEMPLATE, encoding="utf-8-sig")
     log_file = _user_state_dir() / "update_apply.log"
+    _relaunch_request_file().unlink(missing_ok=True)
     cmd = [
         "powershell.exe", "-NoProfile", "-NonInteractive",
         "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
@@ -1572,10 +1598,11 @@ def _launch_swap_helper(staged_dir, relaunch=True, mode="swap", to_version=""):
         "-FromVer", str(get_local_version()),
         "-ToVer", str(to_version or ""),
         "-FailedFile", str(_failed_file()),
+        "-RelaunchFile", str(_relaunch_request_file()),
     ]
     flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
              | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-    return subprocess.Popen(
+    proc = subprocess.Popen(
         cmd,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -1583,6 +1610,12 @@ def _launch_swap_helper(staged_dir, relaunch=True, mode="swap", to_version=""):
         close_fds=True,
         creationflags=flags,
     )
+    try:
+        # PowerShell 启动要一两秒，脚本自己写锁之前就先占上；它要等本进程退出才动文件，不会先结束
+        _apply_lock_file().write_text("%d\n%s\n" % (proc.pid, app_install_dir()), encoding="utf-8")
+    except OSError:
+        pass
+    return proc
 
 
 def apply_staged_update(staged=None, relaunch=True) -> dict:
@@ -1613,23 +1646,92 @@ def apply_staged_update(staged=None, relaunch=True) -> dict:
 # 启动期互斥等待 + 健康检查自动回滚（防止刚关又秒开撞车或新版闪退）
 # ==========================================================
 
-def wait_for_pending_update(timeout: float = 15.0) -> bool:
-    """若后台替换脚本正持有 applying.lock（例如用户刚关掉应用又立刻双击图标），
-    最多等待 timeout 秒让替换完成，避免新进程与正在搬运文件的脚本撞车。
-    返回 True 表示确实等待过替换完成。"""
-    lock = _apply_lock_file()
-    if not lock.is_file():
-        return False
-    # 超过 120 秒视为僵尸锁，直接清理不阻塞启动
+def _process_started(pid: int) -> float:
+    """进程的启动时刻（Unix 秒）；已退出、不存在或查不到时为 0。
+    进程号会被系统重新分配，进程号加启动时刻才认得准同一个进程。只有 Windows 有更新脚本。"""
+    if os.name != "nt" or pid <= 0:
+        return 0.0
+    import ctypes
+    from ctypes import wintypes as wt
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = wt.HANDLE
+    k.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+    k.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(wt.FILETIME)] * 4
+    k.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
+    k.CloseHandle.argtypes = [wt.HANDLE]
+    h = k.OpenProcess(0x1000 | 0x00100000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+    if not h:
+        return 0.0
     try:
-        if time.time() - lock.stat().st_mtime > 120:
+        times = [wt.FILETIME() for _ in range(4)]
+        if k.WaitForSingleObject(h, 0) == 0 or not k.GetProcessTimes(h, *map(ctypes.byref, times)):
+            return 0.0                                      # 已退出，只是句柄还被别人开着
+        ticks = (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+        return ticks / 1e7 - 11644473600.0
+    finally:
+        k.CloseHandle(h)
+
+
+# 替换脚本最多等 2 分钟再搬文件；锁比这更旧说明脚本卡死了，不再让它挡住启动
+_LOCK_MAX_AGE = 300
+
+
+def _swap_state() -> str:
+    """后台替换脚本的状态："ours" 正在替换本安装目录；"unknown" 在跑、但看不出替换的是哪个目录；
+    "" 没有脚本在跑（顺手清掉残留的锁），或替换的是另一份安装，与本进程无关。"""
+    lock = _apply_lock_file()
+    try:
+        written = lock.stat().st_mtime
+    except OSError:
+        return ""
+    age = time.time() - written
+    try:
+        pid, _, folder = lock.read_text(encoding="utf-8-sig").strip().partition("\n")
+        started = _process_started(int(pid))
+    except (OSError, ValueError):
+        return "unknown" if age < 5 else ""        # 脚本正在写锁 / 删锁
+    # 写锁之后才启动的进程不是脚本：脚本已经死了，进程号被别的程序用上
+    if not started or started > written + 2 or age > _LOCK_MAX_AGE:
+        try:
             lock.unlink()
-            return False
+        except OSError:
+            pass
+        return ""
+    if not folder.strip():
+        return "unknown"
+    same = os.path.normcase(os.path.abspath(folder.strip())) == os.path.normcase(os.path.abspath(app_install_dir()))
+    return "ours" if same else ""
+
+
+def hand_over_to_updater() -> bool:
+    """应用启动时最先调用：后台脚本正在替换本安装目录，就登记「替换完打开应用」并返回 True，
+    调用方应立刻退出（留着会占住文件，还可能加载到新旧混杂的代码）。返回 False 时正常启动。
+
+    登记之后锁还在，脚本删锁后一定会看到登记；锁已经没了，就看谁先把登记改名拿走——
+    两边必有且只有一边负责打开应用。"""
+    if _swap_state() != "ours":
+        return False
+    req = _relaunch_request_file()
+    taken = req.with_name("%s.%d" % (req.name, os.getpid()))
+    try:
+        req.write_text("", encoding="utf-8")
+        if _swap_state() == "ours":
+            return True
+        os.replace(req, taken)
+        taken.unlink(missing_ok=True)
+        return False
+    except FileNotFoundError:
+        return True            # 脚本已经拿走登记，由它打开应用
     except OSError:
         return False
+
+
+def wait_for_pending_update(timeout: float = 15.0) -> bool:
+    """后台替换脚本还在运行时最多等 timeout 秒（hand_over_to_updater 没能交给它的情况）。
+    返回 True 表示确实等待过。"""
     deadline = time.monotonic() + float(timeout)
     waited = False
-    while lock.is_file() and time.monotonic() < deadline:
+    while _swap_state() and time.monotonic() < deadline:
         waited = True
         time.sleep(0.2)
     return waited
@@ -1639,6 +1741,7 @@ def check_startup_health(max_failures: int = 2) -> dict:
     """启动健康检查：
     - 刚完成静默升级后，pending_verify.json 会记录 attempts。
     - 正常情况下主窗口启动 5 秒后会调用 mark_update_healthy() 清掉它和备份；
+    - 上一次启动的进程还活着（用户连点了几次图标）时不计数；5 秒内正常关闭由 clear_startup_attempts() 清零；
     - 如果新版连续 max_failures 次在到达健康状态前闪退，自动从 rollback_dir 恢复上一版本！"""
     vf = _pending_verify_file()
     if not vf.is_file():
@@ -1654,7 +1757,12 @@ def check_startup_health(max_failures: int = 2) -> dict:
     if not isinstance(meta, dict):
         return {"pending": False, "rolled_back": False}
 
-    attempts = int(meta.get("attempts") or 0) + 1
+    attempts = int(meta.get("attempts") or 0)
+    last = float(meta.get("started") or 0)
+    if last and abs(_process_started(int(meta.get("pid") or 0)) - last) < 1:
+        return {"pending": True, "rolled_back": False, "attempts": attempts,
+                "from_version": str(meta.get("from_version") or ""), "to_version": str(meta.get("to_version") or "")}
+    attempts += 1
     from_ver = str(meta.get("from_version") or "")
     to_ver = str(meta.get("to_version") or "")
     rb_dir = Path(str(meta.get("rollback_dir") or ""))
@@ -1700,13 +1808,26 @@ def check_startup_health(max_failures: int = 2) -> dict:
             "to_version": to_ver,
         }
 
-    meta["attempts"] = attempts
+    meta.update(attempts=attempts, pid=os.getpid(), started=_process_started(os.getpid()))
     try:
         vf.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     except OSError:
         pass
     return {"pending": True, "rolled_back": False, "attempts": attempts,
             "from_version": from_ver, "to_version": to_ver}
+
+
+def clear_startup_attempts() -> None:
+    """应用正常退出后调用：本次启动没有闪退，连续失败次数清零（备份留着，等运行满 5 秒再确认）。"""
+    vf = _pending_verify_file()
+    try:
+        meta = json.loads(vf.read_text(encoding="utf-8-sig"))
+        if meta.get("pid") != os.getpid():       # 没有计过数，或记录属于另一个进程 / 刚换上的新版本
+            return
+        meta.update(attempts=0, pid=0, started=0)
+        vf.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    except (OSError, ValueError, AttributeError):
+        pass
 
 
 def _drain_bak_user_data(bak: Path) -> bool:
