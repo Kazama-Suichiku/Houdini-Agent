@@ -1,7 +1,7 @@
 // 回复内的各类卡片：节点变更、清单、图片、Meshy、确认、提问、压缩状态行、实时代码、提示条、兜底。
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  AlertCircle, ArrowRight, Check, ChevronRight, CircleDashed, CircleDot, CornerUpLeft, Image as ImageIcon,
+  AlertCircle, ArrowRight, Check, ChevronRight, CircleDashed, CircleDot, Clock, CornerUpLeft, Image as ImageIcon,
   AppWindow, ExternalLink, Film, FolderOpen, ListChecks, MessageCircleQuestion, RotateCw, ShieldQuestion, Sparkles, Square,
   StepBack, StepForward, X,
 } from "lucide-react";
@@ -128,7 +128,8 @@ function OpLine({ op, state, onResolve }: { op: Block; state: Resolved; onResolv
 }
 
 export const NodeOpCard = memo(function NodeOpCard({ block }: { block: Block }) {
-  const [state, setState] = useState<Resolved>("");
+  const [local, setState] = useState<Resolved>("");
+  const state = local || (block.resolved as Resolved) || "";
   useSignal("batchResolved", (kind: string) => setState((s) => s || (kind === "kept" ? "kept" : "reverted")));
   const onResolve = useCallback(async (k: "kept" | "reverted") => {
     if (await resolveOp(block.opId, k)) setState(k);
@@ -142,10 +143,11 @@ export const NodeOpGroupCard = memo(function NodeOpGroupCard({ block }: { block:
   const [open, setOpen] = useState(false);
   const [res, setRes] = useState<Record<string, Resolved>>({});
   const idOf = (op: Block, i: number) => String(op.opId || i);
+  const stateOf = (op: Block, i: number): Resolved => res[idOf(op, i)] || op.resolved || "";
   useSignal("batchResolved", (kind: string) =>
     setRes((m) => {
       const n = { ...m };
-      ops.forEach((op, i) => { if (!n[idOf(op, i)]) n[idOf(op, i)] = kind === "kept" ? "kept" : "reverted"; });
+      ops.forEach((op, i) => { if (!stateOf(op, i)) n[idOf(op, i)] = kind === "kept" ? "kept" : "reverted"; });
       return n;
     }));
   const counts = useMemo(() => {
@@ -159,12 +161,12 @@ export const NodeOpGroupCard = memo(function NodeOpGroupCard({ block }: { block:
     return { add, mod, del };
   }, [ops]);
   const live = useOpsPending();
-  const pending = ops.filter((op, i) => !res[idOf(op, i)]).length;
+  const pending = ops.filter((op, i) => !stateOf(op, i)).length;
   const resolveOne = async (op: Block, i: number, k: "kept" | "reverted") => {
     if (await resolveOp(op.opId, k)) setRes((m) => ({ ...m, [idOf(op, i)]: k }));
   };
   const resolveAll = async (k: "kept" | "reverted") => {
-    for (let i = 0; i < ops.length; i++) if (!res[idOf(ops[i], i)]) await resolveOne(ops[i], i, k);
+    for (let i = 0; i < ops.length; i++) if (!stateOf(ops[i], i)) await resolveOne(ops[i], i, k);
   };
   return (
     <div className={cx("tr-card tr-nodegroup", open && "is-open")}>
@@ -188,7 +190,7 @@ export const NodeOpGroupCard = memo(function NodeOpGroupCard({ block }: { block:
       {open && (
         <div className="tr-card-list">
           {ops.map((op, i) => (
-            <OpLine key={i} op={op} state={res[idOf(op, i)] || ""} onResolve={(k) => resolveOne(op, i, k)} />
+            <OpLine key={i} op={op} state={stateOf(op, i)} onResolve={(k) => resolveOne(op, i, k)} />
           ))}
         </div>
       )}
@@ -492,6 +494,13 @@ export const MeshyCard = memo(function MeshyCard({ block }: { block: Block }) {
 
 /* ---------------- 执行前确认 ---------------- */
 
+/** 已结束的卡片前面的小图标；expired = 一直没人点，或重启后没有工具在等它 */
+function cardMark(state: string): ReactNode {
+  if (state === "confirmed") return <Check size={13} className="tr-ok" />;
+  if (state === "stopped") return <Square size={11} />;
+  return state === "expired" ? <Clock size={12} /> : <X size={13} />;
+}
+
 export const ConfirmCard = memo(function ConfirmCard({ block }: { block: Block }) {
   const L = useLang();
   const state = String(block.state || "pending");
@@ -505,8 +514,9 @@ export const ConfirmCard = memo(function ConfirmCard({ block }: { block: Block }
     if (state !== "pending") {
       return (
         <div className="tr-resolved-line">
-          {state === "confirmed" ? <Check size={13} className="tr-ok" /> : state === "stopped" ? <Square size={11} /> : <X size={13} />}
-          <span>{state === "confirmed" ? t(L, "已同意打开", "Opened") : state === "stopped" ? t(L, "已停止，未打开", "Stopped, not opened") : t(L, "没有打开", "Not opened")}</span>
+          {cardMark(state)}
+          <span>{state === "confirmed" ? t(L, "已同意打开", "Opened") : state === "stopped" ? t(L, "已停止，未打开", "Stopped, not opened")
+            : state === "expired" ? t(L, "已失效，未打开", "Expired, not opened") : t(L, "没有打开", "Not opened")}</span>
           <span className="tr-faint">· {String(launch.title || "").replace(/[？?]$/, "")}</span>
         </div>
       );
@@ -534,8 +544,9 @@ export const ConfirmCard = memo(function ConfirmCard({ block }: { block: Block }
   if (state !== "pending") {
     return (
       <div className="tr-resolved-line">
-        {state === "confirmed" ? <Check size={13} className="tr-ok" /> : state === "stopped" ? <Square size={11} /> : <X size={13} />}
-        <span>{state === "confirmed" ? t(L, "已允许", "Allowed") : state === "stopped" ? t(L, "已停止，未执行", "Stopped, not run") : t(L, "已拒绝", "Denied")}</span>
+        {cardMark(state)}
+        <span>{state === "confirmed" ? t(L, "已允许", "Allowed") : state === "stopped" ? t(L, "已停止，未执行", "Stopped, not run")
+          : state === "expired" ? t(L, "已失效，未执行", "Expired, not run") : t(L, "已拒绝", "Denied")}</span>
         <span className="tr-mono">{block.name}</span>
         {block.arg && <span className="tr-faint">· {block.arg}</span>}
       </div>
@@ -628,6 +639,8 @@ export const AskCard = memo(function AskCard({ block }: { block: Block }) {
         <span className="tr-card-title">{t(L, "需要你的确认", "A few questions")}</span>
         {answered && (state === "stopped"
           ? <span className="tr-card-right tr-op-state"><Square size={10} />{t(L, "已停止", "Stopped")}</span>
+          : state === "expired"
+          ? <span className="tr-card-right tr-op-state"><Clock size={12} />{t(L, "已失效，没有收到回答", "Expired, no answer")}</span>
           : <span className="tr-card-right tr-op-state is-kept"><Check size={12} />{t(L, "已回答", "Answered")}</span>)}
       </div>
       {!answered && (

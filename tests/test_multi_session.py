@@ -83,7 +83,7 @@ class FakeBackend:
     def run(self, text, model, provider, mode, callbacks, **kw):
         self.ran.append(text)
         self.cb = callbacks
-        self.history.append({"role": "user", "content": text})
+        self.history.append({"role": "user", "content": text, **({"_uid": kw["msg_id"]} if kw.get("msg_id") else {})})
         callbacks["on_content"]("开始：%s。" % text)
         self.progress.set()
         t0 = time.monotonic()

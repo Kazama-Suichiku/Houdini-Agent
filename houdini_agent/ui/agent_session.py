@@ -11,6 +11,38 @@ session logic.
 import copy
 import re
 
+# 历史里由用户发出的消息带一个编号，与界面上那条用户消息的 payload["uid"] 相同：回退 / 分叉据此定位。
+# 只存在本地历史里，build_messages 交给模型前去掉（OpenAI 兼容接口会拒绝不认识的字段）。
+MSG_ID = "_uid"
+
+
+def content_text(content):
+    """用户消息内容（字符串或多模态列表）里的文字。"""
+    if isinstance(content, list):
+        return "\n".join(p.get("text") or "" for p in content if isinstance(p, dict) and p.get("type") == "text")
+    return str(content or "")
+
+
+def without_msg_ids(history):
+    return [{k: v for k, v in m.items() if k != MSG_ID} for m in copy.deepcopy(history)]
+
+
+def carry_msg_ids(old, new):
+    """压缩 / 图片淡出由 AI 客户端重建了历史（不带编号）：从后往前按文字对上，把编号补回保留下来的原始消息。"""
+    j = len(new) - 1
+    for m in reversed(old):
+        if not m.get(MSG_ID):
+            continue
+        text = content_text(m.get("content"))
+        for k in range(j, -1, -1):
+            got = content_text(new[k].get("content")) if new[k].get("role") == "user" else None
+            # 图片换成占位时，占位文字另起一行接在原文后面
+            if got is not None and (got == text or got.startswith(text + "\n[")):
+                new[k][MSG_ID] = m[MSG_ID]
+                j = k - 1
+                break
+    return new
+
 
 def _make_system_prompt():
     """Build the canonical system prompt (core + Houdini + enabled plugin sections)."""
@@ -138,14 +170,15 @@ class BaseAgentSession:
         sys = self.system_prompt
         if extra_system:
             sys = sys + "\n\n" + extra_system
-        return [{"role": "system", "content": sys}] + copy.deepcopy(self.history)
+        return [{"role": "system", "content": sys}] + without_msg_ids(self.history)
 
     # ---- run one user turn ----
     def run(self, user_text, model, provider, mode, callbacks, context_limit=128000,
             enable_thinking=True, supports_vision=False, tools=None, max_iter=None,
             images=None, memory=False,
-            initial_actual_tokens=0, state_context=""):
-        self.client.reset_stop()
+            initial_actual_tokens=0, state_context="", msg_id=""):
+        """msg_id：这条用户消息的编号（MSG_ID）；不是用户发的（后台任务结果）为空。
+        停止标记由调用方在起跑前清掉（controller._start_run）：起跑后、到这里之前按的停止也要算数。"""
         # 低频工具延迟加载（tool_search）：首轮前拆分一次（子类 __init__ 追加的工具也已就位）
         try:
             from houdini_agent.core.app_tools import tool_search as _ts
@@ -166,7 +199,7 @@ class BaseAgentSession:
         sys_ctx, reminder = self._turn_context(user_text, memory, mode)
         if reminder:
             content = self._append_text(content, reminder)
-        self.history.append({"role": "user", "content": content})
+        self.history.append({"role": "user", "content": content, **({MSG_ID: msg_id} if msg_id else {})})
         messages = self.build_messages(sys_ctx)
 
         if max_iter is None:
@@ -221,7 +254,7 @@ class BaseAgentSession:
                 clean.pop("_anthropic_thinking_blocks", None)
                 rebuilt.append(clean)
             # 压缩 / 图片淡出改写了历史：系统上下文仍沿用本段对话固定的那份
-            self.load_conversation(rebuilt, self.context_state())
+            self.load_conversation(carry_msg_ids(self.history, rebuilt), self.context_state())
         else:
             new_messages = result.get("new_messages", []) or []
             for i, nm in enumerate(new_messages):

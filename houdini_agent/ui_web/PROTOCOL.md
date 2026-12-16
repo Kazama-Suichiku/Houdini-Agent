@@ -31,7 +31,7 @@ QWebChannel object `hagent`, fully reflective — nothing is wired per feature.
 | event `rows` | full transcript (session switch, row removal) |
 | event `row` | `{row, count}` — one row changed/added (streaming is coalesced to ~30 fps) |
 
-Row: `{index, type: "user"|"ai"|"plan", payload, blocks}`. For `ai` rows the
+Row: `{index, rid, type: "user"|"ai"|"plan", payload, blocks}`. `rid` identifies the row and never repeats within one app run; use it (not `index`) as the list key. For `ai` rows the
 per-message BlockModel is flattened into `blocks`; each block is the dict the
 Controller builds (`kind` = thinking, thinking_group, exec, prose, code,
 codepreview, todo, nodeop, nodeop_group, image, concept, meshy, confirm, askq,

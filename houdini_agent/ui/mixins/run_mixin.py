@@ -9,6 +9,7 @@ import uuid
 from PySide6.QtCore import Slot
 from ...bridge import lanes as _lanes
 from ...bridge.client import BridgeBusyError
+from ..agent_session import MSG_ID, BaseAgentSession
 from ..controller_shared import (
     _app_tools, _BRIDGE_LOST_MSG, _is_readonly_tool, _meshy, BlockModel, CONFIRM_TOOLS,
     CONTEXT_LIMITS, MESHY_BATCH_TOOLS, MESHY_LOCAL_TOOLS, MESHY_NETWORK_TOOLS, MESHY_VISION_TOOLS,
@@ -84,7 +85,8 @@ class ControllerRunMixin:
         images = attached if supports_vision else []
         if attached and not supports_vision:
             self.toast.emit("当前模型不支持图片输入，本次只发送文本（但图片仍可用于 Meshy 图生图）")
-        payload = {"text": text, "ts": time.time()}
+        msg_id = uuid.uuid4().hex[:12]      # 历史里对应的那条消息带同一个编号（agent_session.MSG_ID）
+        payload = {"text": text, "ts": time.time(), "uid": msg_id}
         # 在用户气泡里显示附带的缩略图（无论模型是否支持视觉，用户都该看到自己上传了什么）
         if attached:
             payload["images"] = [self._externalize_image("data:%s;base64,%s" % (mt, b64))
@@ -97,17 +99,17 @@ class ControllerRunMixin:
             run_prompt = prj_ins + "\n\n" + text
         if self._session and self._mode == "Plan":
             self._plan_phase = "planning"
-            self._start_run(run_prompt, tools=self._planning_tools(), max_iter=20, images=images)
+            self._start_run(run_prompt, tools=self._planning_tools(), max_iter=20, images=images, msg_id=msg_id)
         elif self._session and self._mode == "Ask":
             # Ask = read-only: restrict to non-mutating tools
             self._plan_phase = "idle"
-            self._start_run(run_prompt, tools=self._ask_tools(), max_iter=15, images=images)
+            self._start_run(run_prompt, tools=self._ask_tools(), max_iter=15, images=images, msg_id=msg_id)
         else:
             self._plan_phase = "idle"
-            self._start_run(run_prompt, tools=None, max_iter=None, images=images)
+            self._start_run(run_prompt, tools=None, max_iter=None, images=images, msg_id=msg_id)
         return True
 
-    def _start_run(self, user_text, tools, max_iter, images=None):
+    def _start_run(self, user_text, tools, max_iter, images=None, msg_id=""):
         self._bm = BlockModel()
         # hip：这条回复操作的场景；里面的节点路径点击时按它定位（换了场景会先问要不要打开它）
         self._ai_row = self._model.append({"type": "ai", "payload": {"bm": self._bm, "ts": time.time(),
@@ -146,11 +148,14 @@ class ControllerRunMixin:
             "model": self._model_name, "provider": prov_arg, "context_limit": ctx_limit,
             "supports_vision": supports_vision, "mode": self._mode,
         }
+        # 停止标记在起跑前清掉：线程起来之后按的停止，不管进行到哪一步都算数
+        self._session.client.reset_stop()
         rt = self._cur_rt()
+        rt.pending += 1         # 线程退出（含结束快照）前，运行时不回收、不改作他用；_on_worker_exit 放开
         threading.Thread(
             target=self._run_in,
-            args=(rt, self._worker, user_text, self._model_name, prov_arg, self._mode, tools, max_iter,
-                  images, supports_vision, ctx_limit, initial_ctx, state_ctx),
+            args=(rt, self._worker_thread, user_text, self._model_name, prov_arg, self._mode, tools, max_iter,
+                  images, supports_vision, ctx_limit, initial_ctx, state_ctx, msg_id),
             daemon=True, name="hagent-run-%s" % (rt.sid or ""),
         ).start()
 
@@ -205,9 +210,22 @@ class ControllerRunMixin:
             self.sessionsChanged.emit()     # 侧栏的运行中标记
 
     # ---- worker thread ----
+    def _worker_thread(self, *args):
+        try:
+            self._worker(*args)
+        finally:
+            self._sigWorkerExit.emit()
+
+    def _on_worker_exit(self):
+        rt = self._cur_rt()
+        rt.pending -= 1
+        self._maybe_retire(rt)
+
     def _worker(self, text, model, provider, mode, tools, max_iter, images=None,
                 supports_vision=False, context_limit=None,
-                initial_actual_tokens=0, state_context=""):
+                initial_actual_tokens=0, state_context="", msg_id=""):
+        turn_id = getattr(self, "_turn_id", "") or "na"
+
         def cb_content(t):
             vis, thk = self._split(t)
             if thk:
@@ -289,6 +307,13 @@ class ControllerRunMixin:
             self._apps_turn_start()
             # 场景面板：读当前 .hip 的面板，概况附在本轮用户消息后；重置本轮的同步记录
             self._panels_turn_start()
+            if self._stop_requested():
+                # 还没向模型发请求就按了停止：不发；消息照样记进历史，下一轮模型知道有过这条
+                self._session.history.append({
+                    "role": "user", **({MSG_ID: msg_id} if msg_id else {}),
+                    "content": BaseAgentSession._build_content(text + "\n\n[用户在开始处理之前停止了这条请求]", images)})
+                self._sigDone.emit("", True)
+                return
             self._session.last_recalled = 0
             result = self._session.run(
                 text, model, provider, mode,
@@ -309,7 +334,7 @@ class ControllerRunMixin:
                 tools=tools, max_iter=max_iter,
                 images=images, memory=self._memory_enabled,
                 initial_actual_tokens=initial_actual_tokens,
-                state_context=state_context,
+                state_context=state_context, msg_id=msg_id,
             )
             _n_rec = int(getattr(self._session, "last_recalled", 0) or 0)
             if _n_rec:
@@ -331,19 +356,16 @@ class ControllerRunMixin:
             self._log_external("Worker exception: %s\n%s" % (e, tb))
             self._sigDone.emit(str(e), False)
         finally:
-            self._finish_turn_checkpoint()
+            self._finish_turn_checkpoint(turn_id)
 
-    def _finish_turn_checkpoint(self):
-        """本轮有未快照的场景改动时，后台存最终进度快照（不覆盖用户 .hip）。"""
-        turn_id = getattr(self, "_turn_id", "") or "na"
-
-        def run():
-            try:
-                from ...core.app_tools import checkpoints as _cp
-                _cp.finish_turn(self, turn_id)
-            except Exception as e:
-                print("[checkpoints] finish_turn:", e)
-        threading.Thread(target=run, daemon=True, name="hagent-turn-checkpoint").start()
+    def _finish_turn_checkpoint(self, turn_id):
+        """本轮有未快照的场景改动时，存最终进度快照（不覆盖用户 .hip）。在 worker 线程里、
+        _sigDone 之后做：界面已经显示结束，存多久都不卡；轮次号在结束前取（新一轮可能已经开始）。"""
+        try:
+            from ...core.app_tools import checkpoints as _cp
+            _cp.finish_turn(self, turn_id)
+        except Exception as e:
+            print("[checkpoints] finish_turn:", e)
 
     # ---- tool executor (called by AIClient on the worker thread) ----
     _CONNECTION_TOOLS = frozenset({
@@ -472,14 +494,20 @@ class ControllerRunMixin:
         from ...core import apps as _apps
         launch = _apps.launch_card(tool_name, kwargs, getattr(self, "_lang", "zh"))
         if launch is not None:
-            if not self._await_confirm(tool_name, kwargs, launch=launch):
+            ok = self._await_confirm(tool_name, kwargs, launch=launch)
+            if ok is None:
+                return {"success": False, "error": self._card_timeout_text("没有打开软件")}
+            if not ok:
                 return {"success": False, "error": "用户没有同意打开软件。不要再次尝试启动；告诉用户可以自己打开后再继续。"}
         # per-tool approval (confirm mode; respects session-level allowlist)
         elif (self._confirm_mode
                 and (tool_name in CONFIRM_TOOLS or tool_name in _app_tools.confirm_names())
                 and tool_name not in getattr(self, "_session_allowed_tools", ())
                 and not self._is_memory_write(tool_name, kwargs)):
-            if not self._await_confirm(tool_name, kwargs):
+            ok = self._await_confirm(tool_name, kwargs)
+            if ok is None:
+                return {"success": False, "error": self._card_timeout_text("操作没有执行")}
+            if not ok:
                 return {"success": False, "error": "用户取消了该操作"}
 
         # 场景检查点：本轮第一个改场景的工具执行前自动存档（确认门之后——被取消的不存）

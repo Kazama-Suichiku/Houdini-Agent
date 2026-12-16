@@ -8,6 +8,7 @@
 """
 
 import os
+import queue
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -236,7 +237,11 @@ def test_message_actions_and_checkpoints(ctrl):
 
 def test_granular_permissions_queue_projects_bundle_watch_and_palette(ctrl, tmp_path):
     # 1. Granular 3-way tool permission allowlist
+    ctrl.resolveConfirmSession("cid_0", "delete_node")      # 没有工具在等这张卡：不算授权
+    assert ctrl.sessionAllowedTools() == []
+    ctrl._interactive["cid_1"] = queue.Queue()
     ctrl.resolveConfirmSession("cid_1", "delete_node")
+    assert ctrl._interactive.pop("cid_1").get_nowait() is True
     assert "delete_node" in ctrl.sessionAllowedTools()
     ctrl.clearSessionAllowedTools()
     assert ctrl.sessionAllowedTools() == []

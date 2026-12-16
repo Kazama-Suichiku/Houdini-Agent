@@ -100,7 +100,7 @@ def test_play_waits_until_pie_state_changes(monkeypatch):
 
 class _Ctl(ControllerBridgeMixin):
     def __init__(self):
-        self._op_seq, self._op_ctx, self.emitted = 0, {}, []
+        self._op_ctx, self.emitted = {}, []
 
         class Sig:
             def __init__(s, out):
@@ -120,7 +120,7 @@ def test_ue_changes_become_reviewable_ops():
     ops = list(ctl._op_ctx.values())
     assert [o["op"] for o in ops] == ["ue_spawned", "ue_asset"] and all(o["app"] == "unreal" for o in ops)
     assert ops[1]["change"] == {"op": "asset", "kind": "material", "asset": "/Game/M/M_Rock", "checkpoint": "c3"}
-    assert ctl.emitted == ["1", "2"]
+    assert ctl.emitted == list(ctl._op_ctx)
 
 
 def test_ue_undo_routes_to_the_editor(monkeypatch):

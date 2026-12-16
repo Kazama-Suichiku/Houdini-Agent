@@ -59,7 +59,7 @@ class SessionRuntime:
         self.owner = owner
         self.sid = sid
         self.vals = {}
-        self.pending = 0        # 已排定、尚未触发的延迟回调（_later）
+        self.pending = 0        # 已排定、尚未触发的延迟回调（_later）+ 还没退出的 worker 线程（_start_run）；只在主线程改
         self.alive = True
 
     @property
@@ -67,7 +67,7 @@ class SessionRuntime:
         return bool(self.vals.get("_running"))
 
     def busy(self):
-        """还有东西挂在这个运行时上（在跑 / 有延迟回调 / 有排队消息）：不能改作他用或回收。"""
+        """还有东西挂在这个运行时上（在跑 / 收尾中 / 有延迟回调 / 有排队消息）：不能改作他用或回收。"""
         v = self.vals
         return (self.running or self.pending > 0
                 or bool(v.get("_queued_prompts")) or bool(v.get("_steer_queue")))

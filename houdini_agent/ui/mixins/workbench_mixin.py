@@ -12,14 +12,21 @@ Workbench Mixin — Claude-Desktop / Claude-Code parity capabilities for Control
   9. Voice Dictation: triggers native Windows Voice Typing (Win+H) into focused composer
 """
 
+import base64
 import copy
 import json
+import mimetypes
 import sys
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from PySide6.QtCore import QTimer, Slot
+
+from houdini_agent.utils.ai_client_context import AIClientContextMixin as _Ctx
+from ..agent_session import MSG_ID, content_text
 
 
 class ControllerWorkbenchMixin:
@@ -117,29 +124,79 @@ class ControllerWorkbenchMixin:
                             op_ids.append(str(op["opId"]))
         return op_ids
 
-    def _truncate_history_for_user_count(self, keep_user_msgs):
-        """Truncate backend LLM history so it contains only the first `keep_user_msgs` user turns."""
-        if not self._session or not getattr(self._session, "history", None):
-            return
-        hist = self._session.history
-        if keep_user_msgs <= 0:
-            self._session.history = []
-            return
-        seen = 0
-        cut = len(hist)
-        for i, msg in enumerate(hist):
-            if isinstance(msg, dict) and msg.get("role") == "user":
-                # Tool results in Anthropic format are user messages with list content of tool_result
-                content = msg.get("content")
-                is_tool_res = (isinstance(content, list) and content
-                               and isinstance(content[0], dict)
-                               and content[0].get("type") == "tool_result")
-                if not is_tool_res:
-                    seen += 1
-                    if seen > keep_user_msgs:
-                        cut = i
+    # ---- 对话行 → 历史位置 ----
+    # 历史里的 user 消息不都是用户发的（运行中补充、截图、系统提醒、压缩摘要），条数对不上界面上的用户消息，
+    # 所以按编号（agent_session.MSG_ID）定位；没有编号的消息（较早保存的会话）按文字对。
+    @staticmethod
+    def _match_user_rows(hist, rows):
+        """用户消息行号 → 它在历史里的下标；被压缩掉或没进过历史的不在结果里。"""
+        by_id = {m[MSG_ID]: i for i, m in enumerate(hist) if m.get(MSG_ID)}
+        pos, hi = {}, len(hist)
+        for r in range(len(rows) - 1, -1, -1):
+            if rows[r].get("type") != "user":
+                continue
+            pay = rows[r].get("payload") or {}
+            at, text = None, str(pay.get("text") or "").strip()
+            if pay.get("uid"):
+                at = by_id.get(pay["uid"])
+            elif text:
+                for k in range(hi - 1, -1, -1):
+                    if hist[k].get("role") != "user" or hist[k].get(MSG_ID):
+                        continue
+                    got = content_text(hist[k].get("content"))
+                    # 发给模型的内容 = [项目说明] + 原文 + [system-reminder]，以空行隔开
+                    if "\n\n%s\n\n" % text in "\n\n%s\n\n" % got or got.startswith(text + "\n["):
+                        at = k
                         break
-        self._session.history = copy.deepcopy(hist[:cut])
+            if at is not None:
+                pos[r] = hi = at
+        return pos
+
+    @staticmethod
+    def _summary_end(hist):
+        """压缩摘要（含承接它的那条 assistant）之后的下标；没压缩过为 0。"""
+        head = _Ctx._SUMMARY_HEADER.split("\n", 1)[0]
+        ack = _Ctx._make_summary_messages("", None)[1]["content"]
+        for i in range(len(hist) - 1, -1, -1):
+            if hist[i].get("role") == "user" and content_text(hist[i].get("content")).startswith(head):
+                return i + 2 if i + 1 < len(hist) and hist[i + 1].get("content") == ack else i + 1
+        return 0
+
+    @classmethod
+    def _history_cut(cls, hist, rows, start):
+        """丢掉 rows[start:] 时历史应保留的长度。宁可多丢，不能把已丢弃的回复留给模型。"""
+        if start >= len(rows):
+            return len(hist)
+        pos = cls._match_user_rows(hist, rows)
+        users = [i for i, r in enumerate(rows) if r.get("type") == "user"]
+        if rows[start].get("type") != "user" and start - 1 in pos:
+            return pos[start - 1] + 1           # 只留提问，丢掉对它的回复
+        later = [i for i in users if i >= start]
+        earlier = [i for i in users if i < start]
+        if not later:
+            # 丢掉最后一条提问的回复，而提问本身已并进摘要：摘要之后剩下的就是那条回复
+            merged = start - 1 in users and not any(i in pos for i in users)
+            return (cls._summary_end(hist) if merged else 0) or len(hist)
+        if later[0] in pos:
+            return pos[later[0]]
+        if not earlier:
+            return 0
+        known = [i for i in earlier if i in pos]
+        if not known and cls._summary_end(hist):
+            return cls._summary_end(hist)       # 那条消息已并进摘要：摘要之后剩下的都在它后面
+        if known and (rows[later[0]].get("payload") or {}).get("uid"):
+            # 前面的消息都在、唯独没有它：它没进过历史（被 hook 拦下）
+            return next((pos[i] for i in later if i in pos), len(hist))
+        # 没有编号、文字也对不上：从最后一条对得上的消息往后数
+        at = pos[known[-1]] + 1 if known else 0
+        skip = len([i for i in earlier if not known or i > known[-1]])
+        for k in range(at, len(hist)):
+            text = content_text(hist[k].get("content")) if hist[k].get("role") == "user" else ""
+            if text and not text.startswith("["):       # 方括号开头的是程序插进去的消息
+                if not skip:
+                    return k
+                skip -= 1
+        return len(hist)
 
     @Slot(int, bool)
     def rewindToRow(self, row_idx, revert_scene=True):
@@ -159,9 +216,11 @@ class ControllerWorkbenchMixin:
                         reverted += 1
                 except Exception:
                     pass
-        keep_rows = self._serialize_rows()[:row_idx]
-        keep_users = sum(1 for r in keep_rows if r.get("type") == "user")
-        self._truncate_history_for_user_count(keep_users)
+        rows = self._serialize_rows()
+        keep_rows = rows[:row_idx]
+        if self._session:
+            hist = self._session.history
+            self._session.history = copy.deepcopy(hist[:self._history_cut(hist, rows, row_idx)])
         if self._sessions:
             self._sessions[self._active]["rows"] = keep_rows
             self._sessions[self._active]["history"] = copy.deepcopy(self._session.history) if self._session else []
@@ -183,8 +242,37 @@ class ControllerWorkbenchMixin:
         if self._running:
             self.toast.emit(self.tr("当前正在运行，请先停止后再编辑重发"))
             return
+        self._resend_from(row_idx, new_text)
+
+    def _resend_from(self, row_idx, text):
+        """回退到这条用户消息之前，把 text 连同它原来附的图片重新发出；发不出去就放回输入框。"""
+        items = self._model._items
+        if not (0 <= row_idx < len(items)):
+            return
+        att = self._row_attachments(items[row_idx].get("payload") or {})
         self.rewindToRow(row_idx, False)
-        self.send(new_text)
+        if not self._send(text, att):
+            self._restore_attachments({"images": att[0], "thumbs": att[1]})
+            self.prefillComposer.emit(text)
+
+    def _row_attachments(self, payload):
+        """用户消息行里的图片（缓存目录的 file:/// 地址，或没能落盘的 data URI）→ ((b64, mt) 列表, 缩略图列表)。"""
+        imgs = []
+        srcs = payload.get("images") or []
+        for src in srcs:
+            try:
+                if src.startswith("data:"):
+                    head, b64 = src.split(",", 1)
+                    imgs.append((b64, head[5:].split(";", 1)[0]))
+                else:
+                    p = Path(url2pathname(urlparse(src).path))
+                    imgs.append((base64.b64encode(p.read_bytes()).decode("ascii"),
+                                 mimetypes.guess_type(p.name)[0] or "image/png"))
+            except (OSError, ValueError) as e:
+                print("[controller] 读取附图失败:", e)
+        if len(imgs) < len(srcs):
+            self.toast.emit(self.tr("有附图已不在磁盘上，没有随消息重发"))
+        return imgs, ["data:%s;base64,%s" % (mt, b64) for b64, mt in imgs]
 
     @Slot(int)
     def forkFromRow(self, row_idx):
@@ -199,22 +287,8 @@ class ControllerWorkbenchMixin:
         self._snapshot_active()
         src = self._sessions[self._active]
         cut_rows = copy.deepcopy(src.get("rows", [])[:row_idx + 1])
-        keep_users = sum(1 for r in cut_rows if r.get("type") == "user")
         full_hist = copy.deepcopy(src.get("history", []))
-        # Trim history cleanly to match cut_rows
-        seen = 0
-        cut_h = len(full_hist)
-        for i, msg in enumerate(full_hist):
-            if isinstance(msg, dict) and msg.get("role") == "user":
-                content = msg.get("content")
-                is_tool_res = (isinstance(content, list) and content
-                               and isinstance(content[0], dict)
-                               and content[0].get("type") == "tool_result")
-                if not is_tool_res:
-                    seen += 1
-                    if seen > keep_users:
-                        cut_h = i
-                        break
+        cut_h = self._history_cut(full_hist, src.get("rows", []), row_idx + 1)
         base_title = src.get("title") or "新对话"
         fork_title = base_title if base_title.endswith("(fork)") else (base_title + " (fork)")
         fork_sess = {
@@ -254,8 +328,7 @@ class ControllerWorkbenchMixin:
         prompt = str((items[user_idx].get("payload") or {}).get("text") or "").strip()
         if not prompt:
             return
-        self.rewindToRow(user_idx, False)
-        self.send(prompt)
+        self._resend_from(user_idx, prompt)
 
     @Slot()
     def continueResponse(self):
@@ -281,11 +354,12 @@ class ControllerWorkbenchMixin:
     @Slot(str, str)
     def resolveConfirmSession(self, cid, tool_name):
         """本会话始终允许该类工具，不再重复弹窗确认。"""
-        if tool_name:
+        live = cid in self._interactive
+        self.resolveConfirm(cid, True)
+        if live and tool_name:          # 卡片已失效时这次点击不算授权
             self._session_allowed_tools.add(str(tool_name))
             self.confirmModeChanged.emit()
-        self.resolveConfirm(cid, True)
-        self.toast.emit(self.tr("本会话已始终允许：") + str(tool_name))
+            self.toast.emit(self.tr("本会话已始终允许：") + str(tool_name))
 
     @Slot(result="QVariantList")
     def sessionAllowedTools(self):
@@ -310,9 +384,12 @@ class ControllerWorkbenchMixin:
         """给页面看的部分：不带原图 base64，只带缩略图。"""
         return {"id": m["id"], "text": m["text"], "thumbs": list(m.get("thumbs") or [])}
 
-    def _send_msg(self, m):
-        """把一条排队 / 未读消息作为新一轮发出（用它自己带的图片，不动输入框）。"""
-        self._send(m["text"], (m.get("images") or [], m.get("thumbs") or []))
+    def _send_msg(self, m, at=0):
+        """把一条排队 / 未读消息作为新一轮发出（用它自己带的图片，不动输入框）。
+        发不出去（没选供应商 / 订阅没登录）就放回队列的第 at 位。"""
+        if not self._send(m["text"], (m.get("images") or [], m.get("thumbs") or [])):
+            self._queued_prompts.insert(at, m)
+            self.queueChanged.emit()
 
     def _queue_index(self, mid):
         for i, m in enumerate(self._queued_prompts):
@@ -382,7 +459,7 @@ class ControllerWorkbenchMixin:
             self._steer_queue.append(m)
             self.queueChanged.emit()
         else:
-            self._send_msg(m)
+            self._send_msg(m, i)
 
     @Slot(str)
     def recallSteer(self, mid):

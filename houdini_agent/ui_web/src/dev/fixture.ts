@@ -2,6 +2,7 @@
 import type { Snapshot } from "../types";
 
 const ctl: Record<string, any> = {
+  mode: "Agent",
   provider: "claude_sub", providerLabel: "Claude 订阅", model: "claude-opus-5-5",
   reasoningEffort: "medium", reasoningEffortLabel: "推理 · 中", running: false, confirmMode: false, compactAt: 0,
   askDeleteSession: true, canGoBack: false, canGoForward: false, autoSilentUpdate: true,

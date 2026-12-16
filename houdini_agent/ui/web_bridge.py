@@ -142,7 +142,7 @@ class WebBridge(QObject):
         it = items[idx]
         payload = dict(it.get("payload") or {})
         bm = payload.pop("bm", None)
-        row = {"index": idx, "type": it.get("type", "ai"), "payload": payload}
+        row = {"index": idx, "rid": it.get("rid"), "type": it.get("type", "ai"), "payload": payload}
         if bm is not None:
             self._watch_bm(bm)
             row["blocks"] = list(getattr(bm, "_b", []) or [])

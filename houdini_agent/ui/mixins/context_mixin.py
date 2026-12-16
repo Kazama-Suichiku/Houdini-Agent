@@ -6,6 +6,7 @@ import json
 import threading
 import time
 from PySide6.QtCore import Slot
+from ..agent_session import carry_msg_ids, without_msg_ids
 from ..controller_shared import BlockModel, tool_bucket
 from houdini_agent.utils.ai_client_context import AIClientContextMixin as _Ctx
 
@@ -49,8 +50,7 @@ class ControllerContextMixin:
             self.toast.emit("上下文无需压缩")
             return
 
-        sess_id = self._sessions[self._active]["id"] if self._sessions else ""
-        hist_snapshot = copy.deepcopy(self._session.history)
+        hist = copy.deepcopy(self._session.history)
         model = self._model_name
         prov_arg = self._provider
         if self._is_custom_key(self._provider):
@@ -68,6 +68,7 @@ class ControllerContextMixin:
         tools = list(getattr(sess, "tools", None) or []) or None
 
         self._optimizing = True
+        self._opt_rt, self._opt_hist = self._cur_rt(), hist
         # 手动压缩与自动压缩一样落在对话里：一行状态（压缩中 → 已压缩 / 压缩失败）
         self._opt_bm = BlockModel()
         self._opt_block = {"kind": "compaction"}
@@ -79,7 +80,7 @@ class ControllerContextMixin:
         def work():
             try:
                 new_hist, stats = sess.client.compress_history(
-                    hist_snapshot,
+                    without_msg_ids(hist),
                     context_limit=ctx_limit,
                     model=model,
                     provider=prov_arg,
@@ -89,9 +90,9 @@ class ControllerContextMixin:
                     state_context=state_ctx,
                     system_prompt=sys_prompt,
                 )
-                payload = {"ok": True, "session_id": sess_id, "history": new_hist, "stats": stats}
+                payload = {"ok": True, "history": new_hist, "stats": stats}
             except Exception as e:
-                payload = {"ok": False, "session_id": sess_id, "error": str(e)}
+                payload = {"ok": False, "error": str(e)}
             self._sigOptimizeDone.emit(json.dumps(payload, ensure_ascii=False, default=str))
 
         threading.Thread(target=work, daemon=True).start()
@@ -174,7 +175,7 @@ class ControllerContextMixin:
         if blk is not None and bm is not None:
             self._set_compaction_block(blk, state, d)
             bm.sync([blk])
-        self._opt_block = self._opt_bm = None
+        self._opt_block = self._opt_bm = self._opt_rt = self._opt_hist = None
         if self._status_phase == "compacting" and not self._running:
             self._ui_status("")
 
@@ -184,12 +185,20 @@ class ControllerContextMixin:
             data = json.loads(raw)
         except Exception:
             data = {"ok": False, "error": "结果无法解析"}
+        rt = self._opt_rt
+        if rt is not None and rt.alive:
+            self._run_in(rt, self._apply_optimized, data)
+        else:
+            self._opt_block = self._opt_bm = self._opt_rt = self._opt_hist = None
+
+    def _apply_optimized(self, data):
+        """在发起压缩的会话运行时里收尾：历史还是压缩时的那份才换上结果。"""
         if not data.get("ok"):
             self._finish_opt_block("failed", {"reason": str(data.get("error") or "")})
             return
-        # 若压缩期间用户切走了会话或发起了新请求，则丢弃过时结果
-        cur_id = self._sessions[self._active]["id"] if self._sessions else ""
-        if self._running or not self._session or data.get("session_id") != cur_id:
+        # 压缩期间对话有了新消息 / 回退过 / 换成了别的会话：结果对不上现在的历史，丢弃
+        shown = any((it.get("payload") or {}).get("bm") is self._opt_bm for it in self._model._items)
+        if self._running or not self._session or not shown or self._session.history != self._opt_hist:
             self._finish_opt_block("failed", {"reason": "会话已切换或已有新请求，结果已丢弃"})
             return
         stats = data.get("stats") or {}
@@ -200,12 +209,13 @@ class ControllerContextMixin:
         if not stats.get("compressed"):
             self._finish_opt_block("failed", {"reason": str(stats.get("reason") or "没有可压缩的内容")})
             return
-        self._session.history = data.get("history") or []
+        self._session.history = carry_msg_ids(self._opt_hist, data.get("history") or [])
         self._ctx_anchor = None     # 真实用量对应的是压缩前的 history
-        self._sessions[self._active].setdefault("usage", {}).pop("ctx", None)
+        (self._rt_session() or {}).setdefault("usage", {}).pop("ctx", None)
         self._finish_opt_block("done", {"before_tokens": stats.get("before_tokens", 0),
                                         "after_tokens": stats.get("after_tokens", 0)})
         self._refresh_tokens()
+        self._snapshot_active()
         self._save_all()
 
     def _open_token_panel(self):

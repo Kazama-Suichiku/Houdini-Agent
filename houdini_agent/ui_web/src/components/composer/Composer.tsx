@@ -83,7 +83,8 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   const suggestion = (useCtl<string>("promptSuggestion") || "").trim();
   const imageCount = Number(useCtl<number>("imageCount")) || 0;
   const confirmMode = !!useCtl<boolean>("confirmMode");
-  const { mode, setMode, draft, setDraft } = useComposer();
+  const mode = useCtl<Mode>("mode") || "Agent";
+  const { draft, setDraft } = useComposer();
   const [text, setTextState] = useState(draft);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -134,9 +135,7 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
   });
 
   const prefill = (s: string) => {
-    if (mode !== "Agent") {
-      act("setMode", "Agent").then((ok) => ok !== false && setMode("Agent"));
-    }
+    if (mode !== "Agent") act("setMode", "Agent");
     setText(String(s ?? ""));
     setComp(null);
     focusEnd();
@@ -166,11 +165,8 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
     const r = await act<{ ok: boolean; ui?: string; send?: string; keep?: string }>("runSlash", cmd).catch(() => null);
     if (!r || !r.ok) return false;
     const ui = r.ui || "";
-    if (ui.startsWith("mode:")) {
-      const m = ui.slice(5) as Mode;
-      const ok = await act("setMode", m);
-      if (ok !== false) setMode(m);
-    } else if (ui === "open_palette") emitLocal("ui:open-palette", {});
+    if (ui.startsWith("mode:")) await act("setMode", ui.slice(5));
+    else if (ui === "open_palette") emitLocal("ui:open-palette", {});
     else if (ui === "toggle_find") emitLocal("ui:toggle-find", {});
     else if (ui === "open_tasks") emitLocal("ui:open-panel", { name: "tasks" });
     else if (ui === "open_panels") emitLocal("ui:open-panel", { name: "panels" });
@@ -457,7 +453,7 @@ export function Composer({ variant = "dock", autoFocus }: { variant?: "dock" | "
           <div className="cp-bar">
             <div className="cp-bar-l">
               <PlusMenu lang={lang} items={plusItems} badge={imageCount} />
-              <ModeMenu lang={lang} mode={mode} onPick={(m) => act("setMode", m).then((ok) => ok !== false && setMode(m))} />
+              <ModeMenu lang={lang} mode={mode} onPick={(m) => act("setMode", m)} />
               <Tooltip label={confirmMode
                 ? t(lang, "修改 Houdini 场景前会先询问确认（点击切换）", "Asks before changing the Houdini scene (click to toggle)")
                 : t(lang, "自动执行场景工具（点击开启执行前确认）", "Runs scene tools automatically (click to ask first)")}>

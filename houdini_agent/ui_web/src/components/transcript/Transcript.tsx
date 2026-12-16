@@ -147,7 +147,7 @@ export function Transcript() {
         onKeyDown={(e) => { if (["PageUp", "ArrowUp", "Home"].includes(e.key)) stick.current = false; }}>
         <div className="tr-column" ref={content}>
           {rows.map((r, i) => r && (
-            <RowView key={r.index} row={r} running={running} live={running && i === lastAi} latest={!running && i === lastAi}
+            <RowView key={r.rid ?? r.index} row={r} running={running} live={running && i === lastAi} latest={!running && i === lastAi}
               highlighted={highlight === r.index} lazy={i < rows.length - 4} />
           ))}
           <PendingSteers />

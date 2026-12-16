@@ -13,6 +13,7 @@ Houdini/API keys), Controller falls back to a simulated streamed reply.
 """
 
 import copy
+import itertools
 
 from PySide6.QtCore import (
     QAbstractListModel, QModelIndex, Qt
@@ -169,6 +170,8 @@ def fmt_duration(sec, lang="zh"):
 
 # UI strings — Chinese -> English (used by Controller.tr when lang == 'en')
 UI_EN = {
+    "找不到要执行的计划，请让 Agent 重新生成": "Can't find the plan to run. Ask the agent to create it again.",
+    "有附图已不在磁盘上，没有随消息重发": "Some attached images are no longer on disk and weren't resent",
     "任务已完成（用时 %s）": "Done (took %s)",
     "保存设置失败": "Couldn't save the setting",
     "安装失败": "Install failed", "已安装 %s": "Installed %s", "保存失败": "Save failed", "已卸载 %s": "Uninstalled %s", "卸载失败": "Uninstall failed",
@@ -417,6 +420,10 @@ UI_EN = {
 
 
 class ChatModel(QAbstractListModel):
+    """聊天行。每行放进来时得到一个本次运行内不重复的 rid：界面按它识别行——切换会话 / 回退后
+    同一位置上是另一条消息，编辑中、评价、展开等界面状态不能沿用。"""
+    _rids = itertools.count(1)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._items = []
@@ -439,6 +446,7 @@ class ChatModel(QAbstractListModel):
 
     def append(self, item):
         row = len(self._items)
+        item["rid"] = next(self._rids)
         self.beginInsertRows(QModelIndex(), row, row)
         self._items.append(item)
         self.endInsertRows()
@@ -451,7 +459,11 @@ class ChatModel(QAbstractListModel):
             self.dataChanged.emit(idx, idx, [ROLE_PAYLOAD])
 
     def load(self, items):
-        self.beginResetModel(); self._items = list(items); self.endResetModel()
+        self.beginResetModel()
+        self._items = list(items)
+        for it in self._items:
+            it["rid"] = next(self._rids)
+        self.endResetModel()
 
     def clear(self):
         self.beginResetModel(); self._items = []; self.endResetModel()

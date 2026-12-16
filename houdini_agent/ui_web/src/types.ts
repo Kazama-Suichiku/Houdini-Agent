@@ -11,6 +11,8 @@ export interface Block {
 
 export interface Row {
   index: number;
+  /** 这条消息的编号，本次运行内不重复；换会话 / 回退后同一 index 上是另一条消息，rid 也不同。浏览器 mock 数据没有 */
+  rid?: number;
   type: "user" | "ai" | "plan" | string;
   payload: Record<string, Json>;
   blocks: Block[];

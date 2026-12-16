@@ -79,7 +79,7 @@ class ControllerSessionsMixin:
                 plain["blocks"] = bm.to_list() if bm else []
                 out.append({"type": "ai", "payload": plain})
             else:
-                out.append(copy.deepcopy(it))
+                out.append({"type": it.get("type"), "payload": copy.deepcopy(pay)})
         return out
 
     def _snapshot_active(self):
@@ -114,10 +114,10 @@ class ControllerSessionsMixin:
                 pay["ts"] = last_user_ts
             for b in (it.get("payload", {}) or {}).get("blocks", []):
                 k, st = b.get("kind"), b.get("state")
-                if k == "confirm" and st == "pending":
-                    b["state"] = "cancelled"
-                elif k == "askq" and st == "pending":
-                    b["state"] = "answered"
+                if k in ("confirm", "askq") and st == "pending":
+                    b["state"] = "expired"
+                elif k == "compaction" and st == "running":     # 压缩途中切走 / 退出：结果没有用上
+                    b["state"] = "failed"
                 elif k == "community_publish" and st in ("pending", "uploading"):
                     from .community_mixin import card_alive
                     if not card_alive(b.get("cid")):
@@ -310,10 +310,12 @@ class ControllerSessionsMixin:
             self.providerChanged.emit()
         if self._model_name != prev_model:
             self.modelChanged.emit()
+        self.modeChanged.emit()
         self.runningChanged.emit()
         self.stoppingChanged.emit()
         self.statusChanged.emit()
         self.queueChanged.emit()
+        self.pendingOpsChanged.emit()
         self._refresh_tokens()
 
     def _load_record(self, s, emit=True):
@@ -349,9 +351,13 @@ class ControllerSessionsMixin:
             self._session.load_conversation(copy.deepcopy(s.get("history", [])), s.get("ctx_state"))
         self._bind_usage(s)
         self._reset_run_state()
+        self._status_phase = ""
         self._plan_row = None
         self._plan_payload = None
         self._plan_idmap = {}
+        self._plan_phase = "idle"
+        self._pending_plan_confirm = False
+        self._plan_revision_mode = False
         if hasattr(self, "_session_allowed_tools"):
             self._session_allowed_tools.clear()
 
@@ -374,6 +380,7 @@ class ControllerSessionsMixin:
     def _load_active(self):
         s = self._sessions[self._active]
         s.pop("unread", None)
+        self._suggest_clear()       # 预测的下一句属于原来那段对话
         prev_provider, prev_model = self._provider, self._model_name
         if self._switch_fg_rt(s["id"]):
             self._after_fg_change(prev_provider, prev_model)
@@ -590,6 +597,7 @@ class ControllerSessionsMixin:
         self._sessions[self._active]["history"] = []
         self._bind_usage(self._sessions[self._active], reset=True)
         self._reset_run_state()
+        self._suggest_clear()
         self._plan_row = None
         self._refresh_tokens()
         self._save_all()
@@ -598,6 +606,8 @@ class ControllerSessionsMixin:
     def _close_session_now(self, idx):
         if idx < 0 or idx >= len(self._sessions) or len(self._sessions) <= 1:
             return
+        for oid in self._session_ops(self._sessions[idx]["id"]):
+            self._op_ctx.pop(oid, None)
         try:
             if self._cache_dir:
                 p = self._cache_dir / ("session_%s.json" % self._sessions[idx]["id"])
@@ -619,6 +629,35 @@ class ControllerSessionsMixin:
         self._save_all()
 
     # ---- persistence ----
+    def _read_manifest(self):
+        """会话清单。读不出来（没有 / 写坏了）时按磁盘上的会话文件重建，最近聊过的排在最后并设为当前。"""
+        try:
+            m = json.loads((self._cache_dir / "manifest.json").read_text(encoding="utf-8"))
+            if isinstance(m, dict) and isinstance(m.get("sessions"), list):
+                m["sessions"] = [e for e in m["sessions"] if isinstance(e, dict) and e.get("id")]
+                return m
+        except (OSError, ValueError):
+            pass
+        entries = []
+        for p in self._cache_dir.glob("session_*.json"):
+            d = self._read_session_file(p.stem[len("session_"):])
+            if d is not None:
+                entries.append({k: d.get(k) for k in ("id", "title", "pinned", "parent_id", "updated", "provider", "model")})
+        entries.sort(key=lambda e: e.get("updated") or 0)
+        return {"active": len(entries) - 1, "sessions": entries}
+
+    def _read_session_file(self, sid):
+        """一个会话文件的内容；不存在或已损坏返回 None（不连累其它会话）。"""
+        p = self._cache_dir / ("session_%s.json" % sid)
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            return {**d, "id": sid} if isinstance(d, dict) else None
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as e:
+            print("[controller] 会话文件读不出来 %s: %s" % (p.name, e))
+            return None
+
     def _save_all(self, flush=False):
         if not self._cache_dir:
             return
@@ -638,15 +677,13 @@ class ControllerSessionsMixin:
             # 桌面版和命令行版可以同时开着，共用这份清单：另一个进程新建、本进程不知道的会话
             # （会话文件还在 = 没被删）保留在清单末尾，不被这次写盘抹掉。
             mine = {s["id"] for s in self._sessions}
-            try:
-                disk = json.loads((self._cache_dir / "manifest.json").read_text(encoding="utf-8"))
-                manifest["sessions"] += [e for e in disk.get("sessions", [])
-                                         if e.get("id") and e["id"] not in mine
-                                         and (self._cache_dir / ("session_%s.json" % e["id"])).exists()]
-            except (OSError, ValueError, AttributeError):
-                pass
-            (self._cache_dir / "manifest.json").write_text(
-                json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+            manifest["sessions"] += [e for e in self._read_manifest()["sessions"]
+                                     if e["id"] not in mine
+                                     and (self._cache_dir / ("session_%s.json" % e["id"])).exists()]
+            # 先写临时文件再整体替换：写到一半退出 / 断电不会留下半截清单
+            tmp = self._cache_dir / ("manifest.json.%d.tmp" % os.getpid())
+            tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, self._cache_dir / "manifest.json")
             # 只重写有变化的会话：rows / history 每次快照都是新对象，比较身份即可。
             # 以前每轮结束把所有会话整体重新序列化写盘，长会话下这一步就要几百毫秒。
             saved = self._saved_refs
@@ -711,17 +748,15 @@ class ControllerSessionsMixin:
         if not self._cache_dir:
             return
         try:
-            mpath = self._cache_dir / "manifest.json"
-            if not mpath.exists():
-                return
-            manifest = json.loads(mpath.read_text(encoding="utf-8"))
+            manifest = self._read_manifest()
             loaded = []
-            for entry in manifest.get("sessions", []):
-                sid = entry.get("id")
-                p = self._cache_dir / ("session_%s.json" % sid)
-                if p.exists():
-                    d = json.loads(p.read_text(encoding="utf-8"))
-                    loaded.append({"id": d.get("id", sid), "title": d.get("title", "新对话"),
+            entries = manifest["sessions"]
+            cur = int(manifest.get("active") or 0)
+            cur_id = entries[cur]["id"] if 0 <= cur < len(entries) else ""
+            for entry in entries:
+                d = self._read_session_file(entry["id"])
+                if d is not None:
+                    loaded.append({"id": d["id"], "title": d.get("title", "新对话"),
                                    "rows": d.get("rows", []), "history": d.get("history", []),
                                    "ctx_state": d.get("ctx_state") or {},
                                    "pinned": bool(d.get("pinned", entry.get("pinned", False))),
@@ -732,7 +767,7 @@ class ControllerSessionsMixin:
                                    "usage": d.get("usage") if isinstance(d.get("usage"), dict) else {}})
             if loaded:
                 self._sessions = loaded
-                self._active = min(int(manifest.get("active", 0)), len(loaded) - 1)
+                self._active = next((i for i, s in enumerate(loaded) if s["id"] == cur_id), len(loaded) - 1)
                 self._nav_history = [self._sessions[self._active]["id"]]
                 self._nav_pos = 0
                 self.navHistoryChanged.emit()

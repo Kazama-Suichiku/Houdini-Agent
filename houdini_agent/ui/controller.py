@@ -73,6 +73,7 @@ class Controller(
 ):
     providerChanged = Signal()
     modelChanged = Signal()
+    modeChanged = Signal()         # Agent / Ask / Plan（每个会话自己的）
     effortChanged = Signal()       # 推理强度可选项 / 当前值变化（换供应商、换模型、手动选择）
     promptSuggestionChanged = Signal()          # 输入框占位符里的"预测下一句"
     promptSuggestionEnabledChanged = Signal()
@@ -147,7 +148,7 @@ class Controller(
         "_sigToolProgress", "_sigDone", "_sigNodeOp", "_sigPlan", "_sigPlanStep",
         "_sigConfirm", "_sigAskQ", "_sigResolveCard", "_sigImage", "_sigTodo", "_sigShell",
         "_sigStatus", "_sigPreview", "_sigPlanStream", "_sigCompaction", "_sigMeshyProgress",
-        "_sigCommunityCard", "_sigVideo", "_sigAddBlock",
+        "_sigCommunityCard", "_sigVideo", "_sigAddBlock", "_sigWorkerExit",
     )
     _sigRouted = Signal()
     _sigMeshyAccount = Signal(str)   # json {connected, balance, error} -> main thread
@@ -254,7 +255,6 @@ class Controller(
         self._ctx_text = "0 / 200k"
         self._token_text = "0 tokens"
         self._status_phase = ""      # "", thinking, generating, tool:<name>, planning
-        self._pending_ops = 0
         self._update_state = ""        # 见 updater_mixin 模块说明
         self._update_version = ""      # 目标版本
         self._update_detail = ""       # failed 时的原因
@@ -306,9 +306,8 @@ class Controller(
 
         # tool-exec marshalling
 
-        # node-operation undo contexts: opId -> {op, paths, snapshot}
+        # 待确认的场景改动：opId -> {sid（做出改动的会话）, op, paths, snapshot}
         self._op_ctx = {}
-        self._op_seq = 0
 
         # plan mode state
         self._plan_phase = "idle"   # idle | planning | awaiting | executing
@@ -345,6 +344,7 @@ class Controller(
         self._sigToolResult.connect(self._ui_tool_result)
         self._sigToolProgress.connect(self._ui_tool_progress)
         self._sigDone.connect(self._ui_done)
+        self._sigWorkerExit.connect(self._on_worker_exit)
         self._sigNodeOp.connect(self._ui_node_op)
         self._sigPlan.connect(self._ui_plan)
         self._sigPlanStep.connect(self._ui_plan_step)
@@ -417,6 +417,8 @@ class Controller(
         self._compaction_block = None   # 进行中的自动压缩状态行（_ui_compaction）
         self._opt_block = None          # 手动压缩的状态行与它所在行的 BlockModel
         self._opt_bm = None
+        self._opt_rt = None             # 发起手动压缩的会话运行时与当时的历史
+        self._opt_hist = None
         self._bm = None
         self._reset_run_state()
 
@@ -657,6 +659,9 @@ class Controller(
     def _get_model(self): return self._model_name
     model = Property(str, _get_model, notify=modelChanged)
 
+    def _get_mode(self): return self._mode
+    mode = Property(str, _get_mode, notify=modeChanged)
+
     def _get_reasoning_effort(self):
         return self._current_effort()
 
@@ -750,7 +755,7 @@ class Controller(
     def _get_status(self): return self._status_phase
     statusPhase = Property(str, _get_status, notify=statusChanged)
 
-    def _get_pending(self): return self._pending_ops
+    def _get_pending(self): return len(self._session_ops())
     pendingOps = Property(int, _get_pending, notify=pendingOpsChanged)
 
     def _get_update_version(self): return self._update_version

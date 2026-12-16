@@ -4,6 +4,8 @@
 import copy
 import json
 import queue
+import time
+import uuid
 from PySide6.QtCore import Slot
 
 
@@ -366,7 +368,8 @@ class ControllerPlanMixin:
         if not self._session:
             return
         self._plan_phase = "executing"
-        self._model.append({"type": "user", "payload": {"text": "▶ 执行计划"}})
+        msg_id = uuid.uuid4().hex[:12]
+        self._model.append({"type": "user", "payload": {"text": "▶ 执行计划", "uid": msg_id}})
         plan_json = ""
         try:
             plan_json = json.dumps(self._plan_payload or {}, ensure_ascii=False, default=str)
@@ -378,7 +381,7 @@ class ControllerPlanMixin:
                  "严格按 depends_on 顺序执行，全部完成后给出简短总结。"
                  "\n\n以下是用户最终确认的修订版计划 JSON，请以它为准，不要执行旧版本：\n"
                  + plan_json)
-        self._start_run(instr, tools=self._execution_tools(), max_iter=80)
+        self._start_run(instr, tools=self._execution_tools(), max_iter=80, msg_id=msg_id)
         self.toast.emit("开始执行计划")
         self.planExecutionStarted.emit()
 
@@ -394,6 +397,9 @@ class ControllerPlanMixin:
             self.toast.emit("当前仍在运行，请等待或先 Stop")
             return ""
         self._pending_plan_confirm = False
+        if not self._ensure_plan_state() or not (self._plan_payload or {}).get("steps"):
+            self.toast.emit(self.tr("找不到要执行的计划，请让 Agent 重新生成"))
+            return ""
         self._begin_plan_execution()
         return "confirmed"
 
@@ -481,14 +487,15 @@ class ControllerPlanMixin:
             return False
         self._plan_revision_mode = True
         self._plan_phase = "planning"
-        self._model.append({"type": "user", "payload": {"text": "✎ 修改计划：" + instruction}})
+        msg_id = uuid.uuid4().hex[:12]
+        self._model.append({"type": "user", "payload": {"text": "✎ 修改计划：" + instruction, "uid": msg_id}})
         prompt = (
             "用户对当前计划提出局部修改要求。请不要重新发散设计，不要生成多份方案。"
             "你必须基于原计划做最小必要修改，保留不相关步骤、step id、依赖关系和 DAG。"
             "修改完成后只调用 create_plan 返回修订后的完整计划 JSON。\n\n"
             "用户修改要求：\n%s\n\n当前计划 JSON：\n%s"
         ) % (instruction, json.dumps(base, ensure_ascii=False, default=str))
-        self._start_run(prompt, tools=self._planning_tools(), max_iter=8)
+        self._start_run(prompt, tools=self._planning_tools(), max_iter=8, msg_id=msg_id)
         return True
 
     def _stop_requested(self):
@@ -498,7 +505,8 @@ class ControllerPlanMixin:
             return False
 
     def _await_confirm(self, tool_name, kwargs, launch=None):
-        """launch：启动软件的卡片（{app, title, detail}），界面换成「打开 / 不打开」。"""
+        """launch：启动软件的卡片（{app, title, detail}），界面换成「打开 / 不打开」。
+        返回 True / False = 用户的选择（停止也算 False），None = 一直没人点，卡片已失效。"""
         self._int_seq += 1
         cid = "c%d" % self._int_seq
         q = queue.Queue()
@@ -506,22 +514,35 @@ class ControllerPlanMixin:
         if launch:
             self._launch_cards[cid] = launch
         self._sigConfirm.emit(cid, tool_name, self._confirm_preview(tool_name, kwargs))
-        # 分段等待：每 0.3s 检查一次停止请求，最长 300s。否则用户点 Stop 时这里会一直
-        # 阻塞到 300s 超时（确认卡完全不响应停止），与画廊/批量流的行为不一致。
-        try:
-            waited = 0.0
-            while True:
-                try:
-                    return bool(q.get(timeout=0.3))
-                except queue.Empty:
-                    waited += 0.3
-                    if self._stop_requested():
-                        self._sigResolveCard.emit(cid, "stopped")
-                        return False
-                    if waited >= 300:
-                        return False
-        finally:
-            self._interactive.pop(cid, None)
+        state, ok = self._wait_card(cid, q)
+        return None if state == "expired" else bool(ok)
+
+    CARD_WAIT_S = 300       # 确认卡 / 提问卡最多等这么久，之后卡片失效
+
+    def _card_timeout_text(self, what):
+        return ("用户 %d 分钟内没有回应确认卡，卡片已失效，%s。这不是拒绝：用户可能不在电脑前。"
+                "不要反复重试；先做不需要确认的部分，或结束本轮并告诉用户还差哪一步。"
+                % (max(1, round(self.CARD_WAIT_S / 60)), what))
+
+    def _wait_card(self, cid, q):
+        """worker 线程等用户点卡片：("answered", 值) / ("stopped", None) / ("expired", None)。
+        分段等待，点停止时马上退出；停止与超时都把卡片改成对应的终态。"""
+        state = "expired"
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < self.CARD_WAIT_S:
+            try:
+                val = q.get(timeout=0.3)
+                self._interactive.pop(cid, None)
+                return "answered", val
+            except queue.Empty:
+                if self._stop_requested():
+                    state = "stopped"
+                    break
+        self._interactive.pop(cid, None)        # 此后的点击在 resolveConfirm / resolveQuestion 里按失效处理
+        if state == "expired" and not q.empty():
+            return "answered", q.get_nowait()   # 正好在到点时点的
+        self._sigResolveCard.emit(cid, state)
+        return state, None
 
     def _handle_ask_question(self, kwargs):
         self._int_seq += 1
@@ -530,43 +551,32 @@ class ControllerPlanMixin:
         self._interactive[qid] = q
         questions = kwargs.get("questions", []) or []
         self._sigAskQ.emit(qid, json.dumps(questions, default=str))
-        # 分段等待：同 _await_confirm，点 Stop 时能及时退出而不是干等到 300s。
-        ans = {}
-        waited = 0.0
-        try:
-            while True:
-                try:
-                    ans = q.get(timeout=0.3)
-                    break
-                except queue.Empty:
-                    waited += 0.3
-                    if self._stop_requested():
-                        self._sigResolveCard.emit(qid, "stopped")
-                        ans = {}
-                        break
-                    if waited >= 300:
-                        ans = {}
-                        break
-        finally:
-            self._interactive.pop(qid, None)
-        return {"success": True, "result": "用户回答：" + json.dumps(ans, ensure_ascii=False)}
+        state, ans = self._wait_card(qid, q)
+        if state == "expired":
+            return {"success": False, "error": "用户 %d 分钟内没有回答，提问卡已失效。不要当作用户已经选过；能按合理默认值继续的就继续"
+                                               "并说明你的假设，否则结束本轮，在回复里把问题写出来。" % max(1, round(self.CARD_WAIT_S / 60))}
+        return {"success": True, "result": "用户回答：" + json.dumps(ans or {}, ensure_ascii=False)}
 
     @Slot(str, bool)
     def resolveConfirm(self, cid, ok):
         q = self._interactive.get(cid)
-        if q is not None:
-            q.put(bool(ok))
+        if q is None:
+            self._sigResolveCard.emit(cid, "expired")     # 没有工具在等它了
+            return
+        q.put(bool(ok))
         self._sigResolveCard.emit(cid, "confirmed" if ok else "cancelled")
 
     @Slot(str, str)
     def resolveQuestion(self, qid, answers_json):
         q = self._interactive.get(qid)
-        if q is not None:
-            try:
-                ans = json.loads(answers_json) if answers_json else {}
-            except Exception:
-                ans = {}
-            q.put(ans)
+        if q is None:
+            self._sigResolveCard.emit(qid, "expired")
+            return
+        try:
+            ans = json.loads(answers_json) if answers_json else {}
+        except Exception:
+            ans = {}
+        q.put(ans)
         self._sigResolveCard.emit(qid, "answered")
 
     @Slot(str, str, str)
@@ -593,7 +603,8 @@ class ControllerPlanMixin:
     def _ui_resolve_card(self, cid, state):
         for b in self._blocks:
             if b.get("cid") == cid or b.get("qid") == cid:
-                b["state"] = state
+                if b.get("state", "pending") == "pending":      # 终态不再改
+                    b["state"] = state
                 break
         self._flush()
 

@@ -5,8 +5,10 @@ import json
 import os
 import time
 import threading
+import uuid
 from PySide6.QtCore import Slot
 
+from .. import session_runtime as _srt
 from ..controller_shared import _BRIDGE_LOST_MSG
 from ...bridge.client import BridgeBusyError
 
@@ -641,8 +643,9 @@ class ControllerBridgeMixin:
             if isinstance(snap, dict) and snap.get("node_path"):
                 ops.append({"op": "modify", "paths": [snap["node_path"]], "snapshot": snap})
         for op in ops:
-            self._op_seq += 1
-            oid = str(self._op_seq)
+            # 卡片随对话存盘，编号要跨重启唯一
+            oid = uuid.uuid4().hex[:8]
+            op["sid"] = _srt.current_sid()
             self._op_ctx[oid] = op
             self._sigNodeOp.emit(oid)
 
@@ -682,7 +685,6 @@ class ControllerBridgeMixin:
             self._blocks.append(self._nodeop_group)
         else:
             self._nodeop_group["ops"] = list(self._nodeop_group.get("ops") or []) + [block]
-        self._pending_ops += 1
         self.pendingOpsChanged.emit()
         self._flush()
 
@@ -727,35 +729,46 @@ class ControllerBridgeMixin:
                              + "本次调用可能仍在执行，完成后改动会生效；先用读取类工具确认结果，再决定下一步。"}
         return {"success": False, "error": str(exc)}
 
+    def _session_ops(self, sid=None):
+        """某个会话（默认当前会话）里还没处理的改动编号，按发生顺序。"""
+        sid = sid or self._cur_rt().sid
+        return [oid for oid, ctx in list(self._op_ctx.items()) if ctx.get("sid") == sid]
+
+    def _resolve_ops(self, oids, state):
+        """这些改动已保留 / 已撤销：移出待处理，并把结果记进对话里的卡片（切走再回来、重启后仍显示）。"""
+        done = {o for o in oids if self._op_ctx.pop(o, None) is not None}
+        for it in self._model._items if done else ():
+            bm = (it.get("payload") or {}).get("bm")
+            if bm is None:
+                continue
+            hit = [op for b in bm._b for op in (b.get("ops") or [b] if b.get("kind") in ("nodeop", "nodeop_group") else ())
+                   if op.get("opId") in done]
+            for op in hit:
+                op["resolved"] = state
+            if hit:
+                bm.sync(bm._b)
+        self.pendingOpsChanged.emit()
+
     @Slot()
     def undoAll(self):
-        if not self._op_ctx:
+        sid = self._cur_rt().sid
+        if not self._session_ops(sid):
             return
-        self._request_confirm("全部撤销", "确定要撤销本轮所有待确认的节点操作吗？", self._undo_all_now)
+        self._request_confirm("全部撤销", "确定要撤销本轮所有待确认的节点操作吗？", lambda: self._undo_all_now(sid))
 
-    def _undo_all_now(self):
-        failed = 0
-        for oid in reversed(list(self._op_ctx.keys())):
-            if self._do_undo(self._op_ctx.get(oid)):
-                self._op_ctx.pop(oid, None)
-            else:
-                failed += 1
-        if failed:
+    def _undo_all_now(self, sid):
+        oids = self._session_ops(sid)
+        undone = [oid for oid in reversed(oids) if self._do_undo(self._op_ctx.get(oid))]
+        self._resolve_ops(undone, "reverted")
+        if len(undone) < len(oids):
             self.toast.emit("部分操作撤销失败，仍保留待处理")
-            self._pending_ops = len(self._op_ctx)
-            self.pendingOpsChanged.emit()
-            self.refreshContext()
-            return
-        self._pending_ops = 0
-        self.pendingOpsChanged.emit()
-        self.batchResolved.emit("reverted")
+        elif sid == self._cur_rt().sid:
+            self.batchResolved.emit("reverted")
         self.refreshContext()
 
     @Slot()
     def keepAll(self):
-        self._op_ctx.clear()
-        self._pending_ops = 0
-        self.pendingOpsChanged.emit()
+        self._resolve_ops(self._session_ops(), "kept")
         self.batchResolved.emit("kept")
 
     def _do_undo(self, ctx):
@@ -799,10 +812,10 @@ class ControllerBridgeMixin:
 
     @Slot(str, result=bool)
     def keepNodeOp(self, oid):
-        if self._op_ctx.pop(oid, None) is not None:
-            self._dec_pending()
-            return True
-        return False
+        if oid not in self._op_ctx:
+            return False
+        self._resolve_ops([oid], "kept")
+        return True
 
     @Slot(str, result=bool)
     def undoNodeOp(self, oid):
@@ -812,8 +825,7 @@ class ControllerBridgeMixin:
             return False
         if not self._do_undo(ctx):
             return False
-        self._op_ctx.pop(oid, None)
-        self._dec_pending()
+        self._resolve_ops([oid], "reverted")
         self.refreshContext()
         return True
 

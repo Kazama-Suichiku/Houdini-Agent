@@ -132,7 +132,7 @@ class ControllerUiActionsMixin:
             "connectorCount": connector_count,
             "running": self._running,
             "statusPhase": self._status_phase,
-            "pendingOps": self._pending_ops,
+            "pendingOps": len(self._session_ops()),
             "bgRunning": bg_running,
             "shellRunning": shell_running,
             "bgDone": bg_done,

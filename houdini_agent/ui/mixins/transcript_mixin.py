@@ -113,11 +113,6 @@ class ControllerTranscriptMixin:
         s = str(v)
         return s if len(s) <= n else s[:n - 1] + "…"
 
-    def _dec_pending(self):
-        if self._pending_ops > 0:
-            self._pending_ops -= 1
-            self.pendingOpsChanged.emit()
-
     def _confirm_preview(self, tool_name, kwargs):
         """确认卡片的副标题：尽量给出"生成数量 + 预计 credits 花费"，
         让用户在点同意前清楚知道这次会生成几个、烧多少（尤其 count>1 的批量）。"""

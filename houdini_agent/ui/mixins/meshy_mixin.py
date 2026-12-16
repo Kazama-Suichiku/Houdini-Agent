@@ -141,7 +141,7 @@ class ControllerMeshyMixin:
         def emit(stage, progress, status, done=False, ok=True, thumb="", summary="",
                  background=False):
             t = self._meshy_bg.get(op)
-            if t is not None:
+            if t is not None and not background:     # 转入后台只是卡片到此为止，任务还在跑
                 t.update(stage=stage, progress=int(progress), status=status,
                          done=done, ok=ok, summary=summary or t.get("summary", ""))
             try:
@@ -149,7 +149,8 @@ class ControllerMeshyMixin:
                     {"op": op, "tool": tool_name, "stage": stage,
                      "progress": int(progress), "status": status, "done": done,
                      "ok": ok, "thumb": thumb, "summary": summary,
-                     "background": background, "backgroundable": not done}, default=str))
+                     "background": background, "backgroundable": not done,
+                     "detached": bg_evt.is_set() and not done}, default=str))
             except Exception:
                 pass
 
@@ -242,17 +243,21 @@ class ControllerMeshyMixin:
         label = MESHY_LABELS.get(tool_name, tool_name)
         ok = bool(res.get("success"))
         summary = (res.get("result") if ok else res.get("error", "")) or ""
+        self._bg_task_ended(op, ok, summary)
         text = ("【后台任务完成】%s（任务号 %s）%s\n%s"
                 % (label, op[:8], "成功" if ok else "失败", summary))
         if ok:
             text += "\n请根据上面的结果继续后续步骤（例如调用 import_3d_asset 导入到 Houdini）。"
+        self._enqueue_bg_feedback(text, label)
+
+    def _bg_task_ended(self, op, ok, summary):
+        """转入后台的任务跑完了：任务页 / meshy_task_status / 更新器不再当它还在跑。"""
         t = self._meshy_bg.get(op)
         if t is not None:
-            t["done"] = True
-            t["ok"] = ok
-            t["summary"] = summary or t.get("summary", "")
-            t.setdefault("ended", time.time())
-        self._enqueue_bg_feedback(text, label)
+            t.update(done=True, ok=ok, stage="完成" if ok else "失败", status="SUCCEEDED" if ok else "FAILED",
+                     summary=summary or t.get("summary", ""), ended=time.time())
+            if ok:
+                t["progress"] = 100
 
     def _await_or_background(self, op, runnable, on_bg_complete):
         """在子线程跑 runnable()，在 agent 线程上等待：要么完成（返回
@@ -294,6 +299,8 @@ class ControllerMeshyMixin:
             # 清掉已完成且已投递的后台任务
             for k in [k for k, v in self._meshy_bg.items() if v.get("done")]:
                 self._meshy_bg.pop(k, None)
+        self._meshy_ledger_save()
+        self.bgTasksChanged.emit()
         known = {s["id"] for s in self._sessions}
         fg = self._fg_rt
         groups = {}
@@ -410,14 +417,13 @@ class ControllerMeshyMixin:
                 ph = fields.get("phase")
                 if ph:
                     t["stage"] = {"gen": "生成图片", "done": "完成",
-                                  "cancelled": "失败", "background": "已转入后台"}.get(ph, ph)
+                                  "cancelled": "失败", "background": "生成图片"}.get(ph, ph)
             # MeshyCard 进度卡（kind:"meshy"）：画廊已移除，生成进度一律走这张卡。
             payload = {"op": token, "tool": tool_name, "label": label,
                        "stage": t["stage"] if t else fields.get("phase", ""),
                        "progress": fields.get("progress", 0),
                        "status": fields.get("status", "IN_PROGRESS"),
-                       "done": fields.get("phase") in ("done", "cancelled"),
-                       "ok": fields.get("phase") != "cancelled",
+                       **self._meshy_phase_flags(fields.get("phase"), bg_evt),
                        "thumb": "", "summary": fields.get("note", ""),
                        # 卡片上的缩略图格：生成一张填一格
                        "count": len(prompt_list),
@@ -448,6 +454,7 @@ class ControllerMeshyMixin:
                  note="%d/%d 完成" % (len(done_imgs), len(prompt_list)))
 
         def deliver_bg(res, err):
+            self._bg_task_ended(token, bool(res) and not err, str(err or ""))
             if err or not res:
                 self._enqueue_bg_feedback("【后台任务】%s 失败：%s" % (label, err or "未知"), label)
                 return
@@ -474,8 +481,8 @@ class ControllerMeshyMixin:
                 deliver_bg)
 
             if status == "bg":
-                emit(phase="background", count=len(prompt_list), images=list(done_imgs),
-                     note="已转入后台运行中…完成后结果会自动发给 Agent")
+                emit(phase="background", images=list(done_imgs), progress=len(done_imgs) * 100 // len(prompt_list),
+                     note="已转入后台运行，完成后结果会自动发给 Agent（此卡片不再更新）。")
                 return {"success": True, "error": "",
                         "result": ("已将【%s】转入后台运行（任务号 %s）。完成后结果会自动作为"
                                    "新消息发给你——无需轮询。" % (label, token[:8])),
@@ -521,6 +528,13 @@ class ControllerMeshyMixin:
             if not bg_evt.is_set():
                 self._meshy_bg.pop(token, None)
 
+    @staticmethod
+    def _meshy_phase_flags(phase, bg_evt):
+        """进度卡的状态位。background：卡片到此冻结；detached：转入后台之后的进度，只更新任务表。"""
+        return {"done": phase in ("done", "cancelled", "background"), "ok": phase != "cancelled",
+                "background": phase == "background", "backgroundable": phase == "gen",
+                "detached": bg_evt.is_set() and phase == "gen"}
+
     def _run_meshy_batch(self, tool_name, kwargs, count):
         """Parallel multi-generation for a batch-capable Meshy tool (count>1):
         generate N variants concurrently, fill gallery slots as each finishes,
@@ -551,13 +565,12 @@ class ControllerMeshyMixin:
                 ph = fields.get("phase")
                 if ph:
                     t["stage"] = {"gen": "生成", "done": "完成",
-                                  "cancelled": "失败", "background": "已转入后台"}.get(ph, ph)
+                                  "cancelled": "失败", "background": "生成"}.get(ph, ph)
             payload = {"op": token, "tool": tool_name, "label": label,
                        "stage": t["stage"] if t else "生成",
                        "progress": fields.get("progress", 0),
                        "status": fields.get("status", "IN_PROGRESS"),
-                       "done": fields.get("phase") in ("done", "cancelled"),
-                       "ok": fields.get("phase") != "cancelled",
+                       **self._meshy_phase_flags(fields.get("phase"), bg_evt),
                        "thumb": (fields.get("images") or [{}])[-1].get("image", "")
                                 if fields.get("images") else "",
                        "summary": fields.get("note", "")}
@@ -600,6 +613,7 @@ class ControllerMeshyMixin:
         errs = []
 
         def deliver_bg(results, err):
+            self._bg_task_ended(token, bool(results) and not err, str(err or ""))
             if err or not results:
                 self._enqueue_bg_feedback("【后台任务】%s 失败：%s" % (label, err or "未知"), label)
                 return
@@ -613,8 +627,8 @@ class ControllerMeshyMixin:
                     should_stop=should_stop, errors_out=errs),
                 deliver_bg)
             if status == "bg":
-                show(phase="background", count=count, images=list(done),
-                     note="已转入后台运行中…完成后结果会自动发给 Agent")
+                show(phase="background", count=count, images=list(done), progress=len(done) * 100 // count,
+                     note="已转入后台运行，完成后结果会自动发给 Agent（此卡片不再更新）。")
                 return {"success": True, "error": "",
                         "result": ("已将【%s ×%d】转入后台运行（任务号 %s）。完成后结果会"
                                    "自动作为新消息发给你——无需轮询。" % (label, count, token[:8])),
@@ -642,6 +656,10 @@ class ControllerMeshyMixin:
             return
         self._meshy_ledger_ensure()
         op = d.get("op")
+        if d.get("detached"):
+            self._meshy_ledger_save()       # 任务表已由 worker 更新；卡片冻结，新一轮里也不另建一张
+            self.bgTasksChanged.emit()
+            return
         block = self._meshy_ops.get(op)
         if block is not None and block.get("stopped"):
             return
@@ -658,6 +676,8 @@ class ControllerMeshyMixin:
         if d.get("images"):
             block["images"] = sorted(d["images"], key=lambda x: x.get("index", 0))
         block["status"] = d.get("status", block["status"])
+        block["backgroundable"] = bool(d.get("backgroundable"))
+        block["background"] = bool(d.get("background"))
         if d.get("done"):
             block["done"] = True
             block["ok"] = bool(d.get("ok", True))
@@ -666,7 +686,7 @@ class ControllerMeshyMixin:
         # 台账持久化：任务注册表落盘 cache/meshy/index.json，重启后
         # meshy_task_status 仍能报告历史任务（ credits 已花、结果可从资产库拉回）。
         t = self._meshy_bg.get(op)
-        if t is not None:
+        if t is not None and not block["background"]:
             t.update(stage=block["stage"], progress=int(block.get("progress", 0) or 0),
                      status=block["status"], done=block["done"], ok=block["ok"],
                      summary=block["summary"])
@@ -689,8 +709,11 @@ class ControllerMeshyMixin:
                 old = json.load(f)
             if isinstance(old, dict):
                 for k, v in old.items():
-                    if k not in self._meshy_bg:
-                        self._meshy_bg[k] = v
+                    if k in self._meshy_bg:
+                        continue
+                    if not v.get("done"):      # 等它的线程随上次运行一起没了
+                        v.update(done=True, ok=False, stage="已中断", summary="上次退出时还没完成；已生成的结果在资产库里")
+                    self._meshy_bg[k] = v
         except Exception:
             pass
 

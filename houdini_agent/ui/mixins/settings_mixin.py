@@ -471,6 +471,7 @@ class ControllerSettingsMixin:
             self.toast.emit("当前正在运行，模式切换将在本轮结束后再操作")
             return False
         self._mode = m
+        self.modeChanged.emit()
         return True
 
     @Slot(float)
