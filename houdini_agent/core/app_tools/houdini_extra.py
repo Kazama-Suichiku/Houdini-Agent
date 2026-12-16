@@ -2,7 +2,7 @@
 """Houdini 扩展工具（App 受信模板代码，经 ctx.app_houdini_python 在 Houdini 主线程执行）。
 
 - run_rop                : 场景快照 + hython 子进程渲染/写缓存，不阻塞 Houdini
-- capture_houdini_window : 截取 Houdini 主窗口或某个面板（Qt grab）
+- capture_houdini_window : 截取 Houdini 主窗口或某个面板（系统窗口截图）
 - save_as_hda            : subnet（或一组节点先折叠成 subnet）→ 数字资产
 - set_node_flags / rename_node / set_parm_expression / set_keyframes : 小而常用的改动，带 undo 分组
 
@@ -413,35 +413,63 @@ if _pt:
     _tab = (_vis or [None])[0]
     if _tab is None:
         _note = ("没有可见的该类型面板（%s），已改为截取整个主窗口。" % ("存在但不是当前标签页" if _cands else "未打开"))
-_win, _pix = _main, None
+# Houdini 的界面由显卡直接画，QWidget.grab() 只拿得到 Qt 自己画的内容（一片黑），要向系统要窗口的实际画面
+def _window_image(_w):
+    _os = __import__("os")
+    if _os.name != "nt":
+        return _w.screen().grabWindow(int(_w.winId())).toImage()
+    import ctypes
+    from ctypes import wintypes as _wt
+    _u, _g, _int, _ptr = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), ctypes.c_int, ctypes.c_void_p
+    for _f, _res, _args in ((_u.GetClientRect, _wt.BOOL, [_wt.HWND, _ptr]), (_u.GetDC, _wt.HDC, [_wt.HWND]),
+                            (_u.ReleaseDC, _int, [_wt.HWND, _wt.HDC]), (_u.PrintWindow, _wt.BOOL, [_wt.HWND, _wt.HDC, _wt.UINT]),
+                            (_g.CreateCompatibleDC, _wt.HDC, [_wt.HDC]), (_g.CreateCompatibleBitmap, _wt.HBITMAP, [_wt.HDC, _int, _int]),
+                            (_g.SelectObject, _wt.HGDIOBJ, [_wt.HDC, _wt.HGDIOBJ]), (_g.DeleteObject, _wt.BOOL, [_wt.HGDIOBJ]),
+                            (_g.DeleteDC, _wt.BOOL, [_wt.HDC]),
+                            (_g.GetDIBits, _int, [_wt.HDC, _wt.HBITMAP, _wt.UINT, _wt.UINT, _ptr, _ptr, _wt.UINT])):
+        _f.restype, _f.argtypes = _res, _args
+    _h, _r = int(_w.winId()), _wt.RECT()
+    _u.GetClientRect(_h, ctypes.byref(_r))
+    _cw, _ch = _r.right, _r.bottom
+    if _cw < 1 or _ch < 1:
+        raise RuntimeError("窗口没有可截取的画面")
+    _dc = _u.GetDC(_h)
+    _mem, _bmp = _g.CreateCompatibleDC(_dc), _g.CreateCompatibleBitmap(_dc, _cw, _ch)
+    try:
+        _old = _g.SelectObject(_mem, _bmp)
+        _ok = _u.PrintWindow(_h, _mem, 3)       # PW_CLIENTONLY | PW_RENDERFULLCONTENT：被别的窗口挡住也能截
+        _g.SelectObject(_mem, _old)
+        _hdr = (ctypes.c_uint32 * 10)(40, _cw, (-_ch) & 0xffffffff, 1 | (32 << 16))
+        _buf = ctypes.create_string_buffer(_cw * _ch * 4)
+        if not _ok or not _g.GetDIBits(_mem, _bmp, 0, _ch, _buf, _hdr, 0):
+            raise RuntimeError("系统没有返回窗口画面")
+    finally:
+        _g.DeleteObject(_bmp)
+        _g.DeleteDC(_mem)
+        _u.ReleaseDC(_h, _dc)
+    return QtGui.QImage(_buf.raw, _cw, _ch, _cw * 4, QtGui.QImage.Format_RGB32).copy()
+
+_win, _geo = _main, None
 if _tab is not None and hasattr(_tab, "qtScreenGeometry"):
     _geo = _tab.qtScreenGeometry()
-    _win = _tab.qtParentWindow() if hasattr(_tab, "qtParentWindow") else _main
-    _win = _win or _main
-    _full = _win.grab()
-    _dpr = _full.devicePixelRatio() or 1.0
-    _tl = _win.mapFromGlobal(_geo.topLeft())
-    _rect = QtCore.QRect(int(_tl.x() * _dpr), int(_tl.y() * _dpr),
-                         int(_geo.width() * _dpr), int(_geo.height() * _dpr))
-    _rect = _rect.intersected(_full.rect())
-    if _rect.width() > 8 and _rect.height() > 8:
-        _pix = _full.copy(_rect)
-    else:
-        _pix = _full
-        _note = "面板几何无效，已截取整个窗口。"
+    _win = (_tab.qtParentWindow() if hasattr(_tab, "qtParentWindow") else None) or _main
+    _win = _win.window()
 elif _tab is not None:
     _note = "此 Houdini 版本不支持获取面板屏幕几何，已截取整个主窗口。"
-if _pix is None:
-    _pix = _main.grab()
-_img = _pix.toImage()
-# 粗略检查：OpenGL 视口用 widget grab 可能是黑的
-try:
-    _small = _img.scaled(32, 32)
-    _dark = sum(1 for _x in range(32) for _y in range(32) if QtGui.QColor(_small.pixel(_x, _y)).value() < 12)
-    if _dark > 1000:
-        _note += " 截图几乎全黑（OpenGL 视口可能无法用控件截图捕获），看视口请改用 capture_viewport。"
-except Exception:
-    pass
+if _win.isMinimized():
+    raise RuntimeError("Houdini 窗口已最小化，截不到画面。请用户还原窗口后再截，或改用读取节点 / 参数的工具。")
+_img = _window_image(_win)
+if _geo is not None:
+    _k = _img.width() / float(max(1, _win.width()))
+    _tl = _win.mapFromGlobal(_geo.topLeft())
+    _rect = QtCore.QRect(int(_tl.x() * _k), int(_tl.y() * _k), int(_geo.width() * _k), int(_geo.height() * _k)).intersected(_img.rect())
+    if _rect.width() > 8 and _rect.height() > 8:
+        _img = _img.copy(_rect)
+    else:
+        _note = "面板几何无效，已截取整个窗口。"
+_small = _img.scaled(32, 32)
+if all(QtGui.QColor(_small.pixel(_x, _y)).value() < 12 for _x in range(32) for _y in range(32)):
+    raise RuntimeError("截到的画面全黑，没有可看的内容。看 3D 视口请用 capture_viewport，看网络和参数请用读取类工具。")
 if _img.width() > _A["max_width"]:
     _img = _img.scaledToWidth(_A["max_width"], QtCore.Qt.SmoothTransformation)
 _os = __import__("os")

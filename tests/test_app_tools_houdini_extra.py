@@ -144,6 +144,42 @@ def test_capture_returns_image(tmp_path):
     assert not hx.handle(ctx, "capture_houdini_window", {"target": "x"})["success"]
 
 
+def _run_capture(tmp_path, img, pane=None, minimized=False):
+    """真跑一遍 Houdini 里执行的截图代码：hou 和窗口是假的，窗口画面用 img 代替。"""
+    from types import SimpleNamespace as NS
+    from PySide6.QtCore import QPoint, QRect
+    win = NS(isMinimized=lambda: minimized, width=lambda: img.width() // 2,      # 200% 缩放
+             mapFromGlobal=lambda p: p - QPoint(100, 100))
+    win.window = lambda: win
+    tab = NS(type=lambda: "net", isCurrentTab=lambda: True, qtScreenGeometry=lambda: QRect(*pane) if pane else None,
+             qtParentWindow=lambda: win)
+    hou = NS(qt=NS(mainWindow=lambda: win), paneTabType=NS(NetworkEditor="net"), ui=NS(paneTabs=lambda: [tab]))
+    code = hx.capture_code("network_editor" if pane else "main_window", str(tmp_path / "c" / "a.png"))
+    assert ".grab()" not in code.replace("QWidget.grab()", "")       # 拿不到 Houdini 自绘的界面
+    code = code.replace("_img = _window_image(_win)", "_img = IMG")
+    ns = {"hou": hou, "IMG": img}
+    exec(code, ns)
+    return ns["_result"]
+
+
+def test_capture_crops_pane_and_refuses_useless_pictures(tmp_path):
+    from PySide6.QtGui import QColor, QImage, QPainter
+    img = QImage(800, 600, QImage.Format_RGB32)
+    img.fill(QColor(60, 60, 60))
+    with pytest.raises(RuntimeError, match="最小化"):
+        _run_capture(tmp_path, img, minimized=True)
+    p = QPainter(img)
+    p.fillRect(400, 200, 200, 100, QColor(255, 0, 0))
+    p.end()
+    r = _run_capture(tmp_path, img, pane=(300, 200, 100, 50))        # 屏幕坐标、未缩放
+    out = QImage(r["file"])
+    assert (r["w"], r["h"]) == (200, 100) and r["note"] == ""
+    assert all(out.pixelColor(x, y).red() == 255 for x, y in ((0, 0), (199, 99)))
+    img.fill(QColor(0, 0, 0))
+    with pytest.raises(RuntimeError, match="全黑"):
+        _run_capture(tmp_path, img)
+
+
 class FakeJob:
     def __init__(self, cmd, kw):
         self.id = "job1"
