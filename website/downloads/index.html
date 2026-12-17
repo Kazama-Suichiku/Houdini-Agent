@@ -205,7 +205,11 @@ hagent --version</pre>
 <script src="/assets/site.js?v=163b85bc1b"></script>
 <script>
 const RELEASES = [
-  {ver:"3.1.13", date:"2026-12-16", size:"175.2 MB", latest:true, series:"3.1", milestone:false, badge:"SCREENSHOT FIX",
+  {ver:"3.1.14", date:"2026-12-17", size:"175.3 MB", latest:true, series:"3.1", milestone:false, badge:"UPDATE FIX",
+   sha:"87a009c7059dd21fba75dd430e6413e1cd0edc0c48bc08a7f9905924a0a8ecb3",
+   zh:"修复装在 Program Files 等位置时更新失败的问题，更新失败会说明具体原因；思考强度按各供应商实际支持的档位显示；可以手动修改上下文上限。",
+   en:"Fixes updates failing when the app is installed in folders like Program Files, explains exactly why an update failed, shows the effort levels each provider really supports, and lets you change context limits yourself."},
+  {ver:"3.1.13", date:"2026-12-16", size:"175.2 MB", latest:false, series:"3.1", milestone:false, badge:"SCREENSHOT FIX",
    sha:"9afdb72afcc23fb057d8f9f950f28cf4d411a6d08c0054dc86cca16089b4a4bc",
    zh:"修复 Agent 截取 Houdini 窗口时得到一片黑的问题。",
    en:"Fixes black images when the agent takes a screenshot of the Houdini window."},
