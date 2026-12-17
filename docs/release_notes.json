@@ -2,6 +2,23 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.14", "date": "2026-12-17",
+      "badge": "UPDATE FIX",
+      "summary": {"zh": "修复装在 Program Files 等位置时更新失败的问题，更新失败会说明具体原因；思考强度按各供应商实际支持的档位显示；可以手动修改上下文上限。", "en": "Fixes updates failing when the app is installed in folders like Program Files, explains exactly why an update failed, shows the effort levels each provider really supports, and lets you change context limits yourself."},
+      "added": [
+        {"zh": "可以手动修改上下文上限：点输入框里的模型名，选「修改上下文上限…」，在打开的配置文件里按供应商和模型填写，发下一条消息时生效。", "en": "Change context limits yourself: click the model name in the composer, choose Edit context limits…, and set them per provider and model in the config file. They apply from your next message."},
+        {"zh": "更新失败时可以点「查看原因」，看到出错的文件、占用它的程序、安装位置和日志，并能一键复制。", "en": "When an update fails, See why shows the file involved, the program using it, the install folder and the log, and you can copy all of it at once."}
+      ],
+      "improved": [
+        {"zh": "思考强度按供应商的模型目录显示，例如 gpt-6.3-astra 现在有从低到极限 6 档，DeepSeek 可以选不思考。OpenAI 直连和自定义供应商默认「自动」，由服务端决定。", "en": "Effort levels follow each provider's model catalog: gpt-6.3-astra now has six levels from Low to Ultra, and DeepSeek can be set to Off. OpenAI with an API key and custom providers default to Auto, which leaves it to the server."},
+        {"zh": "用安装程序更新前会先确认每个文件都能写，有一个不行就什么都不改；更新结束后不论成败都会重新打开应用。", "en": "Before updating with the installer, the app checks that every file can be written and changes nothing if one can't. It reopens afterwards whether or not the update succeeded."},
+        {"zh": "「发送反馈」会附带更新日志，方便排查更新问题。", "en": "Send feedback now includes the update logs, which helps us track down update problems."}
+      ],
+      "fixed": [
+        {"zh": "程序装在 Program Files 等需要管理员权限的位置时，更新不弹授权窗口就直接失败，还提示「可能拒绝了管理员授权」。现在会弹出授权窗口。已经遇到这个问题的，需要从官网下载安装包，右键选「以管理员身份运行」覆盖安装一次。", "en": "When the app was installed somewhere that needs administrator rights, such as Program Files, updates failed without ever asking for approval and then said you may have declined it. Windows now asks for approval. If you already hit this, download the installer from the website once, right-click it and choose Run as administrator."}
+      ]
+    },
+    {
       "version": "3.1.13", "date": "2026-12-16",
       "badge": "SCREENSHOT FIX",
       "summary": {"zh": "修复 Agent 截取 Houdini 窗口时得到一片黑的问题。", "en": "Fixes black images when the agent takes a screenshot of the Houdini window."},
