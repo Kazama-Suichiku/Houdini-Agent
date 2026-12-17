@@ -2,11 +2,12 @@
 // 当前供应商用 modelItems()（含订阅账号项），其它供应商用 builtinProviderItems / customProviderItems
 // 的目录，点选即 selectProviderModel(provider, model)。没配 Key / 没登录的供应商不列出（当前的除外）。
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, FileCog, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Gauge, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Popover, Spinner, cx } from "../ui";
 import { act, openDialog, query } from "../sidebar/rpc";
+import { openContextLimits } from "../settings/ContextLimits";
 
 interface PItem { label?: string; val?: string; checked?: boolean; sep?: boolean; ready?: boolean }
 interface Section { key: string; label: string; active: boolean; loggedOut: boolean; models: PItem[] }
@@ -154,8 +155,8 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
             {updatedAt && !refreshing && <span className="mp-foot-hint">{t(lang, "更新于 ", "Updated ")}{updatedAt}</span>}
           </button>
           {sections.some((s) => s.active && !s.key.startsWith("custom:")) && (
-            <button className="mp-foot-btn" onClick={() => { setOpen(false); act("openContextLimitsFile"); }}>
-              <FileCog />
+            <button className="mp-foot-btn" onClick={() => { setOpen(false); openContextLimits(); }}>
+              <Gauge />
               <span>{t(lang, "修改上下文上限…", "Edit context limits…")}</span>
             </button>
           )}

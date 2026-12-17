@@ -114,3 +114,21 @@ def test_manual_context_limit_applies_to_subscription(ctrl):
     with open(co.file_path(), "w", encoding="utf-8") as f:
         json.dump({"codex": {"gpt-6.3-astra": "1005k"}}, f)
     assert ctrl._active_model_context() == 1005000
+
+
+def test_context_limits_panel_lists_and_saves(ctrl, monkeypatch):
+    """设置页「上下文上限」：列出能用的供应商的模型和默认值，改了马上按新值算。"""
+    from houdini_agent.subscription import manager
+    monkeypatch.setattr(ctrl, "_provider_ready", lambda k: k == "codex")
+    monkeypatch.setattr(manager, "cached_models", lambda kind: ["gpt-6.3-astra", "gpt-5.5"])
+    ctrl._provider, ctrl._model_name = "codex", "gpt-6.3-astra"
+    data = ctrl.contextLimitItems()
+    assert [g["key"] for g in data["groups"]] == ["codex"]
+    rows = {r["model"]: r for r in data["groups"][0]["rows"]}
+    assert rows["gpt-6.3-astra"] == {"model": "gpt-6.3-astra", "default": 272000, "override": 0}
+    assert ctrl.setContextLimit("codex", "gpt-6.3-astra", "1m") == {"ok": True, "override": 1000000}
+    assert ctrl._active_model_context() == 1000000
+    assert ctrl.contextLimitItems()["groups"][0]["rows"][0]["override"] == 1000000
+    bad = ctrl.setContextLimit("codex", "gpt-6.3-astra", "abc")
+    assert bad["ok"] is False and "8k" in bad["error"]
+    assert ctrl.setContextLimit("codex", "gpt-6.3-astra", "")["ok"] and ctrl._active_model_context() == 272000

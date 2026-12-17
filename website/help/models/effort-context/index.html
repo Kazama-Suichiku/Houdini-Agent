@@ -108,18 +108,19 @@
 <h2 id="手动修改上下文上限">手动修改上下文上限</h2>
 <p>程序默认用供应商给的上下文窗口。订阅的默认值可能比实际能用的小，例如 ChatGPT 订阅的 GPT 模型多为 272k。可以自己改：</p>
 <ol class="hc-steps">
-<li>点输入框里的模型名，选「修改上下文上限…」；或在 <strong>设置 › 模型与供应商</strong> 点「打开配置文件」。</li>
-<li>在打开的 <code>context_limits.json</code> 里按供应商写模型名和上限，保存：</li>
+<li>打开 <strong>设置 › 模型与供应商 › 上下文上限</strong>，或点输入框里的模型名，选「修改上下文上限…」。</li>
+<li>找到要改的模型，在右边填上限，比如 <code>1005k</code> 或 <code>1m</code>，按回车或点别处保存。旁边会显示供应商给的默认值。</li>
+<li>发下一条消息时生效，不用重启。</li>
 </ol>
+<p>要改回去，点输入框旁边的「恢复默认」，或清空后保存。列表只列出已登录或已填好 API Key 的供应商；OpenRouter 这类模型很多的，只列改过的和正在用的，其余用搜索框找。自定义供应商的上限在它的「编辑」里直接填。</p>
+<h3 id="直接改配置文件">直接改配置文件</h3>
+<p>这些设置保存在 <code>context_limits.json</code> 里，点「上下文上限」右上角的「打开配置文件」可以直接编辑，适合一次改很多，或给一个供应商的所有模型统一设一个值：</p>
 <pre><code class="language-json">{
   &quot;codex&quot;: { &quot;gpt-6.3-astra&quot;: &quot;1005k&quot; },
   &quot;claude_sub&quot;: { &quot;*&quot;: 1000000 }
 }
 </code></pre>
-<ol class="hc-steps" start="3" style="counter-reset:step 2">
-<li>发下一条消息时生效，不用重启。</li>
-</ol>
-<p>供应商名：<code>codex</code> 是 ChatGPT 订阅，<code>claude_sub</code> 是 Claude 订阅，<code>antigravity</code> 是 Google 反重力，另外也可以写 <code>openai</code>、<code>deepseek</code>、<code>openrouter</code>。<code>*</code> 表示这个供应商的所有模型。自定义供应商的上限在「编辑」里直接填。</p>
+<p>供应商名：<code>codex</code> 是 ChatGPT 订阅，<code>claude_sub</code> 是 Claude 订阅，<code>antigravity</code> 是 Google 反重力，另外也可以写 <code>openai</code>、<code>deepseek</code>、<code>openrouter</code>。<code>*</code> 表示这个供应商的所有模型，单独写的模型优先。文件保存后，下一条消息就按新值算；写错的部分不生效，发消息时会提示。</p>
 <div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>说明</div><p>写得比账号实际能用的大，长对话会被服务端拒绝。上下文越大，每条消息也越耗额度。</p></div>
 <h2 id="压缩上下文">压缩上下文</h2>
 <p>默认在上下文快满时（窗口的大约 85%）自动压缩：把较早的对话总结成摘要，只保留最近的若干步原文，正在进行的任务也能接着做。你也可以随时手动压缩：点「压缩会话」或输入 <code>/compact</code>。</p>

@@ -82,3 +82,26 @@ def test_context_limits_file(tmp_path):
                                           (True, None), (12, None), ("abc", None), (None, None)])
 def test_parse_limit(value, expect):
     assert co.parse_limit(value) == expect
+
+
+def test_set_limit_keeps_the_rest_of_the_file(tmp_path):
+    path = co.ensure_file()
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"_说明": ["保留"], "codex": {"*": "500k"}, "deepseek": {"deepseek-v4-pro": 200000}}, f)
+    assert co.set_limit("codex", "gpt-6.3-astra", "1005k") == 1005000
+    assert co.get("codex", "gpt-6.3-astra") == 1005000 and co.get("codex", "gpt-5.5") == 500000
+    assert co.set_limit("codex", "gpt-6.3-astra", "") is None
+    assert co.get("codex", "gpt-6.3-astra") == 500000
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    assert data["_说明"] == ["保留"] and data["deepseek"] == {"deepseek-v4-pro": 200000}
+    with pytest.raises(ValueError, match="8k"):
+        co.set_limit("codex", "gpt-5.5", "很多")
+    with pytest.raises(ValueError):
+        co.set_limit("nope", "m", "1m")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("{ 坏的")
+    with pytest.raises(ValueError, match="格式有误"):
+        co.set_limit("codex", "gpt-5.5", "1m")
+    with open(path, encoding="utf-8") as f:
+        assert f.read() == "{ 坏的"                 # 不覆盖用户写坏的文件

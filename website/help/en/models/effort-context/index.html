@@ -108,18 +108,19 @@
 <h2 id="change-the-context-limit-yourself">Change the context limit yourself</h2>
 <p>By default the app uses the context window the provider reports. A subscription's default can be smaller than what you can actually use; for example, most GPT models on a ChatGPT subscription report 272k. To change it:</p>
 <ol class="hc-steps">
-<li>Click the model name in the composer and choose <strong>Edit context limits…</strong>, or click <strong>Open config file</strong> in <strong>Settings › Models &amp; providers</strong>.</li>
-<li>In <code>context_limits.json</code>, write the model names and limits under their provider, then save:</li>
+<li>Open <strong>Settings › Models &amp; providers › Context limits</strong>, or click the model name in the composer and choose <strong>Edit context limits…</strong>.</li>
+<li>Find the model and enter a limit on the right, such as <code>1005k</code> or <code>1m</code>. Press Enter or click elsewhere to save. The provider's default is shown next to it.</li>
+<li>It applies from your next message; no restart needed.</li>
 </ol>
+<p>To go back, click <strong>Reset to default</strong> next to the field, or clear it and save. Only providers you've signed in to or added an API key for are listed. For providers with many models, such as OpenRouter, only the models you've changed and the one in use are listed; use the search box for the rest. For custom providers, set the limit under <strong>Edit</strong> instead.</p>
+<h3 id="edit-the-config-file">Edit the config file</h3>
+<p>These settings are stored in <code>context_limits.json</code>. Click <strong>Open config file</strong> at the top right of <strong>Context limits</strong> to edit it directly, which is handy for changing many models at once or setting one value for every model of a provider:</p>
 <pre><code class="language-json">{
   &quot;codex&quot;: { &quot;gpt-6.3-astra&quot;: &quot;1005k&quot; },
   &quot;claude_sub&quot;: { &quot;*&quot;: 1000000 }
 }
 </code></pre>
-<ol class="hc-steps" start="3" style="counter-reset:step 2">
-<li>It applies from your next message; no restart needed.</li>
-</ol>
-<p>Provider names: <code>codex</code> is the ChatGPT subscription, <code>claude_sub</code> the Claude subscription and <code>antigravity</code> Google Antigravity; <code>openai</code>, <code>deepseek</code> and <code>openrouter</code> work too. <code>*</code> covers every model of that provider. For custom providers, set the limit under <strong>Edit</strong> instead.</p>
+<p>Provider names: <code>codex</code> is the ChatGPT subscription, <code>claude_sub</code> the Claude subscription and <code>antigravity</code> Google Antigravity; <code>openai</code>, <code>deepseek</code> and <code>openrouter</code> work too. <code>*</code> covers every model of that provider, and a named model wins over it. After you save the file, the next message uses the new values; invalid entries are ignored and you'll see a notice when you send a message.</p>
 <div class="hc-callout is-note"><div class="hc-callout-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>Note</div><p>If you set more than your account allows, the server rejects long chats. A larger context also makes each message use more of your quota.</p></div>
 <h2 id="compact-the-context">Compact the context</h2>
 <p>By default the app compacts automatically when the context is nearly full (about 85% of the window): earlier conversation is summarized, only the most recent steps are kept word for word, and a task in progress can carry on. You can also compact at any time: click <strong>Compact</strong> or type <code>/compact</code>.</p>

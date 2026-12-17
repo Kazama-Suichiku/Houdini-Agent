@@ -651,16 +651,47 @@ class ControllerSettingsMixin:
         meta = self._model_meta(self._provider, self._model_name)
         if meta is not None:
             return self._to_int(meta.get("context"), 128000) or 128000
-        manual = context_overrides.get(self._provider, self._model_name)
-        if manual:
-            return manual
-        kind = self._sub_kind()
+        return (context_overrides.get(self._provider, self._model_name)
+                or self._default_context(self._provider, self._model_name))
+
+    def _default_context(self, provider, model):
+        """供应商给的上下文窗口（不算用户手动改的）。"""
+        kind = self._sub_kind(provider)
         if kind:
             # 订阅渠道的窗口与同名模型的 API 直连不同（Codex 多为 272K），按订阅目录取
             from houdini_agent.subscription import model_context
-            return model_context(kind, self._model_name)
+            return model_context(kind, model)
         # 静态表未命中时回落到 catalog 的推断（缓存 meta → 静态表 → 家族推断）
-        return CONTEXT_LIMITS.get(self._model_name) or catalog.context_limit(self._model_name, self._provider)
+        return CONTEXT_LIMITS.get(model) or catalog.context_limit(model, provider)
+
+    @Slot(result="QVariantMap")
+    def contextLimitItems(self):
+        """设置页「上下文上限」：能用的内置供应商的模型，各自的默认值和手动改过的值。
+        自定义供应商在「编辑」里填上下文，不在这里。"""
+        manual = context_overrides.overrides()
+        keys = [k for k in MODEL_MAP if k in context_overrides.PROVIDERS
+                and (self._provider_ready(k) or manual.get(k))]
+        keys.sort(key=lambda k: k != self._provider)
+        groups = []
+        for k in keys:
+            names = list(dict.fromkeys(self._provider_model_names(k) + [m for m in manual.get(k, {}) if m != "*"]))
+            rows = [{"model": m, "default": self._default_context(k, m), "override": manual.get(k, {}).get(m) or 0}
+                    for m in names]
+            if "*" in manual.get(k, {}):
+                rows.insert(0, {"model": "*", "default": 0, "override": manual[k]["*"]})
+            groups.append({"key": k, "name": self.tr(PROVIDER_LABELS.get(k, k)), "rows": rows})
+        return {"groups": groups, "error": context_overrides.error(),
+                "current": {"provider": self._provider, "model": self._model_name}}
+
+    @Slot(str, str, str, result="QVariantMap")
+    def setContextLimit(self, provider, model, value):
+        """改一个模型的上下文上限（value 为空恢复默认），写进配置文件，马上生效。"""
+        try:
+            n = context_overrides.set_limit(provider, model, value)
+        except (ValueError, OSError) as e:
+            return {"ok": False, "error": str(e)}
+        self.tokensChanged.emit()
+        return {"ok": True, "override": n or 0}
 
     def _active_model_vision(self):
         meta = self._model_meta(self._provider, self._model_name)

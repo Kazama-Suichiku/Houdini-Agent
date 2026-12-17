@@ -140,6 +140,8 @@ export function demoCommunityLogin(name: string, email: string) {
   signal("communityAccountChanged");
 }
 
+const ctxOverrides: Record<string, number> = { "codex|gpt-6.1-sol": 1005000 };
+
 export const mockHandlers: Record<string, (...a: any[]) => any> = {
   ...pluginHandlers,
   /* ---- community ---- */
@@ -205,6 +207,29 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
     { sep: true },
     ...customs.map((c) => ({ label: c.name, val: "custom:" + c.id, checked: false })),
   ],
+  contextLimitItems: () => {
+    const c = useApp.getState().ctl;
+    const row = (g: string, m: string, d: number) => ({ model: m, default: d, override: ctxOverrides[g + "|" + m] || 0 });
+    const or = Array.from({ length: 60 }, (_, i) => row("openrouter", `vendor/model-${i + 1}`, 128000));
+    return {
+      error: "",
+      current: { provider: c.provider, model: c.model },
+      groups: [
+        { key: "codex", name: "ChatGPT 订阅", rows: [row("codex", "gpt-6.3-astra", 272000), row("codex", "gpt-6.1-sol", 272000), row("codex", "gpt-5.5", 272000)] },
+        { key: "claude_sub", name: "Claude 订阅", rows: [row("claude_sub", "claude-opus-5-5", 1000000), row("claude_sub", "claude-sonnet-5-5", 1000000)] },
+        { key: "openrouter", name: "OpenRouter", rows: [row("openrouter", "anthropic/claude-opus-5.5", 1000000), ...or] },
+      ],
+    };
+  },
+  setContextLimit: (g: string, m: string, v: string) => {
+    const k = String(v || "").trim().toLowerCase();
+    if (!k) { delete ctxOverrides[g + "|" + m]; return { ok: true, override: 0 }; }
+    const mm = /^([\d.]+)([km]?)$/.exec(k);
+    const n = mm ? Math.round(parseFloat(mm[1]) * ({ "": 1, k: 1e3, m: 1e6 } as any)[mm[2]]) : 0;
+    if (n < 8000 || n > 2e7) return { ok: false, error: "填 8k 到 20m 之间的数，比如 1005k、1m 或 1005000" };
+    ctxOverrides[g + "|" + m] = n;
+    return { ok: true, override: n };
+  },
   builtinProviderItems: () => {
     const p = useApp.getState().ctl.provider;
     return [

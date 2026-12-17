@@ -44,8 +44,15 @@ You can also type `/context`.
 
 By default the app uses the context window the provider reports. A subscription's default can be smaller than what you can actually use; for example, most GPT models on a ChatGPT subscription report 272k. To change it:
 
-1. Click the model name in the composer and choose **Edit context limits…**, or click **Open config file** in **Settings › Models & providers**.
-2. In `context_limits.json`, write the model names and limits under their provider, then save:
+1. Open **Settings › Models & providers › Context limits**, or click the model name in the composer and choose **Edit context limits…**.
+2. Find the model and enter a limit on the right, such as `1005k` or `1m`. Press Enter or click elsewhere to save. The provider's default is shown next to it.
+3. It applies from your next message; no restart needed.
+
+To go back, click **Reset to default** next to the field, or clear it and save. Only providers you've signed in to or added an API key for are listed. For providers with many models, such as OpenRouter, only the models you've changed and the one in use are listed; use the search box for the rest. For custom providers, set the limit under **Edit** instead.
+
+### Edit the config file
+
+These settings are stored in `context_limits.json`. Click **Open config file** at the top right of **Context limits** to edit it directly, which is handy for changing many models at once or setting one value for every model of a provider:
 
 ```json
 {
@@ -54,9 +61,7 @@ By default the app uses the context window the provider reports. A subscription'
 }
 ```
 
-3. It applies from your next message; no restart needed.
-
-Provider names: `codex` is the ChatGPT subscription, `claude_sub` the Claude subscription and `antigravity` Google Antigravity; `openai`, `deepseek` and `openrouter` work too. `*` covers every model of that provider. For custom providers, set the limit under **Edit** instead.
+Provider names: `codex` is the ChatGPT subscription, `claude_sub` the Claude subscription and `antigravity` Google Antigravity; `openai`, `deepseek` and `openrouter` work too. `*` covers every model of that provider, and a named model wins over it. After you save the file, the next message uses the new values; invalid entries are ignored and you'll see a notice when you send a message.
 
 > [!NOTE]
 > If you set more than your account allows, the server rejects long chats. A larger context also makes each message use more of your quota.
