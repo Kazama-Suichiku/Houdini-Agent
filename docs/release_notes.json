@@ -2,6 +2,18 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.15", "date": "2026-12-17",
+      "badge": "COMMUNITY THREADS",
+      "summary": {"zh": "社区新增帖子：可以提问、分享教程、讨论作品，在应用里的「社区」面板或官网发帖和回复，有人回复或 @ 你时会收到通知；上下文上限可以直接在设置里改。", "en": "The community now has threads: ask questions, share tutorials and discuss posts from the new Community panel in the app or on the website, with notifications when someone replies to or mentions you. Context limits can now be changed right in Settings."},
+      "added": [
+        {"zh": "侧边栏新增「社区」：浏览、搜索帖子，发帖和回复，可以引用、@ 别人、点赞、关注帖子，插入图片和上传附件；提问区的楼主可以把回复标为已解决。有新通知时入口上会显示数字。", "en": "A new Community entry in the sidebar: browse and search threads, start threads and reply, quote, mention people, like, follow threads, add images and attachments. In the Questions category the author can mark a reply as the solution. A count on the entry shows new notifications."},
+        {"zh": "让 Agent 帮你写求助帖：说「帮我把这个问题发到社区」，它会整理标题、正文和截图，放在对话里的卡片上给你修改，你点确认后才会发出。", "en": "Ask the agent to write a help thread for you, for example \"post this problem to the community\". It drafts the title, text and screenshots in a card in the chat for you to edit, and nothing is posted until you confirm."},
+        {"zh": "设置 › 模型与供应商 › 上下文上限：按模型填写、显示默认值、一键恢复，不用再手动改配置文件。在输入框的模型菜单里选「修改上下文上限…」也会打开这里。", "en": "Settings › Models & providers › Context limits: set a limit per model, see the default and reset it in one click, without editing the config file. Edit context limits… in the composer's model menu opens it too."}
+      ],
+      "improved": [],
+      "fixed": []
+    },
+    {
       "version": "3.1.14", "date": "2026-12-17",
       "badge": "UPDATE FIX",
       "summary": {"zh": "修复装在 Program Files 等位置时更新失败的问题，更新失败会说明具体原因；思考强度按各供应商实际支持的档位显示；可以手动修改上下文上限。", "en": "Fixes updates failing when the app is installed in folders like Program Files, explains exactly why an update failed, shows the effort levels each provider really supports, and lets you change context limits yourself."},
