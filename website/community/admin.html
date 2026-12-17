@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
-<link rel="stylesheet" href="/community/community.css?v=8b38f946a5">
+<link rel="stylesheet" href="/community/community.css?v=f8231a9cd3">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -58,7 +58,7 @@
 </footer>
 
 <script src="/assets/site.js?v=163b85bc1b"></script>
-<script src="/community/community.js?v=5f05d170e5"></script>
+<script src="/community/community.js?v=00607d4cb2"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -87,12 +87,50 @@
   function ban(uid, name, banned) {
     var who = name || "#" + uid;
     return H.ask({ title: banned ? H.t("封禁用户 " + who + "？", "Ban user " + who + "?") : H.t("解封用户 " + who + "？", "Unban user " + who + "?"),
-      text: banned ? H.t("封禁后不能发布、评论、点赞，已有作品会下架。", "They won't be able to publish, comment or like, and their posts will be taken down.")
+      text: banned ? H.t("封禁后不能发布、评论、发帖、回复、点赞，已有作品会下架，帖子和回复会被移除。", "They won't be able to publish, comment, post threads, reply or like. Their posts will be taken down and their threads and replies removed.")
         : H.t("解封后可以重新发布和评论（已下架的作品不会自动恢复）。", "They'll be able to publish and comment again. Removed posts won't come back automatically."),
       ok: banned ? H.t("封禁", "Ban") : H.t("解封", "Unban"), danger: banned })
       .then(function (v) { if (v === null) return; return call("POST", "/admin/users/" + uid + "/ban", { banned: banned }, banned ? H.t("已封禁", "User banned") : H.t("已解封", "User unbanned")).then(refresh); });
   }
+  // 帖子 / 回复的举报：移除时可以写理由（会通知作者）
+  function threadReportRow(r) {
+    var t = r.target && typeof r.target === "object" ? r.target : { id: null };
+    var isThread = r.kind === "thread";
+    var an = t.author && t.author.name;
+    var head = t.id == null ? (isThread ? H.T("帖子（已不存在）", "Thread (no longer exists)") : H.T("回复（已不存在）", "Reply (no longer exists)"))
+      : isThread ? H.T("帖子：" + t.title, "Thread: " + t.title)
+      : H.T("回复 · 第 " + t.floor + " 楼" + (an ? "（" + an + "）" : ""), "Reply #" + t.floor + (an ? " (" + an + ")" : ""));
+    var reporter = r.reporter && typeof r.reporter === "object" ? r.reporter.name || "#" + r.reporter.id : r.reporter;
+    var owner = t.author && t.author.id ? t.author : null;
+    var gone = t.id == null || t.status === "removed" || t.status === "deleted";
+    function removeIt() {
+      var what = isThread ? H.t("帖子「" + t.title + "」", "the thread “" + t.title + "”") : H.t("第 " + t.floor + " 楼的回复", "reply #" + t.floor);
+      return H.ask({ title: H.t("移除" + what + "？", "Remove " + what + "?"), text: isThread ? H.t("帖子对其他人隐藏，作者会收到通知（附上理由）。之后可以在帖子页恢复。", "The thread is hidden from others and the author is notified with your reason. You can restore it from the thread page later.")
+          : H.t("楼层显示为「已被管理员移除」，作者会收到通知（附上理由）。", "The floor shows as removed by an admin, and the author is notified with your reason."),
+        label: H.t("理由（会发给作者）", "Reason (sent to the author)"), multiline: true, max: 200, ok: H.t("移除", "Remove"), danger: true }).then(function (v) {
+        if (v === null) return;
+        return (isThread ? call("POST", "/admin/threads/" + t.id, { removed: true, reason: v }, H.t("帖子已移除", "Thread removed"))
+          : call("POST", "/admin/replies/" + t.id + "/remove", { reason: v }, H.t("回复已移除", "Reply removed"))).then(refresh);
+      });
+    }
+    return el("div", { class: "cm-row" }, [
+      el("div", null, [
+        el("h3", null, [t.url ? el("a", { href: t.url, target: "_blank", rel: "noopener", text: head }) : head,
+          gone && t.id != null ? el("span", { class: "cm-badge is-bad", style: { "margin-left": "8px" }, text: t.status === "removed" ? H.T("已移除", "Removed") : H.T("已删除", "Deleted") }) : null]),
+        (isThread ? t.excerpt : t.body) ? el("div", { class: "cm-quote", text: isThread ? t.excerpt : t.body }) : null,
+        owner ? el("small", { text: H.T("作者 " + owner.name + " #" + owner.id, "Author " + owner.name + " #" + owner.id) }) : null,
+        el("p", { text: H.T("举报原因：" + (r.reason || "（没填）"), "Reason: " + (r.reason || "(none given)")) }),
+        el("small", { text: H.T("举报人 " + (reporter || "?") + " · " + H.fmtTime(r.created_at), "Reported by " + (reporter || "?") + " · " + H.fmtTime(r.created_at)) })
+      ]),
+      el("div", { class: "cm-row-acts" }, [
+        btn(H.T("忽略", "Dismiss"), "btn-line", function () { return call("POST", "/admin/reports/" + r.id + "/dismiss", null, H.t("已忽略", "Report dismissed")).then(refresh); }),
+        gone ? null : btn(isThread ? H.T("移除帖子", "Remove thread") : H.T("移除回复", "Remove reply"), "btn-danger", removeIt),
+        owner ? btn(H.T("封禁作者", "Ban author"), "btn-danger", function () { return ban(owner.id, owner.name, true); }) : null
+      ])
+    ]);
+  }
   function reportRow(r) {
+    if (r.kind === "thread" || r.kind === "reply") return threadReportRow(r);
     var t = r.target && typeof r.target === "object" ? r.target : { id: r.target, deleted: true };
     var isPost = r.kind === "post";
     var postId = isPost ? t.id : (t.post_id || "");

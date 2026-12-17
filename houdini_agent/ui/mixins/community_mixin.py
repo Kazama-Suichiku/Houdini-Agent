@@ -8,6 +8,9 @@
 - 等太久或 Agent 被停止 → 工具先返回"卡片在等用户"，卡片继续可用；之后的结果走
   app_enqueue_feedback 作为新消息发给 Agent（与 Meshy 转入后台的流程一致）。
 上传只在用户点击后发生；工具本身从不联网上传。
+
+发帖卡（block kind = community_thread，community_draft_thread 工具）走同一套等待流程：用户可以在卡片上改
+分区 / 标题 / 正文 / 标签、去掉图片或附件，点「发帖」（communityThreadPost）后才上传并发出。
 """
 
 import json
@@ -18,6 +21,7 @@ from PySide6.QtCore import Slot
 
 from houdini_agent.community import bundle as _bundle
 from houdini_agent.community import client as _client
+from houdini_agent.community import forum as _forum
 from houdini_agent.community import publish as _publish
 from houdini_agent.community import preview_server as _preview_server
 
@@ -35,11 +39,24 @@ class ControllerCommunityMixin:
 
     def app_community_card(self, prep):
         cid = "cp" + uuid.uuid4().hex[:10]
-        entry = {"cid": cid, "prep": prep, "block": None, "bm": None, "evt": threading.Event(),
+        return self._community_show(cid, {"type": "publish", "prep": prep}, _publish.card_block(cid, prep))
+
+    def app_community_thread_card(self, draft):
+        """发帖确认卡：community_draft_thread 工具在 agent 线程上调用，等用户确认 / 取消。"""
+        cid = "ct" + uuid.uuid4().hex[:10]
+        return self._community_show(cid, {"type": "thread", "draft": draft}, _forum.card_block(cid, draft))
+
+    def _community_cancel_text(self, entry):
+        if entry.get("type") == "thread":
+            return _forum.outcome_text(entry["draft"], cancelled=True)
+        return _publish.outcome_text(entry["prep"], cancelled=True)
+
+    def _community_show(self, cid, extra, block):
+        entry = {"cid": cid, "block": None, "bm": None, "evt": threading.Event(),
                  "result": None, "waiting": True, "busy": False, "lock": threading.Lock(),
                  "stop": threading.Event()}
+        entry.update(extra)
         CARDS[cid] = entry
-        block = _publish.card_block(cid, prep)
         block["logged_in"] = _client.is_logged_in()
         self._sigCommunityCard.emit(cid, json.dumps(block, ensure_ascii=False, default=str))
         waited = 0.0
@@ -99,7 +116,7 @@ class ControllerCommunityMixin:
             for it in self._view_model._items:
                 bm = (it.get("payload") or {}).get("bm")
                 for b in (getattr(bm, "_b", None) or []):
-                    if b.get("kind") == "community_publish" and b.get("cid") == cid:
+                    if b.get("kind") in ("community_publish", "community_thread") and b.get("cid") == cid:
                         if b is not (entry or {}).get("block"):
                             b.update(fields)
                         if bm not in touched:
@@ -119,7 +136,8 @@ class ControllerCommunityMixin:
             waiting = entry["waiting"]
         entry["evt"].set()
         if not waiting:
-            self.app_enqueue_feedback("【社区发布】" + result["text"], "社区发布")
+            label = "社区发帖" if entry.get("type") == "thread" else "社区发布"
+            self.app_enqueue_feedback("【%s】" % label + result["text"], label)
         CARDS.pop(entry["cid"], None)
 
     # ================= 发布卡按钮（界面调用） =================
@@ -131,7 +149,7 @@ class ControllerCommunityMixin:
             self.toast.emit(self.tr("这张发布卡已失效，请让 Agent 重新准备发布"))
             self._community_patch(str(cid), state="expired")
             return
-        if entry["busy"]:
+        if entry["busy"] or entry.get("type") != "publish":
             return
         if not _client.is_logged_in():
             self.toast.emit(self.tr("请先登录社区账号"))
@@ -184,8 +202,67 @@ class ControllerCommunityMixin:
             entry["stop"].set()             # 上传线程在下一块数据时中断，并自己收尾
             return
         self._community_patch(cid, state="cancelled")
-        self._community_finish(entry, {"state": "cancelled",
-                                       "text": _publish.outcome_text(entry["prep"], cancelled=True)})
+        self._community_finish(entry, {"state": "cancelled", "text": self._community_cancel_text(entry)})
+
+    @Slot(str, str)
+    def communityThreadPost(self, cid, edits_json):
+        """发帖卡上的「发帖」：edits_json 是用户在卡片上改过的 {category, title, body, tags, images, attachments}。"""
+        cid = str(cid)
+        entry = CARDS.get(cid)
+        if entry is None:
+            self.toast.emit(self.tr("这张发帖卡已失效，请让 Agent 重新起草"))
+            self._community_patch(cid, state="expired")
+            return
+        if entry["busy"] or entry.get("type") != "thread":
+            return
+        if not _client.is_logged_in():
+            self.toast.emit(self.tr("请先登录社区账号"))
+            self._community_patch(cid, logged_in=False)
+            return
+        try:
+            edits = json.loads(edits_json or "{}")
+            if not isinstance(edits, dict):
+                edits = {}
+        except ValueError:
+            edits = {}
+        try:
+            _forum.apply_edits(entry["draft"], edits)
+        except _forum.DraftError as e:
+            self._community_patch(cid, error=str(e))
+            return
+        entry["busy"] = True
+        draft = entry["draft"]
+        self._community_patch(cid, state="uploading", progress=0, stage="准备", error="", logged_in=True)
+
+        def prog(stage, pct):
+            self._community_patch(cid, stage=stage, progress=int(pct))
+
+        def work():
+            try:
+                res = _forum.run_post(draft, edits, on_progress=prog, should_stop=entry["stop"].is_set)
+            except (_forum.DraftError, _client.CommunityError) as e:
+                code = getattr(e, "code", "")
+                entry["busy"] = False
+                if code == "cancelled":
+                    self._community_patch(cid, state="cancelled", stage="", progress=0)
+                    self._community_finish(entry, {"state": "cancelled", "text": self._community_cancel_text(entry)})
+                    return
+                self._community_patch(cid, state="pending", stage="", progress=0, error=str(e),
+                                      logged_in=_client.is_logged_in())
+                if code == "unauthorized":
+                    self._sigCommunity.emit(json.dumps({"kind": "logout"}))
+                return
+            except Exception as e:
+                entry["busy"] = False
+                self._community_patch(cid, state="pending", stage="", progress=0, error="发帖失败：%s" % e)
+                return
+            t = res["thread"]
+            self._community_patch(cid, state="done", stage="", progress=100, thread_url=res["url"],
+                                  thread_id=t.get("id", 0), title=t.get("title", draft["title"]))
+            self._community_finish(entry, {"state": "done", "text": _forum.outcome_text(draft, res),
+                                           "data": {"id": t.get("id"), "url": res["url"]}})
+
+        threading.Thread(target=work, daemon=True, name="community-thread").start()
 
     @Slot(str, result=str)
     def communityPreviewUrl(self, url):

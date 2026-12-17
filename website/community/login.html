@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
-<link rel="stylesheet" href="/community/community.css?v=8b38f946a5">
+<link rel="stylesheet" href="/community/community.css?v=f8231a9cd3">
 <link rel="stylesheet" href="/community/account.css?v=c3f7fa50a5">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
@@ -59,7 +59,7 @@
 </footer>
 
 <script src="/assets/site.js?v=163b85bc1b"></script>
-<script src="/community/community.js?v=5f05d170e5"></script>
+<script src="/community/community.js?v=00607d4cb2"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
@@ -73,7 +73,7 @@
   var linked = hp.get("linked") || "";
   if (hp.get("token")) { H.setToken(hp.get("token")); justLoggedIn = true; }
   var gErr = hp.get("error") || false;
-  var TABS = ["overview", "orders", "posts", "settings"];
+  var TABS = ["overview", "orders", "posts", "threads", "settings"];
   // 软件带登录跳过来时可以指定标签：#token=…&tab=posts
   if (hp.get("token") || gErr || linked) history.replaceState(null, "", location.pathname + location.search + (TABS.indexOf(hp.get("tab")) >= 0 ? "#" + hp.get("tab") : ""));
 
@@ -236,6 +236,7 @@
       ]),
       el("div", { class: "ac-head-acts" }, [
         ret ? el("a", { class: "btn btn-dark btn-sm", href: ret, text: H.T("返回刚才的页面", "Back to where you were") }) : null,
+        el("a", { class: "btn btn-line btn-sm", href: "/community/user.html?id=" + u.id, text: H.T("个人主页", "Profile") }),
         u.is_admin ? el("a", { class: "btn btn-line btn-sm", href: "/community/admin.html", text: H.T("管理后台", "Admin") }) : null,
         logout
       ])
@@ -253,7 +254,7 @@
     function paintTabs() {
       var on = curTab();
       tabs.textContent = "";
-      [["overview", "概览", "Overview"], ["orders", "订单", "Orders"], ["posts", "作品", "Posts"], ["settings", "设置", "Settings"]].forEach(function (t) {
+      [["overview", "概览", "Overview"], ["orders", "订单", "Orders"], ["posts", "作品", "Posts"], ["threads", "帖子", "Threads"], ["settings", "设置", "Settings"]].forEach(function (t) {
         tabs.appendChild(el("a", { href: "#" + t[0], class: on === t[0] ? "is-on" : null, "aria-current": on === t[0] ? "page" : null },
           [H.L(t[1], t[2]), counts[t[0]] ? el("em", { text: String(counts[t[0]]) }) : null]));
       });
@@ -264,6 +265,7 @@
       var t = curTab();
       if (t === "orders") panel.appendChild(ordersPanel());
       else if (t === "posts") panel.appendChild(postsPanel());
+      else if (t === "threads") panel.appendChild(threadsPanel());
       else if (t === "settings") panel.appendChild(settingsPanel());
       else panel.appendChild(overviewPanel());
     }
@@ -420,6 +422,40 @@
       return box;
     }
 
+    // ---- 帖子：我发的 / 我关注的 ----
+    var threadsWhich = "mine";
+    function threadsPanel() {
+      var box = el("div");
+      var seg = el("div", { class: "ac-seg", role: "group", "aria-label": H.T("帖子", "Threads") }, [["mine", "我发的", "Mine"], ["following", "我关注的", "Following"]].map(function (x) {
+        return el("button", { type: "button", class: threadsWhich === x[0] ? "is-on" : null, onclick: function () { if (threadsWhich === x[0]) return; threadsWhich = x[0]; box.replaceWith(threadsPanel()); } }, [H.T(x[1], x[2])]);
+      }));
+      var list = el("div", { style: { "margin-top": "16px" } }, [el("div", { class: "cm-loading", text: H.T("加载中…", "Loading…") })]);
+      box.append(el("div", { style: { display: "flex", "justify-content": "space-between", "align-items": "center", gap: "12px", "flex-wrap": "wrap" } }, [seg,
+        el("a", { class: "btn btn-dark btn-sm", href: "/community/compose.html", text: H.T("发帖", "New thread") })]), list);
+      var mine = threadsWhich === "mine";
+      H.api("GET", "/threads", null, { query: mine ? { author: "me", sort: "new", per: 50 } : { following: 1, sort: "active", per: 50 } }).then(function (r) {
+        list.textContent = "";
+        var items = r.items || [];
+        if (!items.length) {
+          list.appendChild(el("div", { class: "ac-empty" }, [el("div", { text: mine ? H.T("还没有发过帖子。", "You haven't posted any threads yet.") : H.T("还没有关注的帖子。发帖、回复会自动关注，也可以在帖子页点「关注」。", "You aren't following any threads. Posting or replying follows a thread automatically, or click Follow on a thread.") }),
+            el("a", { class: "btn btn-line btn-sm", href: "/community/?tab=threads", text: H.T("去看看帖子", "Browse threads") })]));
+          return;
+        }
+        var l = el("div", { class: "ac-list" });
+        items.forEach(function (x) {
+          l.appendChild(el("a", { class: "ac-row", href: H.threadUrl(x.id) }, [
+            el("div", { class: "ac-row-main" }, [el("b", null, [el("span", { text: x.title })].concat(H.threadFlags(x))),
+              el("small", { text: H.Tf(function (lg) { return H.catName(x.category, lg) + " · " + (mine ? H.fmtDate(x.created_at) : H.pick(lg, "最后回复 ", "Last reply ") + H.fmtRel(x.last_reply_at, lg)); }) })]),
+            el("div", { class: "ac-row-stats", text: H.Tf(function (lg) { return H.pick(lg, x.reply_count + " 回复　" + x.like_count + " 赞", x.reply_count + " replies  ·  " + x.like_count + " likes"); }) }),
+            el("div", { class: "ac-row-act" })
+          ]));
+        });
+        list.appendChild(l);
+        if ((r.total || 0) > items.length) list.appendChild(el("p", { class: "ac-fine" }, [el("a", { href: mine ? "/community/user.html?id=" + u.id : "/community/?tab=threads", text: H.T("查看全部", "See all") })]));
+      }, function (e) { list.textContent = ""; list.appendChild(el("div", { class: "ac-empty" }, [H.errNode(e)])); });
+      return box;
+    }
+
     // ---- 设置 ----
     function setRow(zh, en, noteZh, noteEn, body, danger) {
       return el("section", { class: "ac-set" + (danger ? " is-danger" : "") }, [
@@ -455,6 +491,21 @@
         save.disabled = true;
         H.api("POST", "/me", { name: v }).then(function (r) { H.toast(H.t("昵称已保存", "Nickname saved")); refreshUser(r.user || r); location.hash = "settings"; },
           function (e2) { say(nmsg, e2, "err"); save.disabled = false; });
+      });
+
+      var bio = el("textarea", { class: "cm-textarea", id: "bio", maxlength: 200, rows: 3, "aria-label": H.T("简介", "Bio"), placeholder: H.T("一两句话介绍自己，比如你在做什么、擅长什么", "A line or two about you, like what you work on or what you're good at") });
+      bio.value = u.bio || "";
+      var bioCnt = el("span");
+      function bioCount() { bioCnt.textContent = bio.value.length + " / 200"; }
+      bio.addEventListener("input", bioCount); bioCount();
+      var bioSave = el("button", { class: "btn btn-line btn-sm", type: "submit", text: H.T("保存", "Save") });
+      var bmsg = msgBox();
+      var bform = el("form", { style: { "max-width": "560px" } }, [bio, el("div", { class: "cm-form-row", style: { "margin-top": "8px" } }, [bioCnt, bioSave]), bmsg]);
+      bform.addEventListener("submit", function (e) {
+        e.preventDefault();
+        bioSave.disabled = true;
+        H.api("POST", "/me", { bio: bio.value.trim() }).then(function (r) { H.toast(H.t("简介已保存", "Bio saved")); u.bio = r.bio || ""; say(bmsg, null); H.me(true); },
+          function (e2) { say(bmsg, e2, "err"); }).then(function () { bioSave.disabled = false; });
       });
 
       function linkGithub() {
@@ -496,6 +547,7 @@
       var box = el("div", null, [
         setRow("头像", "Avatar", "PNG、JPG、GIF 或 WebP，不超过 1 MB。", "PNG, JPG, GIF or WebP, up to 1 MB.", [avatarRow]),
         setRow("昵称", "Nickname", "显示在你的作品和评论上，2–32 个字符。", "Shown on your posts and comments. 2–32 characters.", [nform]),
+        setRow("简介", "Bio", "显示在你的个人主页上，最多 200 字。", "Shown on your profile page. Up to 200 characters.", [bform]),
         setRow("登录方式", "Sign-in methods", "同一个邮箱的 GitHub 账号会登录到这里。", "A GitHub account with the same email signs in here.", [methods]),
         setRow("登录设备", "Sessions", "包括网页和装了 Houdini Agent 的电脑。", "The website and every computer running Houdini Agent.", [el("div", { class: "ac-btns" }, [logoutAll])]),
         setRow("注销账号", "Delete account", "作品、评论和点赞会一并删除，不能撤销。", "Removes your posts, comments and likes. This can't be undone.", [del], true)

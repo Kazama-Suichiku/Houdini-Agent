@@ -27,7 +27,7 @@ export function storageExtraText(q: CommunityQuota, L: "zh" | "en"): string {
 }
 
 export interface CommunityUser {
-  id?: number; name?: string; avatar?: string; github?: string; email?: string; avatar_custom?: boolean;
+  id?: number; name?: string; avatar?: string; github?: string; email?: string; avatar_custom?: boolean; is_admin?: boolean;
   quota?: CommunityQuota;
 }
 export interface CommunityAccount {

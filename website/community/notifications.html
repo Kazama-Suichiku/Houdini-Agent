@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-title-en="Notifications · Houdini Agent Community">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通知 · Houdini Agent 社区</title>
+<meta name="description" content="Houdini Agent 社区通知。">
+<meta name="robots" content="noindex">
+
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
+<link rel="stylesheet" href="/community/community.css?v=f8231a9cd3">
+<script src="/assets/boot.js?v=e85fb8c3ce"></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Houdini Agent">
+      <svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>
+      Houdini Agent
+    </a>
+    <nav class="nav" id="nav">
+      <a href="/"><span lang="zh">首页</span><span lang="en">Home</span></a>
+      <a class="is-on" href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a>
+      <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
+      <a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a>
+      <a href="/downloads/"><span lang="zh">历史版本</span><span lang="en">All versions</span></a>
+    </nav>
+    <div class="top-right">
+      <span data-cm-user></span>
+      <button class="lang-btn" data-toggle-lang><span lang="zh">English</span><span lang="en">中文</span></button>
+      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色" data-aria-en="Toggle dark / light">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      </button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单" data-aria-en="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap cm-main">
+  <div id="notes"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
+</main>
+
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
+      <span>© 2026 Houdini Agent · MIT License · Dylven · <a href="mailto:support@dylven.com">support@dylven.com</a></span>
+      <span><a href="/community/terms.html"><span lang="zh">服务条款</span><span lang="en">Terms</span></a> · <a href="/community/privacy.html"><span lang="zh">隐私政策</span><span lang="en">Privacy</span></a> · <a href="/community/refund.html"><span lang="zh">退款政策</span><span lang="en">Refunds</span></a> · <a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
+      <span class="foot-tm"><span lang="zh">SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span><span lang="en">SideFX and Houdini are trademarks of Side Effects Software Inc.; this project is not affiliated with them.</span></span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js?v=163b85bc1b"></script>
+<script src="/community/community.js?v=00607d4cb2"></script>
+<script>
+(function () {
+  var H = window.HAC, el = H.el;
+  var root = document.getElementById("notes");
+  var PER = 30;
+  var items = [], more = false, unread = 0, onlyUnread = H.qs("unread") === "1", loading = false;
+  var listBox, moreBox, allBtn, sub, seg;
+
+  function q(s) { return "“" + s + "”"; }
+  // 一条通知的句子：[zh 节点们, en 节点们]，作者名加粗、帖子标题是链接
+  function sentence(n, l) {
+    var who = n.actor ? (n.actor.id ? n.actor.name : H.pick(l, "已注销用户", "A deleted user")) : H.pick(l, "有人", "Someone");
+    var title = n.thread ? n.thread.title : H.pick(l, "（帖子已删除）", "(deleted thread)");
+    var fl = n.floor ? H.pick(l, "（第 " + n.floor + " 楼）", " (reply #" + n.floor + ")") : "";
+    var zh = {
+      reply: [["b", who], " 回复了你的帖子", ["t", "《" + title + "》"], fl],
+      follow: [["b", who], " 在你关注的帖子", ["t", "《" + title + "》"], "里回复了", fl],
+      quote: [["b", who], " 在", ["t", "《" + title + "》"], "里引用了你的回复", fl],
+      mention: [["b", who], " 在", ["t", "《" + title + "》"], "里提到了你", fl],
+      solved: [["b", who], " 把你在", ["t", "《" + title + "》"], "里的回复标为已解决", fl],
+      removed: n.reply_id ? ["你在", ["t", "《" + title + "》"], "里的回复被管理员移除了", fl] : ["你的帖子", ["t", "《" + title + "》"], "被管理员移除了"]
+    };
+    var en = {
+      reply: [["b", who], " replied to your thread ", ["t", q(title)], fl],
+      follow: [["b", who], " replied in ", ["t", q(title)], ", a thread you follow", fl],
+      quote: [["b", who], " quoted your reply in ", ["t", q(title)], fl],
+      mention: [["b", who], " mentioned you in ", ["t", q(title)], fl],
+      solved: [["b", who], " marked your reply in ", ["t", q(title)], " as the solution", fl],
+      removed: n.reply_id ? ["An admin removed your reply in ", ["t", q(title)], fl] : ["An admin removed your thread ", ["t", q(title)]]
+    };
+    return (l === "en" ? en : zh)[n.kind] || [H.pick(l, "新通知：", "New notification: "), ["t", title]];
+  }
+  function href(n) {
+    return n.thread && n.url && n.url.indexOf("/community/") === 0 ? n.url : "";
+  }
+  function build(n, l, link) {
+    var span = el("span", { lang: l });
+    sentence(n, l).forEach(function (part) {
+      if (typeof part === "string") span.appendChild(document.createTextNode(part));
+      else if (part[0] === "b") span.appendChild(el("b", { text: part[1] }));
+      else span.appendChild(link ? el("a", { class: "cm-n-go", href: link, text: part[1], onclick: function (e) { go(e, n, link); } }) : el("span", { text: part[1] }));
+    });
+    return span;
+  }
+  function go(e, n, link) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) { if (!n.read) mark([n.id]); return; }
+    e.preventDefault();
+    if (n.read) { location.href = link; return; }
+    mark([n.id]).then(function () { location.href = link; });
+  }
+  function icon(kind) { return { reply: "comment", follow: "bell", quote: "quote", mention: "comment", solved: "check", removed: "alert" }[kind] || "bell"; }
+  function row(n) {
+    var link = href(n);
+    var text = el("div", { class: "cm-n-txt" }, [build(n, "zh", link), build(n, "en", link),
+      n.kind === "removed" && n.note ? el("span", { class: "cm-n-note", text: H.T("理由：" + n.note, "Reason: " + n.note) }) : null,
+      el("small", { title: H.fmtTime(n.created_at), text: H.Tf(function (l) { return H.fmtRel(n.created_at, l); }) })]);
+    // 没有链接（帖子已删除）时点整行也标为已读
+    if (!link && !n.read) text.addEventListener("click", function () { mark([n.id]); });
+    var lead = n.actor && n.actor.id && n.kind !== "removed" ? H.avatar(n.actor) : el("span", { class: "cm-n-ic" }, [H.icon(icon(n.kind))]);
+    return el("div", { class: "cm-n" + (n.read ? "" : " is-unread") }, [lead, text,
+      n.read ? el("span") : el("button", { type: "button", text: H.T("标为已读", "Mark read"), onclick: function () { mark([n.id]); } })]);
+  }
+  function mark(ids) {
+    var body = ids === "all" ? { all: true } : { ids: ids };
+    return H.api("POST", "/notifications/read", body).then(function (r) {
+      unread = r.unread;
+      items.forEach(function (n) { if (ids === "all" || ids.indexOf(n.id) >= 0) n.read = true; });
+      if (onlyUnread) items = items.filter(function (n) { return !n.read; });
+      H.refreshBell(unread);
+      paint();
+    }, H.fail);
+  }
+  function paint() {
+    listBox.textContent = "";
+    if (!items.length) {
+      listBox.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: onlyUnread ? H.T("没有未读通知", "No unread notifications") : H.T("还没有通知", "No notifications yet") }),
+        el("p", { text: H.T("有人回复你的帖子、引用或 @ 你、你关注的帖子有新回复时，会显示在这里。", "You'll see replies to your threads, quotes, mentions and new replies in threads you follow here.") })]));
+    }
+    items.forEach(function (n) { listBox.appendChild(row(n)); });
+    moreBox.hidden = !more;
+    allBtn.disabled = !unread;
+    sub.textContent = "";
+    sub.appendChild(unread ? H.L(unread + " 条未读", unread + " unread") : H.L("全部已读", "All caught up"));
+    seg.querySelectorAll("button").forEach(function (b) { b.classList.toggle("is-on", (b.dataset.v === "1") === onlyUnread); });
+  }
+  function load(reset) {
+    if (loading) return; loading = true;
+    var before = !reset && items.length ? items[items.length - 1].id : "";
+    moreBox.querySelector("button").disabled = true;
+    H.api("GET", "/notifications", null, { query: { before: before, per: PER, unread: onlyUnread ? 1 : "" } }).then(function (r) {
+      if (reset) items = [];
+      items = items.concat(r.items || []);
+      more = !!r.more; unread = r.unread || 0;
+      H.refreshBell(unread);
+      paint();
+    }, function (e) {
+      if (e.status === 401) { H.goLogin(); return; }
+      listBox.textContent = "";
+      listBox.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: H.T("加载失败", "Couldn't load") }), el("p", null, [H.errNode(e)]),
+        el("button", { class: "btn btn-line", text: H.T("重试", "Retry"), onclick: function () { load(true); } })]));
+    }).then(function () { loading = false; moreBox.querySelector("button").disabled = false; });
+  }
+
+  H.me().then(function (u) {
+    if (!u) { H.goLogin(); return; }
+    root.textContent = "";
+    sub = el("p");
+    allBtn = el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("全部标为已读", "Mark all read"), onclick: function () { mark("all"); } });
+    seg = el("div", { class: "cm-switch", style: { margin: "0" } }, [["", "全部", "All"], ["1", "未读", "Unread"]].map(function (x) {
+      return el("button", { type: "button", "data-v": x[0], style: { padding: "6px 16px", "border-radius": "999px", "font-size": "14px" }, onclick: function () {
+        if ((x[0] === "1") === onlyUnread) return;
+        onlyUnread = x[0] === "1";
+        history.replaceState(null, "", location.pathname + (onlyUnread ? "?unread=1" : ""));
+        load(true);
+      } }, [H.T(x[1], x[2])]);
+    }));
+    listBox = el("div", { class: "cm-nlist" });
+    moreBox = el("div", { class: "cm-more", hidden: true }, [el("button", { class: "btn btn-line", type: "button", text: H.T("加载更多", "Load more"), onclick: function () { load(false); } })]);
+    root.append(
+      el("div", { class: "cm-notes-h" }, [el("div", null, [el("h1", { class: "serif", text: H.T("通知", "Notifications") }), sub]),
+        el("div", { style: { display: "flex", gap: "10px", "align-items": "center", "flex-wrap": "wrap" } }, [seg, allBtn])]),
+      listBox, moreBox);
+    load(true);
+  }, function (e) {
+    root.textContent = "";
+    root.appendChild(el("div", { class: "cm-empty", style: { "margin-top": "48px" } }, [el("h2", { text: H.T("暂时连不上社区服务", "Can't reach the community service") }), el("p", null, [H.errNode(e)])]));
+  });
+})();
+</script>
+</body>
+</html>

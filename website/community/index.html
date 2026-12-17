@@ -12,7 +12,7 @@
 <link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
-<link rel="stylesheet" href="/community/community.css?v=8b38f946a5">
+<link rel="stylesheet" href="/community/community.css?v=f8231a9cd3">
 <script src="/assets/boot.js?v=e85fb8c3ce"></script>
 </head>
 <body>
@@ -43,14 +43,15 @@
   </div>
 </header>
 
-<main class="wrap cm-main">
+<main class="wrap cm-main" id="main" data-tab="works">
   <section class="cm-hero">
     <div class="cm-hero-l">
       <h1 class="serif"><span lang="zh">社区</span><span lang="en">Community</span></h1>
-      <p class="cm-lead"><span lang="zh">大家用 Houdini Agent 做出来的工具、HDA 和工程文件。打开看效果，下载就能用，用过了告诉作者能不能用。</span><span lang="en">Tools, HDAs and project files people made with Houdini Agent. Open one to see it in action, download it and use it, then tell the author whether it worked.</span></p>
+      <p class="cm-lead only-works"><span lang="zh">大家用 Houdini Agent 做出来的工具、HDA 和工程文件。打开看效果，下载就能用，用过了告诉作者能不能用。</span><span lang="en">Tools, HDAs and project files people made with Houdini Agent. Open one to see it in action, download it and use it, then tell the author whether it worked.</span></p>
+      <p class="cm-lead only-threads"><span lang="zh">提问求助、分享教程、讨论作品、提建议。帖子和回复支持 Markdown、图片和附件，有人回复或 @ 你时会收到站内通知。</span><span lang="en">Ask for help, share guides, talk about posts and suggest improvements. Threads and replies support Markdown, images and attachments, and you get a notification when someone replies or mentions you.</span></p>
       <p class="cm-hero-meta"><span id="total-hero"></span><a class="cm-link" href="/community/buy.html"><span lang="zh">会员与空间</span><span lang="en">Membership &amp; storage</span></a></p>
     </div>
-    <figure class="cm-howto" aria-label="怎样发布作品" data-i18n="aria-label" data-aria-label-en="How to publish">
+    <figure class="cm-howto only-works" aria-label="怎样发布作品" data-i18n="aria-label" data-aria-label-en="How to publish">
       <figcaption><span lang="zh">发布自己的作品</span><span lang="en">Share your own</span></figcaption>
       <div class="cm-say"><span lang="zh">把这个工具发布到社区</span><span lang="en">Publish this tool to the community</span></div>
       <ol class="cm-steps">
@@ -61,6 +62,12 @@
     </figure>
   </section>
 
+  <nav class="cm-switch" id="switch" aria-label="社区内容" data-i18n="aria-label" data-aria-label-en="Community sections">
+    <a href="/community/" data-tab="works"><span lang="zh">作品</span><span lang="en">Posts</span></a>
+    <a href="/community/?tab=threads" data-tab="threads"><span lang="zh">帖子</span><span lang="en">Threads</span></a>
+  </nav>
+
+  <div class="only-works">
   <div class="cm-ctrl">
     <div class="cm-pills" id="apps" role="group" aria-label="按软件筛选" data-i18n="aria-label" data-aria-label-en="Filter by app">
       <button data-app="" class="is-on"><span lang="zh">全部</span><span lang="en">All</span></button>
@@ -86,6 +93,30 @@
   <div class="cm-grid" id="grid"></div>
   <div id="empty" hidden></div>
   <div class="cm-more" id="more" hidden><button class="btn btn-line" id="more-btn"><span lang="zh">加载更多</span><span lang="en">Load more</span></button></div>
+  </div>
+
+  <section class="only-threads" id="threads" aria-label="帖子" data-i18n="aria-label" data-aria-label-en="Threads">
+    <div class="cm-ctrl">
+      <div class="cm-cats" id="cats" role="group" aria-label="按分区筛选" data-i18n="aria-label" data-aria-label-en="Filter by category"></div>
+      <div class="cm-ctrl-r">
+        <form id="tsearch-form" class="cm-search-box" role="search" onsubmit="return false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          <input class="cm-input cm-search" id="tq" type="search" placeholder="搜索帖子…" aria-label="搜索帖子" maxlength="80"
+            data-i18n="placeholder aria-label" data-placeholder-en="Search threads…" data-aria-label-en="Search threads">
+        </form>
+        <select class="cm-select" id="tsort" aria-label="排序" data-i18n="aria-label" data-aria-label-en="Sort">
+          <option value="active" data-i18n="text" data-text-en="Latest reply">最新回复</option>
+          <option value="new" data-i18n="text" data-text-en="Newest">最新发布</option>
+          <option value="top" data-i18n="text" data-text-en="Popular (30 days)">最热</option>
+        </select>
+        <a class="btn btn-dark btn-sm" id="new-thread" href="/community/compose.html"><span lang="zh">发帖</span><span lang="en">New thread</span></a>
+      </div>
+    </div>
+    <div class="cm-filter-on" id="tfilter" hidden></div>
+    <div class="cm-tlist" id="tlist"></div>
+    <div id="tempty" hidden></div>
+    <div id="tpager"></div>
+  </section>
 </main>
 
 <footer class="foot">
@@ -99,12 +130,13 @@
 </footer>
 
 <script src="/assets/site.js?v=163b85bc1b"></script>
-<script src="/community/community.js?v=5f05d170e5"></script>
+<script src="/community/community.js?v=00607d4cb2"></script>
 <script>
 (function () {
   var H = window.HAC, el = H.el;
   var PER = 24;
-  var st = { app: H.qs("app"), tag: H.qs("tag"), q: H.qs("q"), sort: H.qs("sort") || "new", page: 1 };
+  var onWorks = H.qs("tab") !== "threads";   // 地址是帖子页时，作品的筛选从空开始
+  var st = { app: onWorks ? H.qs("app") : "", tag: onWorks ? H.qs("tag") : "", q: onWorks ? H.qs("q") : "", sort: (onWorks && H.qs("sort")) || "new", page: 1 };
   if (!/^(houdini|unreal|other)$/.test(st.app)) st.app = "";
   if (!/^(new|top|works)$/.test(st.sort)) st.sort = "new";
   var grid = document.getElementById("grid"), more = document.getElementById("more"), moreBtn = document.getElementById("more-btn");
@@ -247,8 +279,148 @@
     if (e.key === "Enter") { clearTimeout(tmr); var v = qIn.value.trim(); if (v !== st.q) { st.q = v; reload(); } }
   });
   moreBtn.addEventListener("click", function () { st.page++; load(); });
-  syncPills();
-  load();
+  var started = false;
+  // 切到「作品」：第一次时才加载；之后回来只恢复地址栏
+  window.__cmWorks = function () {
+    if (!started) { started = true; syncPills(); load(); } else reload();
+  };
+})();
+
+// ================= 帖子列表 =================
+(function () {
+  var H = window.HAC, el = H.el;
+  var PER = 20;
+  var main = document.getElementById("main"), heroTotal = document.getElementById("total-hero");
+  var list = document.getElementById("tlist"), empty = document.getElementById("tempty"), pagerBox = document.getElementById("tpager");
+  var catsBox = document.getElementById("cats"), qIn = document.getElementById("tq"), sortSel = document.getElementById("tsort");
+  var filterBox = document.getElementById("tfilter"), newBtn = document.getElementById("new-thread");
+  var CAT_IDS = H.CATS.map(function (c) { return c[0]; });
+  var st = { category: H.qs("category"), tag: H.qs("tag").toLowerCase(), q: H.qs("q"), sort: H.qs("sort") || "active", page: Math.max(1, parseInt(H.qs("page"), 10) || 1) };
+  if (CAT_IDS.indexOf(st.category) < 0) st.category = "";
+  if (!/^(active|new|top)$/.test(st.sort)) st.sort = "active";
+  var seq = 0, started = false, me = null;
+
+  H.me().then(function (u) { me = u; paintNew(); }, function () {});
+  function paintNew() {
+    var cat = st.category && st.category !== "announce" ? st.category : "";
+    var href = "/community/compose.html" + (cat ? "?category=" + cat : "");
+    newBtn.href = me ? href : H.loginUrl(href);
+    newBtn.hidden = !!(me && me.banned);
+  }
+
+  function paintCats() {
+    catsBox.textContent = "";
+    [["", "全部", "All"]].concat(H.CATS).forEach(function (c) {
+      catsBox.appendChild(el("button", { type: "button", class: st.category === c[0] ? "is-on" : null, "aria-pressed": st.category === c[0] ? "true" : "false",
+        onclick: function () { if (st.category === c[0]) return; st.category = c[0]; st.page = 1; reload(); } }, [H.T(c[1], c[2])]));
+    });
+  }
+  function syncUrl() {
+    var p = new URLSearchParams();
+    p.set("tab", "threads");
+    if (st.category) p.set("category", st.category);
+    if (st.tag) p.set("tag", st.tag);
+    if (st.q) p.set("q", st.q);
+    if (st.sort !== "active") p.set("sort", st.sort);
+    if (st.page > 1) p.set("page", st.page);
+    history.replaceState(null, "", location.pathname + "?" + p.toString());
+  }
+  function paintFilter() {
+    filterBox.textContent = "";
+    filterBox.hidden = !st.tag;
+    if (!st.tag) return;
+    filterBox.append(H.L("标签", "Tag"), el("button", { type: "button", class: "cm-chip is-on", title: H.T("清除标签筛选", "Clear tag filter"),
+      onclick: function () { st.tag = ""; st.page = 1; reload(); } }, ["#" + st.tag, H.icon("cross")]));
+  }
+  function stat(iconName, n, label) {
+    return el("span", { class: "cm-stat", title: H.T(label[0] + " " + (n || 0), label[1] + ": " + (n || 0)) }, [H.icon(iconName), H.Lf(function (l) { return H.fmtNum(n, l); })]);
+  }
+  function row(th) {
+    var a = th.author || {};
+    var last = th.reply_count && th.last_reply_user
+      ? el("span", null, [H.userLink(th.last_reply_user, { noAvatar: true }), " ", el("time", { title: H.fmtTime(th.last_reply_at), text: H.Tf(function (l) { return H.pick(l, "回复于 ", "replied ") + H.fmtRel(th.last_reply_at, l); }) })])
+      : el("time", { title: H.fmtTime(th.created_at), text: H.Tf(function (l) { return H.pick(l, "发布于 ", "posted ") + H.fmtRel(th.created_at, l); }) });
+    var tags = (th.tags || []).length ? el("span", { class: "cm-trow-tags" }, th.tags.map(function (t) {
+      return el("a", { href: "/community/?tab=threads&tag=" + encodeURIComponent(t), text: "#" + t, onclick: function (e) { e.preventDefault(); st.tag = t; st.page = 1; reload(); } });
+    })) : null;
+    return el("article", { class: "cm-trow" + (th.pinned && st.sort === "active" ? " is-pinned" : "") }, [
+      a.id ? el("a", { href: "/community/user.html?id=" + a.id, "aria-hidden": "true", tabindex: "-1" }, [H.avatar(a)]) : H.avatar({ name: "?" }),
+      el("div", { class: "cm-trow-main" }, [
+        el("div", { class: "cm-trow-top" }, (st.category ? [] : [H.catBadge(th.category)]).concat(H.threadFlags(th)).concat([
+          el("h3", null, [el("a", { class: "cm-tlink", href: H.threadUrl(th.id), text: th.title })])])),
+        th.excerpt ? el("p", { class: "cm-trow-ex", text: th.excerpt }) : null,
+        el("div", { class: "cm-trow-meta" }, [H.userLink(a), last, tags])
+      ]),
+      el("div", { class: "cm-trow-stats" }, [
+        el("span", { class: "cm-trow-n" + (th.reply_count ? "" : " is-zero"), title: H.T("回复 " + th.reply_count, "Replies: " + th.reply_count) }, [H.icon("comment"), H.Lf(function (l) { return H.fmtNum(th.reply_count, l); })]),
+        el("span", { class: "cm-trow-sub" }, [stat("heart", th.like_count, ["点赞", "Likes"]), stat("eye", th.view_count, ["浏览", "Views"])])
+      ])
+    ]);
+  }
+  function showEmpty() {
+    empty.textContent = "";
+    var filtered = st.category || st.tag || st.q;
+    var box = el("div", { class: "cm-empty" });
+    if (filtered) {
+      box.append(el("h2", { text: H.T("没有符合条件的帖子", "No threads match your filters") }),
+        el("p", { text: H.T("换个关键词、标签或分区试试，或者发一个新帖子。", "Try a different keyword, tag or category, or start a new thread.") }),
+        el("button", { class: "btn btn-line", text: H.T("清除筛选", "Clear filters"), onclick: function () { st.category = ""; st.tag = ""; st.q = ""; qIn.value = ""; st.page = 1; reload(); } }));
+    } else {
+      box.append(el("h2", { text: H.T("还没有帖子", "No threads yet") }),
+        el("p", { text: H.T("有问题想问，或者有经验想分享，就从这里开始。", "Have a question or something to share? Start here.") }),
+        el("a", { class: "btn btn-dark", href: newBtn.href, text: H.T("发帖", "New thread") }));
+    }
+    empty.appendChild(box);
+    empty.hidden = false;
+  }
+  function load() {
+    var my = ++seq;
+    list.textContent = ""; empty.hidden = true; pagerBox.textContent = "";
+    for (var i = 0; i < 6; i++) list.appendChild(el("div", { class: "cm-tskel" }));
+    H.api("GET", "/threads", null, { query: { category: st.category, tag: st.tag, q: st.q, sort: st.sort, page: st.page, per: PER } }).then(function (r) {
+      if (my !== seq) return;
+      var items = r.items || [], total = r.total || 0, pages = Math.max(1, Math.ceil(total / PER));
+      if (!items.length && st.page > 1 && total) { st.page = pages; syncUrl(); load(); return; }
+      list.textContent = "";
+      items.forEach(function (th) { list.appendChild(row(th)); });
+      heroTotal.textContent = "";
+      if (!st.category && !st.tag && !st.q && total) heroTotal.appendChild(H.L(total + " 个帖子", total + (total === 1 ? " thread" : " threads")));
+      if (!total) showEmpty();
+      var pg = H.pager(st.page, pages, function (n) { st.page = n; syncUrl(); load(); window.scrollTo({ top: document.getElementById("switch").offsetTop - 80 }); });
+      if (pg) pagerBox.appendChild(pg);
+    }, function (e) {
+      if (my !== seq) return;
+      list.textContent = "";
+      empty.textContent = "";
+      empty.appendChild(el("div", { class: "cm-empty" }, [el("h2", { text: H.T("加载失败", "Couldn't load threads") }), el("p", null, [H.errNode(e)]),
+        el("button", { class: "btn btn-line", text: H.T("重试", "Retry"), onclick: function () { load(); } })]));
+      empty.hidden = false;
+    });
+  }
+  function reload() { paintCats(); paintFilter(); paintNew(); syncUrl(); load(); }
+
+  sortSel.value = st.sort; qIn.value = st.q;
+  sortSel.addEventListener("change", function () { st.sort = sortSel.value; st.page = 1; reload(); });
+  var tmr = null;
+  function applyQ() { var v = qIn.value.trim(); if (v !== st.q) { st.q = v; st.page = 1; reload(); } }
+  qIn.addEventListener("input", function () { clearTimeout(tmr); tmr = setTimeout(applyQ, 350); });
+  qIn.addEventListener("keydown", function (e) { if (e.key === "Enter") { clearTimeout(tmr); applyQ(); } });
+
+  // ---------- 作品 / 帖子切换 ----------
+  function setTab(tab) {
+    main.dataset.tab = tab;
+    document.querySelectorAll("#switch a").forEach(function (a) { var on = a.dataset.tab === tab; a.classList.toggle("is-on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    heroTotal.textContent = "";
+    if (tab === "threads") {
+      if (!started) { started = true; reload(); } else { syncUrl(); load(); }
+    } else window.__cmWorks();
+  }
+  document.getElementById("switch").addEventListener("click", function (e) {
+    var a = e.target.closest("a[data-tab]"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (main.dataset.tab !== a.dataset.tab) setTab(a.dataset.tab);
+  });
+  setTab(H.qs("tab") === "threads" ? "threads" : "works");
 })();
 </script>
 </body>

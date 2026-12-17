@@ -13,6 +13,7 @@ import { DialogsHost } from "./components/dialogs/DialogsHost";
 import { CommandPalette } from "./components/palette/CommandPalette";
 import { UpdateDialogs } from "./components/update/Update";
 import { PluginsPage } from "./components/plugins/PluginsPage";
+import { ForumPage } from "./components/community/ForumPage";
 import { PluginInstallHost } from "./components/plugins/InstallHost";
 import { useMainView } from "./components/plugins/view";
 import { useSessions } from "./components/sidebar/rpc";
@@ -84,7 +85,8 @@ export function App() {
         {sidebarOpen && <Sidebar onCollapse={() => (narrow ? setDrawerOpen(false) : setDockOpen(false))} />}
         {sidebarOpen && narrow && <div className="app-scrim" onClick={closeDrawer} />}
         <main className="app-main">
-          {view === "plugins" ? <PluginsPage sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} /> : (
+          {view === "plugins" ? <PluginsPage sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} />
+            : view === "community" ? <ForumPage sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} /> : (
             <>
               <ChatHeader sidebarOpen={sidebarOpen && !narrow} onToggleSidebar={toggleSidebar} />
               {empty ? <EmptyHome /> : (

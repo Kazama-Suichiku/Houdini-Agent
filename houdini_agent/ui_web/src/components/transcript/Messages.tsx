@@ -16,6 +16,7 @@ import {
 } from "./cards";
 import { PlanCard, PlanStreamCard } from "./Plan";
 import { CommunityPublishCard } from "../community/PublishCard";
+import { ThreadDraftCard } from "../community/ThreadDraftCard";
 import { SteerBubble } from "./Steer";
 import { openLightbox } from "./Lightbox";
 import { absTime, fmtSecs, fmtTokens, relTime, sameJson, segmentBlocks } from "./util";
@@ -165,6 +166,7 @@ function renderBlock(b: Block): ReactNode {
     case "confirm": return <ConfirmCard block={b} />;
     case "askq": return <AskCard block={b} />;
     case "community_publish": return <CommunityPublishCard block={b} />;
+    case "community_thread": return <ThreadDraftCard block={b} />;
     case "plugin_suggest": return <PluginSuggestCard block={b} />;
     case "compaction": return <CompactionRow block={b} />;
     case "steer": return <SteerBubble block={b} />;

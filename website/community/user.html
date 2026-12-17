@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-title-en="Profile · Houdini Agent Community">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>个人主页 · Houdini Agent 社区</title>
+<meta name="description" content="Houdini Agent 社区个人主页。">
+
+<meta name="theme-color" content="#faf9f5">
+<link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/site.css?v=970543f2cf">
+<link rel="stylesheet" href="/community/community.css?v=f8231a9cd3">
+<link rel="stylesheet" href="/community/account.css?v=c3f7fa50a5">
+<script src="/assets/boot.js?v=e85fb8c3ce"></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/" aria-label="Houdini Agent">
+      <svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>
+      Houdini Agent
+    </a>
+    <nav class="nav" id="nav">
+      <a href="/"><span lang="zh">首页</span><span lang="en">Home</span></a>
+      <a class="is-on" href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a>
+      <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a>
+      <a href="/help/release-notes/" data-help="release-notes/"><span lang="zh">更新日志</span><span lang="en">Release notes</span></a>
+      <a href="/downloads/"><span lang="zh">历史版本</span><span lang="en">All versions</span></a>
+    </nav>
+    <div class="top-right">
+      <span data-cm-user></span>
+      <button class="lang-btn" data-toggle-lang><span lang="zh">English</span><span lang="en">中文</span></button>
+      <button class="icon-btn" data-toggle-theme aria-label="切换深色 / 浅色" data-aria-en="Toggle dark / light">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      </button>
+      <a class="btn btn-dark btn-sm" data-download href="/download/HoudiniAgent-Setup.exe"><span lang="zh">下载</span><span lang="en">Download</span></a>
+      <button class="icon-btn menu-btn" data-toggle-menu aria-label="菜单" data-aria-en="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap cm-main">
+  <div id="user"><div class="cm-loading"><span lang="zh">加载中…</span><span lang="en">Loading…</span></div></div>
+</main>
+
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-bottom" style="margin-top:0;border-top:0;padding-top:0">
+      <span>© 2026 Houdini Agent · MIT License · Dylven · <a href="mailto:support@dylven.com">support@dylven.com</a></span>
+      <span><a href="/community/terms.html"><span lang="zh">服务条款</span><span lang="en">Terms</span></a> · <a href="/community/privacy.html"><span lang="zh">隐私政策</span><span lang="en">Privacy</span></a> · <a href="/community/refund.html"><span lang="zh">退款政策</span><span lang="en">Refunds</span></a> · <a href="/community/"><span lang="zh">社区</span><span lang="en">Community</span></a> · <a href="/help/" data-help><span lang="zh">帮助中心</span><span lang="en">Help</span></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent" target="_blank" rel="noopener">GitHub</a></span>
+      <span class="foot-tm"><span lang="zh">SideFX 与 Houdini 是 Side Effects Software Inc. 的商标，本项目与其无关联。</span><span lang="en">SideFX and Houdini are trademarks of Side Effects Software Inc.; this project is not affiliated with them.</span></span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js?v=163b85bc1b"></script>
+<script src="/community/community.js?v=00607d4cb2"></script>
+<script>
+(function () {
+  var H = window.HAC, el = H.el;
+  var root = document.getElementById("user");
+  var uid = /^\d{1,12}$/.test(H.qs("id")) ? +H.qs("id") : 0;
+  var TABS = ["threads", "replies", "posts"];
+  var tab = TABS.indexOf(H.qs("tab")) >= 0 ? H.qs("tab") : "threads";
+  var page = 1, PER = 20, prof = null, me = null, isMe = false;
+  var head = el("div"), tabsEl, panel;
+  function pl(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+
+  function notFound(msg) {
+    root.textContent = "";
+    root.appendChild(el("div", { class: "cm-empty", style: { "margin-top": "48px" } }, [el("h2", { text: H.T("找不到这个用户", "User not found") }),
+      el("p", null, [msg || H.T("这个账号可能已注销，或者地址不对。", "The account may have been deleted, or the link is wrong.")]),
+      el("a", { class: "btn btn-line", href: "/community/", text: H.T("返回社区", "Back to Community") })]));
+  }
+  if (!uid) { notFound(); return; }
+
+  function paintHead() {
+    var u = prof.user, s = prof.stats;
+    var dd = document.documentElement;
+    dd.dataset.titleZh = u.name + " · Houdini Agent 社区"; dd.dataset.titleEn = u.name + " · Houdini Agent Community";
+    document.title = H.lang() === "en" ? dd.dataset.titleEn : dd.dataset.titleZh;
+    head.textContent = "";
+    var bio = el("p", { class: "cm-prof-bio" + (u.bio ? "" : " is-empty"), text: u.bio || (isMe ? H.T("还没有简介。写一句介绍自己，比如你在做什么、擅长什么。", "No bio yet. Add a line about what you work on or what you're good at.") : H.T("这个人还没有写简介。", "No bio yet.")) });
+    var meta = el("div", { class: "cm-prof-meta" }, [
+      el("span", { text: H.T("加入于 " + H.fmtDate(u.created_at), "Joined " + H.fmtDate(u.created_at)) }),
+      u.github ? el("span", null, [" · ", el("a", { href: "https://github.com/" + encodeURIComponent(u.github), target: "_blank", rel: "noopener nofollow", text: "GitHub " + u.github })]) : null,
+      isMe ? el("button", { type: "button", text: H.T("编辑简介", "Edit bio"), onclick: function () { editBio(bio); } }) : null,
+      isMe ? el("a", { class: "cm-link", style: { "margin-left": "10px" }, href: "/community/login.html#settings", text: H.T("账号设置", "Account settings") }) : null
+    ]);
+    head.append(
+      el("div", { class: "cm-prof" }, [H.avatar(u), el("div", { class: "cm-prof-txt" }, [
+        el("h1", { class: "serif" }, [el("span", { text: u.name }), u.is_admin ? el("span", { class: "cm-badge is-agent", text: H.T("管理员", "Admin") }) : null]),
+        bio, meta])]),
+      el("div", { class: "cm-pstats" }, [["threads", "帖子", "Threads"], ["replies", "回复", "Replies"], ["posts", "作品", "Posts"], ["likes", "获赞", "Likes received"]].map(function (k) {
+        return el("div", null, [el("b", null, [H.Lf(function (l) { return H.fmtNum(s[k[0]], l); })]), el("span", { text: H.T(k[1], k[2]) })]);
+      }))
+    );
+  }
+  function editBio(bioEl) {
+    var ta = el("textarea", { class: "cm-textarea", maxlength: 200, rows: 3, "aria-label": H.T("简介", "Bio"), placeholder: H.T("一两句话介绍自己（最多 200 字）", "A line or two about yourself (up to 200 characters)") });
+    ta.value = prof.user.bio || "";
+    var cnt = el("span");
+    function c() { cnt.textContent = ta.value.length + " / 200"; }
+    ta.addEventListener("input", c); c();
+    var save = el("button", { class: "btn btn-dark btn-sm", type: "submit", text: H.T("保存", "Save") });
+    var f = el("form", { class: "cm-form cm-bio-form", style: { "margin-top": "10px", "max-width": "640px" } }, [ta, el("div", { class: "cm-form-row" }, [cnt, el("div", { class: "cm-form-btns" }, [
+      el("button", { class: "btn btn-line btn-sm", type: "button", text: H.T("取消", "Cancel"), onclick: function () { paintHead(); } }), save])])]);
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      save.disabled = true;
+      H.api("POST", "/me", { bio: ta.value.trim() }).then(function (u) {
+        prof.user.bio = u.bio || ""; H.me(true);
+        H.toast(H.t("简介已保存", "Bio saved")); paintHead();
+      }, H.fail).then(function () { save.disabled = false; });
+    });
+    bioEl.replaceWith(f);
+    ta.focus();
+  }
+
+  function paintTabs() {
+    tabsEl.textContent = "";
+    var s = prof.stats;
+    [["threads", "帖子", "Threads", s.threads], ["replies", "回复", "Replies", s.replies], ["posts", "作品", "Posts", s.posts]].forEach(function (x) {
+      tabsEl.appendChild(el("a", { href: "?id=" + uid + "&tab=" + x[0], class: tab === x[0] ? "is-on" : null, "aria-current": tab === x[0] ? "page" : null,
+        onclick: function (e) { e.preventDefault(); if (tab === x[0]) return; tab = x[0]; page = 1; history.replaceState(null, "", "?id=" + uid + (tab === "threads" ? "" : "&tab=" + tab)); paintTabs(); loadTab(); } },
+        [H.L(x[1], x[2]), x[3] ? el("em", { text: String(x[3]) }) : null]));
+    });
+  }
+  function emptyNote(zh, en) { return el("div", { class: "ac-empty", text: H.T(zh, en) }); }
+  function loadTab() {
+    panel.textContent = "";
+    panel.appendChild(el("div", { class: "cm-loading", text: H.T("加载中…", "Loading…") }));
+    var who = isMe ? ["你", "You"] : ["这个人", "They"];
+    var p;
+    if (tab === "threads") {
+      p = H.api("GET", "/threads", null, { query: { author: uid, sort: "new", page: page, per: PER } }).then(function (r) {
+        return { total: r.total, items: r.items, empty: emptyNote(who[0] + "还没有发过帖子。", who[1] + " haven't posted any threads yet."), row: function (t) {
+          return el("div", { class: "cm-urow" }, [
+            el("div", { class: "cm-trow-top" }, [H.catBadge(t.category)].concat(H.threadFlags(t)).concat([el("h3", null, [el("a", { href: H.threadUrl(t.id), text: t.title })])])),
+            t.excerpt ? el("p", { text: t.excerpt }) : null,
+            el("small", { text: H.Tf(function (l) { return H.fmtDate(t.created_at) + " · " + H.pick(l, t.reply_count + " 回复 · " + t.like_count + " 赞", pl(t.reply_count, "reply").replace("replys", "replies") + " · " + pl(t.like_count, "like")); }) })]);
+        } };
+      });
+    } else if (tab === "replies") {
+      p = H.api("GET", "/users/" + uid + "/replies", null, { query: { page: page, per: PER } }).then(function (r) {
+        var items = r.items || [];
+        return { total: r.total, items: items, empty: emptyNote(who[0] + "还没有回复过帖子。", who[1] + " haven't replied to any threads yet."), row: function (x) {
+          var href = x.url && x.url.indexOf("/community/") === 0 ? x.url : H.threadUrl(x.thread.id, x.id);
+          return el("div", { class: "cm-urow" }, [
+            el("h3", null, [el("a", { href: href, text: H.T("回复：" + x.thread.title, "Re: " + x.thread.title) })]),
+            x.excerpt ? el("p", { text: x.excerpt }) : null,
+            el("small", { text: H.Tf(function (l) { return H.fmtDate(x.created_at) + " · " + H.pick(l, "第 " + x.floor + " 楼", "Reply #" + x.floor) + (x.like_count ? " · " + H.pick(l, x.like_count + " 赞", pl(x.like_count, "like")) : ""); }) })]);
+        } };
+      });
+    } else {
+      p = H.api("GET", "/posts", null, { query: { author: uid, sort: "new", page: page, per: PER } }).then(function (r) {
+        return { total: r.total, items: r.items, empty: emptyNote(who[0] + "还没有发布过作品。", who[1] + " haven't published any posts yet."), row: function (x) {
+          return el("div", { class: "cm-urow" }, [
+            el("h3", null, [el("a", { href: "/community/post.html?id=" + encodeURIComponent(x.id), text: x.title })]),
+            x.summary ? el("p", { text: x.summary }) : null,
+            el("small", { text: H.Tf(function (l) { return H.fmtDate(x.created_at) + " · " + H.pick(l, x.likes + " 赞 · " + x.downloads + " 下载", pl(x.likes, "like") + " · " + pl(x.downloads, "download")); }) })]);
+        } };
+      });
+    }
+    var my = tab + page;
+    p.then(function (d) {
+      if (my !== tab + page) return;
+      panel.textContent = "";
+      if (!d.items.length && page === 1) { panel.appendChild(d.empty); return; }
+      var list = el("div", { class: "ac-list" });
+      d.items.forEach(function (x) { list.appendChild(d.row(x)); });
+      panel.appendChild(list);
+      var go = function (n) { page = n; loadTab(); tabsEl.scrollIntoView({ behavior: "smooth" }); };
+      var pg = H.pager(page, Math.max(1, Math.ceil((d.total || 0) / PER)), go);
+      if (pg) panel.appendChild(pg);
+    }, function (e) {
+      panel.textContent = "";
+      panel.appendChild(el("div", { class: "ac-empty" }, [H.errNode(e)]));
+    });
+  }
+
+  Promise.all([H.api("GET", "/users/" + uid), H.me().catch(function () { return null; })]).then(function (x) {
+    prof = x[0]; me = x[1]; isMe = !!(me && me.id === uid);
+    root.textContent = "";
+    tabsEl = el("nav", { class: "ac-tabs", "aria-label": H.T("内容", "Content") });
+    panel = el("div", { class: "ac-panel" });
+    root.append(head, tabsEl, panel);
+    paintHead(); paintTabs(); loadTab();
+  }, function (e) {
+    if (e.status === 404) notFound(); else notFound(H.T("加载失败：" + H.errText(e, "zh"), "Couldn't load: " + H.errText(e, "en")));
+  });
+})();
+</script>
+</body>
+</html>

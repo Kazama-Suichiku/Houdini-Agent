@@ -20,6 +20,7 @@ from .mixins import (
     ControllerAppToolsMixin,
     ControllerAttachmentsMixin,
     ControllerBridgeMixin,
+    ControllerCommunityForumMixin,
     ControllerCommunityMixin,
     ControllerContextMixin,
     ControllerDevMixin,
@@ -48,6 +49,7 @@ class Controller(
     ControllerAppToolsMixin,
     ControllerAttachmentsMixin,
     ControllerBridgeMixin,
+    ControllerCommunityForumMixin,
     ControllerCommunityMixin,
     ControllerContextMixin,
     ControllerDevMixin,
@@ -158,6 +160,8 @@ class Controller(
     _sigCommunity = Signal(str)       # worker -> main: 社区账号操作结果 JSON
     communityEvent = Signal(str)      # 社区账号操作结果（邮件已发 / 登录 / 改名 / 退出 / 出错）
     communityAccountChanged = Signal()  # 社区登录状态变化
+    _sigForum = Signal(str)           # worker -> main: 「社区」面板调用结果 JSON
+    communityForumResult = Signal(str)  # 「社区」面板调用结果 {rid, op, ok, data | error, code}
     libraryOpenChanged = Signal()
     libraryChanged = Signal()        # items list changed
     libraryLoadingChanged = Signal()
@@ -360,6 +364,7 @@ class Controller(
         self._sigCommunityCard.connect(self._ui_community_card)
         self._sigCommunityUpdate.connect(self._ui_community_update)
         self._sigCommunity.connect(self._ui_community_event)
+        self._sigForum.connect(self._ui_forum_result)
         # 连接器凭据跟着社区账号走：启动时已登录就同步一次，同步完刷新连接器和插件页
         from houdini_agent.community import vault_sync
         vault_sync.on_change(self._vault_changed)

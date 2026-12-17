@@ -50,6 +50,11 @@ body.is-col-resizing { cursor: col-resize; user-select: none; }
 .sb-nav-item.is-active .sb-nav-icon { color: var(--text); }
 .sb-nav-icon { display: inline-flex; color: var(--text-muted); }
 .sb-nav-icon svg { width: 15px; height: 15px; }
+.sb-nav-badge {
+  margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-full);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 1;
+}
 
 .sb-list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 8px 12px; }
 .sb-group + .sb-group { margin-top: 10px; }

@@ -118,7 +118,7 @@ class ControllerSessionsMixin:
                     b["state"] = "expired"
                 elif k == "compaction" and st == "running":     # 压缩途中切走 / 退出：结果没有用上
                     b["state"] = "failed"
-                elif k == "community_publish" and st in ("pending", "uploading"):
+                elif k in ("community_publish", "community_thread") and st in ("pending", "uploading"):
                     from .community_mixin import card_alive
                     if not card_alive(b.get("cid")):
                         b["state"] = "expired"

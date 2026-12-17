@@ -6,6 +6,8 @@
 - 登录：邮箱验证码，或 GitHub（浏览器打开 /auth/github/start?state=…，App 轮询 /auth/poll）。
 - token 存在用户配置目录的 config/community.ini（save_config），不在安装目录。
 - 发布 / 更新：multipart（meta = JSON，bundle = zip），带上传进度回调。
+- 帖子（讨论区）：列表 / 详情 / 回复 / 点赞 / 关注 / 已解决 / 举报、图片和附件上传（POST /media）、
+  附件下载取件码、站内通知、个人主页、@ 找人。
 """
 
 from __future__ import annotations
@@ -285,7 +287,7 @@ class _MultipartBody:
 
     def __init__(self, fields: Dict[str, str], file_field: str = "", file_path: str = "",
                  file_name: str = "bundle.zip", on_progress: Optional[Callable[[int, int], None]] = None,
-                 should_stop: Optional[Callable[[], bool]] = None):
+                 should_stop: Optional[Callable[[], bool]] = None, file_type: str = "application/zip"):
         self.boundary = "----HAgentBoundary" + secrets.token_hex(12)
         b = self.boundary.encode()
         self._parts = []
@@ -296,7 +298,8 @@ class _MultipartBody:
         self._file = None
         if file_field:
             self._parts.append(b"--" + b + b"\r\nContent-Disposition: form-data; name=\"" + file_field.encode()
-                               + b"\"; filename=\"" + file_name.encode() + b"\"\r\nContent-Type: application/zip\r\n\r\n")
+                               + b"\"; filename=\"" + file_name.encode("utf-8") + b"\"\r\nContent-Type: "
+                               + file_type.encode() + b"\r\n\r\n")
             self._file = file_path
         self._tail = (b"\r\n" if file_field else b"") + b"--" + b + b"--\r\n"
         self.len = sum(len(p) for p in self._parts) + len(self._tail) + (os.path.getsize(file_path) if file_field else 0)
@@ -402,3 +405,264 @@ def connector_inputs() -> Dict[str, Dict[str, str]]:
 
 def connector_inputs_put(plugin: str, values: Dict[str, Any]) -> Dict[str, Any]:
     return _request("POST", "/connectors/inputs", json_body={"plugin": plugin, "values": values})
+
+
+# ---------------- 帖子（讨论区） ----------------
+
+THREAD_CATEGORIES = ("question", "share", "works", "feedback", "announce")
+THREAD_TITLE = (5, 120)
+THREAD_BODY_MAX = 20000
+REPLY_BODY_MAX = 10000
+IMAGE_MAX = 5 * 1024 * 1024
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+               ".webp": "image/webp"}
+
+
+def thread_url(thread_id: Any, reply_id: Any = None) -> str:
+    return "%s/community/thread.html?id=%s%s" % (site_base(), thread_id, "#r%s" % reply_id if reply_id else "")
+
+
+def user_url(user_id: Any) -> str:
+    return "%s/community/user.html?id=%s" % (site_base(), user_id)
+
+
+def absolute_url(path: str) -> str:
+    """服务器给的本站相对地址（/api/community/…、/community/…）补上站点地址。"""
+    p = str(path or "")
+    return site_base() + p if p.startswith("/") else p
+
+
+def _id(v: Any, what: str) -> str:
+    s = str(v if v is not None else "").strip()
+    if not s or "/" in s or "?" in s or "#" in s:
+        raise CommunityError("%s不正确" % what, "invalid")
+    return s
+
+
+def _toggle_body(on: Optional[bool]) -> Dict[str, Any]:
+    return {} if on is None else {"on": bool(on)}
+
+
+def thread_categories() -> Dict[str, Any]:
+    return _request("GET", "/threads/categories", auth=False)
+
+
+def list_threads(category: str = "", sort: str = "active", q: str = "", page: int = 1, per: int = 20,
+                 tag: str = "", author: Any = "", following: bool = False) -> Dict[str, Any]:
+    """{items, total, page, per}。登录时带上 token，列表里有 liked / following。"""
+    params: Dict[str, Any] = {"sort": sort if sort in ("active", "new", "top") else "active",
+                              "page": max(1, int(page or 1)), "per": max(1, min(int(per or 20), 50))}
+    for k, v in (("category", category), ("q", (q or "").strip()), ("tag", (tag or "").strip()),
+                 ("author", str(author or "").strip())):
+        if v:
+            params[k] = v
+    if following:
+        params["following"] = 1
+    return _request("GET", "/threads", auth=is_logged_in(), params=params)
+
+
+def get_thread(thread_id: Any) -> Dict[str, Any]:
+    d = _request("GET", "/threads/%s" % _id(thread_id, "帖子"), auth=is_logged_in())
+    return d.get("thread") if isinstance(d.get("thread"), dict) else d
+
+
+def _thread_fields(data: Dict[str, Any], partial: bool) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for k in ("category", "title", "body", "tags", "attachments", "post_id"):
+        if k in data and data[k] is not None:
+            out[k] = data[k]
+    if "title" in out or not partial:
+        title = str(out.get("title") or "").strip()
+        if not (THREAD_TITLE[0] <= len(title) <= THREAD_TITLE[1]):
+            raise CommunityError("标题需要 %d–%d 个字" % THREAD_TITLE, "invalid")
+        out["title"] = title
+    if "body" in out or not partial:
+        body = str(out.get("body") or "").strip()
+        if not body:
+            raise CommunityError("正文不能为空", "invalid")
+        if len(body) > THREAD_BODY_MAX:
+            raise CommunityError("正文不能超过 %d 字（现在 %d 字）" % (THREAD_BODY_MAX, len(body)), "invalid")
+        out["body"] = body
+    if ("category" in out or not partial) and out.get("category") not in THREAD_CATEGORIES:
+        raise CommunityError("请选择分区", "invalid")
+    if "tags" in out:
+        out["tags"] = [str(t).strip().lower() for t in (out["tags"] or []) if str(t).strip()]
+    return out
+
+
+def create_thread(data: Dict[str, Any]) -> Dict[str, Any]:
+    """data: {category, title, body, tags?, attachments? [media id], post_id?} → 帖子（含 html）。"""
+    d = _request("POST", "/threads", json_body=_thread_fields(data, partial=False))
+    t = d.get("thread") if isinstance(d.get("thread"), dict) else d
+    if not t.get("id"):
+        raise CommunityError("服务器没有返回帖子信息", "bad_response")
+    return t
+
+
+def update_thread(thread_id: Any, data: Dict[str, Any]) -> Dict[str, Any]:
+    d = _request("PUT", "/threads/%s" % _id(thread_id, "帖子"), json_body=_thread_fields(data, partial=True))
+    return d.get("thread") if isinstance(d.get("thread"), dict) else d
+
+
+def delete_thread(thread_id: Any) -> Dict[str, Any]:
+    return _request("DELETE", "/threads/%s" % _id(thread_id, "帖子"))
+
+
+def like_thread(thread_id: Any, on: Optional[bool] = None) -> Dict[str, Any]:
+    return _request("POST", "/threads/%s/like" % _id(thread_id, "帖子"), json_body=_toggle_body(on))
+
+
+def follow_thread(thread_id: Any, on: Optional[bool] = None) -> Dict[str, Any]:
+    return _request("POST", "/threads/%s/follow" % _id(thread_id, "帖子"), json_body=_toggle_body(on))
+
+
+def report_thread(thread_id: Any, reason: str = "") -> Dict[str, Any]:
+    return _request("POST", "/threads/%s/report" % _id(thread_id, "帖子"), json_body={"reason": str(reason or "")[:500]})
+
+
+def solve_thread(thread_id: Any, reply_id: Any = None) -> Dict[str, Any]:
+    """把某条回复标为已解决（reply_id=None 取消）。"""
+    rid = int(reply_id) if reply_id not in (None, "", 0) else None
+    d = _request("POST", "/threads/%s/solve" % _id(thread_id, "帖子"), json_body={"reply_id": rid})
+    return d.get("thread") if isinstance(d.get("thread"), dict) else d
+
+
+def list_replies(thread_id: Any, page: int = 1, per: int = 50) -> Dict[str, Any]:
+    """{items, total, page, per, solved}，按楼层。"""
+    return _request("GET", "/threads/%s/replies" % _id(thread_id, "帖子"), auth=is_logged_in(),
+                    params={"page": max(1, int(page or 1)), "per": max(1, min(int(per or 50), 100))})
+
+
+def _reply_body(body: str) -> str:
+    b = str(body or "").strip()
+    if not b:
+        raise CommunityError("回复内容不能为空", "invalid")
+    if len(b) > REPLY_BODY_MAX:
+        raise CommunityError("回复不能超过 %d 字（现在 %d 字）" % (REPLY_BODY_MAX, len(b)), "invalid")
+    return b
+
+
+def add_reply(thread_id: Any, body: str, quote_id: Any = None) -> Dict[str, Any]:
+    payload: Dict[str, Any] = {"body": _reply_body(body)}
+    if quote_id not in (None, "", 0):
+        payload["quote_id"] = int(quote_id)
+    d = _request("POST", "/threads/%s/replies" % _id(thread_id, "帖子"), json_body=payload)
+    return d.get("reply") if isinstance(d.get("reply"), dict) else d
+
+
+def update_reply(reply_id: Any, body: str) -> Dict[str, Any]:
+    d = _request("PUT", "/replies/%s" % _id(reply_id, "回复"), json_body={"body": _reply_body(body)})
+    return d.get("reply") if isinstance(d.get("reply"), dict) else d
+
+
+def delete_reply(reply_id: Any) -> Dict[str, Any]:
+    return _request("DELETE", "/replies/%s" % _id(reply_id, "回复"))
+
+
+def like_reply(reply_id: Any, on: Optional[bool] = None) -> Dict[str, Any]:
+    return _request("POST", "/replies/%s/like" % _id(reply_id, "回复"), json_body=_toggle_body(on))
+
+
+def report_reply(reply_id: Any, reason: str = "") -> Dict[str, Any]:
+    return _request("POST", "/replies/%s/report" % _id(reply_id, "回复"), json_body={"reason": str(reason or "")[:500]})
+
+
+def check_media(path: str, kind: str) -> Dict[str, Any]:
+    """上传前在本地检查：文件存在、不是空的、图片格式和大小。返回 {name, size, type}。"""
+    if kind not in ("image", "file"):
+        raise CommunityError("上传类型不正确", "invalid")
+    p = str(path or "").strip()
+    if not p or not os.path.isfile(p):
+        raise CommunityError("找不到文件：%s" % (p or "（没有选择文件）"), "invalid")
+    size = os.path.getsize(p)
+    name = os.path.basename(p)
+    if size <= 0:
+        raise CommunityError("文件是空的：%s" % name, "invalid")
+    ext = os.path.splitext(name)[1].lower()
+    if kind == "image":
+        if ext not in IMAGE_TYPES:
+            raise CommunityError("只能上传 PNG、JPG、GIF、WebP 图片（%s 是 %s）" % (name, ext or "没有扩展名"), "invalid")
+        if size > IMAGE_MAX:
+            raise CommunityError("图片不能超过 5 MB（%s 有 %.1f MB），请压缩或缩小后再传" % (name, size / 1048576.0),
+                                 "too_large")
+        ctype = IMAGE_TYPES[ext]
+    else:
+        ctype = "application/octet-stream"
+    return {"name": name, "size": size, "type": ctype}
+
+
+def upload_media(path: str, kind: str = "image", on_progress=None, should_stop=None) -> Dict[str, Any]:
+    """POST /media（multipart：kind、file）→ {media, quota}。media.url 是本站相对地址，正文里原样引用。"""
+    info = check_media(path, kind)
+    safe = info["name"].replace('"', "_").replace("\r", "_").replace("\n", "_")
+    body = _MultipartBody({"kind": kind}, "file", path, file_name=safe, on_progress=on_progress,
+                          should_stop=should_stop, file_type=info["type"])
+    d = _request("POST", "/media", data=body, headers={"Content-Type": body.content_type}, timeout=UPLOAD_TIMEOUT)
+    if not isinstance(d.get("media"), dict) or not d["media"].get("id"):
+        raise CommunityError("服务器没有返回上传结果", "bad_response")
+    return d
+
+
+def media_markdown(media: Dict[str, Any], alt: str = "") -> str:
+    """图片在正文里的写法：![说明](/api/community/media/<id>)。"""
+    text = (alt or os.path.splitext(str(media.get("name") or "图片"))[0]).replace("[", "(").replace("]", ")")
+    return "![%s](/api/community/media/%s)" % (text, media.get("id"))
+
+
+def media_download(media_id: Any) -> Dict[str, Any]:
+    """附件取件链接（计入下载额度，1 小时有效）→ {url（绝对地址）, quota}。额度不够抛 code=quota_download。"""
+    d = _request("POST", "/media/%s/download" % _id(media_id, "附件"))
+    if not d.get("url"):
+        raise CommunityError("服务器没有返回下载地址", "bad_response")
+    return dict(d, url=absolute_url(d["url"]))
+
+
+def notifications(before: int = 0, per: int = 30, unread_only: bool = False) -> Dict[str, Any]:
+    """{items, unread, more}；before = 上一页最后一条的 id。"""
+    params: Dict[str, Any] = {"per": max(1, min(int(per or 30), 100))}
+    if before:
+        params["before"] = int(before)
+    if unread_only:
+        params["unread"] = 1
+    return _request("GET", "/notifications", params=params)
+
+
+def notifications_unread() -> int:
+    return int(_request("GET", "/notifications/unread").get("unread") or 0)
+
+
+def notifications_read(ids: Optional[list] = None, all_: bool = False) -> int:
+    body: Dict[str, Any] = {"all": True} if all_ else {"ids": [int(i) for i in (ids or [])]}
+    return int(_request("POST", "/notifications/read", json_body=body).get("unread") or 0)
+
+
+def user_profile(user_id: Any) -> Dict[str, Any]:
+    """{user: {id, name, avatar, bio, github, created_at, is_admin}, stats: {threads, replies, posts, likes}}"""
+    return _request("GET", "/users/%s" % _id(user_id, "用户"), auth=False)
+
+
+def user_replies(user_id: Any, page: int = 1, per: int = 20) -> Dict[str, Any]:
+    return _request("GET", "/users/%s/replies" % _id(user_id, "用户"), auth=is_logged_in(),
+                    params={"page": max(1, int(page or 1)), "per": max(1, min(int(per or 20), 50))})
+
+
+def search_users(q: str, thread_id: Any = 0) -> list:
+    """@ 补全：按昵称前缀找人（最多 8 个），给了帖子时帖子里的人排前面。"""
+    q = (q or "").strip()
+    if not q:
+        return []
+    params: Dict[str, Any] = {"q": q}
+    if thread_id:
+        params["thread"] = int(thread_id)
+    return list(_request("GET", "/users", auth=False, params=params).get("items") or [])
+
+
+def set_bio(bio: str) -> Dict[str, Any]:
+    bio = (bio or "").strip()
+    if len(bio) > 200:
+        raise CommunityError("简介不能超过 200 字", "invalid")
+    d = _request("POST", "/me", json_body={"bio": bio})
+    u = d.get("user") if isinstance(d.get("user"), dict) else d
+    if u.get("id"):
+        store_user(dict(saved_user(), **u))         # POST /me 不带额度：合并进已存的用户信息
+    return saved_user()

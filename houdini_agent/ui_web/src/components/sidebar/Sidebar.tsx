@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity, Blocks, BookOpen, Box, Brain, ChevronDown, ChevronLeft, CircleHelp, ClipboardCopy, Clock, Code2, FileText,
   ExternalLink, FolderOpen, Globe, Keyboard, LogOut, MessageSquareWarning, RotateCw, ScrollText, Wrench, SlidersHorizontal, Download, FolderKanban, GitFork, Info, MoreHorizontal,
-  PanelLeftClose, Pencil, Pin, PinOff, Plus, Puzzle, RefreshCw, Search, Settings, Trash2, Type, UserRound, X, Zap,
+  PanelLeftClose, Pencil, Pin, PinOff, Plus, Puzzle, RefreshCw, Search, Settings, Trash2, Type, UserRound, Users, X, Zap,
 } from "lucide-react";
 import { callWindow } from "../../bridge";
 import { useApp, useCtl } from "../../store";
@@ -15,6 +15,7 @@ import "./sidebar.css";
 import { UpdateCard } from "../update/Update";
 import { CommunityAvatar, useCommunityAccount } from "../community/account";
 import { useMainView } from "../plugins/view";
+import { refreshUnread, useForumUnread } from "../community/forumApi";
 
 type Lang = "zh" | "en";
 
@@ -133,6 +134,7 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
         <NavItem icon={<Clock />} label={t(lang, "值班任务", "Watch tasks")} onClick={() => openPanel("watch")} />
         <NavItem icon={<Puzzle />} label={t(lang, "插件", "Plugins")} active={pluginsOn}
           onClick={() => (pluginsOn ? backToChat() : useMainView.getState().openPlugins())} />
+        <CommunityNavItem lang={lang} />
       </nav>
 
       <div className="sb-list">
@@ -168,12 +170,38 @@ export function Sidebar({ onCollapse }: { onCollapse: () => void }) {
   );
 }
 
-function NavItem({ icon, label, onClick, active }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean }) {
+function NavItem({ icon, label, onClick, active, badge }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean; badge?: ReactNode }) {
   return (
     <button className={cx("sb-nav-item", active && "is-active")} aria-current={active ? "page" : undefined} onClick={onClick}>
       <span className="sb-nav-icon">{icon}</span>
       <span>{label}</span>
+      {badge}
     </button>
+  );
+}
+
+const UNREAD_POLL_MS = 3 * 60 * 1000;
+
+/** 「社区」入口：登录时每 3 分钟查一次未读通知数（窗口在后台时不查），有未读显示数字 */
+function CommunityNavItem({ lang }: { lang: Lang }) {
+  const on = useMainView((s) => s.view === "community");
+  const loggedIn = useCommunityAccount().loggedIn;
+  const unread = useForumUnread((s) => s.unread);
+  useEffect(() => {
+    if (!loggedIn) {
+      useForumUnread.getState().set(0);
+      return;
+    }
+    refreshUnread();
+    const h = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") refreshUnread();
+    }, UNREAD_POLL_MS);
+    return () => window.clearInterval(h);
+  }, [loggedIn]);
+  return (
+    <NavItem icon={<Users />} label={t(lang, "社区", "Community")} active={on}
+      badge={loggedIn && unread > 0 ? <span className="sb-nav-badge" aria-label={t(lang, `${unread} 条未读通知`, `${unread} unread notifications`)}>{unread > 99 ? "99+" : unread}</span> : null}
+      onClick={() => (on ? useMainView.getState().backToChat() : useMainView.getState().openCommunity())} />
   );
 }
 
@@ -211,7 +239,7 @@ function SessionRow({ it, lang, renaming, canDelete, onRename, onRenameDone, onD
   it: SessionItem; lang: Lang; renaming: boolean; canDelete: boolean;
   onRename: () => void; onRenameDone: (title: string | null) => void; onDelete: () => void;
 }) {
-  const pluginsOn = useMainView((s) => s.view === "plugins");
+  const pluginsOn = useMainView((s) => s.view !== "chat");
   const [menuOpen, setMenuOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);

@@ -56,7 +56,7 @@ ROUTES = (
      "materials / Karma / flowmaps; TOPs caching / pipeline; per-version Labs node index",
      ("labs-uv-texturing", "labs-geometry-fx", "labs-terrain-biome", "labs-photogrammetry",
       "labs-render-materials", "labs-tops-pipeline", "labs-nodes")),
-    ("Publishing a tool to the Houdini Agent community", ("community-publish",)),
+    ("Community: publish a tool, post", ("community-publish", "community-thread")),
     ("Tool failures you cannot explain", ("agent-runtime",)),
 )
 

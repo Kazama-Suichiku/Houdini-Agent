@@ -3,6 +3,7 @@
 import { emitLocal } from "../bridge";
 import { useApp } from "../store";
 import { pluginHandlers } from "./mock-plugins";
+import { forumHandlers } from "./mock-forum";
 
 const setProp = (values: Record<string, unknown>) =>
   useApp.getState().apply({ kind: "state", data: { target: "controller", values } });
@@ -145,6 +146,7 @@ const ctxOverrides: Record<string, number> = { "codex|gpt-6.1-sol": 1005000 };
 export const mockHandlers: Record<string, (...a: any[]) => any> = {
   ...pluginHandlers,
   /* ---- community ---- */
+  ...forumHandlers({ loggedIn: () => community.loggedIn, me: () => community.user }),
   communityAccount: () => communityAcct(),
   communityRefresh: () => undefined,
   communityEmailStart: (email: string) => setTimeout(() => communityEv({ kind: "email_sent", ok: true, email }), 500),

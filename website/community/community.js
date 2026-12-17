@@ -77,7 +77,8 @@
     pay_unavailable: "This payment method isn't available.", pay_failed: "The payment provider returned an error. Try again later or use another payment method."
   };
   var MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var NOT_FOUND_EN = { "作品": "This post", "评论": "This comment", "文件": "This file", "用户": "This user", "举报": "This report", "要回复的评论": "The comment you're replying to", "订单": "This order", "支付渠道": "This payment method" };
+  var NOT_FOUND_EN = { "作品": "This post", "评论": "This comment", "文件": "This file", "用户": "This user", "举报": "This report", "要回复的评论": "The comment you're replying to", "订单": "This order", "支付渠道": "This payment method",
+    "帖子": "This thread", "回复": "This reply", "附件": "This attachment", "图片": "This image", "关联的作品": "The linked post", "要引用的回复": "The reply you're quoting" };
   // 服务器的具体说明 → 英文（只收用户常见的；没收的退回按 code 的通用说明）
   var MSG_EN = [
     [/^验证码不正确/, function () { return "The code is incorrect."; }],
@@ -124,6 +125,42 @@
     [/^via 只能是/, function () { return "Choose a refund method."; }],
     [/^这个订单的支付渠道没有启用/, function () { return "This order's payment method isn't enabled, so it can't be refunded to the original payment."; }],
     [/^订单状态已变化/, function () { return "The order's status has changed. Refresh and try again."; }],
+    // 帖子
+    [/^标题至少 (\d+) 个字/, function (m) { return "The title needs at least " + m[1] + " characters."; }],
+    [/^标题不能超过 (\d+) 字/, function (m) { return "The title can be up to " + m[1] + " characters."; }],
+    [/^标题不能为空/, function () { return "Add a title."; }],
+    [/^正文不能为空/, function () { return "Write something in the body."; }],
+    [/^正文不能超过 (\d+) 字/, function (m) { return "The body can be up to " + (+m[1]).toLocaleString("en") + " characters."; }],
+    [/^回复不能为空/, function () { return "The reply can't be empty."; }],
+    [/^回复不能超过 (\d+) 字/, function (m) { return "Replies can be up to " + (+m[1]).toLocaleString("en") + " characters."; }],
+    [/^简介不能超过 (\d+) 字/, function (m) { return "The bio can be up to " + m[1] + " characters."; }],
+    [/^没有要修改的内容/, function () { return "Nothing to save."; }],
+    [/^标签最多 (\d+) 个/, function (m) { return "Up to " + m[1] + " tags."; }],
+    [/^标签只能用小写字母/, function () { return "Tags can only use lowercase letters, digits and -, up to 32 characters each."; }],
+    [/^请选择分区/, function () { return "Choose a category."; }],
+    [/^没有这个分区/, function () { return "That category doesn't exist."; }],
+    [/^只有管理员能发公告/, function () { return "Only admins can post announcements."; }],
+    [/^关联的作品不正确/, function () { return "The linked post ID isn't valid."; }],
+    [/^附件最多 (\d+) 个/, function (m) { return "Up to " + m[1] + " attachments."; }],
+    [/^附件不正确/, function () { return "One of the attachments isn't valid. Remove it and upload it again."; }],
+    [/^一次最多放 (\d+) 张图片/, function (m) { return "Up to " + m[1] + " images per post."; }],
+    [/^发帖太频繁/, function () { return "You're posting too often. You can post up to 5 threads an hour."; }],
+    [/^回复太频繁/, function () { return "You're replying too often. Try again in a minute."; }],
+    [/^预览太频繁/, function () { return "Too many previews. Try again in a minute."; }],
+    [/^上传太频繁/, function () { return "Too many uploads. Try again later."; }],
+    [/^这个帖子已锁定/, function () { return "This thread is locked, so it can't be replied to."; }],
+    [/^这个帖子已被移除/, function () { return "This thread was removed by an admin."; }],
+    [/^只有楼主能标记已解决/, function () { return "Only the person who asked can mark it solved."; }],
+    [/^只有提问求助区的帖子能标记已解决/, function () { return "Only threads in Questions can be marked solved."; }],
+    [/^不支持这种附件（(.+?)）/, function (m) { return "This file type (" + (m[1] === "没有扩展名" ? "no extension" : m[1]) + ") can't be attached. Houdini scenes, models, textures, scripts and archives are fine."; }],
+    [/^不是能识别的图片/, function () { return "That isn't an image we can read. Use PNG, JPG, GIF or WebP."; }],
+    [/^只支持 PNG、JPG、GIF、WebP 图片/, function () { return "Only PNG, JPG, GIF and WebP images are supported."; }],
+    [/^图片边长不能超过 (\d+) 像素/, function (m) { return "Images can be at most " + m[1] + " pixels on each side."; }],
+    [/^图片不能超过 (.+)$/, function (m) { return "Images can be up to " + m[1] + "."; }],
+    [/^附件不能超过 (.+)$/, function (m) { return "Attachments can be up to " + m[1] + "."; }],
+    [/^请选择要上传的文件/, function () { return "Choose a file to upload."; }],
+    [/^文件是空的/, function () { return "The file is empty."; }],
+    [/^存储空间不够：这个文件 (.+?)，账号剩余 (.+)$/, function (m) { return "Not enough storage: this file is " + m[1] + " and your account has " + m[2] + " left."; }],
     [/^(.+?)不存在或已被删除$/, function (m) { return NOT_FOUND_EN[m[1]] ? NOT_FOUND_EN[m[1]] + " doesn't exist or has been deleted." : null; }]
   ];
   function errText(e, l) {
@@ -248,6 +285,16 @@
     spin: '<svg class="ac-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5" /></svg>',
     alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.3v.2"/></svg>',
     upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4.5M7 9l5-5 5 5M5 19.5h14"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 4.5 1.8 6 1.8 6H4.7s1.8-1.5 1.8-6Z"/><path d="M10 19.5a2.1 2.1 0 0 0 4 0"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5h6l-1 5 3.5 3.5h-11L10 9.5zM12 13v7"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 3.8 2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z"/></svg>',
+    quote: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 7.5H6.5A1.5 1.5 0 0 0 5 9v3.5A1.5 1.5 0 0 0 6.5 14H8c0 1.6-.9 2.6-2.5 3l.5 1.5c2.9-.6 4-2.7 4-5.5zM19 7.5h-3.5A1.5 1.5 0 0 0 14 9v3.5a1.5 1.5 0 0 0 1.5 1.5H17c0 1.6-.9 2.6-2.5 3l.5 1.5c2.9-.6 4-2.7 4-5.5z"/></svg>',
+    bold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></svg>',
+    code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5"/></svg>',
+    link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 2.5-2 4.5 3.5"/></svg>',
+    clip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11.5-7.2 7.2a4.5 4.5 0 0 1-6.4-6.4l7.7-7.7a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.1-2.1l7-7"/></svg>',
     flower: '<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M65.64 22.35 A17.00 17.00 0 1 0 49.10 45.98 A14.50 14.50 0 0 1 65.64 22.35Z"/><path d="M81.13 56.33 A17.00 17.00 0 1 0 53.55 47.90 A14.50 14.50 0 0 1 81.13 56.33Z"/><path d="M53.60 81.57 A17.00 17.00 0 1 0 53.09 52.73 A14.50 14.50 0 0 1 53.60 81.57Z"/><path d="M21.09 63.18 A17.00 17.00 0 1 0 48.36 53.78 A14.50 14.50 0 0 1 21.09 63.18Z"/><path d="M28.54 26.58 A17.00 17.00 0 1 0 45.90 49.61 A14.50 14.50 0 0 1 28.54 26.58Z"/></svg>'
   };
   function icon(name) { var s = document.createElement("span"); s.style.display = "contents"; s.innerHTML = ICON[name]; return s.firstChild; }
@@ -382,12 +429,357 @@
     if (!slot) return;
     me().then(function (u) {
       slot.textContent = "";
+      bellEl = null;
       if (u) {
-        slot.appendChild(el("a", { class: "cm-user", href: "/community/login.html", title: u.name }, [avatar(u), el("span", { text: u.name })]));
+        bellEl = el("a", { class: "cm-bell", href: "/community/notifications.html", title: T("通知", "Notifications"), "aria-label": T("通知", "Notifications") }, [icon("bell"), el("em", { hidden: true })]);
+        slot.append(bellEl, el("a", { class: "cm-user", href: "/community/login.html", title: u.name }, [avatar(u), el("span", { text: u.name })]));
+        refreshBell();
       } else if (location.pathname !== "/community/login.html") {
         slot.appendChild(el("a", { class: "cm-user", href: loginUrl() }, [el("span", { text: T("登录", "Sign in"), style: { display: "inline" } })]));
       }
     }, function () {});
+  }
+
+  // 顶栏铃铛上的未读数：打开页面时取一次，切回这个标签页时（最多半分钟一次）再取
+  var bellEl = null, bellAt = 0;
+  function paintBell(n) {
+    if (!bellEl) return;
+    var em = bellEl.querySelector("em");
+    n = +n || 0;
+    em.hidden = !n;
+    em.textContent = n > 99 ? "99+" : String(n);
+    var zh = n ? "通知（" + n + " 条未读）" : "通知", en = n ? "Notifications (" + n + " unread)" : "Notifications";
+    bellEl.dataset.ariaLabelZh = zh; bellEl.dataset.ariaLabelEn = en; bellEl.dataset.titleZh = zh; bellEl.dataset.titleEn = en;
+    applyAttrs(bellEl.parentNode || document);
+  }
+  function refreshBell(n) {
+    if (typeof n === "number") { paintBell(n); return Promise.resolve(n); }
+    if (!bellEl || !getToken()) return Promise.resolve(0);
+    bellAt = Date.now();
+    return api("GET", "/notifications/unread").then(function (r) { paintBell(r.unread); return r.unread; }, function () { return 0; });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && Date.now() - bellAt > 30000) refreshBell();
+  });
+
+  // ---------- 帖子（讨论区）共用 ----------
+  var CATS = [
+    ["question", "提问求助", "Questions"], ["share", "分享与教程", "Guides & sharing"], ["works", "作品讨论", "About posts"],
+    ["feedback", "建议与反馈", "Feedback"], ["announce", "公告", "Announcements"]
+  ];
+  function catInfo(id) { return CATS.filter(function (c) { return c[0] === id; })[0] || [id, id, id]; }
+  function catName(id, l) { var c = catInfo(id); return pick(l || lang(), c[1], c[2]); }
+  // 分区标记：链接到列表页的这个分区
+  function catBadge(id, link) {
+    var c = catInfo(id);
+    return el(link === false ? "span" : "a", { class: "cm-badge cm-cat is-" + c[0], href: link === false ? null : "/community/?tab=threads&category=" + encodeURIComponent(c[0]), text: T(c[1], c[2]) });
+  }
+  // 置顶 / 精华 / 已解决 / 锁定 / 已移除
+  function threadFlags(th) {
+    var out = [];
+    if (th.status === "removed") out.push(el("span", { class: "cm-badge is-bad", text: T("已移除", "Removed") }));
+    if (th.pinned) out.push(el("span", { class: "cm-badge cm-flag is-pin", title: T("置顶", "Pinned") }, [icon("pin"), T("置顶", "Pinned")]));
+    if (th.featured) out.push(el("span", { class: "cm-badge cm-flag is-feat", title: T("精华", "Featured") }, [icon("star"), T("精华", "Featured")]));
+    if (th.solved) out.push(el("span", { class: "cm-badge is-ok", title: T("已解决", "Solved") }, [icon("check"), T("已解决", "Solved")]));
+    if (th.locked) out.push(el("span", { class: "cm-badge", title: T("已锁定，不能回复", "Locked: no new replies") }, [icon("lock"), T("已锁定", "Locked")]));
+    return out;
+  }
+  // 作者：头像 + 名字，链接到个人主页；已注销的用户不链接
+  function userLink(a, opts) {
+    opts = opts || {};
+    a = a || {};
+    var name = a.id ? a.name || "?" : T("已注销用户", "Deleted user");
+    var kids = [opts.noAvatar ? null : avatar(a.id ? a : { name: "?" }, opts.avCls), el("span", { text: name })];
+    if (!a.id) return el("span", { class: "cm-author is-gone" }, kids);
+    return el("a", { class: "cm-author", href: "/community/user.html?id=" + encodeURIComponent(a.id) }, kids);
+  }
+  function threadUrl(id, replyId) { return "/community/thread.html?id=" + encodeURIComponent(id) + (replyId ? "#r" + replyId : ""); }
+  // 服务器已经过滤过的帖子 / 回复 HTML（不允许原始 HTML）；只有这里用 innerHTML 放用户内容
+  function mdBody(html, cls) {
+    var d = el("div", { class: "cm-md" + (cls ? " " + cls : "") });
+    d.innerHTML = html || "";
+    d.querySelectorAll("img").forEach(function (img) {
+      img.addEventListener("error", function () { img.classList.add("is-broken"); });
+      img.addEventListener("click", function () { if (img.closest("a")) return; window.open(img.src, "_blank", "noopener"); });
+    });
+    return d;
+  }
+
+  // 翻页：pager(当前页, 总页数, 去第 n 页的函数)；只有一页时返回 null
+  function pager(page, pages, go) {
+    if (pages <= 1) return null;
+    var nav = el("nav", { class: "cm-pager", "aria-label": T("翻页", "Pages") });
+    function btn(n, label, on) {
+      return el("button", { type: "button", class: on ? "is-on" : null, disabled: n < 1 || n > pages || on, "aria-current": on ? "page" : null, onclick: function () { go(n); } }, [label]);
+    }
+    nav.appendChild(btn(page - 1, T("上一页", "Previous")));
+    var shown = {}, list = [1, pages];
+    for (var i = page - 2; i <= page + 2; i++) if (i >= 1 && i <= pages) list.push(i);
+    list.sort(function (a, b) { return a - b; });
+    var last = 0;
+    list.forEach(function (n) {
+      if (shown[n]) return; shown[n] = 1;
+      if (last && n - last > 1) nav.appendChild(el("span", { class: "cm-pager-gap", text: "…" }));
+      nav.appendChild(btn(n, String(n), n === page));
+      last = n;
+    });
+    nav.appendChild(btn(page + 1, T("下一页", "Next")));
+    return nav;
+  }
+
+  // 上传文件（图片 / 附件）：和 api() 一样的错误，另外报进度 onProgress(0..1)
+  function upload(path, fd, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest(), tok = getToken();
+      x.open("POST", API + path);
+      x.setRequestHeader("Accept", "application/json");
+      if (tok) x.setRequestHeader("Authorization", "Bearer " + tok);
+      if (onProgress) x.upload.addEventListener("progress", function (e) { if (e.lengthComputable) onProgress(e.loaded / e.total); });
+      x.onload = function () {
+        var data = null;
+        try { data = x.responseText ? JSON.parse(x.responseText) : {}; } catch (e) { data = null; }
+        if (x.status >= 200 && x.status < 300 && data !== null) { resolve(data); return; }
+        var code = (data && typeof data.error === "string" && data.error) || "http_" + x.status;
+        if (x.status === 401 && tok) { setToken(""); mePromise = null; }
+        reject(apiError(x.status, code, data));
+      };
+      x.onerror = function () { reject(apiError(0, "network", null)); };
+      x.send(fd);
+    });
+  }
+  function uploadMedia(file, kind, onProgress) {
+    var fd = new FormData(); fd.append("kind", kind); fd.append("file", file, file.name);
+    return upload("/media", fd, onProgress);
+  }
+
+  // Markdown 编辑框：工具栏（加粗、代码、链接、图片、引用）、上传图片插入到光标处（也可以粘贴 / 拖进来）、@ 找人。
+  // 「编辑 / 预览」切换：预览由服务器按发出去后的样子渲染（POST /threads/preview，不会通知被 @ 的人）。
+  // mdEditor({max, rows, placeholder: T, threadId, onSubmit, label: T}) → {root, ta, value(), set(v), insert(text), focus(), busy()}
+  function mdEditor(o) {
+    o = o || {};
+    var max = o.max || 10000, pending = 0;
+    var ta = el("textarea", { class: "cm-textarea cm-ed-ta", rows: o.rows || 6, maxlength: max, placeholder: o.placeholder || "", "aria-label": o.label || T("正文", "Body") });
+    var count = el("span", { class: "cm-ed-count" });
+    var status = el("div", { class: "cm-ed-status", role: "status", "aria-live": "polite" });
+    var file = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true, hidden: true });
+    var menu = el("div", { class: "cm-mention", role: "listbox", hidden: true });
+
+    function sel() { return { s: ta.selectionStart, e: ta.selectionEnd, v: ta.value }; }
+    function replaceRange(s, e, text, selS, selE) {
+      ta.focus();
+      ta.setSelectionRange(s, e);
+      // execCommand 保留撤销记录；不支持时直接改值
+      var ok = false;
+      try { ok = document.execCommand && document.execCommand("insertText", false, text); } catch (err) { ok = false; }
+      if (!ok || ta.value.slice(s, s + text.length) !== text) ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+      ta.setSelectionRange(selS == null ? s + text.length : selS, selE == null ? (selS == null ? s + text.length : selS) : selE);
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    function wrap(before, after, ph) {
+      var c = sel(), mid = c.v.slice(c.s, c.e) || ph;
+      replaceRange(c.s, c.e, before + mid + after, c.s + before.length, c.s + before.length + mid.length);
+    }
+    function insert(text) {
+      var c = sel();
+      var pre = c.s > 0 && c.v[c.s - 1] !== "\n" && /^(>|```|!\[)/.test(text) ? "\n" : "";
+      replaceRange(c.s, c.e, pre + text);
+    }
+    function code() {
+      var c = sel(), mid = c.v.slice(c.s, c.e);
+      if (mid.indexOf("\n") >= 0 || !mid) {
+        var pre = c.s > 0 && c.v[c.s - 1] !== "\n" ? "\n" : "";
+        var body = mid || t("代码", "code");
+        replaceRange(c.s, c.e, pre + "```\n" + body + "\n```\n", c.s + pre.length + 4, c.s + pre.length + 4 + body.length);
+      } else wrap("`", "`", "");
+    }
+    function link() {
+      var c = sel(), text = c.v.slice(c.s, c.e) || t("链接文字", "link text");
+      replaceRange(c.s, c.e, "[" + text + "](https://)", c.s + text.length + 3, c.s + text.length + 11);
+    }
+    function quoteSel() {
+      var c = sel(), mid = c.v.slice(c.s, c.e) || t("引用的内容", "quoted text");
+      var pre = c.s > 0 && c.v[c.s - 1] !== "\n" ? "\n" : "";
+      replaceRange(c.s, c.e, pre + mid.split("\n").map(function (x) { return "> " + x; }).join("\n") + "\n");
+    }
+    function setStatus(node, err) {
+      status.textContent = "";
+      if (node) status.appendChild(node);
+      status.classList.toggle("is-err", !!err);
+    }
+    function uploadImages(files) {
+      Array.prototype.forEach.call(files, function (f) {
+        if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)) { setStatus(L("只能插入 PNG、JPG、GIF 或 WebP 图片：" + f.name, "Only PNG, JPG, GIF or WebP images can be inserted: " + f.name), true); return; }
+        if (f.size > 5 * 1048576) { setStatus(L("图片不能超过 5 MB：" + f.name, "Images can be up to 5 MB: " + f.name), true); return; }
+        var name = f.name.replace(/\.[^.]+$/, "").replace(/[\[\]\n\r]/g, " ").slice(0, 60) || "image";
+        var mark = "![" + t("正在上传 ", "Uploading ") + name + "…]()";
+        insert(mark + "\n");
+        pending++;
+        var label = function (p) { return L("正在上传 " + f.name + "… " + Math.round(p * 100) + "%", "Uploading " + f.name + "… " + Math.round(p * 100) + "%"); };
+        setStatus(label(0));
+        uploadMedia(f, "image", function (p) { setStatus(label(p)); }).then(function (r) {
+          var i = ta.value.indexOf(mark), md = "![" + name + "](" + r.media.url + ")";
+          if (i >= 0) replaceRange(i, i + mark.length, md, ta.selectionStart > i ? null : ta.selectionStart);
+          else insert(md + "\n");
+          setStatus(L("已插入图片 " + f.name, "Inserted " + f.name));
+        }, function (e) {
+          var i = ta.value.indexOf(mark);
+          if (i >= 0) replaceRange(i, i + mark.length + (ta.value[i + mark.length] === "\n" ? 1 : 0), "");
+          setStatus(L(f.name + " 上传失败：" + errText(e, "zh"), "Couldn't upload " + f.name + ": " + errText(e, "en")), true);
+        }).then(function () { pending--; });
+      });
+    }
+    file.addEventListener("change", function () { if (file.files && file.files.length) uploadImages(file.files); file.value = ""; });
+    ta.addEventListener("paste", function (e) {
+      var fs = e.clipboardData && e.clipboardData.files;
+      if (fs && fs.length && Array.prototype.some.call(fs, function (f) { return /^image\//.test(f.type); })) { e.preventDefault(); uploadImages(fs); }
+    });
+    ta.addEventListener("dragover", function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) { e.preventDefault(); ta.classList.add("is-drop"); } });
+    ta.addEventListener("dragleave", function () { ta.classList.remove("is-drop"); });
+    ta.addEventListener("drop", function (e) {
+      ta.classList.remove("is-drop");
+      var fs = e.dataTransfer && e.dataTransfer.files;
+      if (fs && fs.length) { e.preventDefault(); uploadImages(fs); }
+    });
+
+    // @ 找人：光标前是 “@前缀” 时查 /users，方向键选、回车 / Tab 确认、Esc 关闭
+    var mItems = [], mIdx = 0, mStart = -1, mTimer = null, mSeq = 0;
+    function closeMenu() { menu.hidden = true; mItems = []; mStart = -1; }
+    function pickMention(i) {
+      var u = mItems[i]; if (!u || mStart < 0) return;
+      var end = ta.selectionStart, start = mStart;
+      closeMenu();
+      replaceRange(start, end, "@" + u.name + " ");
+    }
+    function paintMenu() {
+      menu.textContent = "";
+      mItems.forEach(function (u, i) {
+        menu.appendChild(el("button", { type: "button", role: "option", class: i === mIdx ? "is-on" : null, "aria-selected": i === mIdx ? "true" : "false",
+          onmousedown: function (e) { e.preventDefault(); pickMention(i); } }, [avatar(u), el("span", { text: u.name })]));
+      });
+      menu.hidden = !mItems.length;
+      if (!menu.hidden) {
+        var c = caretXY();
+        menu.style.left = Math.max(4, Math.min(c.x, ta.clientWidth - 230)) + "px";
+        menu.style.top = Math.max(0, Math.min(c.y + 4, ta.offsetHeight)) + "px";
+      }
+    }
+    // 光标在编辑框里的位置（用一个同样排版的隐藏 div 量出来），让下拉框跟着光标
+    function caretXY() {
+      var cs = getComputedStyle(ta), m = document.createElement("div");
+      ["boxSizing", "width", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth",
+        "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "wordSpacing", "tabSize"].forEach(function (p) { m.style[p] = cs[p]; });
+      m.style.position = "absolute"; m.style.visibility = "hidden"; m.style.whiteSpace = "pre-wrap"; m.style.overflowWrap = "break-word";
+      m.style.top = "0"; m.style.left = "-9999px"; m.style.borderStyle = "solid";
+      m.textContent = ta.value.slice(0, ta.selectionStart);
+      var s = document.createElement("span"); s.textContent = "​"; m.appendChild(s);
+      document.body.appendChild(m);
+      var x = s.offsetLeft, y = s.offsetTop + s.offsetHeight;
+      m.remove();
+      return { x: x, y: y - ta.scrollTop };
+    }
+    function checkMention() {
+      var pos = ta.selectionStart, before = ta.value.slice(Math.max(0, pos - 40), pos);
+      var m = before.match(/(^|[^\w@])@([^\s@<>\[\]()`*~#,，。！？!?:：;；"'“”‘’]{1,32})$/);
+      if (!m || ta.selectionStart !== ta.selectionEnd) { closeMenu(); return; }
+      var q = m[2];
+      mStart = pos - q.length - 1;
+      clearTimeout(mTimer);
+      mTimer = setTimeout(function () {
+        var my = ++mSeq;
+        api("GET", "/users", null, { query: { q: q, thread: o.threadId || "" } }).then(function (r) {
+          if (my !== mSeq || mStart < 0) return;
+          mItems = r.items || []; mIdx = 0; paintMenu();
+        }, function () {});
+      }, 180);
+    }
+    ta.addEventListener("keydown", function (e) {
+      if (!menu.hidden && mItems.length) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); mIdx = (mIdx + (e.key === "ArrowDown" ? 1 : mItems.length - 1)) % mItems.length; paintMenu(); return; }
+        if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pickMention(mIdx); return; }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+      }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && o.onSubmit) { e.preventDefault(); o.onSubmit(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        var k = e.key.toLowerCase();
+        if (k === "b") { e.preventDefault(); wrap("**", "**", t("加粗文字", "bold text")); }
+        else if (k === "k") { e.preventDefault(); link(); }
+      }
+    });
+    ta.addEventListener("input", function () { paintCount(); checkMention(); });
+    ta.addEventListener("click", checkMention);
+    ta.addEventListener("blur", function () { setTimeout(closeMenu, 120); });
+    function paintCount() {
+      count.textContent = ta.value.length.toLocaleString() + " / " + max.toLocaleString();
+      count.classList.toggle("is-over", ta.value.length > max * 0.95);
+    }
+    paintCount();
+
+    function tb(name, title, fn) {
+      return el("button", { type: "button", class: "cm-ed-btn", title: title, "aria-label": title, onmousedown: function (e) { e.preventDefault(); }, onclick: fn }, [icon(name)]);
+    }
+    var bar = el("div", { class: "cm-ed-bar", role: "toolbar", "aria-label": T("格式", "Formatting") }, [
+      tb("bold", T("加粗（Ctrl+B）", "Bold (Ctrl+B)"), function () { wrap("**", "**", t("加粗文字", "bold text")); }),
+      tb("code", T("代码", "Code"), code),
+      tb("link", T("链接（Ctrl+K）", "Link (Ctrl+K)"), link),
+      tb("quote", T("引用", "Quote"), quoteSel),
+      tb("image", T("插入图片（PNG、JPG、GIF、WebP，不超过 5 MB）", "Insert image (PNG, JPG, GIF or WebP, up to 5 MB)"), function () { file.click(); }),
+      el("span", { class: "cm-ed-hint", text: T("支持 Markdown，@昵称 会通知对方", "Markdown supported. @name notifies them.") }),
+      file
+    ]);
+    var wrapBox = el("div", { class: "cm-ed-wrap" }, [ta, menu]);
+    var pv = el("div", { class: "cm-ed-preview", hidden: true, "aria-live": "polite" });
+    var mode = "edit", pvSeq = 0;
+    var modeBtns = {};
+    function setMode(m) {
+      if (m === mode) return;
+      mode = m;
+      Object.keys(modeBtns).forEach(function (k) { modeBtns[k].classList.toggle("is-on", k === m); modeBtns[k].setAttribute("aria-pressed", k === m ? "true" : "false"); });
+      bar.classList.toggle("is-preview", m === "preview");
+      wrapBox.hidden = m === "preview"; pv.hidden = m !== "preview";
+      if (m === "edit") { pvSeq++; ta.focus(); return; }
+      closeMenu();
+      pv.style.minHeight = ta.offsetHeight ? ta.offsetHeight + "px" : "";
+      pv.textContent = "";
+      var v = ta.value;
+      if (!v.trim()) { pv.appendChild(el("p", { class: "cm-ed-pv-note", text: T("还没有内容可以预览。", "Nothing to preview yet.") })); return; }
+      pv.appendChild(el("p", { class: "cm-ed-pv-note", text: T("正在生成预览…", "Rendering preview…") }));
+      var my = ++pvSeq, body = { body: v };
+      if (o.threadId) body.thread_id = +o.threadId;
+      api("POST", "/threads/preview", body).then(function (r) {
+        if (my !== pvSeq) return;
+        pv.textContent = "";
+        pv.appendChild(mdBody(r.html));
+      }, function (e) {
+        if (my !== pvSeq) return;
+        pv.textContent = "";
+        pv.appendChild(el("p", { class: "cm-ed-pv-note is-err" }, [errNode(e)]));
+      });
+    }
+    var modeSeg = el("div", { class: "cm-ed-mode", role: "group", "aria-label": T("编辑 / 预览", "Write / Preview") }, [["edit", "编辑", "Write"], ["preview", "预览", "Preview"]].map(function (x) {
+      var b = el("button", { type: "button", class: x[0] === "edit" ? "is-on" : null, "aria-pressed": x[0] === "edit" ? "true" : "false", onclick: function () { setMode(x[0]); } }, [T(x[1], x[2])]);
+      modeBtns[x[0]] = b;
+      return b;
+    }));
+    bar.insertBefore(modeSeg, bar.firstChild);
+    var root = el("div", { class: "cm-ed" }, [bar, wrapBox, pv, el("div", { class: "cm-ed-foot" }, [status, count])]);
+    return {
+      root: root, ta: ta,
+      value: function () { return ta.value; },
+      set: function (v) { ta.value = v || ""; paintCount(); setMode("edit"); },
+      insert: function (text) { setMode("edit"); insert(text); },
+      focus: function () { setMode("edit"); ta.focus(); },
+      busy: function () { return pending > 0; },
+      clearStatus: function () { setStatus(null); }
+    };
+  }
+
+  // 举报对话框：report("/threads/12/report", T 标题) → Promise
+  function reportDialog(path, title) {
+    return ask({ title: title, text: t("说明一下问题（比如广告、骚扰、侵权、恶意文件），管理员会尽快处理。", "Describe the problem (for example spam, harassment, copyright or a malicious file). An admin will look at it soon."),
+      label: t("举报原因", "Reason"), multiline: true, required: true, ok: t("提交举报", "Send report"), max: 500 }).then(function (reason) {
+      if (reason === null) return;
+      return api("POST", path, { reason: reason }).then(function () { toast(t("已提交举报，谢谢", "Report sent. Thank you.")); }, fail);
+    });
   }
 
   // 空间上限里的加购部分（T）：购买 / 管理员给的限时空间（写最早到期日）+ 永久空间；都没有时返回 null
@@ -497,7 +889,9 @@
     toast: toast, fail: fail, ask: ask, qs: qs, renderUserSlot: renderUserSlot, meter: meter, storageNote: storageNote, applyAttrs: applyAttrs,
     orderBadge: orderBadge, orderStatusText: orderStatusText, money: money, randKey: randKey,
     shop: shop, provName: provName, goPay: goPay, pollOrder: pollOrder, cancelOrder: cancelOrder, refundOrder: refundOrder,
-    lang: lang, t: t, pick: pick, T: T, Tf: Tf, L: L, Lf: Lf, onLang: onLang, errText: errText, errNode: errNode
+    lang: lang, t: t, pick: pick, T: T, Tf: Tf, L: L, Lf: Lf, onLang: onLang, errText: errText, errNode: errNode,
+    refreshBell: refreshBell, CATS: CATS, catName: catName, catBadge: catBadge, threadFlags: threadFlags, userLink: userLink, threadUrl: threadUrl,
+    mdBody: mdBody, pager: pager, upload: upload, uploadMedia: uploadMedia, mdEditor: mdEditor, reportDialog: reportDialog
   };
   applyAttrs();
   document.addEventListener("DOMContentLoaded", function () { applyAttrs(); renderUserSlot(); });
