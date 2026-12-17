@@ -359,18 +359,22 @@ def test_direct_commands_pick_a_live_instance(monkeypatch):
     assert direct._client(None, 5).port is None                  # 都不在线：交给默认解析
 
 
-def test_update_command_shows_version_and_errors(monkeypatch):
-    from houdini_agent.utils import updater
+def test_update_command_runs_hagent_update_without_swapping_code(monkeypatch):
+    """/update 和 hagent update 走同一套逻辑，但补丁只暂存、下次启动再换（apply_now=False）；出错只提示。"""
+    from houdini_agent.cli import update
     app = _app()
     notes = []
     app.note = lambda text, style="gray": notes.append((text, style))
-    base = {"has_update": False, "local_version": "3.0.0", "remote_version": "3.0.1", "error": ""}
-    for extra in ({"has_update": True}, {"error": "网络不通"}, {}):
-        monkeypatch.setattr(updater, "check_update", lambda extra=extra: dict(base, **extra))
-        app.cmd_update("")
-    assert "有新版本 3.0.1" in notes[0][0]
-    assert notes[1] == ("检查失败：网络不通", "red")
-    assert "已是最新版本" in notes[2][0]
+    seen = []
+    monkeypatch.setattr(update, "run", lambda out=print, apply_now=True: seen.append((out, apply_now)) or 0)
+    app.cmd_update("")
+    assert seen == [(app.note, False)]
+
+    def boom(out=print, apply_now=True):
+        raise OSError("磁盘满了")
+    monkeypatch.setattr(update, "run", boom)
+    app.cmd_update("")
+    assert notes[-1] == ("更新失败：磁盘满了", "red")
 
 
 def _run_app(monkeypatch, argv):

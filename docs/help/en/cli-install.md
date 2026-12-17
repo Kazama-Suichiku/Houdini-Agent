@@ -31,7 +31,14 @@ To read the scripts first, open [install.sh](https://houdini-agent.com/install.s
 hagent update
 ```
 
-hagent works out how it was installed and upgrades the same way: an npm install runs `npm install -g houdini-agent@<new version>`; a one-line install is reinstalled to the same place (on Windows a new window opens and starts once hagent exits); a Scoop install runs `scoop update hagent`; the `hagent.exe` that comes with the desktop app is updated together with the desktop app (if the desktop app is open, update from there). `hagent --update` works too.
+hagent works out how it was installed and upgrades the same way. When a new version only changes the app and not its runtime, it downloads a patch of a few MB instead of the full package.
+
+- One-line install: the patch is applied in place. If the runtime changed, hagent is reinstalled to the same place (on Windows a new window opens and starts once hagent exits).
+- npm: the new version is downloaded into the npm launcher's cache and starts the next time you run hagent, without waiting for a new npm release. Older launchers can only install the latest version on npm; after that, updates work as described here.
+- Scoop: runs `scoop update hagent`.
+- The `hagent.exe` that comes with the desktop app is updated together with the desktop app (if the desktop app is open, update from there).
+
+`hagent --update` works too. In interactive mode, `/update` also downloads the new version and switches to it the next time you start hagent.
 
 Interactive mode checks for a new version in the background at startup and shows a notice under the welcome panel.
 

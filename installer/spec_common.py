@@ -116,6 +116,9 @@ _STRIP = (
     "qt6serialport", "qt6serialbus", "qt6webview",
     "qt6websockets", "qt6remoteobjects", "qt6scxml", "qt6texttospeech",
     "virtualkeyboard", "qt6help",
+    # PySide6 的 hook 会到 PATH 上找 Qt TLS 插件要的 OpenSSL（例如 Git 自带的 mingw 版）：用不到 Qt 网络，
+    # 而且会随构建机的 PATH 变，打进去会让每次构建的运行时指纹不同，增量补丁用不上
+    "/libcrypto-3-x64.dll", "/libssl-3-x64.dll",
 )
 _STRIP_CLI = _STRIP + (
     "webengine", "qt6webchannel", "/qml/", "qt6qml", "qt6quick", "qt6opengl", "opengl32sw",

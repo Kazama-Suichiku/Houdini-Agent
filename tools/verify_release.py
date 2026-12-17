@@ -54,11 +54,23 @@ def check_downloads(ver):
         size = (DIST / name).stat().st_size
         for n in [name] + ([stable[name]] if name in stable else []):
             ok(remote_size(DL + n) == size, "%s 大小 %d" % (n, size))
+        if name.startswith("HoudiniAgent-CLI-Patch-"):
+            continue
         if name.startswith("HoudiniAgent-CLI-"):
             want = sha256(DIST / name)
             for n in [name] + [stable[name]]:
                 _h, body = fetch(DL + n + ".sha256")
                 ok(body.decode().split()[0] == want, "%s.sha256" % n)
+
+
+def check_cli_patches(ver):
+    print("命令行版增量补丁")
+    for plat in ("win64", "linux-x64"):
+        name = "HoudiniAgent-CLI-%s-%s.json" % (ver, plat)
+        local = json.loads((DIST / name).read_text(encoding="utf-8"))
+        _h, body = fetch(DL + name)
+        ok(json.loads(body.decode("utf-8")) == local, name)
+        ok(local["patch"]["sha256"] == sha256(DIST / local["patch"]["name"]), "%s 与补丁包一致" % name)
 
 
 def check_manifest(ver):
@@ -122,6 +134,7 @@ def main():
     print("verify_release: %s" % ver)
     check_manifest(ver)
     check_downloads(ver)
+    check_cli_patches(ver)
     check_site(ver)
     check_github(ver)
     check_npm(ver)

@@ -53,6 +53,8 @@ def artifacts(ver):
         ("HoudiniAgent-Patch-%s.zip" % ver, "增量补丁更新包"),
         ("HoudiniAgent-CLI-%s-win64.zip" % ver, "命令行版 Windows"),
         ("HoudiniAgent-CLI-%s-linux-x64.tar.gz" % ver, "命令行版 Linux"),
+        ("HoudiniAgent-CLI-Patch-%s-win64.zip" % ver, "命令行版 Windows 增量补丁"),
+        ("HoudiniAgent-CLI-Patch-%s-linux-x64.tar.gz" % ver, "命令行版 Linux 增量补丁"),
     ]
 
 

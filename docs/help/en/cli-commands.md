@@ -71,7 +71,7 @@ In hagent's interactive mode, commands that start with `/` manage sessions, mode
 | `/lang zh|en` | Interface language |
 | `/verbose` | Show or hide the full thinking, tool results and the code being run |
 | `/release-notes [version]` | Show the release notes for this version (or the one given) |
-| `/update` | Check for a new version |
+| `/update` | Download the new version; it's used the next time you start hagent |
 | `/feedback <text>` | Send feedback |
 | `/exit` | Exit; aliases `/quit`, `/q` |
 

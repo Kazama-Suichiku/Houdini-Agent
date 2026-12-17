@@ -1635,18 +1635,12 @@ class App:
         self.note("细节 " + ("显示" if self.verbose else "隐藏"))
 
     def cmd_update(self, arg):
+        """和 hagent update 一样按安装方式更新；增量补丁只暂存，下次启动时换上（不在运行中换代码）。"""
         try:
-            from houdini_agent.utils.updater import check_update
-            info = check_update() or {}
+            from houdini_agent.cli import update
+            update.run(out=self.note, apply_now=False)
         except Exception as e:
-            self.note("检查失败：%s" % e, "red")
-            return
-        if info.get("error"):
-            self.note("检查失败：%s" % info["error"], "red")
-        elif info.get("has_update"):
-            self.note("有新版本 %s：https://houdini-agent.com/downloads/" % info["remote_version"], "green")
-        else:
-            self.note("已是最新版本 %s" % app_version(), "green")
+            self.note("更新失败：%s" % e, "red")
 
     def cmd_feedback(self, arg):
         if not arg:

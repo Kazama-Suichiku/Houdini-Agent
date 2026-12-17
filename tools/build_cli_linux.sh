@@ -98,6 +98,9 @@ chmod +x "$PKG/hagent" "$PKG/install.sh"
 echo "==> [5/5] 自检并打包"
 "$PKG/hagent" --version
 QT_QPA_PLATFORM=offscreen "$PKG/hagent" --self-test
+# 增量更新：运行时指纹写进 _internal/RUNTIME_HASH，生成补丁包（整个 _internal）和说明 json（见 houdini_agent/utils/cli_patch.py）
+find "$PKG" -name "__pycache__" -type d -prune -exec rm -rf {} +
+"$PY" -I "$ROOT/houdini_agent/utils/cli_patch.py" build "$PKG" linux-x64 "$VER" "$OUT"
 TGZ="$OUT/HoudiniAgent-CLI-$VER-linux-x64.tar.gz"
 tar -C "$TMP" -czf "$TGZ" HoudiniAgent-CLI
 echo "完成：$TGZ ($(du -h "$TGZ" | cut -f1))"

@@ -156,6 +156,9 @@ Sign-File (Join-Path $CliDir "hagent.exe")
 if ($LASTEXITCODE -ne 0) { throw "命令行版自检失败 (exit $LASTEXITCODE)" }
 & (Join-Path $Root "dist\Houdini Agent\hagent.exe") --self-test
 if ($LASTEXITCODE -ne 0) { throw "安装版 hagent.exe 自检失败 (exit $LASTEXITCODE)" }
+# 增量更新：运行时指纹写进 _internal/RUNTIME_HASH（要在打 zip 之前），并生成补丁包和说明 json
+python (Join-Path $Root "houdini_agent\utils\cli_patch.py") build $CliDir win64 $Ver $DistInstaller
+if ($LASTEXITCODE -ne 0) { throw "生成命令行版补丁失败 (exit $LASTEXITCODE)" }
 $CliZip = Join-Path $DistInstaller ("HoudiniAgent-CLI-" + $Ver + "-win64.zip")
 python -c "import os, sys, zipfile; src, dst = sys.argv[1], sys.argv[2]; zf = zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED, compresslevel=6); [zf.write(os.path.join(dp, f), os.path.join('hagent', os.path.relpath(os.path.join(dp, f), src))) for dp, _, fs in os.walk(src) for f in fs]; zf.close(); print('CLI zip:', dst, os.path.getsize(dst))" $CliDir $CliZip
 if ($LASTEXITCODE -ne 0) { throw "打包命令行版 zip 失败 (exit $LASTEXITCODE)" }

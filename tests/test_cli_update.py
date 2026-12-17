@@ -50,7 +50,9 @@ def test_up_to_date_and_check_failure(monkeypatch, tmp_path):
 def test_npm_channel_installs_the_new_version(monkeypatch, tmp_path):
     monkeypatch.setattr(update, "detect", lambda: ("npm", tmp_path))
     _fake_check(monkeypatch, has_update=True)
+    monkeypatch.delenv("HAGENT_LAUNCHER", raising=False)
     monkeypatch.setattr(update.shutil, "which", lambda name: "/usr/bin/npm" if name == "npm" else None)
+    monkeypatch.setattr(update, "_npm_registry_version", lambda npm: "3.0.1")
     calls = []
     monkeypatch.setattr(update.subprocess, "call", lambda cmd, **k: calls.append(cmd) or 0)
     out = []
@@ -61,6 +63,7 @@ def test_npm_channel_installs_the_new_version(monkeypatch, tmp_path):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows 上等 hagent 退出再替换")
 def test_windows_script_channel_waits_for_exit_in_new_window(monkeypatch, tmp_path):
     monkeypatch.setattr(update, "detect", lambda: ("script", tmp_path))
+    monkeypatch.setattr(update, "fetch_info", lambda v, p: None)          # 没有补丁说明 → 完整更新
     _fake_check(monkeypatch, has_update=True)
     spawned = []
     monkeypatch.setattr(update.subprocess, "Popen", lambda cmd, **k: spawned.append((cmd, k)))

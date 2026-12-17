@@ -101,6 +101,17 @@ try {
         python $up $sum ([IO.Path]::GetFileName($f) + ".sha256") ($cli[1] + ".sha256")
         Check "上传校验文件"
     }
+    # 命令行版增量更新：补丁包和说明 json（hagent update 和 npm 启动器按版本号取）
+    foreach ($plat in @("win64", "linux-x64")) {
+        $ext = if ($plat -eq "win64") { "zip" } else { "tar.gz" }
+        foreach ($n in @("HoudiniAgent-CLI-Patch-$ver-$plat.$ext", "HoudiniAgent-CLI-$ver-$plat.json")) {
+            $f = Join-Path $Root "dist_installer\$n"
+            if (-not (Test-Path $f)) { throw "dist_installer 下没有 $n" }
+            Step "上传 $n"
+            python $up $f $n
+            Check "上传 $n"
+        }
+    }
     # 应用内更新：全量包 + 增量补丁，传完再写 latest.json（清单会核对线上文件大小，所以必须最后写）
     foreach ($z in @("HoudiniAgent-Full-$ver.zip", "HoudiniAgent-Patch-$ver.zip")) {
         $f = Join-Path $Root "dist_installer\$z"
@@ -126,7 +137,8 @@ finally {
 # 4) GitHub Release：已存在就覆盖附件和正文（重跑不报错）
 Step "GitHub Release v$ver"
 $files = @("HoudiniAgent-Setup-$ver.exe", "HoudiniAgent-Full-$ver.zip", "HoudiniAgent-Patch-$ver.zip",
-           "HoudiniAgent-CLI-$ver-win64.zip", "HoudiniAgent-CLI-$ver-linux-x64.tar.gz") |
+           "HoudiniAgent-CLI-$ver-win64.zip", "HoudiniAgent-CLI-$ver-linux-x64.tar.gz",
+           "HoudiniAgent-CLI-Patch-$ver-win64.zip", "HoudiniAgent-CLI-Patch-$ver-linux-x64.tar.gz") |
          ForEach-Object { Join-Path $Root "dist_installer\$_" }
 $notesFile = Join-Path $Root "dist_installer\release-notes-$ver.md"
 if (Test-Cmd { gh release view "v$ver" }) {

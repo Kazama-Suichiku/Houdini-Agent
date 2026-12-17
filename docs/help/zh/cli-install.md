@@ -31,7 +31,14 @@ irm https://houdini-agent.com/install.ps1 | iex
 hagent update
 ```
 
-hagent 会认出自己是怎么装的，用同一种方式升级到最新版：npm 装的运行 `npm install -g houdini-agent@新版本`；一行命令装的重新安装到原来的位置（Windows 上会开一个新窗口，等 hagent 退出后开始）；Scoop 装的运行 `scoop update hagent`；桌面版自带的 `hagent.exe` 和桌面版一起更新（桌面版开着时请在桌面版里更新）。也可以写成 `hagent --update`。
+hagent 会认出自己是怎么装的，用同一种方式升级到最新版。新版本只改了程序、没换运行环境时，只下载几 MB 的增量补丁，不用重下完整包。
+
+- 一行命令装的：补丁直接换上；运行环境变了时重新安装到原来的位置（Windows 上会开一个新窗口，等 hagent 退出后开始）。
+- npm 装的：新版本下载到 npm 启动器的缓存里，下次运行 hagent 时启动，不用等 npm 上发布新版本。较早的启动器只能装 npm 上已有的最新版本，装过一次之后就和上面一样了。
+- Scoop 装的：运行 `scoop update hagent`。
+- 桌面版自带的 `hagent.exe`：和桌面版一起更新（桌面版开着时请在桌面版里更新）。
+
+也可以写成 `hagent --update`。在交互模式里输入 `/update` 也会下载新版本，下次启动时换上。
 
 交互模式启动时会在后台查一次新版本，有就在欢迎面板下面提示。
 
