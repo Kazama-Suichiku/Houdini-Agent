@@ -168,11 +168,10 @@ class AIClientProvidersMixin:
         return names.get(provider, provider)
 
     def set_reasoning(self, effort: str = ''):
-        """本轮的推理强度：订阅渠道（ChatGPT / Claude / 反重力）与经 Anthropic 协议调用的 Claude 模型。
-        空 = 用该模型的默认强度。"""
+        """本轮的推理强度。空 = 用该模型的默认强度（OpenAI 直连 / 自定义中转则不发送这个参数）。"""
         self._REASONING_EFFORT = (effort or '').strip().lower()
 
-    _CLAUDE_ID = re.compile(r"claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d+))?(?![\d])", re.I)
+    _CLAUDE_ID = re.compile(r"claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:[-.](\d{1,2})(?!\d))?(?!\d)", re.I)
 
     @classmethod
     def claude_effort_levels(cls, model: str) -> list:

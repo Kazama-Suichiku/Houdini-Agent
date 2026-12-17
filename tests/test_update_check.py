@@ -210,29 +210,82 @@ def test_shared_leaked_install_id_is_regenerated(tmp_path, monkeypatch):
     assert (tmp_path / "install_id").read_text(encoding="utf-8") == iid
 
 
-# ---------------------------------------------------------------- install phase decisions
-class TestInstallWatchStep:
-    def test_window_means_installing_quit_now(self):
-        assert updater.install_watch_step(True, None) == ("quit", "")
-
-    def test_still_waiting_for_uac(self):
-        assert updater.install_watch_step(False, None) == ("wait", "")
-
-    def test_cancelled_before_install_keeps_app_running(self):
-        for code in (2, 5):
-            action, reason = updater.install_watch_step(False, code)
-            assert action == "failed" and "管理员授权" in reason
-
-    def test_other_failure_reports_exit_code(self):
-        action, reason = updater.install_watch_step(False, 3)
-        assert action == "failed" and "3" in reason
-
-    def test_finished_without_window_still_quits(self):
-        assert updater.install_watch_step(False, 0) == ("quit", "")
+# ---------------------------------------------------------------- 安装程序路径（安装目录不可写 / 更新包都用不上）
+def _installer_setup(tmp_path, monkeypatch, writable):
+    import subprocess
+    app = tmp_path / "app"
+    app.mkdir()
+    exe = tmp_path / "HoudiniAgent-Setup-9.9.9.exe"
+    exe.write_bytes(b"MZ")
+    monkeypatch.setattr(updater, "_user_state_dir", lambda: tmp_path / "state")
+    monkeypatch.setattr(updater, "app_install_dir", lambda: app)
+    monkeypatch.setattr(updater, "is_dir_writable", lambda p: writable)
+    calls = []
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: calls.append(cmd) or SimpleNamespace(pid=77))
+    return {"version": "9.9.9", "mode": "installer", "path": str(exe)}, calls
 
 
-def test_installer_window_detection_is_safe_without_installer():
-    assert updater.installer_window_visible() is False
+def test_readonly_install_dir_asks_for_elevation_then_hands_over(tmp_path, monkeypatch):
+    st, calls = _installer_setup(tmp_path, monkeypatch, writable=False)
+    asked = []
+    monkeypatch.setattr(updater, "_run_elevated", lambda exe, params: asked.append((exe, params)) or 4242)
+    assert updater.apply_staged_update(st)["started"] is True
+    exe, params = asked[0]
+    assert exe == st["path"] and "/WAITPID=" in params and "/NORELAUNCH=1" in params and "/DIR=" in params
+    helper = calls[0]                       # 后台脚本等这个安装程序结束，再核对结果、重开应用
+    assert helper[helper.index("-Mode") + 1] == "installer" and helper[helper.index("-SetupPid") + 1] == "4242"
+    assert helper[helper.index("-Relaunch") + 1] == "1"
+
+
+def test_declined_elevation_keeps_app_running_and_says_so(tmp_path, monkeypatch):
+    st, calls = _installer_setup(tmp_path, monkeypatch, writable=False)
+
+    def declined(exe, params):
+        e = OSError("cancelled")
+        e.winerror = 1223
+        raise e
+    monkeypatch.setattr(updater, "_run_elevated", declined)
+    res = updater.apply_staged_update(st)
+    assert res["started"] is False and "选了「否」" in res["error"] and str(tmp_path / "app") in res["error"]
+    assert not calls                        # 没有留下后台脚本
+
+
+def test_writable_install_dir_runs_installer_without_elevation(tmp_path, monkeypatch):
+    st, calls = _installer_setup(tmp_path, monkeypatch, writable=True)
+    monkeypatch.setattr(updater, "_run_elevated", lambda *a: pytest.fail("不该要授权"))
+    assert updater.apply_staged_update(st)["started"] is True
+    assert calls[0][0] == st["path"] and calls[1][calls[1].index("-SetupPid") + 1] == "77"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="更新脚本只在 Windows 上跑")
+@pytest.mark.parametrize("log,expect", [
+    ("2026-12-17 11:38:35.922   HA_BLOCKED 5: D:\\app\\a.dll", ["没有权限写入 D:\\app\\a.dll"]),
+    ("2026-12-17 11:38:35.922   HA_BLOCKED 32: D:\\app\\a.dll", ["文件被占用：D:\\app\\a.dll"]),
+    ("2026-12-17 11:38:35.922   Defaulting to Abort for suppressed message box (Abort/Retry/Ignore):\n"
+     "                          D:\\app\\unins000.exe\n                          \n"
+     "                          拒绝访问。.\n2026-12-17 11:38:35.923   User canceled the installation process.",
+     ["没有权限写入 D:\\app\\unins000.exe", "拒绝访问"]),
+    ("2026-12-17 11:38:35.922   Something odd happened\n2026-12-17 11:38:35.923   Log closed.", ["Something odd happened"]),
+    (None, ["没有留下日志"]),
+])
+def test_setup_failure_reason_names_file_and_cause(tmp_path, log, expect):
+    """安装程序没装上：从它的日志里说清是哪个文件、为什么，而不是笼统地说"可能拒绝了管理员授权"。"""
+    import subprocess
+    app = tmp_path / "app"
+    (app / "_internal").mkdir(parents=True)
+    (app / "_internal" / "VERSION").write_text("1.0.0", encoding="utf-8")
+    setup_log, failed = tmp_path / "setup.log", tmp_path / "failed.json"
+    if log is not None:
+        setup_log.write_text(log, encoding="utf-8-sig")
+    script = tmp_path / "apply.ps1"
+    script.write_text(updater._SWAP_SCRIPT_TEMPLATE, encoding="utf-8-sig")
+    subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
+                    "-WaitPid", "0", "-AppDir", str(app), "-StagedDir", "", "-MetaFile", "", "-Relaunch", "0",
+                    "-LogFile", str(tmp_path / "apply.log"), "-Mode", "installer", "-FromVer", "1.0.0", "-ToVer", "9.9.9",
+                    "-FailedFile", str(failed), "-SetupPid", "0", "-SetupLog", str(setup_log)],
+                   check=True, capture_output=True, timeout=120)
+    reason = json.loads(failed.read_text(encoding="utf-8"))["reason"]
+    assert all(e in reason for e in expect), reason
 
 
 # ---------------------------------------------------------------- silent background staging & swap
@@ -365,7 +418,7 @@ class TestSilentBackgroundUpdate:
             {"version": "2.1.5", "mode": "swap", "staged_dir": str(staged_dir)},
             relaunch=False,
         )
-        assert res["started"] is True and res["mode"] == "swap" and res["needs_watch"] is False
+        assert res["started"] is True and res["mode"] == "swap"
         assert calls and "apply_update.ps1" in " ".join(calls[0][0])
         assert "-Relaunch" in calls[0][0] and calls[0][0][calls[0][0].index("-Relaunch") + 1] == "0"
         # Windows 上绝不能把 DETACHED_PROCESS 与 CREATE_NO_WINDOW 同时传给 powershell.exe
@@ -823,7 +876,7 @@ def test_patch_with_file_in_use_changes_nothing_and_records_reason(tmp_path):
     assert not (app / "_internal" / "new_only.py").exists()
     assert (staged / "_internal" / "VERSION").read_text() == "new"          # 暂存保留，关掉占用的程序后重试
     rec = json.loads(failed.read_text(encoding="utf-8"))
-    assert rec["version"] == "9.9.9" and "m3.pyd" in rec["reason"] and "重启以重试更新" in rec["reason"]
+    assert rec["version"] == "9.9.9" and "m3.pyd" in rec["reason"] and "没有改动" in rec["reason"]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell swap script is Windows-only")

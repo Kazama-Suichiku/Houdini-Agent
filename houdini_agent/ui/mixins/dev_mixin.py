@@ -32,6 +32,8 @@ class ControllerDevMixin:
             "data": data_root(),
             "chat_log": data_root() / "chat.log",
             "launcher_log": data_root() / "launcher.log",
+            "update_log": data_root() / "update_apply.log",
+            "update_setup_log": data_root() / "update_setup.log",
             "tool_calls": _cache_dir() / "telemetry" / "tool_calls.jsonl",
             "bridge_log": _cache_dir() / "houdini_mcp.log",
             "config": _config_dir(),
@@ -159,7 +161,7 @@ class ControllerDevMixin:
         except Exception:
             ver, iid = "", ""
         paths = self._dev_paths()
-        logs = {k: diagnostics.tail(paths[k], 300) for k in ("chat_log", "launcher_log", "bridge_log")}
+        logs = {k: diagnostics.tail(paths[k], 300) for k in ("chat_log", "launcher_log", "bridge_log", "update_log", "update_setup_log")}
         logs.update(feedback.recent_dumps(diagnostics.diag_dir()))
         report = feedback.build_report(text, self._diagnostics_text(), logs,
                                        self._feedback_transcript() if include_chat else None, iid, ver)

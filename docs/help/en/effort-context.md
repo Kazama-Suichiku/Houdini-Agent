@@ -13,16 +13,20 @@ Higher effort means more thorough thinking, but slower replies and more of your 
 
 | Level | `/effort` value |
 |-------|-----------------|
+| Auto | `auto` |
+| Off | `none` |
+| Minimal | `minimal` |
 | Low | `low` |
 | Medium | `medium` |
 | High | `high` |
 | Extra high | `xhigh` |
 | Max | `max` |
+| Ultra | `ultra` |
 
-Each model offers its own set of levels, and the one marked **(default)** is that model's default. Effort is remembered per model, so switching back to a model restores your last choice.
+The provider and model decide which levels you can pick; the app shows what the provider's model catalog lists, and the one marked **(default)** is that model's default. Effort is remembered per model, so switching back to a model restores your last choice.
 
 > [!NOTE]
-> Only some models let you set effort: subscription models, and Claude models called over the Anthropic protocol. Other models don't show the option.
+> OpenAI with an API key and custom providers default to **Auto**: no effort parameter is sent and the server decides. A level is sent only after you pick one; if your endpoint then returns an error, switch back to **Auto**. Models without adjustable effort don't show the option.
 
 ## Check context usage
 
@@ -35,6 +39,27 @@ The ring at the bottom right of the composer shows how much context the current 
 - **Compact**: compacts right now.
 
 You can also type `/context`.
+
+## Change the context limit yourself
+
+By default the app uses the context window the provider reports. A subscription's default can be smaller than what you can actually use; for example, most GPT models on a ChatGPT subscription report 272k. To change it:
+
+1. Click the model name in the composer and choose **Edit context limits…**, or click **Open config file** in **Settings › Models & providers**.
+2. In `context_limits.json`, write the model names and limits under their provider, then save:
+
+```json
+{
+  "codex": { "gpt-6.3-astra": "1005k" },
+  "claude_sub": { "*": 1000000 }
+}
+```
+
+3. It applies from your next message; no restart needed.
+
+Provider names: `codex` is the ChatGPT subscription, `claude_sub` the Claude subscription and `antigravity` Google Antigravity; `openai`, `deepseek` and `openrouter` work too. `*` covers every model of that provider. For custom providers, set the limit under **Edit** instead.
+
+> [!NOTE]
+> If you set more than your account allows, the server rejects long chats. A larger context also makes each message use more of your quota.
 
 ## Compact the context
 

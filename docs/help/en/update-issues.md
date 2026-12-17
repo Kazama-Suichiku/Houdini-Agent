@@ -5,11 +5,12 @@ Use this article when a background update didn't install, the new version won't 
 
 ## The card says "Relaunch to retry update"
 
-If the last update didn't finish, the update card at the bottom of the sidebar shows **Relaunch to retry update**, along with the reason.
+If the last update didn't finish, the update card at the bottom of the sidebar shows **Relaunch to retry update**, along with the reason. Click the question mark on the card for the full explanation: which file, which program is using it, where the app is installed, and the latest update log. **Copy details** copies all of it so you can send it to us.
 
 1. If the reason says a file is in use by another program (for example UnrealEditor), close that program first. In that case no installed file was changed, and the current version keeps working.
-2. Save your work.
-3. Click **Relaunch to retry update** on the card, or click **Relaunch to retry** in **Settings › Updates**.
+2. If the app is installed somewhere like `Program Files`, Windows asks for administrator approval during the update; choose **Yes**.
+3. Save your work.
+4. Click **Relaunch to retry update** on the card, or click **Relaunch to retry** in **Settings › Updates**.
 
 ## The new version won't start
 
@@ -34,7 +35,7 @@ The app won't restart while the agent is running a task. Instead, **The agent is
 ## Reinstall if it still fails
 
 1. Download the latest installer from houdini-agent.com.
-2. Run it to install over the existing version; there's no need to uninstall first. Your sessions, memories and settings are kept.
+2. Run it to install over the existing version; there's no need to uninstall first. If the app is in a folder like `Program Files`, right-click the installer and choose **Run as administrator**. Your sessions, memories and settings are kept.
 
 If the problem keeps coming back, report it with **Help › Send feedback…**; see [Find logs and send feedback](help:logs-feedback).
 

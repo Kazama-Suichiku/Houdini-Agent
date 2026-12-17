@@ -1149,6 +1149,8 @@ _SWAP_SCRIPT_TEMPLATE = r"""param(
     [string]$ToVer = "",
     [string]$FailedFile = "",
     [string]$RelaunchFile = "",
+    [int]$SetupPid = 0,
+    [string]$SetupLog = "",
     [string]$UninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E4B9C2-3A6D-4F18-9C2E-1D5A7F0E9C44}_is1"
 )
 $ErrorActionPreference = "Stop"
@@ -1197,6 +1199,10 @@ function MoveWithRetry($src, $dst) {
             $lastErr = $_
             Start-Sleep -Milliseconds 500
         }
+    }
+    if (-not $script:FailReason) {
+        $held = @(LockedTargets @(Get-ChildItem -LiteralPath $src -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) 1)
+        if ($held.Count -gt 0) { $script:FailReason = InUseReason $held[0] }
     }
     throw ("cannot move " + $src + " to " + $dst + ": " + $lastErr.Exception.Message)
 }
@@ -1270,9 +1276,9 @@ function UpdateRegistryVersion($ver) {
 
 # Install files another program still has open (UE holding a plugin DLL, antivirus, an editor).
 # Checked before anything is touched, for up to ~10 s, so a patch never stops halfway.
-function LockedTargets($paths) {
+function LockedTargets($paths, $tries = 20) {
     $locked = @($paths)
-    for ($retry = 0; $retry -lt 20 -and $locked.Count -gt 0; $retry++) {
+    for ($retry = 0; $retry -lt $tries -and $locked.Count -gt 0; $retry++) {
         if ($retry -gt 0) { Start-Sleep -Milliseconds 500 }
         $locked = @($locked | Where-Object {
             try {
@@ -1285,12 +1291,95 @@ function LockedTargets($paths) {
     $locked
 }
 
-# Names of the processes that have $path loaded (DLLs); empty when it cannot be told.
+# Names of the programs that have $path open, asked from Windows' Restart Manager (any open handle,
+# not only loaded DLLs); empty when it cannot be told.
 function HolderNames($path) {
-    $names = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-        try { @($_.Modules | Where-Object { $_.FileName -ieq $path }).Count -gt 0 } catch { $false }
-    } | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
-    $names -join ", "
+    try {
+        if (-not ("HA.Holders" -as [type])) {
+            Add-Type -TypeDefinition @"
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+namespace HA { public static class Holders {
+    [StructLayout(LayoutKind.Sequential)] struct UP { public int pid; public System.Runtime.InteropServices.ComTypes.FILETIME t; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct PI { public UP p;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string app;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string svc;
+        public int type; public uint status; public uint session; [MarshalAs(UnmanagedType.Bool)] public bool restartable; }
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint h, int f, StringBuilder key);
+    [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint h);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint h, uint n, string[] files, uint a, IntPtr b, uint c, string[] d);
+    [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint h, out uint need, ref uint n, [In, Out] PI[] list, ref uint why);
+    public static int[] Pids(string path) {
+        uint h; var r = new List<int>();
+        if (RmStartSession(out h, 0, new StringBuilder(64)) != 0) return r.ToArray();
+        try {
+            if (RmRegisterResources(h, 1, new[] { path }, 0, IntPtr.Zero, 0, null) != 0) return r.ToArray();
+            uint n = 32, need, why = 0; var list = new PI[n];
+            if (RmGetList(h, out need, ref n, list, ref why) == 0) for (int i = 0; i < n; i++) r.Add(list[i].p.pid);
+        } finally { RmEndSession(h); }
+        return r.ToArray();
+    } } }
+"@
+        }
+        $names = @([HA.Holders]::Pids($path) | Where-Object { $_ -ne $PID } | ForEach-Object {
+            $p = Get-Process -Id $_ -ErrorAction SilentlyContinue
+            if ($p) { $p.ProcessName + ".exe (PID " + $_ + ")" }
+        } | Sort-Object -Unique)
+        return ($names -join ", ")
+    } catch {
+        Log ("holder lookup failed: " + $_.Exception.Message)
+        return ""
+    }
+}
+
+# What to tell the user when an install file is in use: which file, and who has it.
+function InUseReason($path) {
+    $holders = HolderNames $path
+    $who = if ($holders) { $holders } else { "其它程序（查不到是哪个，常见的是杀毒软件或正在运行的 Houdini / Unreal）" }
+    "文件被占用：" + $path + "。占用它的程序：" + $who + "。安装目录没有改动，关掉这个程序后重试。"
+}
+
+function NoAccessReason($path, $said) {
+    "没有权限写入 " + $path + "。可能是杀毒软件或「受控制的文件夹访问」拦住了，也可能是这个文件夹的权限被改过。（系统报错：" + $said + "）"
+}
+
+# Why Setup did not install, taken from its own log.
+function SetupFailReason($log) {
+    $lines = @()
+    if ($log -and (Test-Path -LiteralPath $log)) { $lines = @(Get-Content -LiteralPath $log -Encoding UTF8) }
+    if ($lines.Count -eq 0) {
+        return "安装程序没有留下日志就退出了，可能被杀毒软件拦截。把安装目录和安装包加入信任后重试。"
+    }
+    $blocked = $lines | Where-Object { $_ -match 'HA_BLOCKED \d+: ' } | Select-Object -Last 1
+    if ($blocked -and $blocked -match 'HA_BLOCKED (\d+): (.+)$') {
+        $code = [int]$Matches[1]
+        $file = $Matches[2].Trim()
+        if ($code -eq 5) { return NoAccessReason $file "错误 5，拒绝访问" }
+        return InUseReason $file
+    }
+    # A suppressed error box: the lines after it, without a time stamp, are its text; the first one is the file.
+    $text = New-Object System.Collections.Generic.List[string]
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        if ($lines[$i] -match 'suppressed message box') {
+            $inline = ($lines[$i] -replace '^.*suppressed message box[^:]*:', '').Trim()
+            if ($inline) { $text.Add($inline) }
+            for ($k = $i + 1; $k -lt $lines.Count -and $lines[$k] -notmatch '^\d{4}-\d\d-\d\d '; $k++) {
+                if ($lines[$k].Trim()) { $text.Add($lines[$k].Trim()) }
+            }
+            break
+        }
+    }
+    if ($text.Count -eq 0) {
+        $tail = @($lines | Where-Object { $_.Trim() } | Select-Object -Last 4 | ForEach-Object { ($_ -replace '^\S+ \S+\s+', '').Trim() })
+        return "安装程序中途退出，日志最后几行：" + ($tail -join " / ")
+    }
+    $file = $text[0]
+    $said = ($text -join " ")
+    if ($said -match '\b32\b|\b33\b') { return InUseReason $file }
+    if ($said -match '\b112\b') { return "磁盘空间不够，写不下 " + $file + "。清理出空间后重试。（系统报错：" + $said + "）" }
+    if ($said -match '\b5\b|denied|拒绝') {
+        return NoAccessReason $file $said
+    }
+    "安装程序报错：" + $said
 }
 
 $script:FailReason = ""
@@ -1298,7 +1387,7 @@ $script:FailReason = ""
 function WriteFailed($reason) {
     if (-not $FailedFile -or -not $ToVer) { return }
     try {
-        $obj = @{ version = $ToVer; reason = $reason; time = [int][double]::Parse((Get-Date -UFormat %s)) }
+        $obj = @{ version = $ToVer; reason = $reason; from_version = $FromVer; mode = $Mode; setup_log = $SetupLog; time = [int][double]::Parse((Get-Date -UFormat %s)) }
         [System.IO.File]::WriteAllText($FailedFile, ($obj | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false))
     } catch {
         Log ("write failed record error: " + $_.Exception.Message)
@@ -1342,6 +1431,26 @@ $newDir = Join-Path $AppDir "_update_new"
 $swapped = $false
 
 try {
+  if ($Mode -eq "installer") {
+    # Setup (started by the app, elevated when the folder needs it) replaces the files; wait for it and check.
+    # Setup itself waits for the app to exit. The lock's time is kept fresh: a stale lock counts as abandoned.
+    $started = Get-Date
+    while ($SetupPid -gt 0 -and (Get-Process -Id $SetupPid -ErrorAction SilentlyContinue) -and ((Get-Date) - $started).TotalMinutes -lt 20) {
+        try { [System.IO.File]::SetLastWriteTime($LockFile, (Get-Date)) } catch {}
+        Start-Sleep -Milliseconds 500
+    }
+    $verFile = Join-Path $AppDir "_internal\VERSION"
+    $now = if (Test-Path -LiteralPath $verFile) { ([string](Get-Content -LiteralPath $verFile -Raw)).Trim() } else { "" }
+    Log ("setup #" + $SetupPid + " ended, installed version is " + $now)
+    if ($now -ne $ToVer) {
+        $script:FailReason = SetupFailReason $SetupLog
+        throw ("setup did not install " + $ToVer + ": " + $script:FailReason)
+    }
+    if ($MetaFile) { Remove-Item -LiteralPath $MetaFile -Force -ErrorAction SilentlyContinue }
+    if ($StagedDir) { Remove-Item -LiteralPath $StagedDir -Force -ErrorAction SilentlyContinue }
+    $swapped = $true
+    Log "setup succeeded"
+  } else {
     # 1. Wait for the old app and every other process started from the install folder (up to 2 min,
     # or 20 s after the user has asked for the app again)
     $started = Get-Date
@@ -1360,7 +1469,7 @@ try {
     $busy = @(AppProcs)
     if ($busy.Count -gt 0) {
         # Nothing has been touched yet; the staged update stays and is tried again next time.
-        $script:FailReason = "安装目录里还有程序在运行（" + (($busy | ForEach-Object { $_.Name }) -join ", ") + "），这次没有改动任何文件。关掉它后点「重启以重试更新」。"
+        $script:FailReason = "安装目录里还有程序在运行：" + (($busy | ForEach-Object { $_.Name + " (PID " + $_.ProcessId + ")" }) -join ", ") + "。安装目录没有改动，关掉它后重试。"
         throw ("still running from the install folder: " + (($busy | ForEach-Object { $_.Name + " #" + $_.ProcessId }) -join ", "))
     }
 
@@ -1381,14 +1490,9 @@ try {
         $locked = @(LockedTargets $existing)
         if ($locked.Count -gt 0) {
             $first = $locked[0]
-            $holders = HolderNames $first
-            $relFirst = $first.Substring($AppDir.TrimEnd('\').Length).TrimStart('\')
-            Log ("in use, nothing changed: " + ($locked -join "; ") + $(if ($holders) { " (held by " + $holders + ")" } else { "" }))
-            if ($holders) {
-                $script:FailReason = "安装目录里的文件正被 " + $holders + " 占用（" + $relFirst + "），这次没有改动任何文件。关掉它后点「重启以重试更新」。"
-            } else {
-                $script:FailReason = "安装目录里的文件正被其它程序占用（" + $relFirst + "），这次没有改动任何文件。关掉占用它的程序后点「重启以重试更新」。"
-            }
+            $script:FailReason = InUseReason $first
+            if ($locked.Count -gt 1) { $script:FailReason += "（共 " + $locked.Count + " 个文件被占用，其余见日志）" }
+            Log ("in use, nothing changed: " + ($locked -join "; "))
             throw ("files in use: " + $locked.Count)
         }
         $written = New-Object System.Collections.Generic.List[string]
@@ -1481,11 +1585,12 @@ try {
         $swapped = $true
         Log "swap succeeded"
     }
+  }
 } catch {
     $err = $_.Exception.Message
     Log ("update failed: " + $err)
     if (-not $script:FailReason) {
-        $script:FailReason = "更新没有装上（" + $err + "），已保持原来的版本。点「重启以重试更新」。"
+        $script:FailReason = "替换文件时出错，已保持原来的版本。（系统报错：" + $err + "）"
     }
     try {
         if ($Mode -eq "patch" -and $written) {
@@ -1567,7 +1672,7 @@ if ($asked -or ($Relaunch -eq 1 -and ($Mode -ne "restore" -or $swapped))) {
 """
 
 
-def _launch_swap_helper(staged_dir, relaunch=True, mode="swap", to_version=""):
+def _launch_swap_helper(staged_dir, relaunch=True, mode="swap", to_version="", setup_pid=0, setup_log=""):
     """拉起完全隐藏的后台 PowerShell 脚本：等当前进程退出 → 秒级替换/补丁 → 按需自动重启。
 
     注意：Windows 上 CREATE_NO_WINDOW 与 DETACHED_PROCESS 互斥，同时传入会导致
@@ -1599,6 +1704,8 @@ def _launch_swap_helper(staged_dir, relaunch=True, mode="swap", to_version=""):
         "-ToVer", str(to_version or ""),
         "-FailedFile", str(_failed_file()),
         "-RelaunchFile", str(_relaunch_request_file()),
+        "-SetupPid", str(setup_pid),
+        "-SetupLog", str(setup_log),
     ]
     flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
              | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
@@ -1622,23 +1729,25 @@ def apply_staged_update(staged=None, relaunch=True) -> dict:
     """应用已暂存的更新。
     - mode='patch': ~1.5 MB 业务层增量补丁，逐文件备份并覆盖（Houdini 开着也不冲突）；
     - mode='swap': 全量预解压替换（跨盘先预拷贝再同盘原子换）；
-    - mode='installer': 拉起 /VERYSILENT 无窗口静默安装（relaunch=False 时带 /NORELAUNCH=1）。"""
+    - mode='installer': 静默运行安装程序（安装目录不可写时先弹管理员授权），后台脚本等它结束、核对版本、
+      记下失败原因并重新打开应用。会一直阻塞到用户处理完授权窗口，界面要放在后台线程里调。"""
     st = staged if staged is not None else get_staged_update()
     if not isinstance(st, dict):
         return {"started": False, "error": "没有已就绪的暂存更新"}
     mode = st.get("mode")
     if mode in ("patch", "swap"):
-        proc = _launch_swap_helper(
-            st["staged_dir"],
-            relaunch=relaunch,
-            mode=mode,
-            to_version=st.get("version") or "",
-        )
-        return {"started": True, "mode": mode, "proc": proc, "needs_watch": False}
+        _launch_swap_helper(st["staged_dir"], relaunch=relaunch, mode=mode, to_version=st.get("version") or "")
+        return {"started": True, "mode": mode}
     if mode == "installer":
-        proc = launch_installer(st["path"], relaunch=relaunch)
-        return {"started": True, "mode": "installer", "proc": proc,
-                "needs_watch": bool(proc is not None and relaunch and not st.get("writable"))}
+        log = _setup_log_file()
+        log.unlink(missing_ok=True)            # 失败原因从日志里读，不能读到上一次的
+        try:
+            pid = launch_installer(st["path"], log, elevate=not is_dir_writable(app_install_dir()))
+        except OSError as e:
+            return {"started": False, "mode": mode, "error": _installer_launch_error(e)}
+        _launch_swap_helper(st["path"], relaunch=relaunch, mode=mode, to_version=st.get("version") or "",
+                            setup_pid=pid, setup_log=log)
+        return {"started": True, "mode": mode}
     return {"started": False, "error": "未知暂存模式: %s" % mode}
 
 
@@ -1883,74 +1992,92 @@ def mark_update_healthy() -> bool:
     return True
 
 
-def launch_installer(path, relaunch=True):
-    """拉起 Inno 安装器静默覆盖安装（/VERYSILENT 无向导窗口）。返回可 poll() 的进程对象；
-    只能走 ShellExecute 兜底时返回 None。relaunch=False 时传 /NORELAUNCH=1（关闭应用静默更新不重开）。"""
+def _setup_log_file() -> Path:
+    return _user_state_dir() / "update_setup.log"
+
+
+def launch_installer(path, log_file, elevate: bool) -> int:
+    """静默运行 Inno 安装程序，返回它的进程号。安装程序等本进程退出后才动文件（/WAITPID）。
+    elevate=True 时由 Windows 弹管理员授权，用户处理完才返回；点「否」抛 OSError（winerror 1223）。"""
     import subprocess
-    args = "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES"
-    if not relaunch:
-        args += " /NORELAUNCH=1"
+    args = ["/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES", "/NORELAUNCH=1",
+            "/WAITPID=%d" % os.getpid(), "/DIR=%s" % app_install_dir(), "/LOG=%s" % log_file]
+    if not elevate:
+        return subprocess.Popen([str(path)] + args, close_fds=True,
+                                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)).pid
+    return _run_elevated(str(path), subprocess.list2cmdline(args))
+
+
+def _run_elevated(exe: str, params: str) -> int:
+    import ctypes
+    from ctypes import wintypes as wt
+
+    class _Info(ctypes.Structure):
+        _fields_ = [("cbSize", wt.DWORD), ("fMask", wt.ULONG), ("hwnd", wt.HWND), ("lpVerb", wt.LPCWSTR),
+                    ("lpFile", wt.LPCWSTR), ("lpParameters", wt.LPCWSTR), ("lpDirectory", wt.LPCWSTR),
+                    ("nShow", ctypes.c_int), ("hInstApp", wt.HINSTANCE), ("lpIDList", ctypes.c_void_p),
+                    ("lpClass", wt.LPCWSTR), ("hkeyClass", wt.HKEY), ("dwHotKey", wt.DWORD),
+                    ("hIcon", wt.HANDLE), ("hProcess", wt.HANDLE)]
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetProcessId.argtypes = [wt.HANDLE]
+    kernel32.CloseHandle.argtypes = [wt.HANDLE]
+    info = _Info(cbSize=ctypes.sizeof(_Info), fMask=0x40 | 0x100 | 0x400,     # NOCLOSEPROCESS | NOASYNC | NO_UI（出错不弹系统提示框，否则一律变成「已取消」）
+                 lpVerb="runas", lpFile=exe, lpParameters=params, nShow=0)
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not info.hProcess:
+        raise OSError("系统没有返回安装程序的进程")
     try:
-        return subprocess.Popen(
-            [str(path)] + args.split(),
-            close_fds=True,
-            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-        )
-    except OSError:
-        # WinError 740（需要提权）等：改走 ShellExecute，由系统弹 UAC
-        os.startfile(str(path), "open", args)   # noqa: S606
-        return None
+        return int(kernel32.GetProcessId(info.hProcess))
+    finally:
+        kernel32.CloseHandle(info.hProcess)
 
 
-# Inno 安装器开始安装时出现的进度窗口（实测 /SILENT 下类名 TWizardForm、
-# 标题 "Setup - Houdini Agent <版本>"）。需要管理员时它在 UAC 通过后才出现。
-_INSTALLER_WINDOW_CLASS = "TWizardForm"
-_INSTALLER_WINDOW_TITLE = "Setup - Houdini Agent"
+def _installer_launch_error(e: OSError) -> str:
+    """安装程序没能启动的原因，说清楚该怎么办。"""
+    code = getattr(e, "winerror", None)
+    if code == 1223:
+        return ("Windows 的管理员授权窗口里选了「否」或关掉了窗口，更新没有开始。程序装在 %s，写这个文件夹要管理员授权，"
+                "重试时选「是」。" % app_install_dir())
+    if code in (1260, 4551):
+        return "这台电脑的安全策略不允许运行安装程序（错误 %s），要找电脑的管理员放行。" % code
+    if code in (225, 226):
+        return "杀毒软件把安装包当成威胁拦下了（错误 %s）。把它加入信任后重试，或从官网重新下载安装包。" % code
+    return "安装程序没能启动：%s" % e
 
 
-def installer_window_visible() -> bool:
-    """当前是否有我们的安装器进度窗口（= 已过授权、正在安装）。非 Windows 恒为 False。"""
-    if os.name != "nt":
-        return False
-    try:
-        import ctypes
-        import ctypes.wintypes as wt
-        user32 = ctypes.windll.user32
-        found = [False]
-        proc_t = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+def failure_report(reason: str = "", version: str = "") -> dict:
+    """更新失败的详情，给界面展示和复制：原因、版本、安装位置、更新方式、日志位置和最近一次的日志。"""
+    failed = failed_update() or {}
+    st = get_staged_update() or {}
+    app_dir = app_install_dir()
+    log = _user_state_dir() / "update_apply.log"
+    setup_log = _setup_log_file()
+    mode = str(failed.get("mode") or st.get("mode") or "")
 
-        def cb(hwnd, _):
-            if not user32.IsWindowVisible(hwnd):
-                return True
-            cls = ctypes.create_unicode_buffer(64)
-            user32.GetClassNameW(hwnd, cls, 64)
-            if cls.value != _INSTALLER_WINDOW_CLASS:
-                return True
-            n = user32.GetWindowTextLengthW(hwnd)
-            buf = ctypes.create_unicode_buffer(n + 1)
-            user32.GetWindowTextW(hwnd, buf, n + 1)
-            if buf.value.startswith(_INSTALLER_WINDOW_TITLE):
-                found[0] = True
-                return False
-            return True
+    def tail(path, start="", lines=60):
+        try:
+            text = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        except OSError:
+            return []
+        if start:
+            last = max((i for i, ln in enumerate(text) if start in ln), default=0)
+            text = text[last:]
+        return text[-lines:]
 
-        user32.EnumWindows(proc_t(cb), 0)
-        return found[0]
-    except Exception:
-        return False
-
-
-def install_watch_step(window_visible: bool, exit_code):
-    """安装器拉起后的一次轮询判断。
-    返回 ("quit", "") —— 已开始安装（或已装完），应用应保存并退出让安装器替换文件；
-         ("failed", 原因) —— 安装器没开始安装就退出了（取消授权 / 出错），应用保持运行；
-         ("wait", "") —— 还在等（例如 UAC 弹窗尚未处理）。"""
-    if window_visible:
-        return "quit", ""
-    if exit_code is None:
-        return "wait", ""
-    if exit_code == 0:
-        return "quit", ""
-    if exit_code in (2, 5):
-        return "failed", "安装已取消（可能拒绝了管理员授权）"
-    return "failed", "安装程序异常退出（退出码 %s）" % exit_code
+    writable = is_dir_writable(app_dir)
+    parts = tail(log, start="start mode=")
+    if mode == "installer":
+        parts += ["", "[%s]" % setup_log.name] + tail(setup_log, lines=40)
+    return {
+        "reason": reason or str(failed.get("reason") or ""),
+        "from_version": get_local_version(),
+        "to_version": version or str(failed.get("version") or st.get("version") or ""),
+        "app_dir": str(app_dir),
+        "writable": writable,
+        "mode": mode,
+        "skipped": [str(x) for x in (st.get("skipped") or [])],
+        "log_path": str(log),
+        "log": "\n".join(parts).strip(),
+    }

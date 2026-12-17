@@ -2,7 +2,7 @@
 // 当前供应商用 modelItems()（含订阅账号项），其它供应商用 builtinProviderItems / customProviderItems
 // 的目录，点选即 selectProviderModel(provider, model)。没配 Key / 没登录的供应商不列出（当前的除外）。
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FileCog, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useCtl } from "../../store";
 import { t, useLang } from "../../hooks";
 import { Popover, Spinner, cx } from "../ui";
@@ -135,7 +135,7 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
             `${hidden} more providers need an API key or sign-in. Set them up in Manage providers and they appear here.`)}</div>
         )}
         {efforts.length > 0 && (
-          <div className="mp-effort" title={t(lang, "强度越高，思考越充分，但更慢、更耗额度。", "Higher effort thinks more thoroughly but takes longer and uses more of your limits.")}>
+          <div className={cx("mp-effort", efforts.length > 4 && "is-stacked")} title={t(lang, "强度越高，思考越充分，但更慢、更耗额度。", "Higher effort thinks more thoroughly but takes longer and uses more of your limits.")}>
             <span className="mp-effort-label">{t(lang, "思考强度", "Effort")}</span>
             <div className="mp-seg">
               {efforts.map((e) => (
@@ -153,6 +153,12 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
             <span>{t(lang, "刷新模型列表", "Refresh models")}</span>
             {updatedAt && !refreshing && <span className="mp-foot-hint">{t(lang, "更新于 ", "Updated ")}{updatedAt}</span>}
           </button>
+          {sections.some((s) => s.active && !s.key.startsWith("custom:")) && (
+            <button className="mp-foot-btn" onClick={() => { setOpen(false); act("openContextLimitsFile"); }}>
+              <FileCog />
+              <span>{t(lang, "修改上下文上限…", "Edit context limits…")}</span>
+            </button>
+          )}
           <button className="mp-foot-btn" onClick={() => { setOpen(false); openDialog("providers"); }}>
             <SlidersHorizontal />
             <span>{t(lang, "管理供应商…", "Manage providers…")}</span>

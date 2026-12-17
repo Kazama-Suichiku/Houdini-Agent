@@ -67,3 +67,50 @@ def test_start_update_asks_when_agent_busy(ctrl, monkeypatch):
     ctrl._try_install()
     assert installed == [1]
     ctrl._stop_update_timers()
+
+
+def test_declined_install_stays_open_with_reason(ctrl, monkeypatch):
+    """授权被拒绝：应用不退出，卡片上是具体原因，「查看原因」能拿到安装位置和日志。"""
+    from PySide6.QtCore import QCoreApplication
+    import time
+    quits = []
+    monkeypatch.setattr(ctrl, "_quit_for_update", lambda: quits.append(1))
+    monkeypatch.setattr(up, "apply_staged_update", lambda st, relaunch=True: {"started": False, "error": "授权窗口里选了「否」"})
+    ctrl._staged_update = {"version": "9.9.9", "mode": "installer"}
+    ctrl._set_update_state("staged", version="9.9.9")
+    ctrl._begin_install()
+    end = time.time() + 10
+    while ctrl.updateState != "failed" and time.time() < end:
+        QCoreApplication.processEvents()
+        time.sleep(0.01)
+    assert ctrl.updateState == "failed" and not quits and not ctrl._update_applying
+    info = ctrl.updateFailure()
+    assert "选了「否」" in info["reason"] and info["to_version"] == "9.9.9" and info["app_dir"]
+
+
+def test_effort_is_remembered_per_provider(ctrl, monkeypatch):
+    """同名模型在订阅和中转上可选档位不同：各记各的；旧的只按模型名记的选择归到订阅。"""
+    from PySide6.QtCore import QSettings
+    from houdini_agent.utils import model_catalog as mc
+    QSettings("HoudiniAI", "Assistant").setValue("reasoning_effort", json.dumps({"gpt-6-sol": "ultra", "claude-opus-5-5": "max"}))
+    ctrl._effort_by_model = ctrl._load_effort_prefs()
+    assert ctrl._effort_by_model == {"codex|gpt-6-sol": "ultra", "claude_sub|claude-opus-5-5": "max"}
+    monkeypatch.setattr(mc, "_effort_index", lambda cache_path=None: {"gpt-6-sol": ["low", "high"]})
+    ctrl._model_name = "gpt-6-sol"
+    ctrl._provider = "codex"
+    assert ctrl._current_effort() == "ultra" and [i["label"] for i in ctrl.effortItems()][-1] == "极限"
+    ctrl._provider = "openai"
+    assert ctrl._current_effort() == "auto"
+    ctrl.setReasoningEffort("high")
+    assert ctrl._current_effort() == "high"
+    ctrl._provider = "codex"
+    assert ctrl._current_effort() == "ultra"
+
+
+def test_manual_context_limit_applies_to_subscription(ctrl):
+    from houdini_agent.utils import context_overrides as co
+    ctrl._provider, ctrl._model_name = "codex", "gpt-6.3-astra"
+    assert ctrl._active_model_context() == 272000
+    with open(co.file_path(), "w", encoding="utf-8") as f:
+        json.dump({"codex": {"gpt-6.3-astra": "1005k"}}, f)
+    assert ctrl._active_model_context() == 1005000

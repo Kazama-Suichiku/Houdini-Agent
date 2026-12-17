@@ -102,6 +102,7 @@ function startRun() {
   sig("sessionsChanged");
 }
 
+const EFFORT_LABELS = { auto: "自动", none: "不思考", minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "超高", max: "最高", ultra: "极限" };
 const PROVIDERS: Record<string, { label: string; models: string[]; sub?: boolean; ready?: boolean }> = {
   claude_sub: { label: "Claude 订阅", models: ["claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5"], sub: true },
   openrouter: { label: "OpenRouter", models: ["anthropic/claude-opus-5.5", "openai/gpt-6.1-sol", "google/gemini-4-argon"] },
@@ -176,8 +177,8 @@ const handlers: Record<string, (args: any[]) => any> = {
     if ((p as any).sub) items.push({ sep: true }, { label: "账号：artist@example.com", val: "__sub_account__", checked: false });
     return items;
   },
-  effortItems: () => ["low", "medium", "high", "max"].map((v) => ({
-    label: { low: "低", medium: "中", high: "高", max: "最高" }[v] + (v === "medium" ? "（默认）" : ""), val: v, checked: v === ctl().reasoningEffort,
+  effortItems: () => ["low", "medium", "high", "xhigh", "max", "ultra"].map((v) => ({
+    label: (EFFORT_LABELS as any)[v] + (v === "medium" ? "（默认）" : ""), val: v, checked: v === ctl().reasoningEffort,
   })),
   setProvider: ([v]) => {
     const p = PROVIDERS[v];
@@ -189,7 +190,15 @@ const handlers: Record<string, (args: any[]) => any> = {
     const p = PROVIDERS[pk];
     setCtl({ provider: pk, providerLabel: p ? p.label : pk.replace("custom:", ""), model: m });
   },
-  setReasoningEffort: ([v]) => setCtl({ reasoningEffort: v, reasoningEffortLabel: "推理 · " + ({ low: "低", medium: "中", high: "高", max: "最高" } as any)[v] }),
+  setReasoningEffort: ([v]) => setCtl({ reasoningEffort: v, reasoningEffortLabel: "推理 · " + (EFFORT_LABELS as any)[v] }),
+  openContextLimitsFile: () => toast("openContextLimitsFile"),
+  updateFailure: () => ({
+    reason: "文件被占用：C:\\Program Files\\Houdini Agent\\_internal\\PySide6\\Qt6Core.dll。占用它的程序：UnrealEditor.exe (PID 12840)。安装目录没有改动，关掉这个程序后重试。",
+    from_version: "3.1.13", to_version: "3.1.14", app_dir: "C:\\Program Files\\Houdini Agent", writable: false, mode: "installer", skipped: [],
+    log_path: "C:\\Users\\demo\\AppData\\Local\\HoudiniAgent\\update_apply.log",
+    log: "[2026-12-17 11:46:41] start mode=installer\n[2026-12-17 11:46:53] setup #45624 ended, installed version is 3.1.13",
+  }),
+  openUpdateLog: () => toast("openUpdateLog"),
   refreshModels: () => {
     setCtl({ modelsRefreshing: true });
     setTimeout(() => setCtl({ modelsRefreshing: false, modelsUpdatedAt: new Date().toTimeString().slice(0, 5) }), 1200);

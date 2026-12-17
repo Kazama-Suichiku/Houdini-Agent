@@ -204,17 +204,46 @@ def test_codex_uses_user_effort(monkeypatch, mgr):
 
 def test_other_providers_unaffected(monkeypatch, mgr):
     p = _capture_payload("deepseek", "deepseek-v4-flash", True, monkeypatch, mgr, effort="xhigh")
-    assert "reasoning" not in p and p.get("reasoning_effort") != "xhigh"
+    assert "reasoning" not in p and p.get("reasoning_effort") == "high"          # 没有这一档：用默认
+    p = _capture_payload("deepseek", "deepseek-v4-flash", True, monkeypatch, mgr, effort="none")
+    assert p["thinking"] == {"type": "disabled"} and "reasoning_effort" not in p
 
 
-def test_effort_levels_per_model():
-    assert cpa.codex_efforts("gpt-6.1-sol") == ["low", "medium", "high", "xhigh", "max", "ultra"]
-    assert cpa.codex_efforts("gpt-6-luna")[-1] == "max"
-    assert cpa.codex_efforts("gpt-5.5")[-1] == "xhigh"
-    assert cpa.codex_efforts("some-new-model") == ["low", "medium", "high"]
-    assert cpa.codex_default_effort("gpt-6.1-sol") == "low"
-    assert cpa.codex_default_effort("gpt-6-astra") == "medium"
+def test_effort_levels_fallback_table(monkeypatch, mgr):
+    monkeypatch.setattr(cpa, "manager", mgr)
+    lv = lambda m: cpa.effort_levels("codex", m)
+    assert lv("gpt-6.3-astra") == lv("gpt-6.1-sol") == ["low", "medium", "high", "xhigh", "max", "ultra"]
+    assert lv("gpt-6-luna")[-1] == "max" and lv("gpt-5.5")[-1] == "xhigh"
+    assert lv("some-new-model") == ["low", "medium", "high"]
+    assert cpa.default_effort("codex", "gpt-6.1-sol") == "low"
+    assert cpa.default_effort("codex", "gpt-6-astra") == "medium"
     assert all(m in cpa.CODEX_EFFORTS for m in cpa.CODEX_MODELS)
+
+
+def test_effort_and_context_come_from_cpa_catalog(monkeypatch, mgr):
+    """新模型不在兜底表里：强度、默认强度、上下文都按 CPA 目录，不再退回低 / 中 / 高。"""
+    monkeypatch.setattr(cpa, "manager", mgr)
+
+    class _Req:
+        @staticmethod
+        def get(url, params=None, **kw):
+            if params:
+                body = {"models": [{"slug": "gpt-7-nova", "context_window": 400000, "default_reasoning_level": "high",
+                                    "supported_reasoning_levels": [{"effort": e} for e in ("ultra", "low", "high")]}]}
+            else:
+                body = {"data": [{"id": "gpt-7-nova", "owned_by": "openai"}]}
+            return type("R", (), {"raise_for_status": lambda s: None, "json": lambda s: body})()
+    monkeypatch.setattr(cpa, "_requests", lambda: _Req)
+    assert mgr.refresh_models("codex") == ["gpt-7-nova"]
+    assert cpa.effort_levels("codex", "gpt-7-nova") == ["low", "high", "ultra"]
+    assert cpa.default_effort("codex", "gpt-7-nova") == "high"
+    assert cpa.model_context("codex", "gpt-7-nova") == 400000
+
+
+def test_claude_sub_only_offers_what_the_model_accepts():
+    assert cpa.effort_levels("claude", "claude-sonnet-4-6") == ["low", "medium", "high", "max"]
+    assert cpa.default_effort("claude", "claude-sonnet-4-6") == "high"
+    assert cpa.effort_levels("claude", "claude-haiku-4-5-20251001") == []
 
 
 def test_no_think_toggle_left():

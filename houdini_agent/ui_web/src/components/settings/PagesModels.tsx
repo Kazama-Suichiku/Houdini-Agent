@@ -65,6 +65,10 @@ export function ModelsPage() {
             <Segmented size="sm" value={effortVal || ""} onChange={(k) => rpc("setReasoningEffort", k)} options={effortOpts} />
           </Row>
         )}
+        <Row label={t(lang, "上下文上限", "Context limits")}
+          desc={t(lang, "订阅默认给的窗口可能比实际能用的小，可以在配置文件里按模型改，保存后下一条消息生效。", "A subscription's default window can be smaller than what you can use. Set it per model in the config file; it applies from the next message.")}>
+          <Button size="sm" variant="secondary" onClick={() => rpc("openContextLimitsFile")}>{t(lang, "打开配置文件", "Open config file")}</Button>
+        </Row>
       </Section>
 
       <Section title={t(lang, "3D 生成", "3D generation")}>

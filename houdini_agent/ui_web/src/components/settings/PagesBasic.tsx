@@ -7,7 +7,7 @@ import { useSignal, t, useLang } from "../../hooks";
 import { Badge, Progress, Row, Section, Segmented } from "../dialogs/kit";
 import { FontScaleControl } from "../dialogs/SimpleDialogs";
 import { openDialog, openPanel, readPrefs, rpc, rpcSafe, useRpc, writePrefs } from "../dialogs/rpc";
-import { startUpdate } from "../update/Update";
+import { showUpdateFailure, startUpdate } from "../update/Update";
 import { openHelp } from "../sidebar/rpc";
 
 const set = (slot: string, ...a: unknown[]) => rpc(slot, ...a).catch(() => {});
@@ -242,6 +242,9 @@ export function UpdatesPage() {
               {state === "available" ? t(lang, "更新", "Update")
                 : state === "failed" ? t(lang, "重启以重试", "Relaunch to retry") : t(lang, "重启以更新", "Relaunch to update")}
             </Button>
+          )}
+          {state === "failed" && (
+            <Button size="sm" variant="secondary" onClick={showUpdateFailure}>{t(lang, "查看原因", "See why")}</Button>
           )}
           {!busy && state !== "staged" && (
             <Button size="sm" variant="secondary" onClick={() => set("checkForUpdates")}>{t(lang, "检查更新", "Check for updates")}</Button>

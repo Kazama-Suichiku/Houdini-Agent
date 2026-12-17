@@ -7,6 +7,7 @@ import threading
 import time
 import uuid
 from PySide6.QtCore import Slot
+from houdini_agent.utils import model_catalog as catalog
 from ...bridge import lanes as _lanes
 from ...bridge.client import BridgeBusyError
 from ..agent_session import MSG_ID, BaseAgentSession
@@ -132,9 +133,11 @@ class ControllerRunMixin:
             self._apply_custom_provider(self._custom_provider(self._provider))
             prov_arg = "custom"
         try:
-            self._session.client.set_reasoning(self._current_effort())
+            effort = self._current_effort()
+            self._session.client.set_reasoning("" if effort == catalog.EFFORT_AUTO else effort)
         except Exception as e:
             print("[controller] set reasoning failed:", e)
+        self._check_context_limits()
         ctx_limit = self._active_model_context()
         initial_ctx = int(self._anchored_ctx() or 0)
         state_ctx = self._active_task_state_summary()

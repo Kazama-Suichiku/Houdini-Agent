@@ -280,9 +280,13 @@ class ControllerUpdaterMixin:
             prev, ver, detail = getattr(self, "_update_prev", ("", "", ""))
             self._set_update_state(prev, version=ver, detail=detail)
             self.toast.emit(self.tr("检查更新失败：%s") % (message or "")[:120])
+        elif state == "installing":
+            self._quit_for_update()          # 更新脚本已在等本进程退出
+        elif state == "install_error":
+            self._install_failed(message)
         elif state == "download_error":
             self._update_go = False
-            self._set_update_state("failed", detail="下载失败：%s" % (message or "")[:120])
+            self._set_update_state("failed", detail="下载失败：%s" % (message or ""))
 
     # ---------------- 更新 ----------------
 
@@ -333,7 +337,7 @@ class ControllerUpdaterMixin:
     # 1) Agent 正在回答或还有后台 Meshy 任务时不安装（安装要退出应用，会打断它们），
     #    进入 waiting，空闲后自动继续；
     # 2) 免安装器原子替换（mode='swap'）或用户目录静默安装直接保存退出，1 秒内无窗口换新重启；
-    # 3) 若装在 Program Files 需要 UAC，等授权通过再退出，拒绝授权时保持运行并可重试。
+    # 3) 装在 Program Files 等要授权的位置：后台线程里等用户处理授权窗口，通过才退出，拒绝时保持运行并可重试。
     def _proceed_update(self):
         from houdini_agent.utils.updater import clear_update_failed, get_staged_update
         if self._update_state == "failed":
@@ -349,10 +353,9 @@ class ControllerUpdaterMixin:
         threading.Thread(target=self._download_update, args=(version,), daemon=True).start()
 
     def _stop_update_timers(self):
-        for name in ("_update_wait_timer", "_update_watch_timer"):
-            t = getattr(self, name, None)
-            if t is not None:
-                t.stop()
+        t = getattr(self, "_update_wait_timer", None)
+        if t is not None:
+            t.stop()
 
     def _update_timer(self, name, interval, slot):
         t = getattr(self, name, None)
@@ -380,26 +383,24 @@ class ControllerUpdaterMixin:
         self._set_update_state("failed", detail=reason)
 
     def _begin_install(self):
-        try:
-            from houdini_agent.utils.updater import apply_staged_update, get_staged_update
-            st = self._staged_update or get_staged_update()
-            res = apply_staged_update(st, relaunch=True)
-        except Exception as e:
-            self._install_failed("应用更新失败：%s" % e)
-            return
-        if not res.get("started"):
-            self._install_failed("应用更新失败：%s" % (res.get("error") or "未知错误"))
-            return
         self._update_applying = True
-        _update_log("install_started", version=(st or {}).get("version"), mode=res.get("mode"))
         self._set_update_state("installing", progress=100)
-        if not res.get("needs_watch"):
-            # 免安装程序原子替换 / 无 UAC 静默安装：保存并退出，随后以新版重启
-            self._quit_for_update()
-            return
-        # 走安装程序：可能弹管理员授权
-        self._update_proc = res.get("proc")
-        self._update_timer("_update_watch_timer", 300, self._install_watch).start()
+        st = self._staged_update
+
+        def work():
+            try:
+                from houdini_agent.utils.updater import apply_staged_update, get_staged_update
+                res = apply_staged_update(st or get_staged_update(), relaunch=True)
+            except Exception as e:
+                res = {"started": False, "error": "更新没有开始：%s" % e}
+            _update_log("install_started" if res.get("started") else "install_not_started",
+                        version=(st or {}).get("version"), mode=res.get("mode"))
+            if res.get("started"):
+                self._sigUpdateState.emit("installing", 100, "")
+            else:
+                self._sigUpdateState.emit("install_error", 0, str(res.get("error") or "未知错误"))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def apply_staged_on_exit(self):
         """用户正常关闭应用时（ExternalWindow.closeEvent）：后台已下载好且无需 UAC，
@@ -419,20 +420,6 @@ class ControllerUpdaterMixin:
         except Exception:
             return False
 
-    def _install_watch(self):
-        from houdini_agent.utils.updater import install_watch_step, installer_window_visible
-        proc = getattr(self, "_update_proc", None)
-        code = proc.poll() if proc is not None else 0
-        action, reason = install_watch_step(installer_window_visible(), code)
-        if action == "wait":
-            return
-        self._stop_update_timers()
-        self._update_proc = None
-        if action == "quit":
-            self._quit_for_update()
-        else:
-            self._install_failed(reason)
-
     def _quit_for_update(self):
         """保存会话后退出，让更新器替换文件（完成后由更新器重启应用）。"""
         try:
@@ -450,6 +437,21 @@ class ControllerUpdaterMixin:
         QTimer.singleShot(300, _quit)
 
     # ---------------- 更新说明 ----------------
+
+    @Slot(result="QVariantMap")
+    def updateFailure(self):
+        """更新失败的详情（原因、安装位置、日志…），「查看原因」对话框用。"""
+        try:
+            from houdini_agent.utils.updater import failure_report
+            return failure_report(self._update_detail, self._update_version)
+        except Exception as e:
+            return {"reason": self._update_detail, "log": str(e)}
+
+    @Slot()
+    def openUpdateLog(self):
+        from houdini_agent.utils.app_dirs import data_path
+        p = data_path("update_apply.log")
+        self._open_path(str(p if p.is_file() else p.parent))
 
     @Slot(result="QVariantMap")
     def whatsNew(self):

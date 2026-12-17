@@ -53,7 +53,7 @@ STATIC_MODELS: Dict[str, List[str]] = {
                    "x-ai/grok-4.7", "moonshotai/kimi-k3", "minimax/minimax-m3"],
     "openai": ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"],
     # ChatGPT 订阅（本机 CPA + Codex OAuth）；实际列表由 subscription 模块单独刷新，这里只做兜底
-    "codex": ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra",
+    "codex": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra",
               "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
               "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"],
     # Claude 订阅（本机 CPA + Claude Code OAuth）；Anthropic 不允许第三方使用订阅，同样只做兜底
@@ -404,7 +404,7 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
                           cache_path: Optional[str] = None) -> Optional[List[Dict[str, Any]]]:
     """拉取 provider 的在线模型目录，过滤后写入缓存并返回。
 
-    返回 ``[{"id": str, "context": int|None, "vision": bool|None}]``；
+    返回 ``[{"id": str, "context": int|None, "vision": bool|None}]``（OpenRouter 另带 efforts / default_effort）；
     任何失败（缺 key、网络异常、非 200、JSON 坏、data 为空、未知 provider）返回 ``None``，绝不抛异常。
     """
     source = PROVIDER_SOURCES.get(provider)
@@ -455,6 +455,7 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
         seen.add(mid)
         context: Optional[int] = None
         vision: Optional[bool] = None
+        meta: Dict[str, Any] = {}
         if enrich:
             # OpenRouter：解析 context_length 与 architecture.input_modalities
             cl = item.get("context_length")
@@ -463,7 +464,8 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
             arch = item.get("architecture")
             modalities = arch.get("input_modalities") if isinstance(arch, dict) else None
             vision = isinstance(modalities, list) and "image" in [str(m) for m in modalities]
-        out.append({"id": mid, "context": context, "vision": vision})
+            meta["efforts"], meta["default_effort"] = _parse_efforts(item.get("reasoning"))
+        out.append({"id": mid, "context": context, "vision": vision, **meta})
 
     # 读-改-写在锁内完成，允许后台线程并发调用
     with _CACHE_LOCK:
@@ -472,7 +474,7 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
         providers[provider] = {
             "fetched_at": time.time(),
             "models": [m["id"] for m in out],
-            "meta": {m["id"]: {"context": m["context"], "vision": m["vision"]} for m in out},
+            "meta": {m["id"]: {k: v for k, v in m.items() if k != "id"} for m in out},
         }
         save_cache(cache, cache_path)
     return out
@@ -638,9 +640,83 @@ def catalog_age(provider: str, cache_path: Optional[str] = None) -> Optional[flo
 
 
 def is_stale(provider: str, cache_path: Optional[str] = None) -> bool:
-    """无缓存或缓存超过 TTL（6 小时）即视为过期。"""
+    """无缓存、缓存超过 TTL（6 小时），或 OpenRouter 的缓存里还没有思考档位，即视为过期。"""
     age = catalog_age(provider, cache_path=cache_path)
-    return age is None or age > MODEL_CATALOG_TTL_SECONDS
+    if age is None or age > MODEL_CATALOG_TTL_SECONDS:
+        return True
+    if PROVIDER_SOURCES.get(provider, {}).get("policy") != "enrich":
+        return False
+    meta = _cache_entry(load_cache(cache_path), provider).get("meta") or {}
+    return not any("efforts" in m for m in meta.values() if isinstance(m, dict))
+
+
+# ------------------------------------------------------------------ 思考强度
+
+EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+EFFORT_AUTO = "auto"          # 不发送强度参数，由服务端决定
+# DeepSeek 官方接口的取值（none 关闭思考），所有带思考的模型相同，默认 high
+DEEPSEEK_EFFORTS = ("none", "low", "high", "max")
+
+_EFFORT_INDEX: Dict[str, Any] = {"key": None, "index": {}}
+
+
+def sort_efforts(values: Any) -> List[str]:
+    known = {str(v).lower() for v in (values or [])}
+    return [e for e in EFFORT_ORDER if e in known]
+
+
+def _parse_efforts(reasoning: Any) -> Tuple[List[str], str]:
+    """OpenRouter 模型条目的 reasoning 字段 → (可选强度, 默认强度)。"""
+    if not isinstance(reasoning, dict):
+        return [], ""
+    levels = sort_efforts(reasoning.get("supported_efforts"))
+    if not levels:
+        return [], ""
+    default = str(reasoning.get("default_effort") or "").lower()
+    if reasoning.get("default_enabled") is False and "none" in levels:
+        default = "none"                    # 不传就不思考
+    if default not in levels:
+        default = "medium" if "medium" in levels else levels[-1]
+    return levels, default
+
+
+def _bare_id(model: str) -> str:
+    """去掉厂商前缀和变体后缀、统一点和横线，用来跨渠道认同一个模型：
+    anthropic/claude-opus-5.5、claude-opus-5-5 → claude-opus-5-5。"""
+    return str(model or "").strip().lower().split("/")[-1].split(":")[0].replace(".", "-")
+
+
+def _effort_index(cache_path: Optional[str] = None) -> Dict[str, List[str]]:
+    """OpenRouter 公开目录里各模型的强度，按去前缀的名字索引（缓存文件没变就不重读）。"""
+    path = cache_path or default_cache_path()
+    try:
+        key = (path, os.stat(path).st_mtime_ns)
+    except OSError:
+        return {}
+    if _EFFORT_INDEX["key"] != key:
+        meta = _cache_entry(load_cache(path), "openrouter").get("meta") or {}
+        index = {_bare_id(mid): m["efforts"] for mid, m in meta.items()
+                 if isinstance(m, dict) and m.get("efforts")}
+        _EFFORT_INDEX.update(key=key, index=index)
+    return _EFFORT_INDEX["index"]
+
+
+def effort_options(provider: str, model: str, cache_path: Optional[str] = None) -> Tuple[List[str], str]:
+    """API 渠道的 (可选强度, 默认强度)；不能调的模型返回 ([], "")。
+
+    - openrouter：接口自己给的；deepseek：官方文档的固定几档；
+    - openai 直连 / 自定义（中转）：接口不告诉可选强度，按公开目录里同名模型的档位列出，
+      默认「自动」= 不发送参数（有的中转收到多余参数会 403），用户选了才发。
+    """
+    if provider == "openrouter":
+        meta = _cache_meta(load_cache(cache_path), provider, model)
+        levels = list(meta.get("efforts") or [])
+        return levels, (str(meta.get("default_effort") or "") if levels else "")
+    if provider == "deepseek":
+        low = str(model or "").lower()
+        return (list(DEEPSEEK_EFFORTS), "high") if "flash" in low or "pro" in low else ([], "")
+    levels = _effort_index(cache_path).get(_bare_id(model))
+    return ([EFFORT_AUTO] + list(levels), EFFORT_AUTO) if levels else ([], "")
 
 
 # ------------------------------------------------------------------ 自定义供应商探测

@@ -104,6 +104,71 @@ begin
   Result := ExpandConstant('{param:NORELAUNCH|0}') <> '1';
 end;
 
+function OpenProcess(Access: DWORD; Inherit: BOOL; Pid: DWORD): THandle; external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(H: THandle; Ms: DWORD): DWORD; external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(H: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+function CreateFile(Name: string; Access, Share: DWORD; Sec: Cardinal; Disposition, Flags: DWORD; Template: THandle): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+
+{ 目录里第一个不能写的文件，格式「错误码: 路径」（32 被占用，5 没权限）；没有返回空串。 }
+function FirstLocked(Dir: string): string;
+var
+  R: TFindRec;
+  H: THandle;
+begin
+  Result := '';
+  if not FindFirst(AddBackslash(Dir) + '*', R) then
+    exit;
+  try
+    repeat
+      if (R.Name = '.') or (R.Name = '..') then
+        continue;
+      if R.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+        Result := FirstLocked(AddBackslash(Dir) + R.Name)
+      else if R.Attributes and FILE_ATTRIBUTE_READONLY = 0 then
+      begin
+        H := CreateFile(AddBackslash(Dir) + R.Name, $C0000000, 7, 0, 3, 0, 0);
+        if H = THandle(-1) then
+          Result := IntToStr(DLLGetLastError) + ': ' + AddBackslash(Dir) + R.Name
+        else
+          CloseHandle(H);
+      end;
+    until (Result <> '') or not FindNext(R);
+  finally
+    FindClose(R);
+  end;
+end;
+
+{ 应用内更新（带 /WAITPID）：等应用退出，再确认每个文件都能写。有不能写的就一个文件都不动直接退出，
+  把错误码和文件名写进日志（HA_BLOCKED），更新脚本据此告诉用户是哪个文件、为什么。 }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Pid: Integer;
+  H: THandle;
+  I: Integer;
+  Busy: string;
+begin
+  Result := '';
+  Pid := StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0);
+  if Pid = 0 then
+    exit;
+  H := OpenProcess($00100000, False, Pid);
+  if H <> 0 then
+  begin
+    WaitForSingleObject(H, 120000);
+    CloseHandle(H);
+  end;
+  for I := 1 to 20 do
+  begin
+    Busy := FirstLocked(ExpandConstant('{app}'));
+    if Busy = '' then
+      exit;
+    Sleep(500);
+  end;
+  Log('HA_BLOCKED ' + Busy);
+  Result := Busy;
+end;
+
 function NeedsAddPath(Dir: string): Boolean;
 var
   Paths: string;

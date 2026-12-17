@@ -23,8 +23,6 @@ from .cpa import (  # noqa: F401
     CLAUDE_MODELS,
     ANTIGRAVITY_MODELS,
     ANTIGRAVITY_CONTEXT,
-    codex_efforts,
-    codex_default_effort,
     kind_of,
     default_models,
     is_image_model,

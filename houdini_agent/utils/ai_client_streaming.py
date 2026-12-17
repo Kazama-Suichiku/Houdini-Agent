@@ -841,6 +841,24 @@ class AIClientStreamingMixin:
             yield item
         yield from held
 
+    def _apply_effort(self, payload: Dict[str, Any], provider: str, model: str):
+        """API 渠道（OpenAI 兼容接口）的推理强度，各家参数写法不同。"""
+        from houdini_agent.utils.model_catalog import effort_options
+        eff = self._REASONING_EFFORT
+        if provider == 'deepseek':
+            levels, default = effort_options(provider, model)
+            if levels:
+                eff = eff if eff in levels else default
+                payload['thinking'] = {'type': 'disabled' if eff == 'none' else 'enabled'}
+                if eff != 'none':
+                    payload['reasoning_effort'] = eff
+        elif provider == 'openrouter':
+            if eff:
+                payload['reasoning'] = {'effort': eff}
+        elif eff:
+            # OpenAI 直连 / 自定义中转：用户选了强度才发（部分中转收到多余参数会 403）
+            payload['reasoning_effort'] = eff
+
     def _chat_stream_impl(self,
                     messages: List[Dict[str, str]],
                     model: str = 'gpt-5.2',
@@ -909,14 +927,8 @@ class AIClientStreamingMixin:
             payload['reasoning_effort'] = self._REASONING_EFFORT or 'medium'
             payload['reasoning'] = {'summary': 'detailed' if enable_thinking else 'none'}
 
-        # DeepSeek V4 thinking 参数（v4-flash / v4-pro 显式启用思考）
-        if provider == 'deepseek' and enable_thinking and 'deepseek-v4' in model.lower():
-            payload['thinking'] = {'type': 'enabled'}
-            if 'v4-pro' in model.lower():
-                payload['reasoning_effort'] = 'high'
-
-        # 第三方中转（自定义供应商）：思考模式通过系统提示词中的 <think> 标签实现，
-        # 不发送 thinking / reasoningEffort 等额外参数（部分中转会因此 403）
+        elif enable_thinking:
+            self._apply_effort(payload, provider, model)
 
         # DeepSeek / OpenAI prompt caching 自动启用（保持前缀稳定即可命中）
 
@@ -1207,8 +1219,7 @@ class AIClientStreamingMixin:
 
         # DeepSeek V4-Pro：非流式也启用思考（Pro 的核心能力）
         if provider == 'deepseek' and 'v4-pro' in model.lower():
-            payload['thinking'] = {'type': 'enabled'}
-            payload['reasoning_effort'] = 'high'
+            self._apply_effort(payload, provider, model)
 
         # DeepSeek / OpenAI prompt caching 自动启用
 

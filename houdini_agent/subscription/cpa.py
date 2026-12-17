@@ -35,6 +35,7 @@ import time
 import zipfile
 from pathlib import Path
 from houdini_agent.utils.app_dirs import data_path
+from houdini_agent.utils.model_catalog import sort_efforts
 
 CPA_VERSION = "8.1.4"
 _REPO = "router-for-me/CLIProxyAPI"
@@ -54,7 +55,7 @@ _GITHUB_URL = "https://github.com/" + _REPO + "/releases/download/v{ver}/{asset}
 
 # Codex 订阅下可见的模型（CPA 内置 Codex 目录，visibility=list），按推荐顺序
 CODEX_MODELS = [
-    "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra",
+    "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra",
     "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
     "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5",
 ]
@@ -73,9 +74,11 @@ CODEX_IMAGE_MODELS = [
 CODEX_CONTEXT = {"gpt-6.2-sol": 500000, "gpt-6.1-sol": 500000, "gpt-6.1-terra": 500000}
 CODEX_DEFAULT_CONTEXT = 272000
 
-# 各模型支持的推理强度与默认档（CPA 内置 Codex 目录的 supported_reasoning_levels / default_reasoning_level）
+# 各模型支持的推理强度与默认档。实际取自本机 CPA 的 Codex 格式目录（refresh_models 存成 meta_<kind>），
+# 下面几张表只在还没同步过时兜底。
 _EFFORT_ORDER = ["low", "medium", "high", "xhigh", "max", "ultra"]
 CODEX_EFFORTS = {
+    "gpt-6.3-astra": _EFFORT_ORDER,
     "gpt-6.2-sol": _EFFORT_ORDER, "gpt-6.2-astra": _EFFORT_ORDER,
     "gpt-6.1-sol": _EFFORT_ORDER, "gpt-6.1-terra": _EFFORT_ORDER,
     "gpt-6-astra": _EFFORT_ORDER, "gpt-6-sol": _EFFORT_ORDER,
@@ -89,15 +92,6 @@ CODEX_DEFAULT_EFFORT = {
 }
 
 
-def codex_efforts(model) -> list:
-    """模型支持的推理强度（目录外的新模型保守给 low / medium / high）。"""
-    return list(CODEX_EFFORTS.get(str(model or ""), _EFFORT_ORDER[:3]))
-
-
-def codex_default_effort(model) -> str:
-    return CODEX_DEFAULT_EFFORT.get(str(model or ""), "medium")
-
-
 # Claude 订阅（CPA 的 Claude Code OAuth）。注意：Anthropic 不允许第三方产品使用 Claude 订阅，
 # 服务端可能拒绝或限制账号；界面上会向用户说明，是否使用由用户自己决定。
 CLAUDE_MODELS = [
@@ -107,7 +101,6 @@ CLAUDE_MODELS = [
 CLAUDE_CONTEXT = {m: 1000000 for m in CLAUDE_MODELS}     # CPA 内置目录 context_length
 CLAUDE_CONTEXT.update({"claude-opus-4-7": 1000000, "claude-opus-4-6": 1000000, "claude-fable-5": 1000000})
 CLAUDE_DEFAULT_CONTEXT = 200000
-CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 
 # Google 反重力（CPA 的 -antigravity-login，使用 Google 账号 OAuth 接入 Gemini / Claude 模型）
 ANTIGRAVITY_MODELS = [
@@ -129,8 +122,12 @@ ANTIGRAVITY_CONTEXT = {
     "gpt-oss-120b-medium": 114000,
 }
 ANTIGRAVITY_DEFAULT_CONTEXT = 1048576
-ANTIGRAVITY_EFFORTS = ["low", "medium", "high"]
-ANTIGRAVITY_XHIGH_EFFORTS = ["low", "medium", "high", "xhigh"]
+_FLASH_EFFORTS = ["minimal", "low", "medium", "high"]
+ANTIGRAVITY_EFFORTS = {
+    "gemini-4-neon-xhigh": _EFFORT_ORDER[:4], "gemini-4-hydrogen-xhigh": _EFFORT_ORDER[:4],
+    "gemini-3-flash": _FLASH_EFFORTS, "gemini-3.5-flash-lite": _FLASH_EFFORTS, "gemini-3.1-flash-lite": _FLASH_EFFORTS,
+    "gpt-oss-120b-medium": [],
+}
 
 # 订阅类型：provider key（界面里的供应商）→ CPA 凭据类型
 KINDS = {"codex": "codex", "claude_sub": "claude", "antigravity": "antigravity"}
@@ -151,6 +148,9 @@ def default_models(kind) -> list:
 
 def model_context(kind, model) -> int:
     m = str(model or "")
+    live = manager.model_meta(kind, m).get("context")
+    if live:
+        return live
     if kind == "claude":
         return CLAUDE_CONTEXT.get(m, CLAUDE_DEFAULT_CONTEXT)
     if kind == "antigravity":
@@ -159,24 +159,32 @@ def model_context(kind, model) -> int:
 
 
 def effort_levels(kind, model) -> list:
+    m = str(model or "")
     if kind == "claude":
-        return list(CLAUDE_EFFORTS)
+        # 走原生 /v1/messages，能发哪些强度由 Claude API 的规则决定，和直连用同一份
+        from houdini_agent.utils.ai_client_providers import AIClientProvidersMixin
+        return AIClientProvidersMixin.claude_effort_levels(m)
+    live = manager.model_meta(kind, m).get("efforts")
+    if live:
+        return list(live)
     if kind == "antigravity":
-        m = str(model or "").lower()
-        if "gpt-oss" in m:
-            return []
-        return list(ANTIGRAVITY_XHIGH_EFFORTS if "xhigh" in m else ANTIGRAVITY_EFFORTS)
-    return codex_efforts(model)
+        return list(ANTIGRAVITY_EFFORTS.get(m, _EFFORT_ORDER[:3]))
+    return list(CODEX_EFFORTS.get(m, _EFFORT_ORDER[:3]))
 
 
 def default_effort(kind, model) -> str:
+    m = str(model or "")
     if kind == "claude":
         # 原生 /v1/messages 的自适应思考：high 比旧 OpenAI 兼容接口的 high 想得少，
-        # 长的 Agent 任务（建模、动画、多轮看图修改）默认用 xhigh
-        return "xhigh"
-    if kind == "antigravity":
-        return "medium"
-    return codex_default_effort(model)
+        # 长的 Agent 任务（建模、动画、多轮看图修改）默认用 xhigh；没有这一档的模型用它自己的默认
+        if "xhigh" in effort_levels(kind, m):
+            return "xhigh"
+        from houdini_agent.utils.ai_client_providers import AIClientProvidersMixin
+        return AIClientProvidersMixin.claude_default_effort(m)
+    live = manager.model_meta(kind, m).get("default_effort")
+    if live:
+        return live
+    return "medium" if kind == "antigravity" else CODEX_DEFAULT_EFFORT.get(m, "medium")
 
 
 _HIDDEN_MODELS = {"gpt-reserve", "codex-auto-review", "gpt-6-chat-thinking"}
@@ -776,12 +784,36 @@ class CPAManager:
         st = self._load_state()
         if st.get("cpa_version") != CPA_VERSION:
             return True
-        if not st.get(self._models_key(kind)):
+        if not st.get(self._models_key(kind)) or not st.get("meta_" + kind):
             return True
         ts = st.get("models_updated_at_" + kind)
         if not isinstance(ts, (int, float)):
             return True
         return (time.time() - float(ts)) >= max_age
+
+    def model_meta(self, kind, model) -> dict:
+        """CPA 目录里这个模型的 {context, efforts, default_effort}；没同步过为空。"""
+        return (self._load_state().get("meta_" + str(kind)) or {}).get(model) or {}
+
+    def _fetch_model_meta(self) -> dict:
+        """CPA 的 Codex 格式目录（/v1/models 带 client_version）：各模型的默认上下文、可选强度和默认强度。"""
+        r = _requests().get(self.base_url() + "/models", timeout=5, params={"client_version": "99.0.0"},
+                            headers={"Authorization": "Bearer " + self.client_key()},
+                            proxies={"http": None, "https": None})
+        r.raise_for_status()
+        out = {}
+        for m in r.json().get("models") or []:
+            if not isinstance(m, dict) or not m.get("slug"):
+                continue
+            efforts = sort_efforts(x.get("effort") for x in (m.get("supported_reasoning_levels") or [])
+                                   if isinstance(x, dict))
+            meta = {"efforts": efforts}
+            if isinstance(m.get("context_window"), int) and m["context_window"] > 0:
+                meta["context"] = m["context_window"]
+            if m.get("default_reasoning_level") in efforts:
+                meta["default_effort"] = m["default_reasoning_level"]
+            out[m["slug"]] = meta
+        return out
 
     def refresh_models(self, kind="codex") -> list:
         """从本机服务拉取模型（需已登录且服务在跑），按 owned_by 拆分更新各订阅的对话与生图模型缓存。"""
@@ -809,6 +841,11 @@ class CPAManager:
             st[self._models_key(kind)] = ordered
             st["models_updated_at_" + kind] = time.time()
             changed = True
+            try:
+                meta = self._fetch_model_meta()
+                st["meta_" + kind] = {i: meta[i] for i in ordered if i in meta}
+            except Exception:
+                pass                # 模型列表照常更新；强度和上下文沿用上次同步的，没有就用兜底表
         if kind == "codex":
             img_ids = _sort_image_models(
                 m["id"] for m in items

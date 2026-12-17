@@ -4,10 +4,12 @@
 import copy
 import json
 import os
+import subprocess
+import sys
 import threading
 import uuid
 from PySide6.QtCore import QSettings, QTimer, Slot
-from houdini_agent.utils import model_catalog as catalog
+from houdini_agent.utils import context_overrides, model_catalog as catalog
 from ..controller_shared import _meshy, CONTEXT_LIMITS, MODEL_MAP, PROVIDER_LABELS, VISION_MODELS
 
 
@@ -84,8 +86,8 @@ class ControllerSettingsMixin:
     def _current_model_supports_vision(self):
         return self._active_model_vision()
 
-    # ---- 推理强度（目前只有订阅渠道 ChatGPT / Claude 支持选择） ----
-    _EFFORT_LABELS = {"low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高", "ultra": "极限"}
+    # ---- 推理强度（每个渠道、每个模型能选的档位不同，见 _effort_options） ----
+    _EFFORT_LABELS = {"auto": "自动", "none": "不思考", "minimal": "极低", "low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高", "ultra": "极限"}
 
     def _sub_kind(self, provider=None):
         """供应商是否是订阅渠道；是则返回 CPA 凭据类型（codex / claude）。"""
@@ -95,7 +97,7 @@ class ControllerSettingsMixin:
     def _claude_api(self):
         """当前是经 Anthropic 协议直连的 Claude 模型（推理强度走 output_config.effort）。"""
         client = getattr(self._session, "client", None) if self._session else None
-        if client is None or not str(self._model_name or "").lower().startswith("claude-"):
+        if client is None:
             return False
         prov = "custom" if self._is_custom_key(self._provider) else self._provider
         try:
@@ -103,39 +105,51 @@ class ControllerSettingsMixin:
         except Exception:
             return False
 
-    def _effort_levels(self):
-        """推理强度可选级别（对齐 Claude：模型选择旁的强度选择）；不支持调整的模型为空。"""
+    def _effort_options(self):
+        """当前模型的 (可选强度, 默认强度)；不支持调整的模型为 ([], "")。"""
+        model = self._model_name
         kind = self._sub_kind()
         if kind:
-            from houdini_agent.subscription import effort_levels
-            return effort_levels(kind, self._model_name)
+            from houdini_agent.subscription import default_effort, effort_levels
+            return effort_levels(kind, model), default_effort(kind, model)
         if self._claude_api():
             from houdini_agent.utils.ai_client import AIClient
-            return AIClient.claude_effort_levels(self._model_name)
-        return []
+            return AIClient.claude_effort_levels(model), AIClient.claude_default_effort(model)
+        return catalog.effort_options("custom" if self._is_custom_key(self._provider) else self._provider, model)
 
-    def _default_effort(self):
-        kind = self._sub_kind()
-        if kind:
-            from houdini_agent.subscription import default_effort
-            return default_effort(kind, self._model_name)
-        from houdini_agent.utils.ai_client import AIClient
-        return AIClient.claude_default_effort(self._model_name)
+    def _effort_levels(self):
+        return self._effort_options()[0]
+
+    def _effort_key(self):
+        """强度按「供应商 + 模型」记：同名模型在订阅和中转上能选的档位不同。"""
+        return "%s|%s" % (self._provider, self._model_name)
+
+    def _load_effort_prefs(self):
+        """读用户选过的强度；以前只按模型名记，按模型所属的渠道补上供应商。"""
+        from houdini_agent.subscription.cpa import KINDS, _model_kind
+        try:
+            raw = json.loads(QSettings("HoudiniAI", "Assistant").value("reasoning_effort", "") or "{}")
+        except (TypeError, ValueError):
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        by_kind = {v: k for k, v in KINDS.items()}
+        return {(k if "|" in k else "%s|%s" % (by_kind[_model_kind(k)], k)): str(v) for k, v in raw.items()}
 
     def _current_effort(self):
-        levels = self._effort_levels()
+        levels, default = self._effort_options()
         if not levels:
             return ""
-        v = self._effort_by_model.get(self._model_name) or self._default_effort()
-        return v if v in levels else (levels[1] if len(levels) > 1 else levels[0])
+        v = self._effort_by_model.get(self._effort_key())
+        return v if v in levels else default
 
     @Slot(result="QVariantList")
     def effortItems(self):
         cur = self._current_effort()
-        dflt = self._default_effort()
+        levels, dflt = self._effort_options()
         en = self._lang == "en"
         out = []
-        for v in self._effort_levels():
+        for v in levels:
             label = self.tr(self._EFFORT_LABELS.get(v, v))   # 只显示当前界面语言
             if v == dflt:
                 label += (" (%s)" if en else "（%s）") % self.tr("默认")
@@ -157,7 +171,7 @@ class ControllerSettingsMixin:
     def setReasoningEffort(self, v):
         if v not in self._effort_levels():
             return
-        self._effort_by_model[self._model_name] = v
+        self._effort_by_model[self._effort_key()] = v
         try:
             QSettings("HoudiniAI", "Assistant").setValue("reasoning_effort",
                                                          json.dumps(self._effort_by_model))
@@ -612,10 +626,34 @@ class ControllerSettingsMixin:
                     return m
         return None
 
+    @Slot()
+    def openContextLimitsFile(self):
+        """打开手动指定上下文上限的配置文件（没有就先写一份带说明的模板）。"""
+        try:
+            path = context_overrides.ensure_file()
+            if sys.platform == "win32":
+                subprocess.Popen(["notepad.exe", path])      # .json 不一定有关联的程序
+            else:
+                from PySide6.QtCore import QUrl
+                from PySide6.QtGui import QDesktopServices
+                QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+        except OSError as e:
+            self.toast.emit(str(e))
+
+    def _check_context_limits(self):
+        """发消息时调用：配置文件写错了就提示（同一个错误只提示一次）。"""
+        err = context_overrides.error()
+        if err and err != getattr(self, "_ctx_limits_error", ""):
+            self.toast.emit(self.tr("上下文配置文件有误，写错的部分没有生效：%s") % err)
+        self._ctx_limits_error = err
+
     def _active_model_context(self):
         meta = self._model_meta(self._provider, self._model_name)
         if meta is not None:
             return self._to_int(meta.get("context"), 128000) or 128000
+        manual = context_overrides.get(self._provider, self._model_name)
+        if manual:
+            return manual
         kind = self._sub_kind()
         if kind:
             # 订阅渠道的窗口与同名模型的 API 直连不同（Codex 多为 272K），按订阅目录取

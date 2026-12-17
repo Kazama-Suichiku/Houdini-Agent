@@ -35,3 +35,15 @@ button.up-card-main { cursor: pointer; }
 .up-pill.is-action:hover { background: var(--surface-hover); }
 @container main (max-width: 560px) { .up-pill > span { display: none; } }
 
+
+/* 更新失败的详情 */
+.up-fail-reason { overflow-wrap: anywhere; }
+.up-fail-facts { margin: 12px 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.up-fail-facts > div { display: flex; gap: 12px; }
+.up-fail-facts dt { flex: 0 0 110px; color: var(--text-muted); }
+.up-fail-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.up-fail-log {
+  max-height: 180px; overflow: auto; margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2);
+  font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+.up-fail-hint { margin: 12px 0 0; font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.5; }

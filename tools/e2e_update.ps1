@@ -219,8 +219,10 @@ st = updater.stage_update() or {}
 s = st.get("staged") or {}
 argv = []
 class _Rec:
+    pid = 0
     def __init__(self, a, **kw):
-        argv.extend(a)
+        if not argv:            # 第一次是安装程序，后面是等它结束的后台脚本
+            argv.extend(a[:5])
 subprocess.Popen = _Rec
 res = updater.apply_staged_update(s, relaunch=False) if s else {}
 print(json.dumps({"check": r, "stage_error": st.get("error"), "staged": s, "started": res.get("started"),

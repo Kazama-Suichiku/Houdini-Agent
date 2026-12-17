@@ -394,14 +394,9 @@ class Controller(
         # 换供应商 / 模型后立刻刷新底部上下文上限（以前要等一轮结束才更新，会显示旧模型的上限）
         self.providerChanged.connect(self._schedule_ctx_refresh)
         self.modelChanged.connect(self._schedule_ctx_refresh)
-        self._effort_by_model = {}      # model -> 用户选的推理强度（QSettings 持久化）
-        try:
-            _raw = QSettings("HoudiniAI", "Assistant").value("reasoning_effort", "")
-            _d = json.loads(_raw) if _raw else {}
-            if isinstance(_d, dict):
-                self._effort_by_model = {str(k): str(v) for k, v in _d.items()}
-        except Exception:
-            pass
+        self._effort_by_model = self._load_effort_prefs()     # "供应商|模型" -> 用户选的推理强度
+        self.modelsChanged.connect(self.effortChanged)         # 目录同步后可选强度和上下文可能变了
+        self.modelsChanged.connect(self._schedule_ctx_refresh)
         self._sub = {"busy": False, "phase": "", "message": "", "progress": 0,
                      "loginUrl": "", "deviceUrl": "", "deviceCode": ""}
         self._sigCtxRefresh.connect(self.refreshContext)
