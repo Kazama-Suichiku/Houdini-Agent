@@ -120,18 +120,18 @@ def import_3d_asset(args):
     except Exception:
         return _err("未检测到 Houdini API")
 
-    glb_path = (args.get("glb_path") or "").strip()
-    if not glb_path:
-        return _err("缺少 glb_path")
-    if not os.path.isfile(glb_path):
-        return _err("文件不存在: %s" % glb_path)
+    model_path = (args.get("model_path") or "").strip()
+    if not model_path:
+        return _err("缺少 model_path")
+    if not os.path.isfile(model_path):
+        return _err("文件不存在: %s" % model_path)
 
     texture_dir = args.get("texture_dir")
     build_material = bool(args.get("build_material", True))
     obj = hou.node("/obj")
-    base_name = node_name(args.get("name") or os.path.splitext(os.path.basename(glb_path))[0], "meshy_asset")
+    base_name = node_name(args.get("name") or os.path.splitext(os.path.basename(model_path))[0], "meshy_asset")
 
-    ext = os.path.splitext(glb_path)[1].lower()
+    ext = os.path.splitext(model_path)[1].lower()
     try:
         geo = obj.createNode("geo", _unique_name(obj, base_name))
         if ext in (".glb", ".gltf"):
@@ -151,11 +151,17 @@ def import_3d_asset(args):
                 pass
             return _err("无法在导入 SOP 上找到文件路径参数（filename/file），"
                         "可能是 Houdini 版本的 gltf SOP 参数名不同；未导入。")
-        fp.set(glb_path)
-        imp.setDisplayFlag(True)
-        imp.setRenderFlag(True)
+        fp.set(model_path)
+        out = imp
+        if build_material:
+            # FBX 等文件自带的面级材质路径（文件里的材质名，场景里不存在）会盖掉下面挂在 geo 上的贴图材质
+            out = geo.createNode("attribdelete", "drop_file_material")
+            out.setInput(0, imp)
+            out.parm("primdel").set("shop_materialpath material_override")
+        out.setDisplayFlag(True)
+        out.setRenderFlag(True)
         try:
-            imp.moveToGoodPosition()
+            geo.layoutChildren()
         except Exception:
             pass
     except Exception as e:

@@ -249,12 +249,20 @@ def _summary(verb, data):
                      % "; ".join(data["texture_errors"]))
     if data.get("note"):
         lines.append(data["note"])
-    if glb:
-        lines.append("导入用 import_3d_asset（glb_path、texture_dir 填上面两个路径）；绑定 / 动画可传 source_task_id 免重传。")
+    model = import_model(data)
+    if model:
+        lines.append("导入 Houdini：import_3d_asset(model_path=%r%s)%s；绑定 / 动画可传 source_task_id 免重传。"
+                     % (model, ", texture_dir=%r" % tex if tex else "",
+                        "（用 fbx：四边面拓扑，glb 已三角化）" if model == data.get("fbx") else ""))
     else:
-        # 没有 glb 就别给空路径的导入指令，避免模型拿空字符串去调 import_3d_asset。
-        lines.append("注意：本次未获得可导入的 glb 文件，暂时无法 import_3d_asset。")
+        # 没有模型文件就别给空路径的导入指令，避免模型拿空字符串去调 import_3d_asset。
+        lines.append("注意：本次未获得可导入的模型文件，暂时无法 import_3d_asset。")
     return "\n".join(lines)
+
+
+def import_model(data):
+    """导入 Houdini 用哪个文件：有 fbx（T3 四边面才会下载）用 fbx，否则 glb。"""
+    return data.get("fbx") or data.get("glb")
 
 
 def _ok(result_text, data):

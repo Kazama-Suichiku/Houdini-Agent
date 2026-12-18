@@ -308,19 +308,21 @@ _IMPORT_ASSET = {
             "把本地 3D 资产文件(.glb/.gltf/.fbx/.obj)导入 Houdini：在 /obj 下新建一个 geo，"
             "用 File SOP 读入几何；若提供了贴图目录，则自动搭建 Principled Shader "
             "(basecolor/normal/roughness/metallic)并指派到几何。"
-            "通常紧跟在某个 Meshy 生成工具之后调用，用其返回的 glb_path 与 texture_dir。"
+            "通常紧跟在某个 Meshy 生成工具之后调用，用其返回的模型路径与 texture_dir；"
+            "结果里有 fbx（Meshy T3 四边面）时导入 fbx，glb 是三角化的。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
-                "glb_path": {"type": "string", "description": "本地模型文件路径"},
+                "model_path": {"type": "string",
+                               "description": "本地模型文件路径（.glb/.gltf/.fbx/.obj）；有四边面 fbx 时用 fbx"},
                 "texture_dir": {"type": "string",
                                 "description": "可选：贴图目录(含 basecolor/normal/roughness/metallic)；提供则建材质"},
                 "name": {"type": "string", "description": "可选：新建 geo 节点名"},
                 "build_material": {"type": "boolean",
                                    "description": "是否搭建 Principled Shader，默认 true"},
             },
-            "required": ["glb_path"],
+            "required": ["model_path"],
         },
     },
 }

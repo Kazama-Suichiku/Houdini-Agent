@@ -28,7 +28,7 @@ from .network_ops import (
     run_network, run_network_parallel, generate_concepts,
     parse_image_model, MESHY_IMAGE_MODELS,
     run_animations, search_animations,
-    BATCH_TOOLS, MAX_PARALLEL,
+    BATCH_TOOLS, MAX_PARALLEL, import_model,
 )
 from .config import (
     has_api_key, set_api_key, get_api_key, masked_key, clear_api_key,
@@ -40,7 +40,7 @@ __all__ = [
     "MESHY_TOOLS", "NETWORK_TOOLS", "HOUDINI_TOOLS", "CONFIRM_TOOLS",
     "MUTATING_TOOLS", "VISION_RETURN_TOOLS", "LOCAL_TOOLS", "ALL_TOOL_NAMES",
     "BATCH_TOOLS", "MAX_PARALLEL",
-    "run_network", "run_network_parallel", "generate_concepts",
+    "run_network", "run_network_parallel", "generate_concepts", "import_model",
     "parse_image_model", "MESHY_IMAGE_MODELS",
     "run_animations", "search_animations",
     "library",

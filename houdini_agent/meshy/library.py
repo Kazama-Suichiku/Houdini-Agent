@@ -339,6 +339,13 @@ def _flags(r):
 
 # ─────────────────────────── 按需下载 / 导出 ───────────────────────────
 
+def houdini_format(asset_id):
+    """导入 Houdini 用的格式：生成时已下载 fbx（Meshy T3 四边面）就用 fbx，否则 glb（三角化）。"""
+    r = get(asset_id)
+    tid = r["id"] if r else str(asset_id)
+    return "fbx" if os.path.isfile(config.asset_path(tid, "model.fbx")) else "glb"
+
+
 def ensure_model(asset_id, fmt="glb", textures=True, should_stop=None):
     """确保模型（+第一套 PBR 贴图）在本地，返回 {"model", "texture_dir", "textures", "format"}。"""
     r = get(asset_id)

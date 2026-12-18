@@ -44,13 +44,13 @@ TOOLS = [] if lib is None else [
         {"ids": {"type": "array", "items": {"type": "string"}, "description": "资产完整 id"}}, ["ids"]),
     _fn("meshy_library_fetch",
         "把资产库里的 3D 模型下载到本地（只在需要时下载；已下载的直接复用），可同时复制到任意目录。"
-        "返回本地文件路径，之后：导入 Houdini 用 import_3d_asset(glb_path, texture_dir)；"
+        "返回本地文件路径，之后：导入 Houdini 用 import_3d_asset(model_path, texture_dir)（返回里有 fbx 就用 fbx）；"
         "导入 UE 用 ue_import_files(files=[fbx 或 glb])；导入 Blender 直接用 blender_transfer(direction='meshy_to_blender', meshy_id=…)；其它软件 / 交给用户就给 dest_dir 复制出去。"
         "这些路径也能直接作为 meshy_retexture / meshy_remesh / meshy_rig 的 model_path 复用。"
         "图片资产不需要下载（同步时已在本地），用 meshy_library_view 拿路径，可作 meshy_image_to_3d 的 image。",
         {"id": {"type": "string", "description": "资产 id"},
          "formats": {"type": "array", "items": {"type": "string", "enum": list(lib.MODEL_FORMATS)},
-                     "description": "要的格式，默认 [\"glb\"]；UE 推荐 fbx，USD 流程用 usdz"},
+                     "description": "要的格式；默认导入 Houdini 用的那个（本地已有四边面 fbx 用 fbx，否则 glb）。UE 推荐 fbx，USD 流程用 usdz"},
          "dest_dir": {"type": "string", "description": "可选：复制到这个目录（会建 <名字>_<id> 子目录，含 textures/）"},
          "textures": {"type": "boolean", "description": "同时下载 PBR 贴图，默认 true"}}, ["id"]),
     _fn("meshy_library_sync",
@@ -205,7 +205,7 @@ def _fetch(ctx, kw):
     aid = str(kw.get("id") or "").strip()
     if not aid:
         return _err("需要 id")
-    fmts = [str(f).lower() for f in (kw.get("formats") or ["glb"])]
+    fmts = [str(f).lower() for f in (kw.get("formats") or [lib.houdini_format(aid)])]
     tex = kw.get("textures") is not False
     stop = getattr(ctx, "app_stop_requested", None)
     prog = getattr(ctx, "app_tool_progress", None)
@@ -242,8 +242,9 @@ def _fetch(ctx, kw):
     tdir = files.get("textures")
     tdir = os.path.dirname(next(iter(tdir.values()))) if isinstance(tdir, dict) and tdir else tdir
     hints = []
-    if files.get("glb"):
-        hints.append("Houdini：import_3d_asset(glb_path=%r%s)" % (files["glb"], ", texture_dir=%r" % tdir if tdir else ""))
+    hm = files.get("fbx") if lib.houdini_format(aid) == "fbx" else (files.get("glb") or files.get("fbx"))
+    if hm:
+        hints.append("Houdini：import_3d_asset(model_path=%r%s)" % (hm, ", texture_dir=%r" % tdir if tdir else ""))
     ue = files.get("fbx") or files.get("glb")
     if ue:
         hints.append("UE：ue_import_files(files=[%r])" % ue)

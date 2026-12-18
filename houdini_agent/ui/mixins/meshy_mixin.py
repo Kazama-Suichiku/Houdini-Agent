@@ -600,14 +600,18 @@ class ControllerMeshyMixin:
         def _summary(results, errors):
             lines = ["并行生成完成，共 %d 个%s："
                      % (len(results), ("（请求 %d 个）" % count) if len(results) < count else "")]
+            quad = False
             for r in results:
-                g = r.get("glb")
+                m = _meshy.import_model(r)
                 t = r.get("texture_dir")
-                lines.append("- glb: %s%s" % (g, (" · texture_dir: %s" % t) if t else ""))
+                quad = quad or bool(r.get("fbx"))
+                lines.append("- %s: %s%s" % ("fbx（四边面）" if r.get("fbx") else "glb", m,
+                                             (" · texture_dir: %s" % t) if t else ""))
             if errors:
                 lines.append("注意：有 %d 个生成失败（可能已消耗 credits）：%s"
                              % (len(errors), "; ".join(str(e)[:80] for e in errors)))
-            lines.append("请对每个 glb 调用 import_3d_asset 导入 Houdini。")
+            lines.append("请对每个模型调用 import_3d_asset(model_path=<上面的路径>, texture_dir=<同一行的贴图目录>) 导入 Houdini%s。"
+                         % ("；fbx 保留四边面，不要换成三角化的 glb" if quad else ""))
             return "\n".join(lines)
 
         errs = []
@@ -912,10 +916,10 @@ class ControllerMeshyMixin:
     def importLibraryItem(self, asset_id):
         """下载（如需）并导入 Houdini。"""
         def run():
-            got = _meshy.library.ensure_model(asset_id, "glb")
+            got = _meshy.library.ensure_model(asset_id, _meshy.library.houdini_format(asset_id))
             self._lib_jobs[asset_id] = self.tr("导入中…")
             self.libraryChanged.emit()
-            args = {"glb_path": got["model"]}
+            args = {"model_path": got["model"]}
             if got["texture_dir"]:
                 args["texture_dir"] = got["texture_dir"]
             res = self._exec_houdini_tool("import_3d_asset", args)

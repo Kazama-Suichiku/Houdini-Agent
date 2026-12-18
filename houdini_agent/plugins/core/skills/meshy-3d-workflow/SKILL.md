@@ -29,7 +29,7 @@ metadata:
   "上次那个宝箱""昨天生成的树"类指代也从这里找。
 - **看图挑选**：`meshy_library_view(ids=[...])`——详细信息 + 缩略图（最多 8 个），自己看图判断能不能用。
 - **拉下来用**：`meshy_library_fetch(id, formats=[...], dest_dir=?)`——下载模型（+PBR 贴图），返回本地路径：
-  - Houdini：`import_3d_asset(glb_path, texture_dir)`
+  - Houdini：`import_3d_asset(model_path, texture_dir)`；返回里有 fbx（T3 四边面）就用 fbx，glb 是三角化的
   - UE：`ue_import_files(files=[fbx 或 glb])`（UE 推荐 fbx）
   - Blender / 其它软件 / 交给用户：`dest_dir` 复制到指定目录（含 textures/）
 - **复用为输入**：本地路径可直接当 `meshy_retexture` / `meshy_remesh` / `meshy_rig` 的 `model_path`；

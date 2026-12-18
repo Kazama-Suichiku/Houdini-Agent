@@ -78,14 +78,20 @@ def test_err_has_result_and_data_keys():
 
 def test_summary_without_glb_warns_no_import():
     s = network_ops._summary("文生3D", {"glb": None, "texture_dir": None})
-    assert "未获得可导入的 glb" in s
-    assert 'glb_path=""' not in s
+    assert "未获得可导入的模型文件" in s
+    assert "model_path=" not in s
 
 
 def test_summary_with_glb_has_import_line():
     s = network_ops._summary("文生3D", {"glb": "/tmp/a.glb", "texture_dir": None, "task_id": "t1", "consumed_credits": 30})
-    assert "glb: /tmp/a.glb" in s and "import_3d_asset" in s and "（30 credits）" in s
-    assert s.count("t1") == 1 and s.count("/tmp/a.glb") == 1        # 不重复
+    assert "glb: /tmp/a.glb" in s and "import_3d_asset(model_path='/tmp/a.glb')" in s and "（30 credits）" in s
+    assert s.count("t1") == 1
+
+
+def test_summary_imports_quad_fbx_not_triangulated_glb():
+    s = network_ops._summary("图生3D", {"glb": "/c/model.glb", "fbx": "/c/model.fbx", "texture_dir": "/c/textures"})
+    assert "import_3d_asset(model_path='/c/model.fbx', texture_dir='/c/textures')" in s
+    assert "model_path='/c/model.glb'" not in s and "四边面" in s
 
 
 # ---------------- client：内容审核提示只给 FAILED ----------------

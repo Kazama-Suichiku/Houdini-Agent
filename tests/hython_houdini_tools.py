@@ -150,10 +150,32 @@ def test_import_names():
         f.write("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
     seen = []
     for name in (None, "3号 椅子", "9", "--", "chair-a"):
-        r = call("import_3d_asset", glb_path=src, build_material=True, **({"name": name} if name else {}))
+        r = call("import_3d_asset", model_path=src, build_material=True, **({"name": name} if name else {}))
         assert r["success"], r
         seen.append(r["result"])
     assert "/obj/meshy_asset_" in seen[0] and len(set(seen)) == 5 and hou.node("/obj/chair_a") is not None
+
+
+def test_import_quad_fbx_keeps_quads_and_uses_our_material():
+    """Meshy T3 四边面 FBX：File SOP 读进来仍是四边面；FBX 自带的面级材质路径要删掉，否则盖住贴图材质。"""
+    import os
+    src = hou.node("/obj").createNode("geo", "fbx_src")
+    mat = src.createNode("material")
+    mat.setInput(0, src.createNode("box"))
+    mat.parm("shop_materialpath1").set(hou.node("/mat").createNode("principledshader::2.0", "fbx_srcmat").path())
+    mat.setDisplayFlag(True)
+    fbx = os.path.join(sys.argv[2], "quad.fbx")
+    rop = hou.node("/out").createNode("filmboxfbx")
+    rop.parm("startnode").set(src.path())
+    rop.parm("sopoutput").set(fbx)
+    rop.render()
+    r = call("import_3d_asset", model_path=fbx, build_material=True)
+    assert r["success"], r
+    geo = hou.node(r["result"].split("已导入: ")[1].splitlines()[0])
+    g = geo.displayNode().geometry()
+    assert {len(p.vertices()) for p in g.prims()} == {4}
+    assert g.findPrimAttrib("shop_materialpath") is None
+    assert geo.parm("shop_materialpath").eval().startswith("/mat/")
 
 
 def test_find_by_value():
