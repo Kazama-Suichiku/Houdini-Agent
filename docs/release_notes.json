@@ -2,6 +2,24 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.16", "date": "2026-12-18",
+      "badge": "INCREMENTAL CLI UPDATES",
+      "summary": {"zh": "命令行版支持增量更新：运行环境没变时只下载约 10 MB 的补丁；Meshy 四边面模型导入 Houdini 时保留四边面；OpenAI API 能刷出 GPT-6.3。", "en": "The command-line version now updates incrementally: when the runtime hasn't changed it downloads only a ~10 MB patch. Meshy quad models keep their quads when imported into Houdini, and the OpenAI API model list now shows GPT-6.3."},
+      "added": [
+        {"zh": "命令行版增量更新：hagent update 在运行环境没变时只下载程序补丁（Windows 约 10 MB，完整包约 88 MB），运行环境变了才下完整包。通过 npm 安装的 hagent 以后也能直接用 hagent update 更新到新版本，不用等 npm 发布。从这一版起生效，这次升级仍是完整包。", "en": "Incremental updates for the command-line version: when the runtime hasn't changed, hagent update downloads only the program patch (about 10 MB on Windows instead of the 88 MB full package). hagent installed through npm can now update itself with hagent update too, without waiting for an npm release. This takes effect from this version on, so this upgrade itself is still a full download."}
+      ],
+      "improved": [
+        {"zh": "OpenAI API 的模型列表按版本从新到旧排列，GPT-6.3 排在最前；音频、实时、搜索等非对话模型和带日期的快照不再出现在列表里。", "en": "The OpenAI API model list is now sorted newest first with GPT-6.3 at the top, and audio, realtime, search and other non-chat models and dated snapshots no longer clutter it."},
+        {"zh": "刷新模型列表失败时说明原因（例如 API Key 无效、连不上服务器），即使其他渠道刷新成功也会提示。", "en": "When refreshing a model list fails, the reason is shown (for example an invalid API key or no connection), even if other providers refreshed fine."}
+      ],
+      "fixed": [
+        {"zh": "Meshy T3 四边面模型（单个生成、批量生成、资产库）导入 Houdini 时用保留四边面的 FBX，而不是三角化的 GLB；已生成的资产直接用本地 FBX 和贴图，不用重新生成。", "en": "Meshy T3 quad models (single, batch and from the asset library) are now imported into Houdini from the quad FBX instead of the triangulated GLB; assets you already generated reuse the local FBX and textures, no regeneration needed."},
+        {"zh": "导入 FBX 时去掉文件里自带的材质路径，Meshy 贴图材质能正常显示。", "en": "Importing an FBX no longer keeps the file's own material paths, so the Meshy texture material shows correctly."},
+        {"zh": "OpenAI API 刷新模型时出不来 GPT-6.3。", "en": "Refreshing the OpenAI API model list didn't show GPT-6.3."},
+        {"zh": "npm 安装的旧版 hagent update 会尝试安装 npm 上还没有的版本而失败。", "en": "hagent update on npm installs could fail by trying to install a version not yet published to npm."}
+      ]
+    },
+    {
       "version": "3.1.15", "date": "2026-12-17",
       "badge": "COMMUNITY THREADS",
       "summary": {"zh": "社区新增帖子：可以提问、分享教程、讨论作品，在应用里的「社区」面板或官网发帖和回复，有人回复或 @ 你时会收到通知；上下文上限可以直接在设置里改。", "en": "The community now has threads: ask questions, share tutorials and discuss posts from the new Community panel in the app or on the website, with notifications when someone replies to or mentions you. Context limits can now be changed right in Settings."},
