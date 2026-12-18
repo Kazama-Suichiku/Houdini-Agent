@@ -224,7 +224,8 @@ def test_refresh_provider_merge_order(tmp_path):
     merged = mc.refresh_provider("openai", cache_path=cp)
     assert merged is not None
     # 存活 static 项保持原顺序在前
-    assert merged == mc.STATIC_MODELS["openai"]   # 本例 live == static，无追加项；非对话模型已被过滤
+    # 下线的 static 项（6.x 不在本例 live 里）被剔除，存活的按原顺序；非对话模型已被过滤
+    assert merged == ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"]
 
 
 def test_refresh_provider_new_models_sorted_appended(tmp_path):
@@ -237,6 +238,40 @@ def test_refresh_provider_new_models_sorted_appended(tmp_path):
     merged = mc.refresh_provider("openai", cache_path=cp)
     # static 中存活的按原顺序（gpt-5.6-luna 在 gpt-5.5 前），新模型排序后追加；下线项剔除；glm 被过滤
     assert merged == ["gpt-5.6-luna", "gpt-5.5", "brand-new-a", "brand-new-b"]
+
+
+def test_refresh_openai_puts_newest_first_and_drops_noise(tmp_path):
+    """新出的 gpt-6.3 排最前（不按字母沉到底部）；带日期快照、音频 / 实时 / 搜索 / 旧补全模型不进列表。"""
+    cp = _cache_file(tmp_path)
+    ids = ["gpt-4o", "o3", "gpt-5.5", "gpt-6.3-astra", "gpt-6.3-astra-2026-12-11", "gpt-6.2-sol",
+           "gpt-4o-audio-preview", "gpt-realtime", "gpt-4o-search-preview", "gpt-3.5-turbo-instruct",
+           "davinci-002", "gpt-7-preview-2027-01-01"]
+    _set_transport_response(payload={"data": [{"id": i} for i in ids]})
+    assert mc.refresh_provider("openai", cache_path=cp) == [
+        "gpt-7-preview-2027-01-01", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-5.5", "gpt-4o", "o3"]
+    assert mc.is_chat_model("Qwen2.5-72B-Instruct")      # 只对 OpenAI 过滤 instruct，自定义供应商不受影响
+
+
+@pytest.mark.parametrize("status,exc,want", [
+    (401, None, "API Key 无效"),
+    (None, "timeout", "连不上服务器"),
+    (200, None, "模型列表为空"),
+])
+def test_refresh_failure_reason_recorded(tmp_path, status, exc, want):
+    import urllib.error
+
+    def fake(url, headers, timeout):
+        if status == 401:
+            raise urllib.error.HTTPError(url, 401, "Unauthorized", {}, None)
+        if exc:
+            raise urllib.error.URLError("timed out")
+        return _FakeResponse(payload={"data": []})
+    mc.set_transport(fake)
+    assert mc.refresh_provider("openai", cache_path=_cache_file(tmp_path)) is None
+    assert want in mc.LAST_ERRORS["openai"]
+    _set_transport_response(payload={"data": [{"id": "gpt-5.5"}]})
+    assert mc.refresh_provider("openai", cache_path=_cache_file(tmp_path))
+    assert "openai" not in mc.LAST_ERRORS                   # 成功后清掉旧原因
 
 
 def test_merged_models_drops_glm_from_stale_cache(tmp_path):

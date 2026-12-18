@@ -73,6 +73,8 @@ class ControllerSubscriptionMixin:
                 pass
             if sub_synced:
                 result["_sub_synced"] = True
+            result["_errors"] = {p: catalog.LAST_ERRORS[p] for p in result
+                                 if result.get(p) is None and p in catalog.LAST_ERRORS}
             try:
                 self._sigModels.emit(json.dumps(result, ensure_ascii=False))
             except Exception:
@@ -89,6 +91,7 @@ class ControllerSubscriptionMixin:
         if not isinstance(result, dict):
             result = {}
         sub_synced = bool(result.pop("_sub_synced", False) or result.pop("_codex_synced", False))
+        errors = result.pop("_errors", None) or {}
         ok_any = sub_synced
         try:
             for p, ids in result.items():
@@ -120,8 +123,14 @@ class ControllerSubscriptionMixin:
                 self.providerChanged.emit()
         if self._models_refresh_quiet:
             return
-        if ok_any:
+        names = {"openai": "OpenAI", "deepseek": "DeepSeek", "openrouter": "OpenRouter"}
+        failed = "；".join("%s：%s" % (names.get(p, p), e) for p, e in errors.items())
+        if ok_any and failed:
+            self.showToast(self.tr("模型列表已更新，但 %s") % failed)
+        elif ok_any:
             self.showToast(self.tr("模型列表已更新"))
+        elif failed:
+            self.showToast(self.tr("模型列表刷新失败（%s），已沿用本地列表") % failed)
         else:
             self.showToast(self.tr("模型列表刷新失败，已沿用本地列表"))
 

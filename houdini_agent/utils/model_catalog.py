@@ -51,7 +51,9 @@ STATIC_MODELS: Dict[str, List[str]] = {
                    "google/gemini-4-argon", "google/gemini-3.8-flash",
                    "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4-pro",
                    "x-ai/grok-4.7", "moonshotai/kimi-k3", "minimax/minimax-m3"],
-    "openai": ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"],
+    "openai": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra",
+               "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
+               "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"],
     # ChatGPT 订阅（本机 CPA + Codex OAuth）；实际列表由 subscription 模块单独刷新，这里只做兜底
     "codex": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra",
               "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
@@ -302,6 +304,9 @@ def resolve_api_key(provider: str) -> Optional[str]:
 # 缓存读-改-写锁：允许后台线程调用 fetch / refresh 而不互相覆盖
 _CACHE_LOCK = threading.Lock()
 
+# 最近一次拉取失败的原因（provider → 中文说明），成功或缺 key 时清掉；界面用来提示用户
+LAST_ERRORS: Dict[str, str] = {}
+
 # provider_model_ids 的记忆化缓存：key = (provider, 缓存文件路径, mtime_ns)
 _PROVIDER_IDS_CACHE: Dict[Tuple[str, str, int], List[str]] = {}
 
@@ -410,6 +415,7 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
     source = PROVIDER_SOURCES.get(provider)
     if source is None:
         return None
+    LAST_ERRORS.pop(provider, None)
     headers: Dict[str, str] = {"User-Agent": _USER_AGENT}
     api_key = resolve_api_key(source["key_provider"])
     if source["auth_required"] and not api_key:
@@ -421,7 +427,7 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
         transport = _TRANSPORT if _TRANSPORT is not None else _http_get
         resp = transport(source["models_url"], headers, timeout)
         if resp is None or _response_status(resp) != 200:
-            _debug("%s: 非 200 响应" % provider)
+            LAST_ERRORS[provider] = "HTTP %s" % (_response_status(resp) if resp is not None else "无响应")
             return None
         raw = resp.read()
         if isinstance(raw, str):
@@ -430,12 +436,12 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
         close = getattr(resp, "close", None)
         if callable(close):
             close()
-    except Exception as exc:  # 网络异常 / JSON 坏 —— 一律静默失败
-        _debug("%s: 拉取失败 %r" % (provider, exc))
+    except Exception as exc:  # 网络异常 / JSON 坏：不抛，原因记到 LAST_ERRORS
+        LAST_ERRORS[provider] = _describe_error(exc)
         return None
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, list) or not data:
-        _debug("%s: data 为空" % provider)
+        LAST_ERRORS[provider] = "返回的模型列表为空"
         return None
 
     enrich = source["policy"] == "enrich"
@@ -450,7 +456,7 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
         endpoints = item.get("supported_endpoint_types")
         if endpoints is not None and not isinstance(endpoints, list):
             endpoints = None
-        if not is_chat_model(mid, endpoints):
+        if not is_chat_model(mid, endpoints) or (provider == "openai" and _OPENAI_NON_CHAT_RE.search(mid)):
             continue
         seen.add(mid)
         context: Optional[int] = None
@@ -478,6 +484,18 @@ def fetch_provider_models(provider: str, timeout: float = 10.0,
         }
         save_cache(cache, cache_path)
     return out
+
+
+def _describe_error(exc: Exception) -> str:
+    if isinstance(exc, urllib.error.HTTPError):
+        return {401: "API Key 无效（HTTP 401）", 403: "无权访问（HTTP 403）",
+                429: "请求过多或额度不足（HTTP 429）"}.get(exc.code, "HTTP %s" % exc.code)
+    reason = getattr(exc, "reason", None)
+    if isinstance(exc, urllib.error.URLError) or "timed out" in str(exc).lower():
+        return "连不上服务器（%s），检查网络或代理" % (reason or exc)
+    if isinstance(exc, ValueError):
+        return "返回内容不是 JSON"
+    return str(exc) or exc.__class__.__name__
 
 
 def refresh_provider(provider: str, timeout: float = 10.0,
@@ -527,8 +545,26 @@ def merged_models(provider: str, cache_path: Optional[str] = None) -> List[str]:
     live_set = set(live_ids)
     static_set = set(static)
     kept = [m for m in static if m in live_set]
-    extra = sorted(m for m in live_set if m not in static_set)
-    return kept + extra
+    extra = sorted(m for m in live_set if m not in static_set
+                   and not (_SNAPSHOT_RE.search(m) and _SNAPSHOT_RE.sub("", m) in live_set))
+    merged = kept + extra
+    rank = {m: i for i, m in enumerate(merged)}
+    return sorted(merged, key=lambda m: (_version_key(m), rank[m]))
+
+
+# 带日期的快照（gpt-6.3-astra-2026-12-11）；有同名别名时只列别名
+_OPENAI_NON_CHAT_RE = re.compile(
+    r"\b(?:audio|realtime|transcribe|search|instruct|computer-use|babbage|davinci)\b", re.IGNORECASE)
+_SNAPSHOT_RE = re.compile(r"-\d{4}-\d{2}-\d{2}$")
+_VERSION_RE = re.compile(r"^(?:gpt|deepseek)-v?(\d+)(?:\.(\d+))?", re.IGNORECASE)
+
+
+def _version_key(model: str) -> Tuple[int, int]:
+    """排序键：版本号越新越靠前（gpt-6.3 在 gpt-6.2 前）；没有版本号的排在最后，相对顺序不变。"""
+    m = _VERSION_RE.match(model)
+    if not m:
+        return (1, 0)
+    return (0, -(int(m.group(1)) * 1000 + int(m.group(2) or 0)))
 
 
 def provider_model_ids(provider: str, cache_path: Optional[str] = None) -> List[str]:
