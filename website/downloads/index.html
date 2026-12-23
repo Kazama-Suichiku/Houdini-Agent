@@ -205,7 +205,11 @@ hagent --version</pre>
 <script src="/assets/site.js?v=163b85bc1b"></script>
 <script>
 const RELEASES = [
-  {ver:"3.1.17", date:"2026-12-23", size:"175.5 MB", latest:true, series:"3.1", milestone:false, badge:"IMAGE FIX",
+  {ver:"3.1.18", date:"2026-12-23", size:"175.2 MB", latest:true, series:"3.1", milestone:false, badge:"MODEL LIST FIX",
+   sha:"05785e4cee6937140687246ff0680759b72f19e15fb604b6fdb93a5d0b9837a5",
+   zh:"订阅里新上线的模型自动出现、直接能用，不用再手动刷新；修复更新或重启后马上发消息时报 unknown provider for model 的问题。",
+   en:"Newly released models in your subscription now appear and work on their own, with no manual refresh. Fixes the \"unknown provider for model\" error when sending a message right after an update or restart."},
+  {ver:"3.1.17", date:"2026-12-23", size:"175.5 MB", latest:false, series:"3.1", milestone:false, badge:"IMAGE FIX",
    sha:"8f464d6aa4cd56c2a19338ded641633bab4dea00cac8ff6b51ee434a6f908c02",
    zh:"修复 Agent 读到格式与扩展名不符的图片时对话中断、之后每次发送都报错的问题；已经卡住的对话更新后可以接着用。",
    en:"Fixes conversations that stopped, and then failed on every message, after the agent read an image whose format didn't match its extension. Conversations already stuck this way work again after updating."},
