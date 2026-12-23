@@ -2,6 +2,20 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.17", "date": "2026-12-23",
+      "badge": "IMAGE FIX",
+      "summary": {"zh": "修复 Agent 读到格式与扩展名不符的图片时对话中断、之后每次发送都报错的问题；已经卡住的对话更新后可以接着用。", "en": "Fixes conversations that stopped, and then failed on every message, after the agent read an image whose format didn't match its extension. Conversations already stuck this way work again after updating."},
+      "added": [],
+      "improved": [
+        {"zh": "图片被模型接口拒收时（例如损坏或太大），移除对话里的图片并提示你，然后继续当前任务，不再直接停止。", "en": "When the model API rejects an image (for example corrupted or too large), the images are removed from the conversation with a notice and the task continues instead of stopping."},
+        {"zh": "读取图片时，如果文件其实是网页或错误页，会明确告诉 Agent；BMP 图片自动转成 PNG。", "en": "Reading an image file that is really a web page or error page now tells the agent so, and BMP images are converted to PNG automatically."}
+      ],
+      "fixed": [
+        {"zh": "扩展名是 .jpg、内容是 WebP 的图片（例如从 YouTube 下载的预览图）会让请求报 HTTP 400，并让整个对话无法继续。", "en": "Images named .jpg that actually contain WebP (such as previews downloaded from YouTube) caused an HTTP 400 error and left the whole conversation unusable."},
+        {"zh": "一次查看多张 Meshy 资产库缩略图时，格式不同的图片会被漏掉。", "en": "When viewing several Meshy library thumbnails at once, images in a different format were left out."}
+      ]
+    },
+    {
       "version": "3.1.16", "date": "2026-12-18",
       "badge": "INCREMENTAL CLI UPDATES",
       "summary": {"zh": "命令行版支持增量更新：运行环境没变时只下载约 10 MB 的补丁；Meshy 四边面模型导入 Houdini 时保留四边面；OpenAI API 能刷出 GPT-6.3。", "en": "The command-line version now updates incrementally: when the runtime hasn't changed it downloads only a ~10 MB patch. Meshy quad models keep their quads when imported into Houdini, and the OpenAI API model list now shows GPT-6.3."},
