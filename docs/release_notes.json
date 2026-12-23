@@ -2,6 +2,16 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.19", "date": "2026-12-23",
+      "badge": "LIVE CONTEXT USAGE",
+      "summary": {"zh": "上下文用量和 token 总数在回复过程中实时更新，不再等整轮结束才变。", "en": "Context usage and the token total now update while a reply is running, instead of only after it finishes."},
+      "added": [],
+      "improved": [],
+      "fixed": [
+        {"zh": "一轮回复跑很久时，上下文用量一直停在这轮开始前的数字，可能比实际小好几倍。现在每次模型请求返回后就更新，自动压缩完成后也立刻更新。", "en": "During a long reply, context usage stayed at its value from before the reply started and could be several times too low. It now updates after every model request, and right after auto-compaction."}
+      ]
+    },
+    {
       "version": "3.1.18", "date": "2026-12-23",
       "badge": "MODEL LIST FIX",
       "summary": {"zh": "订阅里新上线的模型自动出现、直接能用，不用再手动刷新；修复更新或重启后马上发消息时报 unknown provider for model 的问题。", "en": "Newly released models in your subscription now appear and work on their own, with no manual refresh. Fixes the \"unknown provider for model\" error when sending a message right after an update or restart."},
