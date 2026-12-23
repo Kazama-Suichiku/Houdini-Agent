@@ -158,6 +158,9 @@ class ControllerContextMixin:
             self._ui_status("compacting")
         else:
             self._compaction_block = None
+            if state == "done" and blk["after_tokens"]:
+                self._ctx_live = blk["after_tokens"]
+                self._refresh_tokens()
             if self._status_phase == "compacting":
                 self._ui_status("thinking")
         self._flush()
@@ -205,7 +208,7 @@ class ControllerContextMixin:
         # 将手动压缩的 LLM 摘要 token 计入会话统计
         u = stats.get("usage")
         if isinstance(u, dict) and u:
-            self._accumulate_usage({"usage": u, "call_records": []})
+            self._add_usage(u)
         if not stats.get("compressed"):
             self._finish_opt_block("failed", {"reason": str(stats.get("reason") or "没有可压缩的内容")})
             return
@@ -277,44 +280,50 @@ class ControllerContextMixin:
             "until_compact": max(0, int(bd.get("compaction_at", _threshold(ctx_limit))) - ctx_used),
         }
 
-    def _accumulate_usage(self, result):
-        if not isinstance(result, dict):
-            return
-        u = result.get("usage") or {}
+    def _add_usage(self, u):
+        """把一次模型调用的用量累加进会话统计。"""
         s = self._token_stats
         s["input"] += u.get("prompt_tokens", 0)
         s["output"] += u.get("completion_tokens", 0)
         s["reasoning"] += u.get("reasoning_tokens", 0)
         s["cache_read"] += u.get("cache_hit_tokens", 0)
         s["cache_write"] += u.get("cache_write_tokens", 0)
-        s["cache_miss"] = s.get("cache_miss", 0) + u.get("cache_miss_tokens", 0)
+        s["cache_miss"] += u.get("cache_miss_tokens", 0)
         s["total"] += u.get("total_tokens", 0)
-        recs = result.get("call_records")
-        if isinstance(recs, list):
-            self._call_records.extend(recs)
-            s["requests"] += len(recs) if recs else (1 if u else 0)
-        elif u:
-            s["requests"] += 1
-        self._update_ctx_anchor(recs)
+        s["requests"] += 1
 
-        # note: _refresh_tokens() is invoked on the main thread in _ui_done
+    def _add_call_usage(self, rec):
+        """回合中每次模型调用一返回就入账（worker 线程）：长回合里用量跟着走，不等整轮结束。"""
+        self._call_records.append(rec)
+        self._add_usage({
+            "prompt_tokens": rec["input_tokens"], "completion_tokens": rec["output_tokens"],
+            "reasoning_tokens": rec["reasoning_tokens"], "cache_hit_tokens": rec["cache_hit"],
+            "cache_write_tokens": rec["cache_write"], "cache_miss_tokens": rec["cache_miss"],
+            "total_tokens": rec["total_tokens"]})
+        if rec["input_tokens"] and not rec.get("is_compaction"):
+            self._ctx_live = self._record_ctx_tokens(rec)
+
+    @staticmethod
+    def _record_ctx_tokens(rec):
+        """一次请求之后的上下文大小：全部输入 + 回复（推理 token 不回传，扣掉）。"""
+        out = int(rec.get("output_tokens") or 0)
+        reason = int(rec.get("reasoning_tokens") or 0)
+        if 0 < reason <= out:
+            out -= reason
+        return int(rec["input_tokens"]) + out
 
     def _update_ctx_anchor(self, recs):
         """用本轮最后一次 API 调用的真实用量锚定上下文占用：
-        prompt_tokens 是模型实际看到的全部输入（系统提示/工具定义/历史/本轮工具结果），
-        再加上它的回复（推理 token 不回传，扣掉），就是此刻 history 的真实 token 数。"""
+        模型实际看到的全部输入（系统提示/工具定义/历史/本轮工具结果）加上它的回复，
+        就是此刻 history 的真实 token 数。"""
         last = None
         for r in reversed(recs or []):
-            if isinstance(r, dict) and r.get("input_tokens"):
+            if isinstance(r, dict) and r.get("input_tokens") and not r.get("is_compaction"):
                 last = r
                 break
         if not last or not self._session or not self._sessions:
             return
-        out = int(last.get("output_tokens") or 0)
-        reason = int(last.get("reasoning_tokens") or 0)
-        if 0 < reason <= out:
-            out -= reason
-        anchor = {"tokens": int(last["input_tokens"]) + out,
+        anchor = {"tokens": self._record_ctx_tokens(last),
                   "hist_len": len(getattr(self._session, "history", []) or [])}
         self._ctx_anchor = anchor
         sess = self._rt_session()
@@ -340,6 +349,10 @@ class ControllerContextMixin:
     def _estimate_ctx(self):
         if not self._session:
             return 0
+        return self._ctx_live or self._history_ctx()
+
+    def _history_ctx(self):
+        """已写回历史的部分有多大（回合进行中 = 本轮开始时的上下文）。"""
         actual = self._anchored_ctx()
         if actual is not None:
             return actual
@@ -468,7 +481,7 @@ class ControllerContextMixin:
         # ★ 锚点校准：本地启发式（chars/3.8）对中文/JSON 密集内容系统性低估
         # （实测差 ~2 倍）。有上一轮 API 真实计量时，按比例缩放分项——比例从
         # 分项来（保持构成形状），总量贴近真实计量。分项和=used 的恒等式仍成立。
-        anchored = self._estimate_ctx()
+        anchored = self._history_ctx()
         if anchored and anchored > 0 and raw_used > 0:
             ratio = float(anchored) / float(raw_used)
             if 0.5 <= ratio <= 4.0:   # 异常比率（压缩刚发生/换模型）不缩放，保守显示估算
@@ -480,6 +493,11 @@ class ControllerContextMixin:
                 plugin_tok = int(plugin_tok * scale)
                 skills_tok = int(skills_tok * scale)
                 mem_tok = int(mem_tok * scale)
+
+        # 回合进行中：本轮新增的工具调用 / 结果还没写回历史，真实计量多出来的都是消息
+        if self._ctx_live:
+            fixed = sys_tok + systools_tok + mcp_tok + plugin_tok + skills_tok + mem_tok
+            msgs_tok = max(0, int(self._ctx_live) - fixed)
 
         used = msgs_tok + sys_tok + systools_tok + mcp_tok + plugin_tok + skills_tok + mem_tok
         # 自动压缩缓冲：Claude 保留约 3% 窗口；剩余全部记为可用空间

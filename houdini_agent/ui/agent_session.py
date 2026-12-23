@@ -233,6 +233,7 @@ class BaseAgentSession:
             on_steer=callbacks.get("on_steer"),
             on_turn_end=callbacks.get("on_turn_end"),
             on_compaction=callbacks.get("on_compaction"),
+            on_usage=callbacks.get("on_usage"),
             on_notice=callbacks.get("on_notice"),
         )
         self._absorb(result)

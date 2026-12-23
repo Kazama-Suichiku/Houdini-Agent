@@ -41,7 +41,7 @@ def test_breakdown_categories(monkeypatch):
     c._session = FakeSession("BASE PROMPT\n" + skills_text)
     monkeypatch.setattr(c, "_active_tools_for_context",
                         lambda: [_tool("create_node"), _tool("run_skill"), _tool("mcp__github__search")])
-    monkeypatch.setattr(c, "_estimate_ctx", lambda: 0)
+    monkeypatch.setattr(c, "_history_ctx", lambda: 0)
     bd = c._estimate_breakdown()
     assert bd["n_system_tools"] == 2 and bd["n_mcp_tools"] == 1
     assert bd["system_tools"] > bd["mcp_tools"] > 0
@@ -57,3 +57,18 @@ def test_breakdown_categories(monkeypatch):
     assert "bd_tools" not in st and "bd_agents_n" not in st
     assert st["ctx_used"] == sum(bd[k] for k in ("messages", "system_prompt", "system_tools", "mcp_tools",
                                                   "skills", "memory_files"))
+
+
+def test_breakdown_during_turn_puts_growth_in_messages():
+    """回合进行中：上下文按最近一次请求的真实用量走，多出来的部分算进「消息」，其余分项不变。"""
+    from houdini_agent.ui.controller import Controller
+    from houdini_agent.ui.controller_shared import ChatModel
+    c = Controller(ChatModel())
+    c._session = FakeSession("BASE PROMPT " * 300)
+    before = c.tokenStats()
+    c._ctx_live = 250_000
+    now = c.tokenStats()
+    assert now["ctx_used"] == now["ctx_actual"] == 250_000
+    assert now["bd_messages"] > before["bd_messages"]
+    for k in ("bd_system", "bd_systools", "bd_skills", "bd_memory"):
+        assert now[k] == before[k]

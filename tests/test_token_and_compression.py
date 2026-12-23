@@ -558,6 +558,7 @@ def test_compaction_preserves_state_accounts_usage_notifies_and_guards_loop():
 
     agent = _UsageLoopAgent()
     events = []
+    used = []
     messages = [
         {'role': 'system', 'content': 'sys'},
         {'role': 'user', 'content': 'u1 ' + 'x' * 60000},
@@ -578,6 +579,7 @@ def test_compaction_preserves_state_accounts_usage_notifies_and_guards_loop():
         initial_actual_tokens=115000,  # cross-turn real token anchor triggers compaction on iter 1!
         state_context='Plan: Build Terrain\n  1. [done] Base heightfield\n  2. [pending] Erosion',
         on_compaction=lambda m: events.append(m),
+        on_usage=lambda r: used.append(r),
     )
     assert res['ok'] is True
     assert [e['state'] for e in events] == ['running', 'done']      # UI: 一行状态，压缩中 → 已压缩
@@ -585,6 +587,7 @@ def test_compaction_preserves_state_accounts_usage_notifies_and_guards_loop():
     # Compaction's own 500+80 tokens accounted in total_usage & call_records!
     assert res['usage']['prompt_tokens'] == 500 + 1200
     assert res['usage']['completion_tokens'] == 80 + 60
+    assert used == res['call_records'] and len(used) == 2      # 每次调用当场上报
     assert any(r.get('is_compaction') for r in res['call_records'])
     # Active Plan state preserved inside compacted history!
     joined = '\n'.join(str(m.get('content', '')) for m in res['compressed_history'])

@@ -149,7 +149,7 @@ class Controller(
         "_sigThink", "_sigContent", "_sigSteered", "_sigToolCall", "_sigToolResult",
         "_sigToolProgress", "_sigDone", "_sigNodeOp", "_sigPlan", "_sigPlanStep",
         "_sigConfirm", "_sigAskQ", "_sigResolveCard", "_sigImage", "_sigTodo", "_sigShell",
-        "_sigStatus", "_sigPreview", "_sigPlanStream", "_sigCompaction", "_sigMeshyProgress",
+        "_sigStatus", "_sigPreview", "_sigPlanStream", "_sigCompaction", "_sigUsage", "_sigMeshyProgress",
         "_sigCommunityCard", "_sigVideo", "_sigAddBlock", "_sigWorkerExit",
     )
     _sigRouted = Signal()
@@ -386,6 +386,7 @@ class Controller(
         self._sigPluginJob.connect(self._on_plugin_job)
         self._sigOptimizeDone.connect(self._on_optimize_done)
         self._sigCompaction.connect(self._ui_compaction)
+        self._sigUsage.connect(self._refresh_tokens)
         self._optimizing = False
         self._sigCodexImageRefresh.connect(self._on_codex_image_refreshed)
         self._sigInstances.connect(self._on_instances_scanned)

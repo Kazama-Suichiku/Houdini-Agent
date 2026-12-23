@@ -189,6 +189,15 @@ class AIClientAgentMixin:
         }
 
     @staticmethod
+    def _emit_usage(on_usage, record):
+        """一次模型调用（含压缩摘要）的用量记录刚入账：立刻报给 UI，长回合里用量不必等到结束。"""
+        if on_usage:
+            try:
+                on_usage(record)
+            except Exception:
+                pass
+
+    @staticmethod
     def _emit_compaction(on_compaction, meta):
         """自动压缩事件给 UI：state = running / done / failed（done 带 before / after_tokens、ineffective）。"""
         if on_compaction:
@@ -267,7 +276,7 @@ class AIClientAgentMixin:
     @staticmethod
     def _record_api_call_usage(total_usage: dict, call_records: list, usage: dict,
                                model: str, iteration: int, call_start: float,
-                               has_tool_calls: bool) -> int:
+                               has_tool_calls: bool, on_usage=None) -> int:
         """统一累加单次 API 调用 usage 并写入 call_records，返回最新的实际上下文 token 锚点（0 表示无）。"""
         import datetime as _dt
         usage = usage or {}
@@ -312,13 +321,15 @@ class AIClientAgentMixin:
             'has_tool_calls': has_tool_calls,
             'estimated_cost': _rec_cost,
         })
+        AIClientAgentMixin._emit_usage(on_usage, call_records[-1])
         if _rec_inp:
             non_reason_out = max(0, _rec_out - _rec_reason) if 0 < _rec_reason <= _rec_out else _rec_out
             return _rec_inp + non_reason_out
         return 0
 
     @staticmethod
-    def _record_compaction_usage(total_usage: dict, call_records: list, meta: dict, iteration: int) -> None:
+    def _record_compaction_usage(total_usage: dict, call_records: list, meta: dict, iteration: int,
+                                 on_usage=None) -> None:
         """将压缩摘要 LLM 调用自身的 token 消耗计入 total_usage 与 call_records。"""
         u = meta.get('usage') if isinstance(meta, dict) else None
         if not isinstance(u, dict) or not u:
@@ -362,6 +373,7 @@ class AIClientAgentMixin:
             'is_compaction': True,
             'estimated_cost': cost,
         })
+        AIClientAgentMixin._emit_usage(on_usage, call_records[-1])
 
     @staticmethod
     def _compute_cache_hit_rate(total_usage: dict) -> float:
@@ -481,6 +493,7 @@ class AIClientAgentMixin:
                           on_turn_end: Optional[Callable[[str], Optional[str]]] = None,
                           on_steer: Optional[Callable[[], Any]] = None,
                           on_compaction: Optional[Callable[[dict], None]] = None,
+                          on_usage: Optional[Callable[[dict], None]] = None,
                           on_notice: Optional[Callable[[str], None]] = None,
                           context_limit: int = 128000,
                           initial_actual_tokens: int = 0,
@@ -630,7 +643,7 @@ class AIClientAgentMixin:
                     enable_thinking=enable_thinking,
                     meta_out=_cmp_meta,
                 )
-                self._record_compaction_usage(total_usage, call_records, _cmp_meta, iteration)
+                self._record_compaction_usage(total_usage, call_records, _cmp_meta, iteration, on_usage)
                 if compressed_wm is not working_messages:
                     working_messages = compressed_wm
                     _history_compressed = True
@@ -888,6 +901,7 @@ class AIClientAgentMixin:
                     _actual = self._record_api_call_usage(
                         total_usage, call_records, chunk.get('usage', {}),
                         model, iteration, _call_start, has_tool_calls=len(round_tool_calls) > 0,
+                        on_usage=on_usage,
                     )
                     if _actual:
                         _last_actual_tokens = _actual
@@ -1544,6 +1558,7 @@ class AIClientAgentMixin:
                               on_steer: Optional[Callable[[], Any]] = None,
                               on_turn_end: Optional[Callable[[str], Optional[str]]] = None,
                               on_compaction: Optional[Callable[[dict], None]] = None,
+                          on_usage: Optional[Callable[[dict], None]] = None,
                               on_notice: Optional[Callable[[str], None]] = None,
                               context_limit: int = 128000,
                               initial_actual_tokens: int = 0,
@@ -1651,7 +1666,7 @@ class AIClientAgentMixin:
                     enable_thinking=enable_thinking,
                     meta_out=_cmp_meta_j,
                 )
-                self._record_compaction_usage(total_usage, call_records, _cmp_meta_j, iteration)
+                self._record_compaction_usage(total_usage, call_records, _cmp_meta_j, iteration, on_usage)
                 if compressed_wm is not working_messages:
                     working_messages = compressed_wm
                     _history_compressed = True
@@ -1763,6 +1778,7 @@ class AIClientAgentMixin:
                     _actual = self._record_api_call_usage(
                         total_usage, call_records, chunk.get('usage', {}),
                         model, iteration, _call_start, has_tool_calls=False,
+                        on_usage=on_usage,
                     )
                     if _actual:
                         _last_actual_tokens = _actual

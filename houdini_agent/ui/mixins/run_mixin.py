@@ -186,6 +186,7 @@ class ControllerRunMixin:
     def _reset_run_state(self):
         self._blocks = []
         self._compaction_block = None
+        self._ctx_live = 0         # 本轮最近一次请求后的真实上下文 token 数（回合中历史还没写回）
         self._think_block = None   # exec 块内的当前思考行（state:"think"）
         self._think_t0 = None
         self._answer_blocks = []   # 当前正文段解析出的 prose/code 块（流式中原位更新）
@@ -277,6 +278,10 @@ class ControllerRunMixin:
                 # 导出 / 渲染出的视频、帧序列：对话里直接显示预览
                 self._video_scan(n, a, r)
 
+        def cb_usage(rec):
+            self._add_call_usage(rec)
+            self._sigUsage.emit()
+
         def cb_compaction(meta):
             m = meta or {}
             try:
@@ -325,6 +330,7 @@ class ControllerRunMixin:
                  "on_tool_args_delta": cb_args_delta,
                  "on_iteration_start": lambda i: self._sigStatus.emit("generating"),
                  "on_compaction": cb_compaction,
+                 "on_usage": cb_usage,
                  # 重试等过程提示只进状态栏，不进回复正文
                  "on_notice": lambda text: self._sigStatus.emit(str(text)),
                  # 真 steer：迭代边界被 agent loop 调用，原子取出待注入消息（注入后清空）
@@ -345,12 +351,13 @@ class ControllerRunMixin:
             if isinstance(result, dict) and not result.get("ok", True):
                 err = str(result.get("error") or result.get("final_content") or "AI request failed")
                 self._log_external("Worker result error: " + err[:1000])
-                self._accumulate_usage(result)      # 出错前已完成的请求也照实计入
+                self._update_ctx_anchor(result.get("call_records"))
                 # 停止不是错误：单独传递，UI 走中性提示而非红色错误块
                 self._sigDone.emit("" if result.get("stopped") else err,
                                    bool(result.get("stopped")))
                 return
-            self._accumulate_usage(result)
+            if isinstance(result, dict):
+                self._update_ctx_anchor(result.get("call_records"))
             self._sigDone.emit("", False)
         except Exception as e:
             import traceback

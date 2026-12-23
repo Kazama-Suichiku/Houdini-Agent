@@ -422,6 +422,7 @@ class ControllerTranscriptMixin:
         # 正文最终解析（节点链接以最新场景为准），在原位定稿；停止 / 出错提示条再接在它后面
         self._recompute_answer()
         self._answer_dirty = False
+        self._ctx_live = 0         # 历史已写回，改由锚点计算
         self._calibrate_ctx()
         self._refresh_tokens()
         if stopped:

@@ -43,7 +43,7 @@ RUN_ATTRS = (
     "_plan_phase", "_plan_row", "_plan_payload", "_plan_idmap", "_pending_plan_confirm",
     "_plan_revision_mode",
     # 用量 / 上下文锚点（指向会话自己的 usage 记录）
-    "_token_stats", "_ctx_anchor", "_ctx_ratio",
+    "_token_stats", "_ctx_anchor", "_ctx_ratio", "_ctx_live",
     # 会话级设置
     "_provider", "_model_name", "_mode", "_session_allowed_tools",
 )
