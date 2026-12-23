@@ -79,7 +79,15 @@ Name: "addtopath"; Description: "{cm:AddToPath}"; GroupDescription: "{cm:Command
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}";   Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
 [Files]
-Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+; 应用代码放在最后压缩：固实压缩里，前面的依赖没变，压出来的数据就逐字节相同，上传时只传后面变了的一段
+#define OwnCode "\_internal\houdini_agent,\_internal\bridge_payload,\_internal\shared,\_internal\docs,\_internal\VERSION,\_internal\RUNTIME_HASH"
+Source: "{#SrcDir}\*"; DestDir: "{app}"; Excludes: "{#OwnCode}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SrcDir}\_internal\houdini_agent\*"; DestDir: "{app}\_internal\houdini_agent"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SrcDir}\_internal\bridge_payload\*"; DestDir: "{app}\_internal\bridge_payload"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SrcDir}\_internal\shared\*"; DestDir: "{app}\_internal\shared"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SrcDir}\_internal\docs\*"; DestDir: "{app}\_internal\docs"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SrcDir}\_internal\VERSION"; DestDir: "{app}\_internal"; Flags: ignoreversion
+Source: "{#SrcDir}\_internal\RUNTIME_HASH"; DestDir: "{app}\_internal"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"

@@ -1,0 +1,41 @@
+name: release-assets
+
+# 发版时由 tools/github_release.py 触发：安装包已经传到官网，这里直接从官网取来挂到 GitHub Release，
+# 发版的电脑不用把同样的几百 MB 再传一遍。每个文件都和发版电脑算好的 SHA256 核对，不一致就失败。
+run-name: "release-assets ${{ inputs.version }} ${{ inputs.token }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 版本号（Release v<版本> 要已经建好，草稿也行）
+        required: true
+      sums:
+        description: 每行一个「SHA256  文件名」
+        required: true
+      token:
+        description: 用来找到这次运行的标记
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      SUMS: ${{ inputs.sums }}
+    steps:
+      - name: Download from the website and verify
+        run: |
+          mkdir files && cd files
+          printf '%s\n' "$SUMS" | tr -d '\r' | sed '/^$/d' > ../SHA256SUMS
+          awk '{print $2}' ../SHA256SUMS | xargs -P 4 -I{} \
+            curl -fsS --retry 5 --retry-all-errors -o {} "https://houdini-agent.com/download/{}"
+          sha256sum -c ../SHA256SUMS
+      - name: Attach to the release
+        run: gh release upload "v$VERSION" files/* --clobber

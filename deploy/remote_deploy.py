@@ -13,7 +13,7 @@ Houdini Agent 主页 — 远程部署脚本（paramiko，登录见 deploy/ssh_co
 登录优先用部署密钥 ~/.ssh/ha_deploy_ed25519，没有时用 HA_SSH_PASS 或终端提示输入的密码。
 网页目录 website/ 会被整体递归同步到服务器 webroot。
 """
-import os, sys, posixpath
+import io, os, sys, posixpath, tarfile
 from ssh_conn import HOST, USER, connect
 
 MODE   = os.environ.get("HA_DEPLOY_MODE", "full")   # full | content
@@ -103,23 +103,20 @@ if MODE != "content":
 
 # ---------------- sync website/ recursively (both modes) ----------------
 print("== 同步网页文件 (website/ -> webroot) ==")
-files, dirs = [], set()
-for dp, _, fns in os.walk(WEBSITE):
-    for fn in fns:
-        full = os.path.join(dp, fn)
-        rel  = os.path.relpath(full, WEBSITE).replace("\\", "/")
-        files.append((full, rel))
-        d = posixpath.dirname(rel)
-        if d: dirs.add(d)
-run("rm -rf /tmp/ha_site && mkdir -p /tmp/ha_site")
-for d in sorted(dirs):
-    run(f"mkdir -p /tmp/ha_site/{d}")
-for full, rel in files:
-    put(full, f"/tmp/ha_site/{rel}")
+files = sorted(os.path.relpath(os.path.join(dp, fn), WEBSITE).replace("\\", "/")
+               for dp, _, fns in os.walk(WEBSITE) for fn in fns)
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+    for rel in files:
+        tf.add(os.path.join(WEBSITE, rel), rel)
+run("rm -rf /tmp/ha_site /tmp/ha_site.tgz && mkdir -p /tmp/ha_site")
+sftp.putfo(io.BytesIO(buf.getvalue()), "/tmp/ha_site.tgz")
+run("tar -xzf /tmp/ha_site.tgz -C /tmp/ha_site --no-same-owner --no-same-permissions && chmod -R u=rwX,go=rX /tmp/ha_site")
+run("test $(find /tmp/ha_site -type f | wc -l) -eq %d" % len(files))
 run(f"sudo rm -rf {WEBROOT} && sudo mkdir -p {WEBROOT}")
 run(f"sudo cp -r /tmp/ha_site/. {WEBROOT}/")
 run(f"sudo chown -R www-data:www-data {WEBROOT}")
-run("rm -rf /tmp/ha_site")
+run("rm -rf /tmp/ha_site /tmp/ha_site.tgz")
 print(f"  synced {len(files)} files")
 
 # ---------------- reload + verify ----------------

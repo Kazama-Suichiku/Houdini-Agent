@@ -20,14 +20,12 @@ def datas_for(path, dest=None):
 OWN_PACKAGES = ("houdini_agent", "shared")
 
 
-def app_datas():
-    datas = []
-    datas += datas_for("lib", "lib")
-    # config/（API key、遥测 ID）和 trainData/（本机导出的对话）都是开发机本地数据，绝不打包。
-    datas += datas_for("VERSION", ".")
+def own_datas():
+    """应用自己的代码和数据，都在 _internal 下、都属于增量补丁（updater.PATCH_LAYER_ITEMS）。
+    tools/build_exe.py 复用上次的运行环境时，只重新拷贝这一部分。"""
+    datas = datas_for("VERSION", ".")
     # Houdini 侧从 bridge_payload 加载代码；没有这份 VERSION，那里的更新检查会读到 0.0.0。
     datas += datas_for("VERSION", "bridge_payload")
-    datas += datas_for("assets/houdini-agent.ico", "assets")
     datas += datas_for("houdini_agent", "bridge_payload/houdini_agent")
     # meshy 依赖顶层 shared 包，Houdini 侧必须一并放进去，否则 import meshy 会 No module named 'shared'。
     datas += datas_for("shared", "bridge_payload/shared")
@@ -37,6 +35,12 @@ def app_datas():
         datas += datas_for(pkg, pkg)
     # 帮助 › 更新日志读这份；运行时在 _MEIPASS/docs。
     datas += datas_for("docs/release_notes.json", "docs")
+    return datas
+
+
+def app_datas():
+    # config/（API key、遥测 ID）和 trainData/（本机导出的对话）都是开发机本地数据，绝不打包。
+    datas = datas_for("lib", "lib") + datas_for("assets/houdini-agent.ico", "assets") + own_datas()
     datas += collect_data_files("PySide6", includes=["Qt/plugins/**", "Qt/translations/**", "Qt/resources/**"])
     return datas
 

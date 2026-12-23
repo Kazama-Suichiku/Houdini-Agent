@@ -5,7 +5,7 @@
 #   ... -SkipBuild    不构建，用 dist_installer 里现有的产物（构建过、上传中途失败时重跑用）
 #   ... -SkipNpm      不发 npm
 #   ... -VerifyOnly   只核对线上状态（tools/verify_release.py）
-# 每一步都可以重复执行：上传覆盖同名文件，GitHub Release 已存在时覆盖附件，npm 已有这个版本就跳过。
+# 每一步都可以重复执行：上传覆盖同名文件，GitHub Release 已存在时覆盖附件（附件由 GitHub Actions 从官网取），npm 已有这个版本就跳过。
 #
 # 发版前：VERSION 改成新版本，docs/release_notes.json 最前面加这一版（date、added/improved/fixed、badge、summary），
 # 提交这些改动（工作区必须干净，保证发出去的就是提交里的代码）。
@@ -70,7 +70,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 git push -q origin HEAD
 Check "推送"
-$commit = (git rev-parse HEAD).Trim()
 
 # 3) 上传 + 更新清单 + 官网（同一次登录）
 $plain = $null
@@ -83,43 +82,14 @@ if (-not (Test-Path $key)) {
 }
 try {
     if ($plain) { $env:HA_SSH_PASS = $plain }
-    $up = Join-Path $Root "deploy\upload_installer.py"
     $exe = Join-Path $Root "dist_installer\HoudiniAgent-Setup-$ver.exe"
-    Step "上传安装程序"
-    python $up $exe "HoudiniAgent-Setup-$ver.exe" "HoudiniAgent-Setup.exe"
-    Check "上传安装程序"
-    # 命令行独立包：带版本号的一份 + 固定链接的一份，以及一行安装脚本下载后用来校验的 .sha256
-    foreach ($cli in @(@("-win64.zip", "HoudiniAgent-CLI-win64.zip"), @("-linux-x64.tar.gz", "HoudiniAgent-CLI-linux-x64.tar.gz"))) {
-        $f = Join-Path $Root ("dist_installer\HoudiniAgent-CLI-" + $ver + $cli[0])
-        if (-not (Test-Path $f)) { throw "dist_installer 下没有 $([IO.Path]::GetFileName($f))" }
-        Step "上传 $([IO.Path]::GetFileName($f))"
-        python $up $f ([IO.Path]::GetFileName($f)) $cli[1]
-        Check "上传命令行包"
-        $sum = "$f.sha256"
-        $hash = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
-        [IO.File]::WriteAllText($sum, "$hash  $($cli[1])`n", [Text.Encoding]::ASCII)
-        python $up $sum ([IO.Path]::GetFileName($f) + ".sha256") ($cli[1] + ".sha256")
-        Check "上传校验文件"
-    }
-    # 命令行版增量更新：补丁包和说明 json（hagent update 和 npm 启动器按版本号取）
-    foreach ($plat in @("win64", "linux-x64")) {
-        $ext = if ($plat -eq "win64") { "zip" } else { "tar.gz" }
-        foreach ($n in @("HoudiniAgent-CLI-Patch-$ver-$plat.$ext", "HoudiniAgent-CLI-$ver-$plat.json")) {
-            $f = Join-Path $Root "dist_installer\$n"
-            if (-not (Test-Path $f)) { throw "dist_installer 下没有 $n" }
-            Step "上传 $n"
-            python $up $f $n
-            Check "上传 $n"
-        }
-    }
-    # 应用内更新：全量包 + 增量补丁，传完再写 latest.json（清单会核对线上文件大小，所以必须最后写）
-    foreach ($z in @("HoudiniAgent-Full-$ver.zip", "HoudiniAgent-Patch-$ver.zip")) {
-        $f = Join-Path $Root "dist_installer\$z"
-        if (-not (Test-Path $f)) { throw "dist_installer 下没有 $z" }
-        Step "上传 $z"
-        python $up $f $z
-        Check "上传 $z"
-    }
+    Step "上传安装包、命令行包、更新包（只传和上一版不同的部分）"
+    python (Join-Path $Root "deploy\upload_installer.py") --release $ver
+    Check "上传"
+    Step "GitHub Release v$ver：触发 Actions 从官网取附件"
+    python (Join-Path $Root "tools\github_release.py") start
+    Check "创建 GitHub Release"
+    # 清单会核对线上文件大小，所以要在上传之后写
     Step "写更新清单 latest.json"
     $headline = @($rel.added + $rel.improved + $rel.fixed)[0].zh
     python (Join-Path $Root "deploy\publish_manifest.py") $exe --notes $headline --name "v$ver"
@@ -134,22 +104,10 @@ finally {
     $plain = $null
 }
 
-# 4) GitHub Release：已存在就覆盖附件和正文（重跑不报错）
-Step "GitHub Release v$ver"
-$files = @("HoudiniAgent-Setup-$ver.exe", "HoudiniAgent-Full-$ver.zip", "HoudiniAgent-Patch-$ver.zip",
-           "HoudiniAgent-CLI-$ver-win64.zip", "HoudiniAgent-CLI-$ver-linux-x64.tar.gz",
-           "HoudiniAgent-CLI-Patch-$ver-win64.zip", "HoudiniAgent-CLI-Patch-$ver-linux-x64.tar.gz") |
-         ForEach-Object { Join-Path $Root "dist_installer\$_" }
-$notesFile = Join-Path $Root "dist_installer\release-notes-$ver.md"
-if (Test-Cmd { gh release view "v$ver" }) {
-    gh release upload "v$ver" @files --clobber
-    Check "上传 GitHub Release 附件"
-    gh release edit "v$ver" --notes-file $notesFile --title "Houdini Agent $ver" --latest
-    Check "更新 GitHub Release"
-} else {
-    gh release create "v$ver" @files --target $commit --title "Houdini Agent $ver" --notes-file $notesFile --latest
-    Check "创建 GitHub Release"
-}
+# 4) GitHub Release：附件传完就公开
+Step "等 GitHub Release v$ver 的附件传完"
+python (Join-Path $Root "tools\github_release.py") finish
+Check "发布 GitHub Release"
 
 # 5) npm：只含启动器，二进制在首次运行时按版本从上面刚上传的地址下载
 $npmNote = ""

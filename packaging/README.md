@@ -5,7 +5,7 @@
 | 渠道 | 用户命令 | 文件 | 什么时候生效 |
 |------|----------|------|--------------|
 | 一行脚本 | `curl -fsSL https://houdini-agent.com/install.sh \| sh`、`irm https://houdini-agent.com/install.ps1 \| iex` | `website/install.sh`、`website/install.ps1` | 部署官网后 |
-| npm / Bun / pnpm | `npm install -g houdini-agent`、`bun add -g houdini-agent` | `packaging/npm/` | `release.ps1 -PublishNpm` 之后 |
+| npm / Bun / pnpm | `npm install -g houdini-agent`、`bun add -g houdini-agent` | `packaging/npm/` | `release.ps1` 里浏览器确认后 |
 | Scoop | `scoop install https://houdini-agent.com/scoop/hagent.json` | `website/scoop/hagent.json` | 部署官网后 |
 | AUR | `paru -S hagent-bin` | `packaging/aur/hagent-bin/` | 推送到 AUR 后 |
 | winget | `winget install HoudiniAgent.HoudiniAgent` | `packaging/winget/manifests/` | microsoft/winget-pkgs 合并 PR 后（通常几天） |
@@ -14,10 +14,9 @@ npm 包只含启动器 `bin/hagent.js`，二进制按版本从 `https://houdini-
 
 ## 每次发版的顺序
 
-1. `release.ps1`（构建 + 上传安装包、命令行包和 `.sha256`；同时更新上面所有清单），提交清单改动。
-2. npm：第一次先 `npm login`（npm 账号），之后 `release.ps1 -UploadOnly -PublishNpm`，或在 `packaging/npm` 里 `npm publish --access public`。
-3. 部署官网（`deploy/remote_deploy.py`），install 脚本、Scoop 清单和下载页一起上线。
-4. AUR、winget 按下面的步骤提交。
+1. `release.ps1`：构建、上传安装包和命令行包、更新上面所有清单并提交、部署官网、发 GitHub Release、发 npm（浏览器里确认），最后核对线上状态。
+2. 加了 `-SkipNpm` 时，之后在 `packaging/npm` 里 `npm publish --access public`（第一次先 `npm login`）。
+3. AUR、winget 按下面的步骤提交。
 
 ## AUR（hagent-bin）
 

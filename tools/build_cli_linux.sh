@@ -65,6 +65,10 @@ for m in Qml Quick QuickControls2 QuickWidgets QuickTest Designer UiTools Test S
 done
 find "$PKG/python" -name "__pycache__" -type d -prune -exec rm -rf {} +
 find "$SP" -type d \( -name tests -o -name test \) -prune -exec rm -rf {} +
+# 依赖自带的命令行脚本第一行写着构建时的临时路径：解压后用不了，还让每次构建的运行时指纹不同、增量更新永远用不上
+grep -lIF "$TMP/" "$PKG/python/bin"/* | xargs -r rm -f
+sed -i '\#^\.\./\.\./\.\./bin/#d' "$SP"/*.dist-info/RECORD    # 安装清单里也去掉它们（记着脚本的哈希）
+if grep -rlIF "$TMP/" "$PKG"; then echo "包里还有构建时的临时路径（见上），增量更新会失效" >&2; exit 1; fi
 
 echo "==> [4/5] 复制程序"
 APP="$PKG/_internal"
@@ -100,7 +104,9 @@ echo "==> [5/5] 自检并打包"
 QT_QPA_PLATFORM=offscreen "$PKG/hagent" --self-test
 # 增量更新：运行时指纹写进 _internal/RUNTIME_HASH，生成补丁包（整个 _internal）和说明 json（见 houdini_agent/utils/cli_patch.py）
 find "$PKG" -name "__pycache__" -type d -prune -exec rm -rf {} +
-"$PY" -I "$ROOT/houdini_agent/utils/cli_patch.py" build "$PKG" linux-x64 "$VER" "$OUT"
+"$PY" -I -B "$ROOT/houdini_agent/utils/cli_patch.py" build "$PKG" linux-x64 "$VER" "$OUT"
 TGZ="$OUT/HoudiniAgent-CLI-$VER-linux-x64.tar.gz"
-tar -C "$TMP" -czf "$TGZ" HoudiniAgent-CLI
+# 文件时间、顺序、属主固定，--rsyncable 让改动只影响附近的压缩数据：上传时只传和上一版不同的部分
+"$PY" -I -B "$ROOT/tools/repro_archive.py" stamp "$PKG"
+tar -C "$TMP" --sort=name --owner=0 --group=0 --numeric-owner -cf - HoudiniAgent-CLI | gzip -n --rsyncable > "$TGZ"
 echo "完成：$TGZ ($(du -h "$TGZ" | cut -f1))"
