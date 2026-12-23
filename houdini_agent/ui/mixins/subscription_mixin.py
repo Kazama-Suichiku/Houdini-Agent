@@ -47,7 +47,8 @@ class ControllerSubscriptionMixin:
             result = {}
             sub_synced = False
             try:
-                result = catalog.refresh_all(timeout=10)
+                if not quiet or any(catalog.is_stale(p) for p in catalog.PROVIDER_SOURCES):
+                    result = catalog.refresh_all(timeout=10)
             except Exception:
                 result = {}
             # 已登录 ChatGPT / Claude / Google 反重力订阅时同步拉取最新模型（自动升级 CPA 并同步全部订阅模型）
@@ -55,20 +56,13 @@ class ControllerSubscriptionMixin:
                 from houdini_agent.subscription import manager
                 logged_kinds = [k for k in ("codex", "claude", "antigravity") if manager.logged_in(k)]
                 if logged_kinds:
-                    need_sub = (
-                        (not quiet)
-                        or manager.healthy()
-                        or any(manager.models_stale(k) for k in logged_kinds)
-                        or ("codex" in logged_kinds and manager.image_models_stale())
-                    )
-                    if need_sub:
-                        manager.ensure_running(timeout=20)
-                        for k in logged_kinds:
-                            try:
-                                manager.refresh_models(k)
-                                sub_synced = True
-                            except Exception:
-                                pass
+                    manager.ensure_running(timeout=20)
+                    for k in logged_kinds:
+                        try:
+                            manager.refresh_models(k)
+                            sub_synced = True
+                        except Exception:
+                            pass
             except Exception:
                 pass
             if sub_synced:
@@ -134,14 +128,14 @@ class ControllerSubscriptionMixin:
         else:
             self.showToast(self.tr("模型列表刷新失败，已沿用本地列表"))
 
-    def _auto_refresh_models_if_stale(self):
+    def _auto_refresh_models(self):
+        """启动后和之后每半小时静默刷新：订阅的列表就在本机，每次都同步；其它供应商缓存过期才联网。"""
         try:
             need = any(catalog.is_stale(p) for p in catalog.PROVIDER_SOURCES)
             if not need:
                 from houdini_agent.subscription import manager
                 for k in ("codex", "claude", "antigravity"):
-                    if manager.logged_in(k) and (manager.models_stale(k)
-                                                 or (k == "codex" and manager.image_models_stale())):
+                    if manager.logged_in(k):
                         need = True
                         break
             if need:

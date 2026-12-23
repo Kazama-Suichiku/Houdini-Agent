@@ -388,7 +388,6 @@ def test_aspect_ratio_to_size():
 def test_refresh_models_syncs_codex_image_models_dynamically(mgr, monkeypatch):
     assert mgr.cached_image_models("codex") == cpa.CODEX_IMAGE_MODELS
     assert mgr.cached_image_models("claude") == []
-    assert mgr.image_models_stale() is True
 
     class _FakeReq:
         def get(self, url, **kw):
@@ -412,7 +411,6 @@ def test_refresh_models_syncs_codex_image_models_dynamically(mgr, monkeypatch):
     assert mgr.cached_image_models("codex") == [
         "gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.5", "gpt-image-2"
     ]
-    assert mgr.image_models_stale() is False
     # 持久化到 state.json 后新实例也能读到
     again = cpa.CPAManager(base=mgr.base)
     assert again.cached_image_models("codex") == [
@@ -544,7 +542,6 @@ def test_claude_models_filter_retired_and_promote_newest(mgr, monkeypatch):
         "claude-fable-5-2",
     ]
     assert mgr.cached_models("claude") == ["claude-opus-5-5", "claude-fable-5-2"]
-    assert mgr.models_stale("claude") is True
 
     class _FakeReq:
         def get(self, url, **kw):
@@ -665,3 +662,38 @@ def test_port_holder_names_the_listening_process():
     finally:
         s.close()
     assert pid == os.getpid() and name.lower().startswith("python")
+
+
+_FAKE_CPA = """
+import http.server, json, sys, threading, time
+port, delay = int(sys.argv[1]), float(sys.argv[2])
+models = ["claude-opus-5-5"]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        b = json.dumps({"data": [{"id": m, "owned_by": "anthropic"} for m in models]}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def log_message(self, *a): pass
+def online():
+    time.sleep(delay)
+    models.append("claude-opus-9")
+    print("re-registered models for 1 auth(s) due to model catalog changes: [claude]", flush=True)
+threading.Thread(target=online, daemon=True).start()
+http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
+"""
+
+
+def test_start_waits_for_online_catalog(mgr, monkeypatch):
+    """CPA 刚启动时只认内置目录里的模型：等它换上联网目录才算就绪，新模型不用手动刷新。"""
+    mgr.auth_dir.mkdir(parents=True)
+    (mgr.auth_dir / "claude-x.json").write_text(json.dumps({"type": "claude", "email": "x@y"}), encoding="utf-8")
+    mgr.exe.parent.mkdir(parents=True)
+    mgr.exe.write_bytes(b"x")
+    (mgr.base / "cpa.log").write_bytes(b"old: due to model catalog changes\n")     # 上次启动留下的不算
+    real = cpa.subprocess.Popen
+    monkeypatch.setattr(cpa.subprocess, "Popen", lambda cmd, **kw: real(
+        [cpa.sys.executable, "-c", _FAKE_CPA, str(mgr.port), "1.0"], **kw))
+    try:
+        assert mgr.ensure_running()
+        assert mgr.cached_models("claude")[0] == "claude-opus-9"
+    finally:
+        mgr.stop()

@@ -676,6 +676,7 @@ class CPAManager:
             st["cpa_version"] = using_ver
             self.write_config()
             log = open(self.base / "cpa.log", "ab")
+            log_start = log.tell()
             try:
                 # 不传 -local-model：允许 CPA 启动后在后台自动拉取最新 models.json（离线自动回退内置目录）
                 self._proc = subprocess.Popen(
@@ -689,9 +690,37 @@ class CPAManager:
                 if self._proc.poll() is not None:
                     raise CPAError("订阅服务启动失败（退出码 %s），详见 %s" % (self._proc.returncode, self.base / "cpa.log"))
                 if self.healthy(timeout=1.0):
+                    self._sync_catalog(log_start)
                     return True
                 time.sleep(0.3)
             raise CPAError("订阅服务启动超时")
+
+    def _sync_catalog(self, log_start, timeout=5.0):
+        """等刚启动的 CPA 换上联网目录，再同步各订阅的模型列表。
+
+        它启动时用的是打包那天的内置目录，约一秒后才换成最新的；这期间请求新模型会报
+        unknown provider for model，读到的模型列表也是旧的。断网时它会记下拉取失败，沿用内置目录。
+        """
+        kinds = [k for k in KINDS.values() if self.logged_in(k)]
+        if not kinds:
+            return
+        t_end = time.time() + timeout
+        failed = False
+        while time.time() < t_end:
+            with open(self.base / "cpa.log", "rb") as f:
+                f.seek(log_start)
+                text = f.read()
+            if b"due to model catalog changes" in text:
+                break
+            if not failed and b"model catalog refresh failed" in text:
+                failed = True                       # 几份目录分别拉取，再等一下别的
+                t_end = min(t_end, time.time() + 1.0)
+            time.sleep(0.1)
+        for kind in kinds:
+            try:
+                self.refresh_models(kind)
+            except Exception:
+                pass                                # 沿用上次的列表
 
     def stop(self):
         with self._lock:
@@ -768,28 +797,6 @@ class CPAManager:
         models = [m for m in (st.get("image_models") or [])
                   if is_image_model(m) and _model_kind(m) == "codex"]
         return _sort_image_models(models) if models else list(CODEX_IMAGE_MODELS)
-
-    def image_models_stale(self, max_age=12 * 3600) -> bool:
-        """生图模型缓存尚未同步或已超过 max_age 秒。"""
-        st = self._load_state()
-        if not st.get("image_models"):
-            return True
-        ts = st.get("image_models_updated_at")
-        if not isinstance(ts, (int, float)):
-            return True
-        return (time.time() - float(ts)) >= max_age
-
-    def models_stale(self, kind="codex", max_age=6 * 3600) -> bool:
-        """该订阅渠道的模型缓存尚未刷新、超过 max_age 秒，或 CPA 版本已升级。"""
-        st = self._load_state()
-        if st.get("cpa_version") != CPA_VERSION:
-            return True
-        if not st.get(self._models_key(kind)) or not st.get("meta_" + kind):
-            return True
-        ts = st.get("models_updated_at_" + kind)
-        if not isinstance(ts, (int, float)):
-            return True
-        return (time.time() - float(ts)) >= max_age
 
     def model_meta(self, kind, model) -> dict:
         """CPA 目录里这个模型的 {context, efforts, default_effort}；没同步过为空。"""

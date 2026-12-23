@@ -422,9 +422,12 @@ class Controller(
         self._bm = None
         self._reset_run_state()
 
-        # 启动后若模型目录缓存过期（>6h 或无缓存），在事件循环里静默后台刷新一次；
-        # 不在构造函数里做网络请求，避免阻塞启动
-        QTimer.singleShot(4000, self._auto_refresh_models_if_stale)
+        # 模型目录在后台自动刷新，新模型不用手动点刷新；不在构造函数里做网络请求，避免阻塞启动
+        QTimer.singleShot(4000, self._auto_refresh_models)
+        self._models_timer = QTimer(self)
+        self._models_timer.setInterval(30 * 60 * 1000)
+        self._models_timer.timeout.connect(self._auto_refresh_models)
+        self._models_timer.start()
         # 插件软件（UE…）的连接状态：后台定时探测，界面显示连上了哪些软件
         self._apps_timer = QTimer(self)
         self._apps_timer.setInterval(8000)
