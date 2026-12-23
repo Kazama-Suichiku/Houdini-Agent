@@ -14,6 +14,8 @@ import os
 import time
 from typing import Any, Dict, Optional
 
+from houdini_agent.utils.image_type import MODEL_IMAGE_TYPES, sniff
+
 try:
     from houdini_agent.meshy import library as lib
     from houdini_agent.meshy import config as mcfg
@@ -146,16 +148,6 @@ def _search(ctx, kw):
     return _ok(head + "\n" + "\n".join(_line(r) for r in page) + more)
 
 
-def _sniff(raw):
-    if raw[:8] == bytes.fromhex("89504e470d0a1a0a"):
-        return "image/png"
-    if raw[:3] == bytes.fromhex("ffd8ff"):
-        return "image/jpeg"
-    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
-        return "image/webp"
-    return ""
-
-
 def _view(ctx, kw):
     ids = [str(x) for x in (kw.get("ids") or []) if str(x).strip()][:8]
     if not ids:
@@ -186,9 +178,9 @@ def _view(ctx, kw):
             if p and os.path.isfile(p) and os.path.getsize(p) < 8 * 1024 * 1024:
                 with open(p, "rb") as f:
                     raw = f.read()
-                mt = _sniff(raw)
-                media = media or mt
-                if mt and mt == media:          # 一次只能声明一种图片类型
+                mt = sniff(raw)
+                if mt in MODEL_IMAGE_TYPES:     # 各张格式可以不同：发请求时按内容逐张标注
+                    media = media or mt
                     imgs.append(base64.b64encode(raw).decode("ascii"))
                     order.append(r["id"])
     if missing:

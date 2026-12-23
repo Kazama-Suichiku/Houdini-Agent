@@ -229,19 +229,25 @@ class AIClientAgentMixin:
                 'does not support', 'unsupported',
             ))
         )
+        is_4xx = any(k in err for k in ('HTTP 400', 'HTTP 422'))
+        # 某张图片被拒收（损坏、超过大小 / 尺寸上限等），不是模型不支持图片：去掉图片能继续
+        is_bad_image = is_4xx and not is_context_exceeded and not is_image_schema_error and any(
+            k in err_lower for k in ('image.source', 'could not process image', 'image exceeds',
+                                     'image dimensions', 'invalid image', 'invalid_image', 'image data',
+                                     'image_parse_error'))
         # 请求格式问题（如工具调用与结果没配对）：清洗后可恢复；鉴权 / 权限类 4xx 不可恢复
-        is_format_error = (any(k in err for k in ('HTTP 400', 'HTTP 422'))
-                           and not is_context_exceeded and not is_image_schema_error)
+        is_format_error = is_4xx and not is_context_exceeded and not is_image_schema_error and not is_bad_image
         is_compress_fail = '压缩失败' in err
         return {
             'context_exceeded': is_context_exceeded,
             'server_transient': is_server_transient,
             'image_schema': is_image_schema_error,
+            'bad_image': is_bad_image,
             'format_error': is_format_error,
             'compress_fail': is_compress_fail,
             'recoverable': (
                 is_context_exceeded or is_server_transient
-                or is_image_schema_error or is_format_error or is_compress_fail
+                or is_image_schema_error or is_bad_image or is_format_error or is_compress_fail
             ),
         }
 
@@ -249,7 +255,7 @@ class AIClientAgentMixin:
     def _record_request_error(error_msg, ec, messages, tools, model, provider, iteration):
         """请求出错写进 agent_events.log；不是临时服务端错误时，把当时发出的请求存一份快照，便于事后查原因。"""
         from houdini_agent.utils import agent_events
-        kind = next((k for k in ('context_exceeded', 'format_error', 'image_schema', 'server_transient')
+        kind = next((k for k in ('context_exceeded', 'format_error', 'image_schema', 'bad_image', 'server_transient')
                      if ec.get(k)), 'other')
         dump = ""
         if kind != 'server_transient':
@@ -820,6 +826,16 @@ class AIClientAgentMixin:
                             self._notice(on_notice, "当前模型不支持图片输入，已移除图片后重试…")
                             supports_vision = False
                             cleanup_count = self._strip_image_content(working_messages, keep_recent_user=0)
+
+                        elif _ec['bad_image']:
+                            print(f"[AI Client] 图片被接口拒收，剥离图片后重试: {error_msg}")
+                            cleanup_count = self._strip_image_content(working_messages, keep_recent_user=0)
+                            if not cleanup_count:
+                                should_abort = True
+                                abort_error = error_msg
+                                break
+                            self._notice(on_notice, "有图片被接口拒收，已移除对话里的图片后重试…")
+                            _history_compressed = True      # 写回历史，否则下一轮还会带上这张图
 
                         elif is_context_exceeded:
                             # ---- 上下文超限：用同一套压缩（摘要请求会先清掉旧工具输出以便放得下）----
@@ -1697,7 +1713,8 @@ class AIClientAgentMixin:
                     is_server_transient = _ec['server_transient'] or _ec['compress_fail']
                     is_image_schema_error = _ec['image_schema']
 
-                    if is_context_exceeded or is_server_transient or is_image_schema_error:
+                    is_bad_image = _ec['bad_image'] and any(self._image_parts(m) for m in working_messages)
+                    if is_context_exceeded or is_server_transient or is_image_schema_error or is_bad_image:
                         server_error_retries += 1
                         if server_error_retries > max_server_retries:
                             return {
@@ -1711,6 +1728,10 @@ class AIClientAgentMixin:
                             self._notice(on_notice, "当前模型不支持图片输入，已移除图片后重试…")
                             supports_vision = False
                             self._strip_image_content(working_messages, keep_recent_user=0)
+                        elif is_bad_image:
+                            self._notice(on_notice, "有图片被接口拒收，已移除对话里的图片后重试…")
+                            self._strip_image_content(working_messages, keep_recent_user=0)
+                            _history_compressed = True
                         elif is_context_exceeded:
                             _overflow_retries += 1
                             self._notice(on_notice, "上下文超限，压缩较早的对话后重试（%d/%d）…" % (server_error_retries, max_server_retries))

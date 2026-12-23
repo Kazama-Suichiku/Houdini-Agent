@@ -21,6 +21,8 @@ try:
 except ImportError:
     pass
 
+from houdini_agent.utils.image_type import fix_message_images
+
 
 
 def _complete_call(entry: dict) -> bool:
@@ -882,6 +884,7 @@ class AIClientStreamingMixin:
             yield {"type": "error", "error": "需要安装 requests 库"}
             return
 
+        messages = fix_message_images(messages)
         provider = (provider or 'openai').lower()
         api_key = self._get_api_key(provider)
 
@@ -1202,6 +1205,7 @@ class AIClientStreamingMixin:
         if not HAS_REQUESTS:
             return {'ok': False, 'error': '需要安装 requests 库'}
 
+        messages = fix_message_images(messages)
         provider = (provider or 'openai').lower()
         api_key = self._get_api_key(provider)
         if not api_key and provider != 'custom':

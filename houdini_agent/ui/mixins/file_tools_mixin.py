@@ -9,6 +9,8 @@
 
 import os
 
+from houdini_agent.utils.image_type import MODEL_IMAGE_TYPES, sniff
+
 # 支持的图片格式（Qt/浏览器常见格式；exr/hdr 通过转换通道，见 read_image）
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 
@@ -48,12 +50,24 @@ class ControllerFileToolsMixin:
         try:
             import base64
             with open(path, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("ascii")
+                raw = f.read()
         except Exception as e:
             return {"success": False, "error": "读取失败: %s" % e}
 
-        media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-                 ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp"}.get(ext, "image/png")
+        media = sniff(raw)      # 看内容不看扩展名：网上下载的 .jpg 常常是 WebP，标错格式接口会拒收
+        if not media:
+            return {"success": False, "error":
+                    "%s 的内容不是图片（扩展名是 %s）。如果是下载来的，可能存成了网页或错误页，检查下载地址。"
+                    % (os.path.basename(path), ext)}
+        if media not in MODEL_IMAGE_TYPES:      # BMP：模型不收，转成 PNG
+            from PySide6.QtCore import QBuffer, QIODevice
+            from PySide6.QtGui import QImage
+            buf = QBuffer()
+            buf.open(QIODevice.WriteOnly)
+            if not QImage.fromData(raw).save(buf, "PNG"):
+                return {"success": False, "error": "图片已损坏，无法解码: %s" % path}
+            raw, media = bytes(buf.data()), "image/png"
+        b64 = base64.b64encode(raw).decode("ascii")
         w, h = self._probe_image_size(path)
         res = {
             "success": True,
