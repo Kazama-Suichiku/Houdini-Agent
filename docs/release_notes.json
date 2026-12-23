@@ -2,6 +2,19 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.18", "date": "2026-12-23",
+      "badge": "MODEL LIST FIX",
+      "summary": {"zh": "订阅里新上线的模型自动出现、直接能用，不用再手动刷新；修复更新或重启后马上发消息时报 unknown provider for model 的问题。", "en": "Newly released models in your subscription now appear and work on their own, with no manual refresh. Fixes the \"unknown provider for model\" error when sending a message right after an update or restart."},
+      "added": [],
+      "improved": [
+        {"zh": "ChatGPT / Claude / Google 反重力订阅的模型列表在每次启动时自动同步，之后每半小时同步一次；以前 6 小时内不会更新，新模型要手动刷新才看得到。", "en": "Model lists for ChatGPT, Claude and Google Antigravity subscriptions now sync at every launch and every half hour after that. Previously they stayed unchanged for up to 6 hours, so new models only showed up after a manual refresh."}
+      ],
+      "fixed": [
+        {"zh": "更新或重启后马上发消息，使用新模型（例如 claude-opus-5-6）会报 HTTP 400 unknown provider for model。", "en": "Sending a message right after an update or restart with a new model (such as claude-opus-5-6) failed with HTTP 400 \"unknown provider for model\"."},
+        {"zh": "Linux 命令行版的增量更新一直没有生效，每次都下载完整包。这次升级仍是完整包，以后运行环境没变时只下载约 3.5 MB 的补丁。", "en": "Incremental updates never took effect for the Linux command-line version, so every update downloaded the full package. This upgrade is still a full download; later ones download only a ~3.5 MB patch when the runtime hasn't changed."}
+      ]
+    },
+    {
       "version": "3.1.17", "date": "2026-12-23",
       "badge": "IMAGE FIX",
       "summary": {"zh": "修复 Agent 读到格式与扩展名不符的图片时对话中断、之后每次发送都报错的问题；已经卡住的对话更新后可以接着用。", "en": "Fixes conversations that stopped, and then failed on every message, after the agent read an image whose format didn't match its extension. Conversations already stuck this way work again after updating."},
