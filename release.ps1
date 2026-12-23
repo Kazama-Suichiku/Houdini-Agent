@@ -5,7 +5,7 @@
 #   ... -SkipBuild    不构建，用 dist_installer 里现有的产物（构建过、上传中途失败时重跑用）
 #   ... -SkipNpm      不发 npm
 #   ... -VerifyOnly   只核对线上状态（tools/verify_release.py）
-# 每一步都可以重复执行：上传覆盖同名文件，GitHub Release 已存在时覆盖附件（附件由 GitHub Actions 从官网取），npm 已有这个版本就跳过。
+# 每一步都可以重复执行：上传覆盖同名文件，GitHub Release 已存在时覆盖附件（附件由 GitHub Actions 用上一版拼出来），npm 已有这个版本就跳过。
 #
 # 发版前：VERSION 改成新版本，docs/release_notes.json 最前面加这一版（date、added/improved/fixed、badge、summary），
 # 提交这些改动（工作区必须干净，保证发出去的就是提交里的代码）。
@@ -83,12 +83,12 @@ if (-not (Test-Path $key)) {
 try {
     if ($plain) { $env:HA_SSH_PASS = $plain }
     $exe = Join-Path $Root "dist_installer\HoudiniAgent-Setup-$ver.exe"
+    Step "GitHub Release v$ver：传变化的部分，附件由 Actions 拼好（公开要等到最后）"
+    python (Join-Path $Root "tools\github_release.py") start
+    Check "创建 GitHub Release"
     Step "上传安装包、命令行包、更新包（只传和上一版不同的部分）"
     python (Join-Path $Root "deploy\upload_installer.py") --release $ver
     Check "上传"
-    Step "GitHub Release v$ver：触发 Actions 从官网取附件"
-    python (Join-Path $Root "tools\github_release.py") start
-    Check "创建 GitHub Release"
     # 清单会核对线上文件大小，所以要在上传之后写
     Step "写更新清单 latest.json"
     $headline = @($rel.added + $rel.improved + $rel.fixed)[0].zh

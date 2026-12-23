@@ -121,3 +121,21 @@ def test_new_import_changes_runtime_key():
     a = be.imported_modules("import os\nfrom houdini_agent.x import y\nfrom . import z\n")
     assert a == {"os"}
     assert be.imported_modules("def f():\n    from PySide6 import QtCore\n") == {"PySide6.QtCore"}
+
+
+def test_github_bundle_roundtrip(tmp_path):
+    pytest.importorskip("numpy")
+    gr = load("tools/github_release.py")
+    rnd = random.Random(3)
+    old = rnd.randbytes(1_000_000)
+    new = old[:500_000] + b"changed" + old[500_000:]
+    base = tree(tmp_path / "base", {"a-1.0.0.zip": old})
+    src = tree(tmp_path / "src", {"a-1.0.1.zip": new, "b-1.0.1.zip": b"no base"})
+    bundle, out = tmp_path / "x.delta", tmp_path / "out"
+    out.mkdir()
+    gr.pack([src / "a-1.0.1.zip", src / "b-1.0.1.zip"], {"a-1.0.1.zip": ("v1.0.0", base / "a-1.0.0.zip")}, bundle)
+    assert bundle.stat().st_size < 400_000
+    assert [p.read_bytes() for p in gr.unpack(bundle, base, out)] == [new, b"no base"]
+    (base / "a-1.0.0.zip").write_bytes(old[::-1])
+    with pytest.raises(SystemExit):
+        gr.unpack(bundle, base, out)
