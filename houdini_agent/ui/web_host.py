@@ -10,11 +10,13 @@
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QUrl, QFile, QIODevice, Qt
+from PySide6.QtCore import QObject, QUrl, QFile, QIODevice, Qt, QTimer
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEngineScript, QWebEngineSettings, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtGui import QColor, QDesktopServices
+
+from houdini_agent.utils.agent_events import log_event
 
 from .controller import Controller
 from .controller_shared import ChatModel
@@ -88,6 +90,49 @@ def apply_background(view, theme):
         pass
 
 
+class _RenderRecovery(QObject):
+    """渲染进程退出（内存耗尽、显卡驱动重置…）后重新加载页面：不处理的话窗口会一直白屏。
+    对话都在 Controller 里，页面重新加载就能恢复显示。内存还没腾出来时会再次失败，隔久一点再试。"""
+
+    DELAYS_MS = (500, 2000, 5000, 15000, 30000)
+    STABLE_MS = 60000       # 恢复后稳定这么久，下次再从最短的间隔开始
+
+    def __init__(self, view, url):
+        super().__init__(view)
+        self._view, self._url, self._tries, self._recovering = view, url, 0, False
+        self._retry = QTimer(self, singleShot=True)
+        self._retry.timeout.connect(lambda: self._view.load(self._url))
+        self._stable = QTimer(self, singleShot=True, interval=self.STABLE_MS)
+        self._stable.timeout.connect(self._reset)
+        view.page().renderProcessTerminated.connect(self._on_terminated)
+        view.page().loadFinished.connect(self._on_loaded)
+
+    def _reset(self):
+        self._tries = 0
+
+    def _on_terminated(self, status, code):
+        self._recovering = True
+        self._schedule(getattr(status, "name", str(status)), code)
+
+    def _on_loaded(self, ok):
+        if not self._recovering:
+            return
+        if ok:
+            self._recovering = False
+            self._retry.stop()
+            self._stable.start()
+        elif not self._retry.isActive():
+            self._schedule("load_failed", 0)
+
+    def _schedule(self, reason, code):
+        self._stable.stop()
+        delay = self.DELAYS_MS[min(self._tries, len(self.DELAYS_MS) - 1)]
+        self._tries += 1
+        print("[web_host] 界面进程退出（%s, %s），%.1f 秒后重新加载" % (reason, code, delay / 1000))
+        log_event("ui_render_gone", reason=reason, code=code, attempt=self._tries)
+        self._retry.start(delay)
+
+
 def create_view(parent=None, controller=None, model=None, window_host=None,
                 extra_targets=None, route="", transparent=False):
     """Build the QWebEngineView. Returns the widget (with ._controller/._model).
@@ -145,6 +190,7 @@ def create_view(parent=None, controller=None, model=None, window_host=None,
         if route:
             url.setFragment(route)
         view.load(url)
+        _RenderRecovery(view, url)
 
     # 视频的全屏按钮：页面请求全屏时接受，并让所在窗口跟着全屏 / 还原（不处理时 Qt 默认拒绝，按钮无反应）
     def _on_fullscreen(req, v=view):
