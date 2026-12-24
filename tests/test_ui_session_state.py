@@ -641,7 +641,7 @@ def test_final_checkpoint_of_a_background_session(ctl, monkeypatch):
     go, seen = threading.Event(), []
 
     def finish_turn(ctx, turn_id):
-        go.wait(5)
+        go.wait(60)      # 主线程放行才结束；CI 机器卡顿时不能自己先超时
         seen.append((ctx.app_session, turn_id))
     monkeypatch.setattr(checkpoints, "finish_turn", finish_turn)
     a_sid = _sid(c)
