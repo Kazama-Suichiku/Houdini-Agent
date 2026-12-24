@@ -758,9 +758,9 @@ def effort_options(provider: str, model: str, cache_path: Optional[str] = None) 
 # ------------------------------------------------------------------ 自定义供应商探测
 
 def _probe_model_urls(base_url: str) -> List[str]:
-    """从填写的 Base URL（可能带 /chat/completions、/messages）推出要试的 /models 地址。"""
+    """从填写的 Base URL（可能带 /chat/completions、/responses、/messages）推出要试的 /models 地址。"""
     root = (base_url or "").strip().rstrip("/")
-    for tail in ("/chat/completions", "/messages", "/completions", "/models"):
+    for tail in ("/chat/completions", "/messages", "/completions", "/responses", "/models"):
         if root.endswith(tail):
             root = root[: -len(tail)].rstrip("/")
             break

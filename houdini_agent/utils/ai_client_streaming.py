@@ -21,6 +21,7 @@ try:
 except ImportError:
     pass
 
+from houdini_agent.utils import openai_responses
 from houdini_agent.utils.image_type import fix_message_images
 
 
@@ -170,7 +171,7 @@ class AIClientStreamingMixin:
             if role == 'assistant':
                 content_blocks: List[Dict[str, Any]] = []
                 # 回传 Anthropic extended thinking 签名块（多轮工具调用时 Anthropic 要求原样带回）
-                for tb in (msg.get('_anthropic_thinking_blocks') or []):
+                for tb in (msg.get('_thinking_blocks') or []):
                     if isinstance(tb, dict) and tb.get('type') in ('thinking', 'redacted_thinking'):
                         content_blocks.append(dict(tb))
                 text = msg.get('content')
@@ -912,10 +913,7 @@ class AIClientStreamingMixin:
             # 必须加 stream_options 才能在流式响应中获取 usage 统计
             'stream_options': {'include_usage': True},
         }
-        # OpenAI o1/o3/o4 推理系列直连时不接受自定义 temperature
-        _m_low = (model or '').lower().split('/')[-1]
-        _is_o_series = provider == 'openai' and _m_low.startswith(('o1', 'o3', 'o4'))
-        if temperature is not None and not _is_o_series:
+        if temperature is not None:
             payload['temperature'] = temperature
         if max_tokens:
             payload['max_tokens'] = max_tokens
@@ -956,17 +954,23 @@ class AIClientStreamingMixin:
             headers['X-OpenRouter-Title'] = 'Houdini Agent'
 
         # 重试逻辑
-        print(f"[AI Client] Requesting {api_url} with model {model}")
         emitted = False     # 已经吐出过内容 / 工具调用
         for attempt in range(self._max_retries):
+            adapter = None      # Responses 接口：把它的事件转成 Chat Completions 的 chunk
+            url, body = api_url, payload
+            if self._uses_responses(provider, api_url, model):
+                adapter = openai_responses.StreamAdapter()
+                url, body = self._responses_request(api_url, payload, enable_thinking)
+            print(f"[AI Client] Requesting {url} with model {model}")
             try:
                 with self._http_session.post(
-                    api_url,
-                    json=payload,
+                    url,
+                    json=body,
                     headers=headers,
                     stream=True,
-                    # (连接超时, 读取超时)；订阅渠道高推理档位在首字节前可能静默思考数分钟
-                    timeout=(10, max(self._chunk_timeout, 300) if self._sub_kind(provider) else self._chunk_timeout),
+                    # (连接超时, 读取超时)；订阅渠道和 Responses 高推理档位在首字节前可能静默思考数分钟
+                    timeout=(10, max(self._chunk_timeout, 300) if adapter or self._sub_kind(provider)
+                             else self._chunk_timeout),
                     proxies={'http': None, 'https': None}
                 ) as response:
                     # 强制 UTF-8 编码（requests 对 text/event-stream 默认 ISO-8859-1，会导致中文乱码）
@@ -980,6 +984,15 @@ class AIClientStreamingMixin:
                         except Exception:
                             err_msg = response.text
                         print(f"[AI Client] Error: {err_msg}")
+
+                        if attempt < self._max_retries - 1:
+                            if adapter is None and self._needs_responses(api_url, model, response.status_code, err_msg):
+                                continue
+                            # OpenAI 组织没做验证就拿不到推理摘要：不要摘要，照常推理
+                            if response.status_code == 400 and 'summary' in (body.get('reasoning') or {}) \
+                                    and 'summar' in str(err_msg).lower():
+                                self._NO_REASONING_SUMMARY.add(url)
+                                continue
 
                         # 5xx 服务端错误（502/503/529 等）可重试
                         if response.status_code >= 500 and attempt < self._max_retries - 1:
@@ -1012,24 +1025,30 @@ class AIClientStreamingMixin:
 
                     def _process_sse_line(line):
                         """处理单行 SSE data，返回要 yield 的 dict 列表"""
+                        if not line.startswith('data:'):
+                            return []
+                        data = line[5:].strip()
+                        if data != openai_responses.DONE:
+                            try:
+                                data = json.loads(data)
+                            except json.JSONDecodeError:
+                                return []
+                            if adapter is not None:
+                                return [r for chunk in adapter.feed(data) for r in _process_chunk(chunk)]
+                        return _process_chunk(data)
+
+                    def _process_chunk(data):
                         nonlocal tool_calls_buffer, emitted_calls, pending_usage, last_finish_reason, _got_reasoning, _enable_thinking
                         results = []
 
-                        if not line.startswith('data:'):
-                            return results
-
-                        data_str = line[5:].strip()
-
-                        if data_str == '[DONE]':
+                        if data == openai_responses.DONE:
                             _reason_tokens = pending_usage.get('reasoning_tokens', 0)
                             print(f"[AI Client] Received [DONE], reasoning={'YES' if _got_reasoning else 'NO'}(tokens={_reason_tokens}), usage={pending_usage}")
                             results.append({"type": "done", "finish_reason": last_finish_reason or "stop", "usage": pending_usage})
                             return results
 
-                        try:
-                            data = json.loads(data_str)
-                        except json.JSONDecodeError:
-                            return results
+                        if data.get('reasoning_item'):
+                            return [{"type": "thinking_block", "block": data['reasoning_item']}]
 
                         # 状态码已经是 200、流到一半才报的错（OpenRouter、各类中转）
                         if data.get('error'):
@@ -1169,6 +1188,10 @@ class AIClientStreamingMixin:
                             if item.get('type') in ('done', 'error'):
                                 return
 
+                    if adapter is not None:     # Responses 一定以 response.completed 收尾
+                        yield {"type": "error", "error": "连接中断: 回复没有正常结束"}
+                        return
+
                     # 流结束但没有收到 [DONE]
                     for _tc in _finalize_tool_calls(tool_calls_buffer, emitted_calls):
                         yield {"type": "tool_call", "tool_call": _tc}
@@ -1253,15 +1276,24 @@ class AIClientStreamingMixin:
 
         for attempt in range(self._max_retries):
             try:
+                url, body = self._get_api_url(provider, model), payload
+                responses = self._uses_responses(provider, url, model)
+                if responses:
+                    url, body = self._responses_request(url, payload, False)
                 response = self._http_session.post(
-                    self._get_api_url(provider, model),
-                    json=payload,
+                    url,
+                    json=body,
                     headers=headers,
                     timeout=timeout,
                     proxies={'http': None, 'https': None}
                 )
+                if response.status_code >= 400 and not responses \
+                        and self._needs_responses(url, model, response.status_code, response.text):
+                    continue
                 response.raise_for_status()
                 obj = response.json()
+                if responses:
+                    obj = openai_responses.to_completion(obj)
 
                 choice = obj.get('choices', [{}])[0]
                 message = choice.get('message', {})

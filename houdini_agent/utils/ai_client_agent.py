@@ -50,9 +50,9 @@ class AIClientAgentMixin:
         out = []
         for msg in working_messages[initial_msg_count:]:
             # 工具结果里的失败引导原样保留：模型看到的就是存下的，下一轮重发逐字一致（前缀缓存不断）
-            if '_anthropic_thinking_blocks' in msg:
+            if '_thinking_blocks' in msg:
                 cleaned = dict(msg)
-                cleaned.pop('_anthropic_thinking_blocks', None)
+                cleaned.pop('_thinking_blocks', None)
                 out.append(cleaned)
             else:
                 out.append(msg)
@@ -69,7 +69,7 @@ class AIClientAgentMixin:
         for msg in working_messages[idx:]:
             clean = dict(msg)
             clean.pop('reasoning_content', None)
-            clean.pop('_anthropic_thinking_blocks', None)
+            clean.pop('_thinking_blocks', None)
             out.append(clean)
         return out
 
@@ -1019,7 +1019,7 @@ class AIClientAgentMixin:
             if self.is_reasoning_model(model) and provider == 'deepseek':
                 assistant_msg['reasoning_content'] = round_thinking or ''
             if round_thinking_blocks:
-                assistant_msg['_anthropic_thinking_blocks'] = round_thinking_blocks
+                assistant_msg['_thinking_blocks'] = round_thinking_blocks
             working_messages.append(assistant_msg)
 
             # 执行工具调用（web 工具并行，Houdini 工具串行）

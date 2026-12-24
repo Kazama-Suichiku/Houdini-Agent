@@ -236,12 +236,12 @@ def _openai_stream(chunks):
             self._chunk_timeout = 10
             self._stop_event = threading.Event()
         def _get_api_key(self, provider): return "sk-test"
-        def _get_api_url(self, provider, model): return "https://api.openai.com/v1/chat/completions"
+        def _get_api_url(self, provider, model): return "https://relay.example.com/v1/chat/completions"
         def _is_anthropic_protocol(self, provider, model): return False
         def _sub_kind(self, provider): return None
 
     return list(_Client().chat_stream(messages=[{"role": "user", "content": "hi"}], model="gpt-x",
-                                      provider="openai", temperature=0.2))
+                                      provider="custom", temperature=0.2))
 
 
 def _tc_delta(idx, name=None, args="", cid=None):

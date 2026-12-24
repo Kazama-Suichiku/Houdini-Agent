@@ -252,7 +252,7 @@ class BaseAgentSession:
                     continue
                 clean = dict(nm)
                 clean.pop("reasoning_content", None)
-                clean.pop("_anthropic_thinking_blocks", None)
+                clean.pop("_thinking_blocks", None)
                 rebuilt.append(clean)
             # 压缩 / 图片淡出改写了历史：系统上下文仍沿用本段对话固定的那份
             self.load_conversation(carry_msg_ids(self.history, rebuilt), self.context_state())
@@ -265,7 +265,7 @@ class BaseAgentSession:
                     continue
                 clean = dict(nm)
                 clean.pop("reasoning_content", None)
-                clean.pop("_anthropic_thinking_blocks", None)
+                clean.pop("_thinking_blocks", None)
                 self.history.append(clean)
 
         final = result.get("final_content", "") or ""

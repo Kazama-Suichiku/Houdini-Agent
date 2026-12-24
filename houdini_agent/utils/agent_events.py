@@ -59,7 +59,7 @@ def dump_request(messages: list, tools: Optional[list] = None, **meta: Any) -> s
         for m in messages or []:
             mm = dict(m)
             mm["content"] = _strip_images(mm.get("content"))
-            mm.pop("_anthropic_thinking_blocks", None)
+            mm.pop("_thinking_blocks", None)
             msgs.append(mm)
         now = time.time()
         name = "%s_%03d_%s.json" % (time.strftime("%Y%m%d_%H%M%S", time.localtime(now)), int(now * 1000) % 1000,

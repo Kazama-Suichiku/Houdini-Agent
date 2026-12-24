@@ -19,7 +19,7 @@ def test_anthropic_convert_roundtrips_thinking_blocks():
         {
             'role': 'assistant',
             'content': 'creating box',
-            '_anthropic_thinking_blocks': [
+            '_thinking_blocks': [
                 {'type': 'thinking', 'thinking': 'plan box', 'signature': 'sig_abc'},
             ],
             'tool_calls': [{

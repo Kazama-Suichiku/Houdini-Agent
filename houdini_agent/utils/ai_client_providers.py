@@ -131,14 +131,42 @@ class AIClientProvidersMixin:
         支持的输入格式：
           - https://integrate.api.nvidia.com/v1          -> 追加 /chat/completions
           - https://example.com/v1/chat/completions      -> 保持不变
+          - https://example.com/v1/responses             -> 保持不变（走 Responses 接口）
           - http://localhost:1234/v1                      -> 追加 /chat/completions
         """
         url = url.rstrip('/')
-        if url.endswith('/chat/completions'):
+        if url.endswith(('/chat/completions', '/responses')):
             return url
         if url.endswith('/v1'):
             return url + '/chat/completions'
         return url
+
+    # 运行中得知的：(端点, 模型) 要求改用 Responses；端点不给推理摘要（OpenAI 组织未验证）
+    _RESPONSES_REQUIRED: set = set()
+    _NO_REASONING_SUMMARY: set = set()
+
+    def _uses_responses(self, provider: str, url: str, model: str) -> bool:
+        """这次请求是否走 OpenAI Responses 接口（见 openai_responses）。
+        OpenAI 官方端点一律走；中转默认走 Chat Completions，端点明说要用 Responses 时改走。"""
+        if (provider or '').lower() not in ('openai', 'custom'):
+            return False
+        from urllib.parse import urlparse
+        return (url.endswith('/responses') or (urlparse(url).hostname or '').lower() == 'api.openai.com'
+                or (url, model) in self._RESPONSES_REQUIRED)
+
+    def _needs_responses(self, url: str, model: str, status: int, error: str) -> bool:
+        """Chat Completions 报错说这个模型得用 /v1/responses：记住，之后都改走。"""
+        if status not in (400, 404) or 'v1/responses' not in str(error) or not url.endswith('/chat/completions'):
+            return False
+        print(f"[AI Client] {model} 需要 Responses 接口，改用 /responses")
+        self._RESPONSES_REQUIRED.add((url, model))
+        return True
+
+    def _responses_request(self, url: str, payload: dict, thinking: bool) -> tuple:
+        """Chat Completions 的 (端点, 请求体) → Responses 的。"""
+        from houdini_agent.utils import openai_responses
+        url = url[:-len('/chat/completions')] + '/responses' if url.endswith('/chat/completions') else url
+        return url, openai_responses.to_payload(payload, thinking and url not in self._NO_REASONING_SUMMARY)
 
     def _get_api_url(self, provider: str, model: str = '') -> str:
         provider = (provider or 'openai').lower()
@@ -268,6 +296,7 @@ class AIClientProvidersMixin:
             )
             cache_write_from_details = int(
                 input_details.get('cache_creation_input_tokens')
+                or input_details.get('cache_write_tokens')
                 or input_details.get('cache_creation_tokens')
                 or 0
             )
