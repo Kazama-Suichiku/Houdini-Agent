@@ -2,6 +2,16 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.21", "date": "2026-12-24",
+      "badge": "BLANK WINDOW FIX",
+      "summary": {"zh": "电脑内存不足等原因导致界面进程退出时，窗口会自动重新加载，不再一直白屏。", "en": "When the interface process exits, for example because the computer ran out of memory, the window now reloads itself instead of staying blank."},
+      "added": [],
+      "improved": [],
+      "fixed": [
+        {"zh": "界面进程意外退出后窗口一直白屏，只能重启软件。现在会自动重新加载并恢复对话显示；内存仍然不足时会隔一段时间再试。", "en": "After the interface process exited unexpectedly, the window stayed blank until the app was restarted. It now reloads and shows the conversation again, and keeps retrying at longer intervals while memory is still short."}
+      ]
+    },
+    {
       "version": "3.1.20", "date": "2026-12-24",
       "badge": "OPENAI API FIX",
       "summary": {"zh": "用 OpenAI API Key 直连时，GPT-5.4 及以后的模型（包括 GPT-6.3 Astra）可以一边推理一边调用工具，不再报 HTTP 400。", "en": "With an OpenAI API key, GPT-5.4 and later models (including GPT-6.3 Astra) can now reason and call tools at the same time instead of failing with HTTP 400."},
