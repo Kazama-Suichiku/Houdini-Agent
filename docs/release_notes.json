@@ -2,6 +2,18 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.20", "date": "2026-12-24",
+      "badge": "OPENAI API FIX",
+      "summary": {"zh": "用 OpenAI API Key 直连时，GPT-5.4 及以后的模型（包括 GPT-6.3 Astra）可以一边推理一边调用工具，不再报 HTTP 400。", "en": "With an OpenAI API key, GPT-5.4 and later models (including GPT-6.3 Astra) can now reason and call tools at the same time instead of failing with HTTP 400."},
+      "added": [],
+      "improved": [
+        {"zh": "自定义供应商支持 OpenAI Responses 接口：填 OpenAI 官方地址或以 /responses 结尾的地址时直接使用；其他中转在对方要求时自动切换。", "en": "Custom providers support the OpenAI Responses API: it is used for the official OpenAI address and for addresses ending in /responses, and other relays switch automatically when they ask for it."}
+      ],
+      "fixed": [
+        {"zh": "用 OpenAI API Key 直连 GPT-5.4 及以后的模型时，因为旧接口不支持推理时调用工具，发消息会报 HTTP 400。现在改用 Responses 接口。", "en": "Messages to GPT-5.4 and later models with an OpenAI API key failed with HTTP 400, because the older API does not allow tool calls while reasoning. These requests now use the Responses API."}
+      ]
+    },
+    {
       "version": "3.1.19", "date": "2026-12-23",
       "badge": "LIVE CONTEXT USAGE",
       "summary": {"zh": "上下文用量和 token 总数在回复过程中实时更新，不再等整轮结束才变。", "en": "Context usage and the token total now update while a reply is running, instead of only after it finishes."},
