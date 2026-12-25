@@ -2,6 +2,19 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+      "version": "3.1.22", "date": "2026-12-25",
+      "badge": "SIGN-IN EXPIRY",
+      "summary": {"zh": "订阅登录失效时会明确提示并弹出登录框，重新登录后马上可用。", "en": "When a subscription sign-in expires, the app now says so and opens the sign-in dialog, and signing in again takes effect right away."},
+      "added": [],
+      "improved": [
+        {"zh": "设置页、模型菜单和登录框会标出「登录已失效」，ChatGPT、Claude、Google 反重力订阅都适用。", "en": "Settings, the model menu and the sign-in dialog now show when a ChatGPT, Claude or Google Antigravity sign-in has expired."}
+      ],
+      "fixed": [
+        {"zh": "订阅登录失效后仍显示「已登录」，发消息会反复重试很久才报错。现在会直接提示重新登录。", "en": "An expired subscription sign-in still showed as signed in, and messages were retried for a long time before failing. The app now asks you to sign in again straight away."},
+        {"zh": "重新登录订阅后，有时仍报 unknown provider for model。", "en": "After signing in to a subscription again, requests could still fail with \"unknown provider for model\"."}
+      ]
+    },
+    {
       "version": "3.1.21", "date": "2026-12-24",
       "badge": "BLANK WINDOW FIX",
       "summary": {"zh": "电脑内存不足等原因导致界面进程退出时，窗口会自动重新加载，不再一直白屏。", "en": "When the interface process exits, for example because the computer ran out of memory, the window now reloads itself instead of staying blank."},
