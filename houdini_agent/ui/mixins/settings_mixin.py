@@ -260,10 +260,11 @@ class ControllerSettingsMixin:
         for k in MODEL_MAP.keys():
             if k == "custom":
                 continue
-            label = self.tr(PROVIDER_LABELS.get(k, k))
-            if self._sub_kind(k) and not self._sub_logged_in(k):
-                label += " · " + self.tr("未登录")
-            items.append({"label": label, "val": k, "checked": k == self._provider,
+            name = label = self.tr(PROVIDER_LABELS.get(k, k))
+            login = self._sub_login_state(k)
+            if login:
+                label += " · " + self.tr("未登录" if login == "out" else "登录已失效")
+            items.append({"label": label, "name": name, "login": login, "val": k, "checked": k == self._provider,
                           "ready": self._provider_ready(k)})
         if self._custom_providers:
             items.append({"sep": True})

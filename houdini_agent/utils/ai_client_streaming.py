@@ -490,7 +490,8 @@ class AIClientStreamingMixin:
                             err_msg = response.text
                         print(f"[AI Client] Anthropic error: {err_msg}")
 
-                        if response.status_code >= 500 and attempt < self._max_retries - 1:
+                        if response.status_code >= 500 and attempt < self._max_retries - 1 \
+                                and not self._login_expired(err_msg):
                             wait = self._retry_delay * (attempt + 1)
                             print(f"[AI Client] Anthropic server error {response.status_code}, retrying in {wait}s...")
                             if self._stop_event.wait(wait):   # 等待重试期间按了停止：不再发下一次请求
@@ -995,7 +996,8 @@ class AIClientStreamingMixin:
                                 continue
 
                         # 5xx 服务端错误（502/503/529 等）可重试
-                        if response.status_code >= 500 and attempt < self._max_retries - 1:
+                        if response.status_code >= 500 and attempt < self._max_retries - 1 \
+                                and not self._login_expired(err_msg):
                             wait = self._retry_delay * (attempt + 1)
                             print(f"[AI Client] Server error {response.status_code}, retrying in {wait}s...")
                             if self._stop_event.wait(wait):   # 等待重试期间按了停止：不再发下一次请求

@@ -2,6 +2,7 @@
 """ControllerSubscriptionMixin — extracted from controller.py."""
 
 import json
+import re
 import threading
 import time
 from PySide6.QtCore import Slot
@@ -153,6 +154,42 @@ class ControllerSubscriptionMixin:
         except Exception:
             return False
 
+    def _sub_login_state(self, provider):
+        """"" 正常（或不是订阅）/ "out" 没登录 / "expired" 登录过但已失效。"""
+        kind = self._sub_kind(provider)
+        if not kind:
+            return ""
+        from houdini_agent.subscription import manager
+        if not manager.logged_in(kind):
+            return "out"
+        return "expired" if manager.login_expired(kind) else ""
+
+    def _sub_lost_kind(self, err):
+        """报错说明订阅登录已失效时，返回是哪种订阅；否则返回空。"""
+        from houdini_agent.subscription.cpa import KINDS
+        from houdini_agent.utils.ai_client import AIClient
+        e = str(err)
+        if AIClient._login_expired(e):
+            m = re.search(r"providers?=(\w+)", e)
+            return m.group(1) if m and m.group(1) in KINDS.values() else self._sub_kind()
+        # 上游直接退回的 401；带 "API key" 的是本机服务不认自己的密钥，和登录无关
+        if "HTTP 401" in e and "api key" not in e.lower():
+            return self._sub_kind()
+        return ""
+
+    def _sub_note_result(self, err):
+        """一轮结束后更新登录状态：失效就标出来，前台会话再弹出登录框；请求成功则清掉标记。"""
+        from houdini_agent.subscription import manager
+        from houdini_agent.subscription.cpa import KINDS
+        kind = self._sub_lost_kind(err) if err else self._sub_kind()
+        if not kind or (not err and not any(a["expired"] for a in manager.accounts(kind))):
+            return
+        manager.mark_login_expired(kind, bool(err))
+        self.providerChanged.emit()
+        if err and self._cur_rt() is self._fg_rt:
+            self._sub_dialog_provider = next(p for p, k in KINDS.items() if k == kind)
+            self.openSubscriptionDialog.emit()
+
     def _sub_target(self):
         """订阅对话框 / 退出登录作用的供应商：最近一次打开对话框时指定的，否则当前供应商。"""
         p = getattr(self, "_sub_dialog_provider", "") or ""
@@ -178,7 +215,8 @@ class ControllerSubscriptionMixin:
         except Exception as e:
             return dict(base, installed=False, version="", accounts=[], error=str(e))
         return dict(base, installed=installed, version=CPA_VERSION,
-                    accounts=[{"email": a["email"], "plan": a["plan"], "file": a["file"]} for a in accounts])
+                    accounts=[{"email": a["email"], "plan": a["plan"], "file": a["file"],
+                               "expired": a["expired"]} for a in accounts])
 
     def _sub_set(self, **kw):
         self._sub.update(kw)
@@ -267,6 +305,7 @@ class ControllerSubscriptionMixin:
                     emit("phase", {"phase": "start", "message": "登录成功，正在启动本机订阅服务…"})
                     manager.ensure_running()
                     try:
+                        manager.reload_accounts(sub_kind)
                         manager.refresh_models(sub_kind)
                     except Exception:
                         pass
@@ -329,6 +368,8 @@ class ControllerSubscriptionMixin:
 
     def _sub_error_hint(self, err):
         """订阅渠道的 CPA 报错翻译成一句人话。"""
+        if self._sub_lost_kind(err):
+            return self.tr("订阅的登录已失效，请重新登录后再发送。")
         if not self._sub_kind():
             return ""
         e = str(err)

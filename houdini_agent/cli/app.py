@@ -1349,7 +1349,7 @@ class App:
             return
         ctl._sub_dialog_provider = target
         st = ctl.subscriptionStatus()
-        if st.get("accounts"):
+        if any(not a.get("expired") for a in st.get("accounts") or []):
             self.note("已登录：" + ", ".join(a.get("email") or "?" for a in st["accounts"]), "green")
             return
         ctl.subscriptionDialogOpened()

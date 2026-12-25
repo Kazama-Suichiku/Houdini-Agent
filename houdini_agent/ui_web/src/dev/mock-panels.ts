@@ -205,7 +205,7 @@ export const mockHandlers: Record<string, (...a: any[]) => any> = {
     { label: "DeepSeek", val: "deepseek", checked: false, ready: false },
     { label: "ChatGPT 订阅", val: "codex", checked: false },
     { label: "Claude 订阅", val: "claude_sub", checked: useApp.getState().ctl.provider === "claude_sub" },
-    { label: "Google 反重力 · 未登录", val: "antigravity", checked: false, ready: false },
+    { label: "Google 反重力 · 未登录", name: "Google 反重力", login: "out", val: "antigravity", checked: false, ready: false },
     { sep: true },
     ...customs.map((c) => ({ label: c.name, val: "custom:" + c.id, checked: false })),
   ],

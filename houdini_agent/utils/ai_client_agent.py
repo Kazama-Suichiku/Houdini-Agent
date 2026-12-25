@@ -216,6 +216,13 @@ class AIClientAgentMixin:
                 pass
 
     @staticmethod
+    def _login_expired(error_msg) -> bool:
+        """订阅的登录已被上游作废（CPA 的 503 auth_unavailable … unauthorized）：重试没有用，要重新登录。
+        额度用完时也是 auth_unavailable，但不带 unauthorized。"""
+        e = str(error_msg or '').lower()
+        return 'auth_unavailable' in e and 'unauthorized' in e
+
+    @staticmethod
     def _classify_stream_error(error_msg: str, iteration: int) -> Dict[str, bool]:
         """统一分类流式 API 错误，供 native 与 JSON 两种 Agent Loop 共用。"""
         err = str(error_msg or '')
@@ -230,7 +237,7 @@ class AIClientAgentMixin:
             'http 429', 'http 500', 'http 502', 'http 503', 'http 504', 'http 529', 'no available',
             'rate limit', 'overloaded',
             '连接错误', '连接中断',
-        ))
+        )) and not AIClientAgentMixin._login_expired(err)
         is_image_schema_error = (
             ('image_url' in err_lower or 'image' in err_lower)
             and any(k in err_lower for k in (

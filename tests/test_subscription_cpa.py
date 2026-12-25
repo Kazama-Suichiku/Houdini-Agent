@@ -126,7 +126,7 @@ def test_accounts_parse_without_exposing_tokens(mgr):
     (mgr.auth_dir / "claude-x.json").write_text(json.dumps({"type": "claude", "email": "x@y"}), encoding="utf-8")
     (mgr.auth_dir / "broken.json").write_text("{not json", encoding="utf-8")
     accs = mgr.accounts()
-    assert accs == [{"file": "codex-a@b.com.json", "email": "a@b.com", "plan": "pro"}]
+    assert accs == [{"file": "codex-a@b.com.json", "email": "a@b.com", "plan": "pro", "expired": False}]
     assert "SECRET" not in json.dumps(accs)
     assert mgr.logged_in()
     assert mgr.logout() == 1 and not mgr.logged_in()
@@ -697,3 +697,118 @@ def test_start_waits_for_online_catalog(mgr, monkeypatch):
         assert mgr.cached_models("claude")[0] == "claude-opus-9"
     finally:
         mgr.stop()
+
+
+# ---------------------------------------------------------------- 登录失效 / 凭据没被 CPA 读到
+
+LOST = ("HTTP 503: auth_unavailable: no auth available (providers=codex, model=gpt-6.3-astra; "
+        "last upstream error: unauthorized: token: token_invalidated)")
+
+
+def _login_file(mgr, name="a.json", token="t1", email="x@y"):
+    mgr.auth_dir.mkdir(parents=True, exist_ok=True)
+    f = mgr.auth_dir / name
+    f.write_text(json.dumps({"type": "codex", "email": email, "access_token": token}), encoding="utf-8")
+    return f
+
+
+def test_expired_login_is_remembered_until_the_token_changes(mgr):
+    f = _login_file(mgr)
+    assert not mgr.login_expired("codex")
+    mgr.mark_login_expired("codex")
+    assert mgr.login_expired("codex") and mgr.logged_in("codex")
+    os.utime(f)                                         # 只是文件时间变了，令牌还是那份
+    assert cpa.CPAManager(base=mgr.base).login_expired("codex")
+    assert "t1" not in (mgr.base / "state.json").read_text(encoding="utf-8")
+    _login_file(mgr, token="t2")                        # 重新登录 / 续期成功
+    assert not mgr.login_expired("codex")
+
+
+def test_working_request_clears_the_expired_mark(mgr):
+    _login_file(mgr)
+    mgr.mark_login_expired("codex")
+    mgr.mark_login_expired("codex", False)
+    assert not mgr.login_expired("codex")
+
+
+def test_one_working_account_is_enough(mgr):
+    _login_file(mgr)
+    mgr.mark_login_expired("codex")
+    _login_file(mgr, "b.json", token="t2", email="z@y")
+    assert not mgr.login_expired("codex")
+    assert [a["expired"] for a in mgr.accounts("codex")] == [True, False]
+
+
+def test_missed_credentials_are_loaded_again(mgr, monkeypatch):
+    """登录后文件还被占用，CPA 没读到账号：更新文件时间让它再读一次，模型列表随之出现。"""
+    f = _login_file(mgr)
+    os.utime(f, (1, 1))
+
+    class Listing(Resp):
+        def json(self):
+            loaded = f.stat().st_mtime > 1
+            return {"data": [{"id": "gpt-9-sol", "owned_by": "openai"}] if loaded else []}
+
+    monkeypatch.setattr(cpa, "_requests", lambda: FakeRequests({mgr.base_url() + "/models": Listing()}))
+    monkeypatch.setattr(mgr, "_fetch_model_meta", lambda: {})
+    assert mgr.refresh_models("codex") == ["gpt-9-sol"]
+
+
+def test_expired_login_is_not_retried():
+    from houdini_agent.utils.ai_client import AIClient
+    ec = AIClient._classify_stream_error(LOST, 1)
+    assert not ec["server_transient"] and not ec["recoverable"]
+    quota = "HTTP 503: auth_unavailable: no auth available (providers=claude; last upstream error: rate_limit_error)"
+    assert AIClient._classify_stream_error(quota, 1)["server_transient"]
+
+
+@pytest.mark.parametrize("err, kind", [
+    (LOST, "codex"),
+    ("连续出错 3 次: " + LOST.replace("providers=codex", "providers=claude"), "claude"),
+    ("HTTP 401: Could not parse your authentication token. Please try signing in again.", "antigravity"),
+    ("HTTP 401: Invalid API key", ""),
+    ("HTTP 503: auth_unavailable: no auth available (providers=codex; last upstream error: rate_limit_error)", ""),
+])
+def test_which_subscription_lost_its_login(err, kind):
+    pytest.importorskip("PySide6")
+    from houdini_agent.ui.mixins.subscription_mixin import ControllerSubscriptionMixin as M
+
+    class C(M):
+        def _sub_kind(self, provider=None):
+            return "antigravity"
+
+    assert C()._sub_lost_kind(err) == kind
+
+
+def test_expired_login_opens_the_sign_in_dialog(mgr, monkeypatch):
+    pytest.importorskip("PySide6")
+    from types import SimpleNamespace as NS
+    from houdini_agent import subscription
+    from houdini_agent.ui.mixins.subscription_mixin import ControllerSubscriptionMixin as M
+    monkeypatch.setattr(subscription, "manager", mgr)
+    _login_file(mgr)
+    seen = []
+
+    class C(M):
+        _fg_rt = "fg"
+        providerChanged = NS(emit=lambda: seen.append("changed"))
+        openSubscriptionDialog = NS(emit=lambda: seen.append("dialog"))
+        rt = "fg"
+
+        def _sub_kind(self, provider=None):
+            return "codex"
+
+        def _cur_rt(self):
+            return self.rt
+
+    c = C()
+    c._sub_note_result("")                              # 正常完成，没有标记：什么都不做
+    assert seen == []
+    c._sub_note_result(LOST)
+    assert seen == ["changed", "dialog"] and c._sub_dialog_provider == "codex"
+    assert c._sub_login_state("codex") == "expired"
+    c._sub_note_result("")
+    assert c._sub_login_state("codex") == "" and seen[2:] == ["changed"]
+    c.rt = "background"                                 # 后台会话只标记，不打断当前操作
+    c._sub_note_result(LOST)
+    assert seen[3:] == ["changed"]

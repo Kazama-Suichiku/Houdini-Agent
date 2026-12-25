@@ -363,6 +363,12 @@ def _decode_jwt_claims(token):
         return {}
 
 
+def _login_mark(auth) -> str:
+    """一份登录凭据的指纹：续期或重新登录后令牌会变，指纹跟着变。"""
+    token = auth.get("access_token") or json.dumps(auth, sort_keys=True)
+    return hashlib.sha256(str(token).encode("utf-8")).hexdigest()[:16]
+
+
 def _port_bindable(port) -> bool:
     """本机能不能在这个端口上监听。只试连接看不出来：别的程序拿它做出站连接的本地端口
     （绑在 0.0.0.0 上，没人在听）、或它落在 Hyper-V / WinNAT 保留的端口段里时，连接失败但监听同样会失败。"""
@@ -737,10 +743,12 @@ class CPAManager:
 
     # ---------------------------------------------------------------- accounts
     def accounts(self, kind="codex") -> list:
-        """已登录的账号（kind = codex / claude）：[{file, email, plan}]，不含任何 token。"""
+        """已登录的账号（kind = codex / claude）：[{file, email, plan, expired}]，不含任何 token。
+        expired：上游已经不认这份登录（见 mark_login_expired），要重新登录。"""
         out = []
         if not self.auth_dir.is_dir():
             return out
+        expired = self._load_state().get("expired_logins") or {}
         for f in sorted(self.auth_dir.glob("*.json")):
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
@@ -757,8 +765,48 @@ class CPAManager:
                 "file": f.name,
                 "email": d.get("email") or claims.get("email") or "",
                 "plan": auth.get("chatgpt_plan_type") or d.get("plan_type") or d.get("subscription_type") or "",
+                "expired": f.name in expired and expired[f.name] == _login_mark(d),
             })
         return out
+
+    def login_expired(self, kind="codex") -> bool:
+        """登录过，但所有账号的登录都已失效。"""
+        accs = self.accounts(kind)
+        return bool(accs) and all(a["expired"] for a in accs)
+
+    def mark_login_expired(self, kind="codex", expired=True):
+        """记下（或清除）「登录已失效」。按凭据指纹记，续期或重新登录后自动作废。"""
+        st = self._load_state()
+        marks = dict(st.get("expired_logins") or {})
+        for a in self.accounts(kind):
+            if expired:
+                marks[a["file"]] = _login_mark(json.loads((self.auth_dir / a["file"]).read_text(encoding="utf-8")))
+            else:
+                marks.pop(a["file"], None)
+        if marks != (st.get("expired_logins") or {}):
+            st["expired_logins"] = marks
+            self._save_state()
+
+    def reload_accounts(self, kind="codex", timeout=5.0) -> bool:
+        """让运行中的 CPA 重新读一遍这种订阅的凭据，等到它的模型出现。
+
+        CPA 靠文件变动通知加载账号。登录刚写完时文件可能还被占用，它读取失败后不会再试：
+        凭据明明在，请求却报 unknown provider for model。更新文件时间会再触发一次通知。
+        """
+        t_end = time.time() + timeout
+        while True:
+            for a in self.accounts(kind):
+                try:
+                    os.utime(self.auth_dir / a["file"])
+                except OSError:
+                    pass                    # 还被占用，下一轮再试
+            t_next = min(t_end, time.time() + 1.0)
+            while time.time() < t_next:
+                time.sleep(0.1)
+                if self._listed_models(kind)[1]:
+                    return True
+            if time.time() >= t_end:
+                return False
 
     def logged_in(self, kind="codex") -> bool:
         return bool(self.accounts(kind))
@@ -822,19 +870,22 @@ class CPAManager:
             out[m["slug"]] = meta
         return out
 
-    def refresh_models(self, kind="codex") -> list:
-        """从本机服务拉取模型（需已登录且服务在跑），按 owned_by 拆分更新各订阅的对话与生图模型缓存。"""
+    def _listed_models(self, kind):
+        """本机服务现在列出的（全部模型条目, 这种订阅的对话模型 id）。"""
         r = _requests().get(self.base_url() + "/models", timeout=5,
                             headers={"Authorization": "Bearer " + self.client_key()},
                             proxies={"http": None, "https": None})
         r.raise_for_status()
         items = [m for m in (r.json().get("data") or []) if isinstance(m, dict) and m.get("id")]
-        ids = [
-            m["id"] for m in items
-            if _is_chat_model(m["id"]) and _model_kind(m["id"], m.get("owned_by", "")) == kind
-        ]
-        # 去重保序
-        ids = list(dict.fromkeys(ids))
+        ids = [m["id"] for m in items
+               if _is_chat_model(m["id"]) and _model_kind(m["id"], m.get("owned_by", "")) == kind]
+        return items, list(dict.fromkeys(ids))      # 去重保序
+
+    def refresh_models(self, kind="codex") -> list:
+        """从本机服务拉取模型（需已登录且服务在跑），按 owned_by 拆分更新各订阅的对话与生图模型缓存。"""
+        items, ids = self._listed_models(kind)
+        if not ids and self.logged_in(kind) and self.reload_accounts(kind):
+            items, ids = self._listed_models(kind)
         prefer = default_models(kind)
         extras = sorted((i for i in ids if i not in prefer), key=_version_desc_key)
         top_key = min((_version_desc_key(m)[:3] for m in prefer), default=(0, 0, 0))
@@ -1041,6 +1092,10 @@ class CPAManager:
         if changed:
             a = changed[0]
             who = a["email"] or a["file"]
+            # 同一个账号换了套餐会存成另一个文件：旧的那份登录已失效，留着会被 CPA 轮流用到
+            for old in after:
+                if old["expired"] and old["file"] != a["file"] and old["email"] and old["email"] == a["email"]:
+                    self.logout(old["file"], kind)
             return {"ok": True, "code": "ok", "who": who, "plan": a["plan"],
                     "message": "已登录 %s%s" % (who, ("（%s）" % a["plan"]) if a["plan"] else "")}
         if any(_BIND_ERROR.search(line) for line in tail):

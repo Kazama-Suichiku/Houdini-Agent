@@ -297,6 +297,7 @@ UI_EN = {
     "思考强度": "Effort", "自动": "Auto", "不思考": "Off", "极低": "Minimal", "低": "Low", "中": "Medium", "高": "High", "超高": "Extra high",
     "最高": "Max", "极限": "Ultra",
     "上下文配置文件有误，写错的部分没有生效：%s": "Context limits file has errors; those entries were ignored: %s", "默认": "default", "未登录": "signed out",
+    "登录已失效": "sign-in expired", "订阅的登录已失效，请重新登录后再发送。": "Your subscription sign-in has expired. Sign in again, then resend.",
     "登录 ChatGPT 订阅…": "Sign in to ChatGPT plan…", "账号：": "Account: ",
     "请先登录 ChatGPT 订阅": "Sign in to your ChatGPT plan first",
     "请先选择模型供应商": "Choose a model provider first",

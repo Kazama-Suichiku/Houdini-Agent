@@ -438,9 +438,12 @@ class ControllerTranscriptMixin:
                 self.planConfirmFailed.emit(str(err))
             hint = self._sub_error_hint(err)
             self._blocks.append({"kind": "prose", "notice": "error", "md": str(err), "hint": hint or ""})
+            self._sub_note_result(err)
         elif self._plan_revision_mode:
             self._plan_revision_mode = False
             self.toast.emit("未收到修订后的计划，请换一种修改要求再试")
+        if not err and not stopped:
+            self._sub_note_result("")
         self._do_flush()   # immediate final render
         if self._prose_text.strip():
             self._log_chat("ASSISTANT", self._prose_text)

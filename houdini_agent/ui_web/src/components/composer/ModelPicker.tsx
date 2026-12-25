@@ -9,8 +9,8 @@ import { Popover, Spinner, cx } from "../ui";
 import { act, openDialog, query } from "../sidebar/rpc";
 import { openContextLimits } from "../settings/ContextLimits";
 
-interface PItem { label?: string; val?: string; checked?: boolean; sep?: boolean; ready?: boolean }
-interface Section { key: string; label: string; active: boolean; loggedOut: boolean; models: PItem[] }
+interface PItem { label?: string; name?: string; login?: string; val?: string; checked?: boolean; sep?: boolean; ready?: boolean }
+interface Section { key: string; label: string; active: boolean; login?: string; models: PItem[] }
 
 export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" | "bottom-end" | "bottom-start" | "top-start" }) {
   const lang = useLang();
@@ -57,8 +57,7 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
         const models: PItem[] = isCur
           ? (cur || [])
           : (catalog.get(p.val) || []).map((m) => ({ label: m, val: m, checked: false }));
-        secs.push({ key: p.val, label: label.replace(/ · (未登录|Not signed in)$/i, ""), active: isCur,
-          loggedOut: / · (未登录|Not signed in)$/i.test(label), models });
+        secs.push({ key: p.val, label: p.name || label, active: isCur, login: p.login, models });
       });
       secs.sort((a, b) => Number(b.active) - Number(a.active));
       setSections(secs);
@@ -112,7 +111,7 @@ export function ModelPicker({ placement = "top-end" }: { placement?: "top-end" |
                   onClick={() => setExpanded((e) => ({ ...e, [sec.key]: !e[sec.key] }))}>
                   {isOpen ? <ChevronDown /> : <ChevronRight />}
                   <span className="mp-sec-label">{sec.label}</span>
-                  {sec.loggedOut && <span className="mp-badge">{t(lang, "未登录", "Signed out")}</span>}
+                  {sec.login && <span className="mp-badge">{sec.login === "out" ? t(lang, "未登录", "Signed out") : t(lang, "登录已失效", "Sign-in expired")}</span>}
                   {sec.active && <span className="mp-badge is-cur">{t(lang, "当前", "Current")}</span>}
                 </button>
                 {isOpen && (

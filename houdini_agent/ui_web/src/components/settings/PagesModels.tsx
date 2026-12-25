@@ -15,7 +15,7 @@ interface Builtin { key: string; name: string; active: boolean; models: string[]
 interface CModel { name: string; context: number | string; vision: boolean }
 interface Custom { id: string; name: string; base_url: string; api_key: string; anthropic: boolean; models: CModel[]; active: boolean; configured: boolean }
 interface MeshyAcct { connected: boolean; key: string; balance: number }
-interface MenuItem { label?: string; val?: string; checked?: boolean; sep?: boolean }
+interface MenuItem { label?: string; name?: string; login?: string; val?: string; checked?: boolean; sep?: boolean }
 
 /* ---------------- 模型与供应商 ---------------- */
 
@@ -43,11 +43,8 @@ export function ModelsPage() {
     rc();
   }} />;
 
-  const notSigned = (k: string) => {
-    const it = provItems.find((x) => x.val === k);
-    return !!it && SUB_KEYS.includes(k) && (it.label || "").includes(" · ");
-  };
-  const nameOf = (b: Builtin) => (provItems.find((x) => x.val === b.key)?.label || "").split(" · ")[0] || b.name;
+  const loginOf = (k: string) => provItems.find((x) => x.val === k)?.login || "";
+  const nameOf = (b: Builtin) => provItems.find((x) => x.val === b.key)?.name || b.name;
   const effortOpts = efforts.filter((e) => e.val).map((e) => ({ key: e.val!, label: e.label || e.val! }));
 
   return (
@@ -131,7 +128,8 @@ export function ModelsPage() {
                     <div className="kit-item-title">
                       <span>{nameOf(b)}</span>
                       {b.active && <Badge tone="accent">{t(lang, "当前", "Current")}</Badge>}
-                      {sub && notSigned(b.key) && <Badge>{t(lang, "未登录", "Signed out")}</Badge>}
+                      {sub && loginOf(b.key) === "out" && <Badge>{t(lang, "未登录", "Signed out")}</Badge>}
+                      {sub && loginOf(b.key) === "expired" && <Badge tone="warn">{t(lang, "登录已失效", "Sign-in expired")}</Badge>}
                       {!sub && b.ready === false && <Badge>{t(lang, "未填 Key", "No key")}</Badge>}
                     </div>
                     <div className="kit-item-meta">{b.models.length} {t(lang, "个模型", "models")}</div>
@@ -372,19 +370,21 @@ export function SubscriptionPage() {
       <div className="st-sub-cards">
         {cards.map((c) => {
           const it = provItems.find((x) => x.val === c.k);
-          const signedOut = !it || (it.label || "").includes(" · ");
+          const login = it ? it.login : "out";
           const active = provider === c.k;
           return (
             <div key={c.k} className={cx("st-sub-card", active && "is-active")}>
               <div className="st-sub-top">
                 <span className="st-sub-name">{c.name}</span>
                 {active && <Badge tone="accent">{t(lang, "当前", "Current")}</Badge>}
-                <Badge tone={signedOut ? "muted" : "ok"}>{signedOut ? t(lang, "未登录", "Signed out") : t(lang, "已登录", "Signed in")}</Badge>
+                {login === "out" ? <Badge>{t(lang, "未登录", "Signed out")}</Badge>
+                  : login === "expired" ? <Badge tone="warn">{t(lang, "登录已失效", "Sign-in expired")}</Badge>
+                    : <Badge tone="ok">{t(lang, "已登录", "Signed in")}</Badge>}
               </div>
               <p className="st-sub-desc">{c.desc}</p>
               <div className="st-sub-actions">
-                <Button size="sm" variant={signedOut ? "primary" : "secondary"} onClick={() => rpc("openProviderApiKey", c.k)}>
-                  {signedOut ? t(lang, "登录", "Sign in") : t(lang, "管理账号", "Manage account")}
+                <Button size="sm" variant={login ? "primary" : "secondary"} onClick={() => rpc("openProviderApiKey", c.k)}>
+                  {login === "out" ? t(lang, "登录", "Sign in") : login === "expired" ? t(lang, "重新登录", "Sign in again") : t(lang, "管理账号", "Manage account")}
                 </Button>
                 {!active && <Button size="sm" variant="ghost" onClick={() => rpc("selectProviderModel", c.k, "")}>{t(lang, "设为当前", "Use")}</Button>}
               </div>

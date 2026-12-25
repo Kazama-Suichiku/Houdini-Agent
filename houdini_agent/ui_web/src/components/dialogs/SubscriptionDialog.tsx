@@ -11,7 +11,7 @@ import { rpc, rpcSafe } from "./rpc";
 interface SubStatus {
   kind?: string; title?: string; busy?: boolean; phase?: string; progress?: number; message?: string;
   loginUrl?: string; deviceUrl?: string; deviceCode?: string; installed?: boolean; version?: string;
-  accounts?: { email?: string; plan?: string; file?: string }[]; error?: string;
+  accounts?: { email?: string; plan?: string; file?: string; expired?: boolean }[]; error?: string;
 }
 
 export function SubscriptionDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -26,14 +26,15 @@ export function SubscriptionDialog({ open, onClose }: { open: boolean; onClose: 
   if (!open) return null;
 
   const accounts = st.accounts || [];
-  const loggedIn = accounts.length > 0;
+  const loggedIn = accounts.some((a) => !a.expired);
+  const expired = accounts.length > 0 && !loggedIn;
   const busy = !!st.busy;
   const showMsg = busy || (!loggedIn && !!st.message);
   const kind = st.kind || "codex";
   const brand = kind === "claude" ? "Claude" : kind === "antigravity" ? "Google" : "ChatGPT";
   return (
     <Modal open onClose={onClose} width={480} title={st.title || t(lang, "ChatGPT 订阅", "ChatGPT subscription")}
-      subtitle={!loggedIn && !busy ? t(lang, "登录后即可使用订阅额度，无需 API key。", "Sign in to use your subscription quota — no API key needed.") : undefined}
+      subtitle={expired && !busy ? t(lang, "登录已失效，请重新登录。", "Your sign-in has expired. Sign in again.") : !loggedIn && !busy ? t(lang, "登录后即可使用订阅额度，无需 API key。", "Sign in to use your subscription quota — no API key needed.") : undefined}
       footer={(
         <>
           <div className="kit-foot-left">
@@ -59,7 +60,7 @@ export function SubscriptionDialog({ open, onClose }: { open: boolean; onClose: 
           {t(lang, "账号可能被限流、停用或封禁，由此造成的后果和损失（包括已付的订阅费）由你自行承担。需要稳定使用，请改用 API Key。",
             "Your account may be rate-limited, suspended or banned, and you bear any consequences and losses, including subscription fees already paid. For reliable use, use an API key instead.")}
         </div>
-        {loggedIn && (
+        {accounts.length > 0 && (
           <div className="kit-list">
             {accounts.map((a) => (
               <div key={a.file || a.email} className="kit-item">
@@ -68,7 +69,7 @@ export function SubscriptionDialog({ open, onClose }: { open: boolean; onClose: 
                   <div className="kit-item-title"><span>{a.email || t(lang, `${brand} 账号`, `${brand} account`)}</span></div>
                   {a.plan && <div className="kit-item-meta">{a.plan}</div>}
                 </div>
-                <Badge tone="ok">{t(lang, "已登录", "Signed in")}</Badge>
+                {a.expired ? <Badge tone="warn">{t(lang, "登录已失效", "Sign-in expired")}</Badge> : <Badge tone="ok">{t(lang, "已登录", "Signed in")}</Badge>}
                 {!busy && (
                   <Button size="sm" variant="ghost" onClick={() => rpc("subscriptionLogout", a.file || "")}>
                     <LogOut size={13} />{t(lang, "退出登录", "Sign out")}
