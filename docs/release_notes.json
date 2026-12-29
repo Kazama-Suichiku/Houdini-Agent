@@ -2,6 +2,37 @@
   "_doc": "用户看的更新日志：软件里 帮助 › 更新日志 的「新功能」对话框和官网 /help/release-notes/ 都读这里。发新版前在最前面加一条（release.ps1 会检查）。kind: added 新增 / improved 已改进 / fixed 已修复；badge 是下载页徽标，summary 是一段话的简介（下载页和 GitHub Release 开头都用它）。",
   "releases": [
     {
+   "version": "3.1.23",
+   "date": "2026-12-29",
+   "badge": "MCP SERVER",
+   "summary": {
+    "zh": "新增 hagent mcp：Claude Code、Codex 等 Agent 可以用自己的模型，直接使用 Houdini Agent 的 Skill 和工具。",
+    "en": "New hagent mcp command: Claude Code, Codex and other agents can use Houdini Agent's skills and tools with their own model."
+   },
+   "added": [
+    {
+     "zh": "hagent mcp：把 80 多个 Skill，Houdini、Unreal、Unity、Blender 的工具，以及 Meshy、检查点、后台任务、子代理和记忆提供给其它 Agent。添加方法：claude mcp add --scope user hagent -- hagent mcp，或 codex mcp add hagent -- hagent mcp。",
+     "en": "hagent mcp offers the 80+ skills, the tools for Houdini, Unreal, Unity and Blender, plus Meshy, checkpoints, background jobs, subagents and memory to other agents. Add it with claude mcp add --scope user hagent -- hagent mcp, or codex mcp add hagent -- hagent mcp."
+    },
+    {
+     "zh": "命令行新增 hagent skills 和 hagent skill <名字>，列出和阅读 Skill；hagent tools <工具名> 显示一个工具的参数。",
+     "en": "New commands hagent skills and hagent skill <name> list and print skills, and hagent tools <tool name> shows a tool's parameters."
+    }
+   ],
+   "improved": [
+    {
+     "zh": "hagent tool 除了 Houdini，也能调用 Unreal、Unity、Blender、Meshy 等工具；hagent instances 会列出连着的四个软件。",
+     "en": "hagent tool now also reaches Unreal, Unity, Blender, Meshy and other tools, and hagent instances lists all four connected apps."
+    }
+   ],
+   "fixed": [
+    {
+     "zh": "hagent tool 调用截图工具时，会把整张图片的编码输出到终端。现在存成文件并返回路径。",
+     "en": "Screenshot tools called with hagent tool printed the whole encoded image to the terminal. They now save a file and return its path."
+    }
+   ]
+  },
+  {
       "version": "3.1.22", "date": "2026-12-25",
       "badge": "SIGN-IN EXPIRY",
       "summary": {"zh": "订阅登录失效时会明确提示并弹出登录框，重新登录后马上可用。", "en": "When a subscription sign-in expires, the app now says so and opens the sign-in dialog, and signing in again takes effect right away."},
