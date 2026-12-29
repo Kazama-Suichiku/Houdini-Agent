@@ -317,7 +317,7 @@ class ControllerBridgeMixin:
         payload_ver = str(info.get("agent_code_version") or "").strip()
         if payload_ver:
             try:
-                from ..utils.updater import get_local_version
+                from ...utils.updater import get_local_version
                 local_ver = get_local_version()
                 if payload_ver != local_ver:
                     stale = getattr(self, "_stale_payload_warned", False)
