@@ -4,10 +4,10 @@
 
 <h1 align="center">Houdini Agent</h1>
 
-<p align="center"><b>An AI agent that works inside SideFX Houdini — and Unreal Engine.</b><br>Describe the scene you want. It builds the node network, writes the VEX, renders, looks at the result and fixes what is off.</p>
+<p align="center"><b>An AI agent that works inside SideFX Houdini, Unreal Engine, Unity and Blender.</b><br>Describe the scene you want. It builds the node network, writes the VEX, renders, looks at the result and fixes what is off.</p>
 
 <p align="center">
-  <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Kazama-Suichiku/Houdini-Agent?color=E85D3A&label=release"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/Kazama-Suichiku/Houdini-Agent/total?color=E85D3A"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/Kazama-Suichiku/Houdini-Agent?style=flat&color=E85D3A"></a> <img alt="Houdini 19.5+" src="https://img.shields.io/badge/Houdini-19.5%2B-FF4713"> <img alt="Unreal Engine 5.5+" src="https://img.shields.io/badge/Unreal_Engine-5.5%2B-313131"> <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4"> <img alt="MIT" src="https://img.shields.io/badge/license-MIT-555">
+  <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Kazama-Suichiku/Houdini-Agent?color=E85D3A&label=release"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/Kazama-Suichiku/Houdini-Agent/total?color=E85D3A"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/Kazama-Suichiku/Houdini-Agent?style=flat&color=E85D3A"></a> <img alt="Houdini 19.5+" src="https://img.shields.io/badge/Houdini-19.5%2B-FF4713"> <img alt="Unreal Engine 5.5+" src="https://img.shields.io/badge/Unreal_Engine-5.5%2B-313131"> <img alt="Unity 2022.3+" src="https://img.shields.io/badge/Unity-2022.3%2B-222C37"> <img alt="Blender 4.2+" src="https://img.shields.io/badge/Blender-4.2%2B-F5792A"> <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4"> <img alt="MIT" src="https://img.shields.io/badge/license-MIT-555">
 </p>
 
 <p align="center"><a href="https://houdini-agent.com"><b>Website</b></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><b>Download</b></a> · <a href="https://houdini-agent.com/community/"><b>Community</b></a> · <a href="#quick-start"><b>Quick start</b></a> · <a href="README_CN.md"><b>中文</b></a></p>
@@ -45,12 +45,12 @@
 <table>
   <tr>
     <td width="33%" valign="top"><b>Real node networks</b><br>Creates, wires and edits nodes, writes VEX and Python, saves HDAs. Every change can be kept or undone.</td>
-    <td width="33%" valign="top"><b>Unreal Engine plugin</b><br>Drives a running UE editor: landscapes, PCG, World Partition, Sequencer, Blueprints, Niagara.</td>
+    <td width="33%" valign="top"><b>Unreal, Unity and Blender too</b><br>Works in the running editor: levels, materials, Blueprints and C# scripts, Geometry Nodes, animation, game UI.</td>
     <td width="33%" valign="top"><b>Checks its own work</b><br>Captures the viewport, reads errors and cook times, and fixes problems before it reports back.</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><b>Scene panels</b><br>Plain-language sliders and presets bound to parameters, so non-Houdini users can steer the result.</td>
-    <td width="33%" valign="top"><b>40+ built-in skills</b><br>Terrain, scattering, FLIP, RBD, Karma, USD and more, each checked against Houdini 21.</td>
+    <td width="33%" valign="top"><b>Scene panels</b><br>Plain-language sliders and presets bound to Houdini or Unreal parameters, so anyone can steer the result.</td>
+    <td width="33%" valign="top"><b>80+ built-in skills</b><br>38 for Houdini, checked against Houdini 21: terrain, FLIP, RBD, Karma, USD and more. The rest cover Unreal, Unity, Blender and Meshy.</td>
     <td width="33%" valign="top"><b>Bring your own model</b><br>Claude, GPT, Gemini, DeepSeek and more, by API key or by signing in to a subscription.</td>
   </tr>
 </table>
@@ -61,11 +61,18 @@
 
 ## Quick start
 
-**Requirements:** Windows 10/11 x64 · Houdini 19.5 or newer · Unreal Engine 5.5 or newer for the UE plugin (optional)
+**Requirements:** Windows 10/11 x64, and any of the apps you want the agent to work in:
+
+| App | Version | How it connects |
+|-----|---------|-----------------|
+| Houdini | 19.5 or newer | A small package is added to each Houdini version found |
+| Unreal Engine | 5.5 or newer | Loaded when the agent opens the editor, or connects to a running one |
+| Unity | 2022.3 LTS or newer | An editor-only package is added to the project |
+| Blender | 4.2 LTS or newer | A startup script is added to each Blender version found |
 
 1. Download `HoudiniAgent-Setup-<version>.exe` from the [website](https://houdini-agent.com) or [Releases](https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest) and run it. It installs per user, without admin rights.
-2. Start Houdini, or pick a version in the app to launch. The app installs a small package into each Houdini version it finds and connects automatically. Several sessions can be connected at once.
-3. In **Settings › Model & Provider**, add an API key or sign in to a ChatGPT, Claude or Google subscription.
+2. On first launch, check the apps you work in. Then open one yourself, or ask the agent to open a project. It connects automatically; restart Houdini or Blender once if it was already open.
+3. In **Settings › Models & providers**, add an API key or sign in to a ChatGPT, Claude or Google subscription.
 4. Describe what you want in the chat.
 
 The app updates itself in the background and asks you to relaunch when a new version is ready.
@@ -74,19 +81,29 @@ The app updates itself in the background and asks you to relaunch when a new ver
 
 - **Three modes** — *Agent* changes the scene; *Ask* only reads; *Plan* asks questions, drafts a plan you can edit, then runs it step by step.
 - **Safe by default** — scene changes are grouped into undo steps with Keep / Undo, checkpoints let you roll back a whole task, and an optional confirm mode asks before every change. Dangerous Python and shell commands are refused.
-- **Works on real scenes** — reads and edits node code like a file, renders ROPs in the background, follows several Houdini sessions, and stops instantly when you press Esc.
+- **Works on real scenes** — reads and edits node code like a file, renders ROPs in the background, follows several Houdini sessions, plays exported videos and image sequences in the chat, and stops instantly when you press Esc.
 - **Models** — DeepSeek, OpenAI, OpenRouter, ChatGPT / Claude / Google subscriptions, or any OpenAI- or Anthropic-compatible endpoint.
+- **From one app to the next** — moves models between Houdini, Blender, Unreal and Unity with axes, units and scale converted.
+- **Plugins** — install skill packs and connectors such as GitHub, Notion, Figma or ComfyUI from a catalog of over 1,000, or search the official MCP Registry.
+- **Scheduled tasks** — run a prompt every few minutes, daily or once at a set time while the app is open.
 - **Extensible without code** — Agent Skills (`SKILL.md`), `HOUDINI_AGENT.md` instruction files, file-based memory, `hooks.json` command hooks and external MCP servers.
-- **Community** — publish what you built, with a page, images and project files, to [houdini-agent.com/community](https://houdini-agent.com/community/).
+- **Community** — ask questions, share tutorials and publish what you built, in the app or at [houdini-agent.com/community](https://houdini-agent.com/community/).
 
 ## Command line
 
-`hagent` runs the same agent from a terminal and shares sessions, sign-in and skills with the app. It ships with the Windows installer; a [Linux build](https://houdini-agent.com/download/HoudiniAgent-CLI-linux-x64.tar.gz) is also available.
+`hagent` runs the same agent from a terminal and shares sessions, sign-in and skills with the app. It ships with the Windows installer. To install only the command line, on Windows or Linux x64:
+
+```bash
+curl -fsSL https://houdini-agent.com/install.sh | sh      # Linux
+irm https://houdini-agent.com/install.ps1 | iex           # Windows PowerShell
+npm install -g houdini-agent                              # either, with Node.js 18+
+```
 
 ```bash
 hagent                                      # interactive
 hagent -p "List the nodes under /obj" --mode Ask
 hagent py "print(hou.hipFile.name())"       # talk to Houdini directly, no AI
+hagent update                               # update to the latest version
 ```
 
 ## Documentation

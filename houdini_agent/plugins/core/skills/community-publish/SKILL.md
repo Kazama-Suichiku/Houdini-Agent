@@ -71,6 +71,8 @@ Only publish when the user asks to. Load the tools with `tool_search("select:com
   fail. Do not link to the attached files from the page; downloads are on the post page around it.
 - Interactive is welcome: before / after slider, parameter sliders driving a preview (frame sequences,
   canvas, CSS), `<video autoplay muted loop playsinline>`, tabs. Keep it fast: ≤150 MB and ≤500 files in `site/`.
+  Encode videos for the web (H.264, ≤1080p, about 4 Mbps, faststart) and give each one a `poster`;
+  a high-bitrate render output keeps buffering for viewers.
 - Look and tone: the template matches houdini-agent.com (cream background, serif headings, coral accent
   `#E85D3A`, dark mode via `prefers-color-scheme`). Keep its structure: hero (title, one-paragraph pitch,
   tags, hero media) → what it does → before / after → gallery → inputs and parameters table → how to use

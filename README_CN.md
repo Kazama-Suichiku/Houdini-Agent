@@ -4,10 +4,10 @@
 
 <h1 align="center">Houdini Agent</h1>
 
-<p align="center"><b>在 SideFX Houdini 和 Unreal Engine 里干活的 AI Agent。</b><br>描述你想要的场景，它来搭节点网络、写 VEX、渲染，看过结果再把不对的地方改好。</p>
+<p align="center"><b>在 SideFX Houdini、Unreal Engine、Unity 和 Blender 里干活的 AI Agent。</b><br>描述你想要的场景，它来搭节点网络、写 VEX、渲染，看过结果再把不对的地方改好。</p>
 
 <p align="center">
-  <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Kazama-Suichiku/Houdini-Agent?color=E85D3A&label=release"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/Kazama-Suichiku/Houdini-Agent/total?color=E85D3A"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/Kazama-Suichiku/Houdini-Agent?style=flat&color=E85D3A"></a> <img alt="Houdini 19.5+" src="https://img.shields.io/badge/Houdini-19.5%2B-FF4713"> <img alt="Unreal Engine 5.5+" src="https://img.shields.io/badge/Unreal_Engine-5.5%2B-313131"> <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4"> <img alt="MIT" src="https://img.shields.io/badge/license-MIT-555">
+  <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Kazama-Suichiku/Houdini-Agent?color=E85D3A&label=release"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/Kazama-Suichiku/Houdini-Agent/total?color=E85D3A"></a> <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/Kazama-Suichiku/Houdini-Agent?style=flat&color=E85D3A"></a> <img alt="Houdini 19.5+" src="https://img.shields.io/badge/Houdini-19.5%2B-FF4713"> <img alt="Unreal Engine 5.5+" src="https://img.shields.io/badge/Unreal_Engine-5.5%2B-313131"> <img alt="Unity 2022.3+" src="https://img.shields.io/badge/Unity-2022.3%2B-222C37"> <img alt="Blender 4.2+" src="https://img.shields.io/badge/Blender-4.2%2B-F5792A"> <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4"> <img alt="MIT" src="https://img.shields.io/badge/license-MIT-555">
 </p>
 
 <p align="center"><a href="https://houdini-agent.com"><b>官网</b></a> · <a href="https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest"><b>下载</b></a> · <a href="https://houdini-agent.com/community/"><b>社区</b></a> · <a href="#快速开始"><b>快速开始</b></a> · <a href="README.md"><b>English</b></a></p>
@@ -45,12 +45,12 @@
 <table>
   <tr>
     <td width="33%" valign="top"><b>真正的节点网络</b><br>创建、连接、修改节点，写 VEX 和 Python，保存 HDA。每次改动都能保留或撤销。</td>
-    <td width="33%" valign="top"><b>Unreal Engine 插件</b><br>操作运行中的 UE 编辑器：地形、PCG、World Partition、Sequencer、蓝图、Niagara。</td>
+    <td width="33%" valign="top"><b>也能操作 Unreal、Unity 和 Blender</b><br>直接在运行中的编辑器里干活：关卡、材质、蓝图和 C# 脚本、几何节点、动画、游戏界面。</td>
     <td width="33%" valign="top"><b>自己检查结果</b><br>截取视口、读取报错和 cook 耗时，有问题先修好再汇报。</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><b>场景面板</b><br>用通俗的滑块和预设绑定参数，不会 Houdini 的人也能调整结果。</td>
-    <td width="33%" valign="top"><b>40 多个内置 Skill</b><br>地形、散布、FLIP、RBD、Karma、USD 等，全部按 Houdini 21 核对过。</td>
+    <td width="33%" valign="top"><b>场景面板</b><br>用通俗的滑块和预设绑定 Houdini 或 Unreal 的参数，不熟悉软件的人也能调整结果。</td>
+    <td width="33%" valign="top"><b>80 多个内置 Skill</b><br>其中 38 个用于 Houdini，按 Houdini 21 核对过：地形、FLIP、RBD、Karma、USD 等；其余用于 Unreal、Unity、Blender 和 Meshy。</td>
     <td width="33%" valign="top"><b>模型随你选</b><br>Claude、GPT、Gemini、DeepSeek 等，可以用 API Key，也可以登录订阅账号。</td>
   </tr>
 </table>
@@ -61,11 +61,18 @@
 
 ## 快速开始
 
-**系统要求：** Windows 10/11 x64 · Houdini 19.5 及以上 · 使用 UE 插件需要 Unreal Engine 5.5 及以上（可选）
+**系统要求：** Windows 10/11 x64，以及你想让 Agent 操作的软件，装了哪个就用哪个：
+
+| 软件 | 版本 | 连接方式 |
+|------|------|----------|
+| Houdini | 19.5 及以上 | 给找到的每个 Houdini 版本装一个小插件包 |
+| Unreal Engine | 5.5 及以上 | Agent 打开编辑器时自动加载，也能连接已经打开的编辑器 |
+| Unity | 2022.3 LTS 及以上 | 在工程里放一个只在编辑器里运行的小包 |
+| Blender | 4.2 LTS 及以上 | 给找到的每个 Blender 版本放一个启动脚本 |
 
 1. 从[官网](https://houdini-agent.com)或 [Releases](https://github.com/Kazama-Suichiku/Houdini-Agent/releases/latest) 下载 `HoudiniAgent-Setup-<版本>.exe` 并运行，按用户安装，不需要管理员权限。
-2. 启动 Houdini，或在软件里选一个版本启动。软件会给找到的每个 Houdini 版本装一个小插件包并自动连接，可以同时连接多个。
-3. 在 **设置 › 模型与 Provider** 里填 API Key，或登录 ChatGPT、Claude、Google 订阅账号。
+2. 第一次启动时勾选你用的软件，然后自己打开它，或让 Agent 打开工程，之后会自动连接。如果 Houdini 或 Blender 之前就开着，需要重启一次。
+3. 在 **设置 › 模型与供应商** 里填 API Key，或登录 ChatGPT、Claude、Google 订阅账号。
 4. 在对话框里描述你想做的事。
 
 软件会在后台自动更新，新版本下载好后提示你重启。
@@ -74,19 +81,29 @@
 
 - **三种模式**：*Agent* 修改场景；*Ask* 只读；*Plan* 先提问、出一份可编辑的计划，再一步步执行。
 - **默认安全**：场景改动按撤销步骤分组，可以逐条保留或撤销；检查点能回滚整个任务；可选的确认模式会在每次改动前询问。危险的 Python 和 Shell 命令会被拒绝。
-- **面向真实场景**：像改文件一样读写节点代码，后台渲染 ROP，可以同时操作多个 Houdini，按 Esc 立即停止。
+- **面向真实场景**：像改文件一样读写节点代码，后台渲染 ROP，可以同时操作多个 Houdini，导出的视频和图片序列直接在对话里播放，按 Esc 立即停止。
 - **模型**：DeepSeek、OpenAI、OpenRouter、ChatGPT / Claude / Google 订阅，或任何 OpenAI / Anthropic 兼容接口。
+- **软件之间搬模型**：在 Houdini、Blender、Unreal、Unity 之间搬模型，自动换算轴向、单位和缩放。
+- **插件**：从 1000 多项的目录里安装 Skill 包和连接器，例如 GitHub、Notion、Figma、ComfyUI，也能搜索官方 MCP Registry。
+- **定时任务**：软件开着时，可以每隔几分钟、每天或在指定时间执行一次提示词。
 - **不写代码也能扩展**：Agent Skills（`SKILL.md`）、`HOUDINI_AGENT.md` 说明文件、文件式记忆、`hooks.json` 命令钩子和外部 MCP 服务器。
-- **社区**：把做好的工具连同介绍页、图片和工程文件发布到 [houdini-agent.com/community](https://houdini-agent.com/community/)。
+- **社区**：提问、分享教程、发布作品，在软件里或 [houdini-agent.com/community](https://houdini-agent.com/community/) 都可以。
 
 ## 命令行
 
-`hagent` 在终端里运行同一个 Agent，会话、登录和 Skill 都和桌面程序共用。Windows 安装包自带，另有 [Linux 版](https://houdini-agent.com/download/HoudiniAgent-CLI-linux-x64.tar.gz)。
+`hagent` 在终端里运行同一个 Agent，会话、登录和 Skill 都和桌面程序共用。Windows 安装包自带。只装命令行版的话，Windows 和 Linux x64 都可以用一行命令：
+
+```bash
+curl -fsSL https://houdini-agent.com/install.sh | sh      # Linux
+irm https://houdini-agent.com/install.ps1 | iex           # Windows PowerShell
+npm install -g houdini-agent                              # 两者皆可，需要 Node.js 18+
+```
 
 ```bash
 hagent                                      # 交互模式
 hagent -p "列出 /obj 下的节点" --mode Ask
 hagent py "print(hou.hipFile.name())"       # 直接操作 Houdini，不经过 AI
+hagent update                               # 更新到最新版本
 ```
 
 ## 文档
