@@ -113,6 +113,6 @@ hagent --version
 |------|------|------|
 | 交互对话 | `hagent` | [在交互模式中使用 hagent](help:cli-interactive) |
 | 发一条消息后退出（脚本） | `hagent -p "检查 /obj 下的报错"` | [用 -p 非交互运行与输出 JSON](help:cli-print) |
-| 不经过 AI 直接调用 Houdini | `hagent tool …`、`hagent py "…"` | [不经 AI 直接调用 Houdini 工具](help:cli-direct) |
+| 不经过 AI 直接读 Skill、调用工具 | `hagent tool …`、`hagent py "…"` | [不经 AI 直接调用工具](help:cli-direct) |
 
 终端不支持彩色输出，或要把输出写进日志时，加 `--no-color`。

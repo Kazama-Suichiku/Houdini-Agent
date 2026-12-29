@@ -427,3 +427,72 @@ def test_interactive_mode_warns_but_starts(monkeypatch, capsys):
     code, _, looped = _run_app(monkeypatch, ["--provider", "nope"])
     assert looped and code == 2
     assert "没有这个供应商：nope" in capsys.readouterr().out
+
+
+def test_direct_tools_reach_every_app(monkeypatch, tmp_path, capsys):
+    """hagent tool：ue_ / unity_ / blender_ 给对应插件，其余给 Houdini；列出来的都能调，截图存成文件。"""
+    import base64
+    import json
+    from houdini_agent import plugins
+    from houdini_agent.cli import direct
+    calls = []
+    monkeypatch.setattr(direct, "_client", lambda port, timeout: SimpleNamespace(
+        execute_tool=lambda name, args: calls.append(("houdini", name, port)) or {
+            "success": True, "_viewport_image": base64.b64encode(b"jpg").decode(), "_image_media_type": "image/jpeg"}))
+    monkeypatch.setattr(direct._Context, "app_cache_dir", lambda self: tmp_path)
+    monkeypatch.setattr(plugins, "is_enabled", lambda pid: pid != "unity")
+    fake = {a: SimpleNamespace(handle=lambda ctx, name, kw, a=a: calls.append((a, name)) or {"success": False})
+            for a in ("unreal", "unity", "blender")}
+    monkeypatch.setattr(plugins, "tool_module", fake.get)
+
+    def tool(name, args="{}"):
+        code = direct.run(SimpleNamespace(cmd="tool", name=name, args=args, port=None, timeout=5))
+        return code, json.loads(capsys.readouterr().out)
+
+    code, res = tool("capture_viewport")
+    assert code == 0 and "_viewport_image" not in res
+    assert open(res["images"][0], "rb").read() == b"jpg" and res["images"][0].endswith(".jpg")
+    assert tool("ue_status")[0] == 2 and tool("blender_status")[0] == 2
+    assert calls == [("houdini", "capture_viewport", None), ("unreal", "ue_status"), ("blender", "blender_status")]
+    assert "已停用" in tool("unity_status")[1]["error"]
+    assert "background" in tool("blender_render", '{"background": true}')[1]["error"]
+    assert "hagent skill" in tool("run_skill")[1]["error"]
+    assert len(calls) == 3
+
+
+def test_direct_catalog_lists_only_callable_tools(monkeypatch):
+    from houdini_agent import plugins
+    from houdini_agent.cli import direct
+    from houdini_agent.utils.mcp.client import HoudiniMCP
+    monkeypatch.setattr(plugins, "is_enabled", lambda pid: True)
+    names = {}
+    for app, fn in direct.catalog():
+        names.setdefault(app, []).append(fn["name"])
+        assert direct._app_of(fn["name"]) == app
+    assert set(names) == set(direct.APPS)
+    extra = {t["function"]["name"] for m in direct._houdini_modules() for t in direct._schemas(m)}
+    assert set(names["houdini"]) == set(HoudiniMCP._TOOL_DISPATCH) - direct._APP_ONLY | extra
+    assert {f["name"] for _a, f in direct.catalog("unity")} == set(names["unity"])
+
+
+def test_direct_skills(capsys):
+    from houdini_agent.cli import direct
+
+    def skill(name, resource=""):
+        code = direct.run(SimpleNamespace(cmd="skill", name=name, resource=resource))
+        return code, capsys.readouterr()
+
+    from houdini_agent import skills
+    skills._registry.clear()                                    # 冷启动：加载日志不能混进标准输出
+    skills._loaded = False
+    assert direct.run(SimpleNamespace(cmd="skills")) == 0
+    listed = capsys.readouterr().out
+    assert listed.startswith(tuple("abcdefghijklmnopqrstuvwxyz")) and "\nvellum\n" in listed and "\nue-pcg\n" in listed
+    code, out = skill("vellum")
+    assert code == 0 and out.out.startswith("# Vellum")
+    name, res = next((n, r[0]) for n, rec in sorted(skills._registry.items()) for r in [skills._skillmd_resources(rec)] if r)
+    assert "hagent skill %s" % name in skill(name)[1].out
+    assert skill(name, res)[0] == 0 and skill("vellum", "@%s/%s" % (name, res))[0] == 0
+    for bad in (("nope", ""), ("vellum", "../../plugin.json"), ("vellum", "@nope/x.md")):
+        code, out = skill(*bad)
+        assert code == 1 and not out.out and out.err

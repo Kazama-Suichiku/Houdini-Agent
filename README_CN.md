@@ -106,6 +106,32 @@ hagent py "print(hou.hipFile.name())"       # 直接操作 Houdini，不经过 A
 hagent update                               # 更新到最新版本
 ```
 
+### 在 Claude Code、Codex 等 Agent 里使用
+
+任何能运行命令行的 Agent 都可以通过 `hagent` 使用 Houdini Agent 的 Skill 和工具，用的是它自己的模型，不需要在 Houdini Agent 里配置模型：
+
+```bash
+hagent instances                            # 查看连着的 Houdini、Unreal、Unity、Blender
+hagent skills                               # 列出 80 多个 Skill
+hagent skill terrain-heightfield            # 读其中一份
+hagent tools --app unreal                   # 列出一个软件的工具（四个软件共 150 多个）
+hagent tools create_node                    # 查看一个工具的参数（JSON Schema）
+hagent tool ue_status                       # 调用工具，输出 JSON，截图存成文件
+```
+
+把下面这段加进项目的 `CLAUDE.md` 或 `AGENTS.md`，Agent 就知道怎么用了：
+
+```markdown
+用 `hagent` 命令行操作 Houdini、Unreal Engine、Unity 和 Blender。
+- `hagent instances` 查看连着哪些软件。
+- 动手前先用 `hagent skills` 找到对应的 Skill，再用 `hagent skill <名字>` 读完。
+- `hagent tools --app <houdini|unreal|unity|blender>` 列出工具；`hagent tools <工具名>` 查看参数。
+- 调用工具：`hagent tool <工具名> @args.json`，args.json 里是 JSON 对象形式的参数。
+- Skill 里写着 `run_skill` 的地方，改用 `hagent skill <名字> [文件]`。
+```
+
+软件要先连上：装好桌面程序并打开一次。直接调用工具不会先询问，会直接改动场景，请先保存。详见[不经 AI 直接调用工具](https://houdini-agent.com/help/cli/cli-direct/)。
+
 ## 文档
 
 - [帮助中心](https://houdini-agent.com/help/)：安装、全部功能、常见问题、命令行参考

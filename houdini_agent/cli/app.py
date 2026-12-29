@@ -19,8 +19,8 @@ from . import mdterm, term
 from .render import user_block
 from .term import c, clip
 
-DESCRIPTION = "Houdini Agent 命令行版：在终端里让 Agent 操作 Houdini / Unreal。"
-DESCRIPTION_EN = "Houdini Agent CLI: use an agent to operate Houdini / Unreal from your terminal."
+DESCRIPTION = "Houdini Agent 命令行版：在终端里让 Agent 操作 Houdini / Unreal / Unity / Blender。"
+DESCRIPTION_EN = "Houdini Agent CLI: use an agent to operate Houdini / Unreal / Unity / Blender from your terminal."
 
 EPILOG = """常用：
   hagent                         进入交互模式（新会话）
@@ -28,7 +28,8 @@ EPILOG = """常用：
   hagent -r <会话ID>             打开指定会话
   hagent -p "检查 /obj 下的报错"  执行一条消息后退出（适合脚本）
   hagent -p "..." --mode Ask --output json
-  hagent tool <工具名> '<JSON>'   不经过 AI，直接调用一个 Houdini 工具
+  hagent tool <工具名> '<JSON>'   不经过 AI，直接调用一个工具（Claude Code、Codex 等也能这样用）
+  hagent skills / hagent skill <名字>   列出 / 阅读 Skill
   hagent py "print(hou.hipFile.path())"
 交互模式里输入 /help 查看全部命令。"""
 EPILOG_EN = """Common examples:
@@ -37,7 +38,8 @@ EPILOG_EN = """Common examples:
   hagent -r <SESSION_ID>         resume a session (ID prefixes are accepted)
   hagent -p "check /obj for errors"  send one message and exit (useful in scripts)
   hagent -p "..." --mode Ask --output json
-  hagent tool <TOOL> '<JSON>'    call a Houdini tool directly, without AI
+  hagent tool <TOOL> '<JSON>'    call a tool directly, without AI (also from Claude Code, Codex and so on)
+  hagent skills / hagent skill <NAME>   list / read skills
   hagent py "print(hou.hipFile.path())"
 Type /help in interactive mode to list all commands."""
 
@@ -167,12 +169,21 @@ def build_parser(language: str | None = None):
     ap.add_argument("--no-color", action="store_true", help="Disable colored output" if en else "不输出颜色")
     ap.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)   # 构建脚本检查打包产物
     sub = ap.add_subparsers(dest="cmd")
-    sub.add_parser("instances", help="List online Houdini instances (JSON)" if en else "列出在线的 Houdini 实例（JSON）")
+    sub.add_parser("instances", help="List online Houdini instances and connected Unreal, Unity and Blender (JSON)" if en else
+                   "列出在线的 Houdini 实例，以及连着的 Unreal、Unity、Blender（JSON）")
     sub.add_parser("context", help="Show the current scene context (JSON)" if en else "当前场景上下文（JSON）")
-    sub.add_parser("tools", help="List tools available in Houdini" if en else "列出 Houdini 侧工具")
+    ts = sub.add_parser("tools", help="List tools, or show one tool's parameters" if en else "列出工具；给出工具名时显示它的参数")
+    ts.add_argument("name", nargs="?", default="", help="Tool name" if en else "工具名")
+    ts.add_argument("--app", choices=("houdini", "unreal", "unity", "blender"),
+                    help="Only this app's tools" if en else "只列这个软件的工具")
+    sub.add_parser("skills", help="List skills" if en else "列出 Skill")
+    sk = sub.add_parser("skill", help="Print a skill, or one of its reference files" if en else "输出一份 Skill，或它的一个参考文件")
+    sk.add_argument("name", help="Skill name" if en else "Skill 名")
+    sk.add_argument("resource", nargs="?", default="", help="Reference file, such as references/NODES.md" if en else
+                    "参考文件，例如 references/NODES.md")
     sub.add_parser("update", help="Update to the latest version (npm, one-line installer, Scoop, or desktop app)" if en else
                    "更新到最新版本（按安装方式：npm、一行命令安装、Scoop、桌面版）")
-    t = sub.add_parser("tool", help="Call a Houdini tool directly, without AI" if en else "直接调用一个 Houdini 侧工具，不经过 AI")
+    t = sub.add_parser("tool", help="Call a tool directly, without AI" if en else "直接调用一个工具，不经过 AI")
     t.add_argument("name")
     t.add_argument("args", nargs="?", default="", help="JSON object or @FILE" if en else "JSON 对象，或 @文件")
     py = sub.add_parser("py", help="Run Python in Houdini (execute_python)" if en else "在 Houdini 里执行 Python（execute_python）")
@@ -184,8 +195,6 @@ def build_parser(language: str | None = None):
                        "Bridge 端口（默认：最近启动的实例）")
         p.add_argument("--timeout", type=float, default=180.0,
                        help="Timeout for one request, in seconds" if en else "单次请求超时秒数")
-    sub.choices["instances"].set_defaults(port=None, timeout=10.0)
-    sub.choices["tools"].set_defaults(port=None, timeout=10.0)
     return ap
 
 

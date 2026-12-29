@@ -45,11 +45,13 @@ hagent <子命令> [参数]            不经过 AI，直接和 Houdini 通信
 
 | 子命令 | 作用 |
 |--------|------|
-| `instances` | 列出在线的 Houdini 实例（JSON） |
+| `instances` | 列出在线的 Houdini 实例，以及连着的 Unreal、Unity、Blender（JSON） |
+| `skills` | 列出 Skill |
+| `skill <名字> [文件]` | 输出一份 Skill，或它的一个参考文件 |
 | `context` | 当前场景上下文（JSON） |
-| `tools` | 列出 Houdini 侧工具 |
+| `tools [工具名] [--app <软件>]` | 列出工具；给出工具名时显示它的参数 |
 | `update` | 更新到最新版本，按安装方式选升级做法（也可以写 `--update`），见 [安装命令行版](help:cli-install) |
-| `tool <名字> [JSON|@文件]` | 直接调用一个 Houdini 侧工具，不经过 AI |
+| `tool <名字> [JSON|@文件]` | 直接调用一个工具，不经过 AI |
 | `py <代码|@文件>` | 在 Houdini 里执行 Python |
 | `completion powershell|bash` | 输出所用 shell 的 Tab 补全脚本，见下方「Tab 补全」 |
 

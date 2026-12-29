@@ -113,6 +113,6 @@ On startup, the first line shows the version and the second shows the current pr
 |-----|---------|---------|
 | Interactive chat | `hagent` | [Use hagent in interactive mode](help:cli-interactive) |
 | Send one message and exit (scripts) | `hagent -p "check /obj for errors"` | [Run hagent non-interactively with -p and JSON output](help:cli-print) |
-| Call Houdini directly, without the AI | `hagent tool …`, `hagent py "…"` | [Call Houdini tools directly without the AI](help:cli-direct) |
+| Read skills and call tools directly, without the AI | `hagent tool …`, `hagent py "…"` | [Call tools directly without the AI](help:cli-direct) |
 
 If your terminal doesn't support color, or you're writing the output to a log, add `--no-color`.

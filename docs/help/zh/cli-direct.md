@@ -1,29 +1,47 @@
-# 不经 AI 直接调用 Houdini 工具
+# 不经 AI 直接调用工具
 <!-- related: cli-print, cli-reference, connect-houdini, houdini-offline -->
 
-`hagent` 的几个子命令绕过 AI，直接通过 Bridge 和正在运行的 Houdini 通信：查看在线实例、读取场景上下文、调用 Agent 使用的同一套 Houdini 工具，或在 Houdini 里执行 Python。不消耗模型额度，输出 JSON，适合写进脚本和流水线。
+`hagent` 的几个子命令绕过 AI：阅读 Skill，调用 Agent 在 Houdini、Unreal Engine、Unity 和 Blender 里使用的同一套工具。不消耗模型额度，输出 JSON，适合写进脚本和流水线，也适合给 Claude Code、Codex 等其它 Agent 使用。
 
 ## 子命令一览
 
 | 命令 | 作用 |
 |------|------|
-| `hagent instances` | 列出在线的 Houdini 实例（JSON） |
-| `hagent context` | 当前场景上下文：.hip、选中节点、网络路径（JSON） |
-| `hagent tools` | 列出全部 Houdini 侧工具的名字和说明 |
+| `hagent instances` | 列出在线的 Houdini 实例，以及连着的 Unreal、Unity、Blender（JSON） |
+| `hagent skills` | 列出全部 Skill 的名字和说明 |
+| `hagent skill <名字> [文件]` | 输出一份 Skill，或它的一个参考文件 |
+| `hagent context` | 当前 Houdini 场景上下文：.hip、选中节点、网络路径（JSON） |
+| `hagent tools [--app <软件>]` | 列出工具的名字和说明；`--app` 可以是 `houdini`、`unreal`、`unity`、`blender` |
+| `hagent tools <工具名>` | 显示一个工具的完整说明和参数（JSON Schema） |
 | `hagent tool <工具名> '<JSON 参数>'` | 直接调用一个工具 |
 | `hagent py "<代码>"` | 在 Houdini 里执行 Python，相当于调用 `execute_python` |
 
-## 查看在线的 Houdini
+## 在 Claude Code、Codex 等 Agent 里使用
+
+任何能运行命令行的 Agent 都可以这样用，走它自己的模型。把下面这段加进项目的 `CLAUDE.md` 或 `AGENTS.md`：
+
+```markdown
+用 `hagent` 命令行操作 Houdini、Unreal Engine、Unity 和 Blender。
+- `hagent instances` 查看连着哪些软件。
+- 动手前先用 `hagent skills` 找到对应的 Skill，再用 `hagent skill <名字>` 读完。
+- `hagent tools --app <houdini|unreal|unity|blender>` 列出工具；`hagent tools <工具名>` 查看参数。
+- 调用工具：`hagent tool <工具名> @args.json`，args.json 里是 JSON 对象形式的参数。
+- Skill 里写着 `run_skill` 的地方，改用 `hagent skill <名字> [文件]`。
+```
+
+只列出已启用的软件，在「插件」页开关。各软件怎么连上，见 [Unreal](help:unreal)、[Unity](help:unity)、[Blender](help:blender)。
+
+## 查看哪些软件在线
 
 ```powershell
 hagent instances
 ```
 
-每个实例一项，包含端口 `port`、是否在线 `online`、进程号 `pid`、Houdini 版本 `houdini` 和当前场景 `hip`。
+每个实例一项，包含软件 `app` 和端口 `port`。Houdini 的还有是否在线 `online`、进程号 `pid`、Houdini 版本 `houdini` 和当前场景 `hip`。
 
 ## 调用一个工具
 
-1. 先用 `hagent tools` 找到工具名。
+1. 先用 `hagent tools` 找到工具名，用 `hagent tools <工具名>` 查看参数。Unreal、Unity、Blender 的工具分别以 `ue_`、`unity_`、`blender_` 开头。
 2. 用 JSON 对象传参数：
 
 ```powershell
@@ -36,7 +54,9 @@ hagent tool get_network_structure '{"network_path": "/obj"}'
 hagent tool execute_python @args.json
 ```
 
-## 执行 Python
+截图类工具会把图片存成文件，路径在结果的 `images` 里。
+
+## 在 Houdini 里执行 Python
 
 ```powershell
 hagent py "print(hou.hipFile.path())"
@@ -51,7 +71,7 @@ hagent py @fix_paths.py
 
 | 选项 | 作用 |
 |------|------|
-| `--port <端口>` | 指定要操作的 Houdini（端口见 `hagent instances`）；默认用最近启动的实例 |
+| `--port <端口>` | 指定要操作的实例（端口见 `hagent instances`）；默认用最近启动的实例 |
 | `--timeout <秒>` | 单次请求的超时，默认 180 秒 |
 
 ```powershell
@@ -63,12 +83,12 @@ hagent py "print(len(hou.node('/obj').children()))" --port 45173 --timeout 30
 | 退出码 | 含义 |
 |--------|------|
 | `0` | 成功 |
-| `1` | 连不上 Houdini，或请求出错（错误信息写在标准错误输出） |
-| `2` | 工具执行了，但返回失败 |
+| `1` | 连不上软件，或请求出错（错误信息写在标准错误输出） |
+| `2` | 工具返回失败，包括 Unreal、Unity、Blender 没有连上 |
 
 > [!WARNING]
-> 这些子命令不经过执行前确认，也不生成可撤销的变更卡片。`hagent py` 和修改类工具会直接改动场景，运行前先保存 .hip。
+> 这些子命令不经过执行前确认，也不生成可撤销的变更卡片。`hagent py` 和修改类工具会直接改动场景，运行前先保存。Blender 的自动场景检查点也不会存，后台渲染不可用。
 
 ## 连不上时
 
-先运行 `hagent instances` 看 Houdini 是否在线。列表为空说明 Houdini 没有加载 Houdini Agent 的连接组件，见 [Houdini 连不上怎么办](help:houdini-offline)。
+先运行 `hagent instances` 看软件是否在线。列表里没有 Houdini，说明它没有加载 Houdini Agent 的连接组件，见 [Houdini 连不上怎么办](help:houdini-offline)。

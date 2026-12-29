@@ -45,11 +45,13 @@ hagent <subcommand> [arguments]   Talk to Houdini directly, without the AI
 
 | Subcommand | What it does |
 |------------|--------------|
-| `instances` | List online Houdini instances (JSON) |
+| `instances` | List online Houdini instances and connected Unreal, Unity and Blender (JSON) |
+| `skills` | List skills |
+| `skill <name> [file]` | Print a skill, or one of its reference files |
 | `context` | Current scene context (JSON) |
-| `tools` | List Houdini-side tools |
+| `tools [tool name] [--app <app>]` | List tools, or show one tool's parameters |
 | `update` | Update to the latest version the same way hagent was installed (`--update` works too); see [Install the command line](help:cli-install) |
-| `tool <name> [JSON|@file]` | Call one Houdini-side tool directly, without the AI |
+| `tool <name> [JSON|@file]` | Call one tool directly, without the AI |
 | `py <code|@file>` | Run Python in Houdini |
 | `completion powershell|bash` | Print a tab-completion script for your shell; see Tab completion below |
 
