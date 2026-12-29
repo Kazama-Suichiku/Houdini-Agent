@@ -45,6 +45,7 @@ hagent <subcommand> [arguments]   Talk to Houdini directly, without the AI
 
 | Subcommand | What it does |
 |------------|--------------|
+| `mcp [--app <app>]` | Run as an MCP server for Claude Code, Codex and other agents |
 | `instances` | List online Houdini instances and connected Unreal, Unity and Blender (JSON) |
 | `skills` | List skills |
 | `skill <name> [file]` | Print a skill, or one of its reference files |

@@ -174,8 +174,14 @@ def build_parser(language: str | None = None):
     sub.add_parser("context", help="Show the current scene context (JSON)" if en else "当前场景上下文（JSON）")
     ts = sub.add_parser("tools", help="List tools, or show one tool's parameters" if en else "列出工具；给出工具名时显示它的参数")
     ts.add_argument("name", nargs="?", default="", help="Tool name" if en else "工具名")
-    ts.add_argument("--app", choices=("houdini", "unreal", "unity", "blender"),
-                    help="Only this app's tools" if en else "只列这个软件的工具")
+    ts.add_argument("--app", choices=("houdini", "unreal", "unity", "blender", "general"),
+                    help="Only this app's tools; general lists Meshy, memory, background jobs and so on" if en else
+                    "只列这个软件的工具；general 是 Meshy、记忆、后台任务等")
+    mc = sub.add_parser("mcp", help="Run as an MCP server (stdio) for Claude Code, Codex and other agents" if en else
+                        "作为 MCP 服务器（stdio）运行，给 Claude Code、Codex 等 Agent 用")
+    mc.add_argument("--app", action="append", default=[], choices=("houdini", "unreal", "unity", "blender"),
+                    help="Only offer this app's tools plus the general ones (may be repeated)" if en else
+                    "只提供这个软件的工具和通用工具（可重复）")
     sub.add_parser("skills", help="List skills" if en else "列出 Skill")
     sk = sub.add_parser("skill", help="Print a skill, or one of its reference files" if en else "输出一份 Skill，或它的一个参考文件")
     sk.add_argument("name", help="Skill name" if en else "Skill 名")
@@ -211,7 +217,7 @@ def self_test():
     from houdini_agent import plugins
     from houdini_agent.ui import controller  # noqa: F401
     from houdini_agent.utils import textdiff
-    from . import direct, mdterm, render, tui  # noqa: F401
+    from . import direct, headless, mcp_server, mdterm, render, tui  # noqa: F401
     # 排版要用到的标准库（unicodedata 是扩展模块、difflib 只被 lib/ 里的代码引用）真的能跑
     mdterm.diff_block("x.py", textdiff.unified("a", "中文"))
     tui.mark_lines(4)
@@ -247,6 +253,9 @@ def main(argv=None):
         from . import completion
         sys.stdout.write(completion.script(a.shell, build_parser()))
         return 0
+    if a.cmd == "mcp":
+        from . import mcp_server
+        return mcp_server.run(a.app)
     if a.cmd:
         from . import direct
         return direct.run(a)

@@ -9,7 +9,7 @@
     hagent tool execute_python @args.json  参数也可以从文件读
     hagent py "print(hou.hipFile.path())"  execute_python 的简写
     hagent tool ue_status                  Unreal / Unity / Blender 的工具名带 ue_ / unity_ / blender_ 前缀
-    hagent tools [--app unreal]            列出工具名和说明
+    hagent tools [--app unreal]            列出工具名和说明（--app general：Meshy、记忆、后台任务等不属于某个软件的）
     hagent tools create_node               一个工具的完整说明和参数（JSON Schema）
 """
 
@@ -56,111 +56,24 @@ def _client(port, timeout):
     return BridgeClient(port=port, request_timeout=timeout)
 
 
-# ─────────────────────────── 工具 ───────────────────────────
-
-APPS = ("houdini", "unreal", "unity", "blender")
-# 内置工具表里在 App 进程执行的几个（待办、读文件、联网搜索）：外部 Agent 都有自己的，这里不提供
-_APP_ONLY = {"add_todo", "update_todo", "read_file", "read_image", "list_directory", "web_search", "fetch_webpage",
-             "execute_shell", "list_skills", "run_skill"}
-_HOUDINI_MODULES = ("node_code", "houdini_extra", "scene_panel_tools")
-
-
-def _schemas(mod):
-    tools = getattr(mod, "TOOLS", None) or []
-    return tools() if callable(tools) else tools
-
-
-def _houdini_modules():
-    import importlib
-    return [importlib.import_module("houdini_agent.core.app_tools." + m) for m in _HOUDINI_MODULES]
-
-
-def _plugin_module(app):
-    from houdini_agent import plugins
-    return plugins.tool_module(app) if plugins.is_enabled(app) else None
-
-
-def catalog(app=None):
-    """[(软件, 工具 schema 的 function 部分)]：只列这里真的能调的工具；停用的软件不列。"""
-    from houdini_agent import plugins
-    out = []
-    for name in APPS:
-        if app and name != app or not plugins.is_enabled(name):
-            continue
-        if name == "houdini":
-            from houdini_agent.utils.ai_client import HOUDINI_TOOLS
-            tools = [t for t in HOUDINI_TOOLS if t["function"]["name"] not in _APP_ONLY]
-            for m in _houdini_modules():
-                tools += _schemas(m)
-        else:
-            tools = _schemas(_plugin_module(name))
-        out += [(name, t["function"]) for t in tools]
-    return out
-
-
-class _Context:
-    """工具模块需要的 App 能力里，命令行下有的那几项。没有 _turn_id：不自动存检查点。"""
-
-    def __init__(self, port, timeout):
-        self._port, self._timeout = port, timeout
-
-    def app_houdini_python(self, code, timeout=None, undo_label=""):
-        try:
-            return _client(self._port, self._timeout).app_exec(code, timeout=timeout or 120.0, undo_label=undo_label)
-        except (OSError, RuntimeError) as e:
-            return {"success": False, "error": str(e), "stdout": "", "value": None}
-
-    def app_run_tool(self, name, **kwargs):
-        return call_tool(name, kwargs, None, self._timeout)
-
-    def app_cache_dir(self):
-        from houdini_agent.utils.app_dirs import data_root
-        return data_root() / "cache"
-
-
-def _app_of(name):
-    return {"ue": "unreal", "unity": "unity", "blender": "blender"}.get(name.split("_", 1)[0], "houdini")
-
-
-def call_tool(name, args, port, timeout):
-    """按名字调一个工具：带前缀的给对应软件的插件，其余给 Houdini。"""
-    app = _app_of(name)
-    if app != "houdini":
-        mod = _plugin_module(app)
-        if mod is None:
-            return {"success": False, "error": "%s 插件已停用，在 Houdini Agent 的「插件」页启用后再试。" % app}
-        if name in ("blender_render", "blender_bake") and args.get("background"):
-            return {"success": False, "error": "后台渲染 / 烘焙要由一直开着的 Houdini Agent 跟踪，命令行里请去掉 background。"}
-        if port is not None:
-            import importlib
-            importlib.import_module("houdini_agent.plugins.%s.client" % app).select(port)
-        res = mod.handle(_Context(None, timeout), name, args)
-        return res if res is not None else {"success": False, "error": "工具不存在：%s（用 hagent tools --app %s 查看）" % (name, app)}
-    if name in ("list_skills", "run_skill"):
-        return {"success": False, "error": "读 Skill 用 hagent skills 和 hagent skill <名字>。"}
-    if name in _APP_ONLY:
-        return {"success": False, "error": "%s 只在 Houdini Agent 里可用（用 hagent tools 查看这里能调的工具）" % name}
-    for m in _houdini_modules():
-        res = m.handle(_Context(port, timeout), name, args)
-        if res is not None:
-            return res
-    return _client(port, timeout).execute_tool(name, args)
+def _host(a):
+    from . import headless
+    return headless.Host(port=a.port, timeout=a.timeout)
 
 
 def _save_images(res):
     """截图类工具把图片放在 base64 字段里给模型看：命令行里存成文件，结果里给路径。"""
-    if not isinstance(res, dict):
-        return res
-    many = res.get("_viewport_images") or []
-    images = ([res["_viewport_image"]] if res.get("_viewport_image") else []) + [i for i in many if isinstance(i, str)]
-    ext = ".jpg" if "jpeg" in str(res.get("_image_media_type") or "") else ".png"
-    out = {k: v for k, v in res.items() if k not in ("_viewport_image", "_viewport_images", "_image_media_type")}
+    from houdini_agent.utils.app_dirs import data_root
+
+    from . import headless
+    out, images = headless.split_images(res)
     if images:
-        folder = _Context(None, 0).app_cache_dir() / "cli_captures"
+        folder = data_root() / "cache" / "cli_captures"
         folder.mkdir(parents=True, exist_ok=True)
         out["images"] = []
-        for i, b64 in enumerate(images):
-            f = folder / ("%s_%d_%d%s" % (time.strftime("%Y%m%d_%H%M%S"), time.time_ns() % 1000000, i, ext))
+        for i, (b64, mt) in enumerate(images):
+            f = folder / ("%s_%d_%d%s" % (time.strftime("%Y%m%d_%H%M%S"), time.time_ns() % 1000000, i,
+                                          ".jpg" if "jpeg" in mt else ".png"))
             f.write_bytes(base64.b64decode(b64))
             out["images"].append(str(f))
     return out
@@ -174,8 +87,10 @@ def _instances():
         rows.append({"app": "houdini", "port": port, "online": bool(info), "pid": reg.get("pid"), "houdini": reg.get("houdini", ""),
                      "hip": (info or {}).get("hip_path") or (info or {}).get("hip_name") or ""})
     import importlib
-    for app in APPS[1:]:
-        if _plugin_module(app) is None:
+
+    from houdini_agent import plugins
+    for app in ("unreal", "unity", "blender"):
+        if not plugins.is_enabled(app):
             continue
         for x in importlib.import_module("houdini_agent.plugins.%s.client" % app).discover(prune=False):
             rows.append(dict({"app": app, "online": True}, **{
@@ -223,8 +138,9 @@ def _print_skill(name, resource):
 
 
 def _print_tools(name, app):
+    from . import headless
     with _quiet():
-        tools = catalog(None if name else app)
+        tools = headless.catalog(None if name else app)
     if name:
         fn = next((f for _a, f in tools if f["name"] == name), None)
         if fn is None:
@@ -256,13 +172,14 @@ def run(a):
             _print(_client(a.port, a.timeout).request("scene_context", timeout=10.0))
             return 0
         if a.cmd == "tool":
+            args = _args_json(a.args)
             with _quiet():
-                res = call_tool(a.name, _args_json(a.args), a.port, a.timeout)
+                res = _host(a).call(a.name, args)
         else:
             code = decode_input(Path(a.code[1:]).read_bytes()) if a.code.startswith("@") else a.code
             res = _client(a.port, a.timeout).execute_tool("execute_python", {"code": code})
         _print(_save_images(res))
-        return 0 if not isinstance(res, dict) or res.get("success", True) else 2
+        return 0 if res.get("success", True) else 2
     except (OSError, RuntimeError) as e:
         print("错误：%s" % e, file=sys.stderr)
         return 1

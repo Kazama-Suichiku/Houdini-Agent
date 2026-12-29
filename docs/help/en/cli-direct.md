@@ -7,29 +7,41 @@ A few `hagent` subcommands skip the AI: read skills, and call the same tools the
 
 | Command | What it does |
 |---------|--------------|
+| `hagent mcp [--app <app>]` | Runs as an MCP server for other agents |
 | `hagent instances` | Lists online Houdini instances and connected Unreal, Unity and Blender (JSON) |
 | `hagent skills` | Lists every skill with its description |
 | `hagent skill <name> [file]` | Prints a skill, or one of its reference files |
 | `hagent context` | Current Houdini scene context: .hip, selected nodes, network path (JSON) |
-| `hagent tools [--app <app>]` | Lists tools with their descriptions; `--app` is `houdini`, `unreal`, `unity` or `blender` |
+| `hagent tools [--app <app>]` | Lists tools with their descriptions; `--app` is `houdini`, `unreal`, `unity`, `blender`, or `general` for Meshy, memory and the rest |
 | `hagent tools <tool name>` | Shows one tool's full description and parameters (JSON Schema) |
 | `hagent tool <tool name> '<JSON arguments>'` | Calls one tool directly |
 | `hagent py "<code>"` | Runs Python in Houdini, the same as calling `execute_python` |
 
 ## Use it from Claude Code, Codex and other agents
 
-Any agent that can run shell commands can work this way with its own model. Add this to your project's `CLAUDE.md` or `AGENTS.md`:
+`hagent mcp` is an MCP server that offers all of this to another agent, which keeps using its own model. Add it once:
 
-```markdown
-Use the `hagent` CLI to work in Houdini, Unreal Engine, Unity and Blender.
-- `hagent instances` shows what is connected.
-- Before a task, find a matching skill with `hagent skills` and read it with `hagent skill <name>`.
-- `hagent tools --app <houdini|unreal|unity|blender>` lists tools; `hagent tools <tool>` shows its parameters.
-- Call a tool with `hagent tool <tool> @args.json`, where args.json holds the arguments as a JSON object.
-- Where a skill says `run_skill`, use `hagent skill <name> [file]`.
+```bash
+claude mcp add --scope user hagent -- hagent mcp     # Claude Code
+codex mcp add hagent -- hagent mcp                   # Codex
 ```
 
-Only enabled apps are listed; turn them on or off on the **Plugins** page. For how each app gets connected, see [Unreal](help:unreal), [Unity](help:unity) and [Blender](help:blender).
+For other clients, use this configuration:
+
+```json
+{"mcpServers": {"hagent": {"command": "hagent", "args": ["mcp"]}}}
+```
+
+The other agent then gets every skill, the tools for all four apps, Meshy, checkpoints, background jobs, subagents, memory, and the connectors you installed in Houdini Agent. Screenshots come back as images it can see.
+
+- Disabled apps aren't listed; turn them on or off on the **Plugins** page. To offer only some apps, add `--app`, which can be repeated: `hagent mcp --app houdini --app blender`.
+- File and web tools aren't listed because these agents have their own.
+- When background work finishes, its result is attached to the next tool result.
+- Codex stops a tool call after a time limit. For long renders and Meshy generation, set `tool_timeout_sec = 1800` under `[mcp_servers.hagent]` in `~/.codex/config.toml`.
+- Subagents use the model you set up in Houdini Agent.
+- Publishing or posting to the community still needs your confirmation in the desktop app.
+
+For how each app gets connected, see [Unreal](help:unreal), [Unity](help:unity) and [Blender](help:blender).
 
 ## See what is online
 
@@ -87,7 +99,7 @@ hagent py "print(len(hou.node('/obj').children()))" --port 45173 --timeout 30
 | `2` | The tool reported a failure, including when Unreal, Unity or Blender isn't connected |
 
 > [!WARNING]
-> These subcommands skip confirmation before actions and don't create undoable change cards. `hagent py` and tools that modify the scene change it directly, so save your work first. Automatic scene checkpoints in Blender aren't made either, and background rendering isn't available.
+> These subcommands skip confirmation before actions and don't create undoable change cards. `hagent py` and tools that modify the scene change it directly, so save your work first. `hagent tool` doesn't save automatic scene checkpoints or run background jobs; `hagent mcp` does both.
 
 ## If it can't connect
 

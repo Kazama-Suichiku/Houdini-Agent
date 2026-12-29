@@ -7,29 +7,41 @@
 
 | 命令 | 作用 |
 |------|------|
+| `hagent mcp [--app <软件>]` | 作为 MCP 服务器运行，给别的 Agent 用 |
 | `hagent instances` | 列出在线的 Houdini 实例，以及连着的 Unreal、Unity、Blender（JSON） |
 | `hagent skills` | 列出全部 Skill 的名字和说明 |
 | `hagent skill <名字> [文件]` | 输出一份 Skill，或它的一个参考文件 |
 | `hagent context` | 当前 Houdini 场景上下文：.hip、选中节点、网络路径（JSON） |
-| `hagent tools [--app <软件>]` | 列出工具的名字和说明；`--app` 可以是 `houdini`、`unreal`、`unity`、`blender` |
+| `hagent tools [--app <软件>]` | 列出工具的名字和说明；`--app` 可以是 `houdini`、`unreal`、`unity`、`blender`，或 `general`（Meshy、记忆等其余工具） |
 | `hagent tools <工具名>` | 显示一个工具的完整说明和参数（JSON Schema） |
 | `hagent tool <工具名> '<JSON 参数>'` | 直接调用一个工具 |
 | `hagent py "<代码>"` | 在 Houdini 里执行 Python，相当于调用 `execute_python` |
 
 ## 在 Claude Code、Codex 等 Agent 里使用
 
-任何能运行命令行的 Agent 都可以这样用，走它自己的模型。把下面这段加进项目的 `CLAUDE.md` 或 `AGENTS.md`：
+`hagent mcp` 是一个 MCP 服务器，把这些能力全部提供给别的 Agent，对方继续用自己的模型。添加一次即可：
 
-```markdown
-用 `hagent` 命令行操作 Houdini、Unreal Engine、Unity 和 Blender。
-- `hagent instances` 查看连着哪些软件。
-- 动手前先用 `hagent skills` 找到对应的 Skill，再用 `hagent skill <名字>` 读完。
-- `hagent tools --app <houdini|unreal|unity|blender>` 列出工具；`hagent tools <工具名>` 查看参数。
-- 调用工具：`hagent tool <工具名> @args.json`，args.json 里是 JSON 对象形式的参数。
-- Skill 里写着 `run_skill` 的地方，改用 `hagent skill <名字> [文件]`。
+```bash
+claude mcp add --scope user hagent -- hagent mcp     # Claude Code
+codex mcp add hagent -- hagent mcp                   # Codex
 ```
 
-只列出已启用的软件，在「插件」页开关。各软件怎么连上，见 [Unreal](help:unreal)、[Unity](help:unity)、[Blender](help:blender)。
+其它客户端用这段配置：
+
+```json
+{"mcpServers": {"hagent": {"command": "hagent", "args": ["mcp"]}}}
+```
+
+对方会得到全部 Skill、四个软件的工具、Meshy、检查点、后台任务、子代理、记忆，以及你在 Houdini Agent 里装的连接器。截图会以图片形式返回，对方能直接看到。
+
+- 停用的软件不列出，在「插件」页开关。只想提供某几个软件就加 `--app`，可以重复：`hagent mcp --app houdini --app blender`。
+- 读写文件和联网的工具不列出，这些 Agent 自己都有。
+- 后台任务完成后，结果附在下一次工具调用的结果里。
+- Codex 对单次工具调用有时间限制。渲染和 Meshy 生成比较久，在 `~/.codex/config.toml` 的 `[mcp_servers.hagent]` 下设置 `tool_timeout_sec = 1800`。
+- 子代理用的是你在 Houdini Agent 里配置的模型。
+- 发布作品和发帖到社区，仍然要在桌面版里由你确认。
+
+各软件怎么连上，见 [Unreal](help:unreal)、[Unity](help:unity)、[Blender](help:blender)。
 
 ## 查看哪些软件在线
 
@@ -87,7 +99,7 @@ hagent py "print(len(hou.node('/obj').children()))" --port 45173 --timeout 30
 | `2` | 工具返回失败，包括 Unreal、Unity、Blender 没有连上 |
 
 > [!WARNING]
-> 这些子命令不经过执行前确认，也不生成可撤销的变更卡片。`hagent py` 和修改类工具会直接改动场景，运行前先保存。Blender 的自动场景检查点也不会存，后台渲染不可用。
+> 这些子命令不经过执行前确认，也不生成可撤销的变更卡片。`hagent py` 和修改类工具会直接改动场景，运行前先保存。`hagent tool` 不会自动存场景检查点，也不能运行后台任务；`hagent mcp` 两样都支持。
 
 ## 连不上时
 

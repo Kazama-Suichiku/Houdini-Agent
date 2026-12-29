@@ -85,7 +85,7 @@ def _base_tools(who=""):
 class BaseAgentSession:
     """Shared session lifecycle (the Bridge session subclasses it)."""
 
-    def _init_common(self, system_note=""):
+    def _init_common(self, system_note="", connectors=True):
         from houdini_agent.utils.ai_client import AIClient
 
         self.client = AIClient()
@@ -95,7 +95,8 @@ class BaseAgentSession:
         # 外部 MCP 服务器：后台连接，就绪后作为延迟工具注入（tool_search 可加载）
         try:
             from houdini_agent.core.app_tools import mcp_external as _mcp_ext
-            _mcp_ext.load_external_async(self._inject_external_tools)
+            if connectors:
+                _mcp_ext.load_external_async(self._inject_external_tools)
         except Exception as e:
             print(f"[{self.__class__.__name__}] external MCP unavailable:", e)
 

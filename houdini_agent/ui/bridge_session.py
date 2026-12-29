@@ -37,8 +37,8 @@ class _BridgeMCP:
 class BridgeAgentSession(BaseAgentSession):
     """Standalone desktop app session routing Houdini tools through BridgeClient."""
 
-    def __init__(self, bridge=None):
-        self._init_common(system_note=_BRIDGE_SYSTEM_NOTE)
+    def __init__(self, bridge=None, connectors=True):
+        self._init_common(system_note=_BRIDGE_SYSTEM_NOTE, connectors=connectors)
         self.bridge = bridge or BridgeClient()
         self.mcp = _BridgeMCP(self.bridge)
         # 连接诊断/修复工具（仅独立 app 有意义：让 agent 能排查甚至重连 Houdini）

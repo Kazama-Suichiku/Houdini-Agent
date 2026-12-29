@@ -3,6 +3,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from houdini_agent.cli import app as cli_app
 from houdini_agent.cli import term
 from houdini_agent.cli.render import Renderer
@@ -429,50 +431,140 @@ def test_interactive_mode_warns_but_starts(monkeypatch, capsys):
     assert "没有这个供应商：nope" in capsys.readouterr().out
 
 
-def test_direct_tools_reach_every_app(monkeypatch, tmp_path, capsys):
-    """hagent tool：ue_ / unity_ / blender_ 给对应插件，其余给 Houdini；列出来的都能调，截图存成文件。"""
+@pytest.fixture
+def qapp():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+class _FakeHost:
+    """headless.Host 的调用逻辑 + 假的执行链：不碰真实的 Houdini / 编辑器。"""
+
+    @staticmethod
+    def make(monkeypatch, results, persistent=False):
+        from houdini_agent.cli import headless
+        calls = []
+        host = headless.Host(persistent=persistent)
+        monkeypatch.setattr(host, "refresh_instances", lambda: None)
+        monkeypatch.setattr(host.ctl, "_tool_executor", lambda name, **kw: calls.append((name, kw)) or results(name, kw))
+        return host, calls
+
+
+def test_direct_tool_command(monkeypatch, tmp_path, capsys, qapp):
+    """hagent tool：每个软件和通用工具都能调；界面专用的、后台的、停用插件的说清楚为什么不行；截图存成文件。"""
     import base64
     import json
     from houdini_agent import plugins
     from houdini_agent.cli import direct
-    calls = []
-    monkeypatch.setattr(direct, "_client", lambda port, timeout: SimpleNamespace(
-        execute_tool=lambda name, args: calls.append(("houdini", name, port)) or {
-            "success": True, "_viewport_image": base64.b64encode(b"jpg").decode(), "_image_media_type": "image/jpeg"}))
-    monkeypatch.setattr(direct._Context, "app_cache_dir", lambda self: tmp_path)
+    from houdini_agent.utils import app_dirs
     monkeypatch.setattr(plugins, "is_enabled", lambda pid: pid != "unity")
-    fake = {a: SimpleNamespace(handle=lambda ctx, name, kw, a=a: calls.append((a, name)) or {"success": False})
-            for a in ("unreal", "unity", "blender")}
-    monkeypatch.setattr(plugins, "tool_module", fake.get)
+    monkeypatch.setattr(app_dirs, "data_root", lambda: tmp_path)
+    jpg = b"\xff\xd8\xff-jpeg"
+    host, calls = _FakeHost.make(monkeypatch, lambda name, kw: {
+        "success": name != "ue_status", "_viewport_images": [base64.b64encode(jpg).decode()] if "capture" in name else None})
+    monkeypatch.setattr(direct, "_host", lambda a: host)
 
     def tool(name, args="{}"):
         code = direct.run(SimpleNamespace(cmd="tool", name=name, args=args, port=None, timeout=5))
         return code, json.loads(capsys.readouterr().out)
 
-    code, res = tool("capture_viewport")
-    assert code == 0 and "_viewport_image" not in res
-    assert open(res["images"][0], "rb").read() == b"jpg" and res["images"][0].endswith(".jpg")
-    assert tool("ue_status")[0] == 2 and tool("blender_status")[0] == 2
-    assert calls == [("houdini", "capture_viewport", None), ("unreal", "ue_status"), ("blender", "blender_status")]
-    assert "已停用" in tool("unity_status")[1]["error"]
-    assert "background" in tool("blender_render", '{"background": true}')[1]["error"]
-    assert "hagent skill" in tool("run_skill")[1]["error"]
-    assert len(calls) == 3
+    code, res = tool("capture_viewport", '{"width": 64}')
+    assert code == 0 and not [k for k in res if k.startswith("_")]
+    assert res["images"][0].endswith(".jpg") and open(res["images"][0], "rb").read() == jpg
+    assert tool("ue_status")[0] == 2 and tool("meshy_balance")[0] == 0 and tool("save_memory")[0] == 0
+    assert [c[0] for c in calls] == ["capture_viewport", "ue_status", "meshy_balance", "save_memory"]
+    assert calls[0][1] == {"width": 64}
+    for name, args in (("unity_status", "{}"), ("nope", "{}"), ("ask_question", "{}"),
+                       ("run_rop", '{"background": true}'), ("execute_shell", '{"run_in_background": true}')):
+        code, res = tool(name, args)
+        assert code == 2 and res["error"], name
+    assert len(calls) == 4
 
 
-def test_direct_catalog_lists_only_callable_tools(monkeypatch):
+def test_headless_catalog_covers_every_tool(monkeypatch):
+    """除了只对自己的对话界面有意义的，Houdini Agent 的工具全部列出，并归到对的软件。"""
     from houdini_agent import plugins
-    from houdini_agent.cli import direct
-    from houdini_agent.utils.mcp.client import HoudiniMCP
+    from houdini_agent.bridge.doctor import CONNECTION_TOOLS
+    from houdini_agent.cli import headless
+    from houdini_agent.core import app_tools
+    from houdini_agent.ui.agent_session import _base_tools
     monkeypatch.setattr(plugins, "is_enabled", lambda pid: True)
-    names = {}
-    for app, fn in direct.catalog():
-        names.setdefault(app, []).append(fn["name"])
-        assert direct._app_of(fn["name"]) == app
-    assert set(names) == set(direct.APPS)
-    extra = {t["function"]["name"] for m in direct._houdini_modules() for t in direct._schemas(m)}
-    assert set(names["houdini"]) == set(HoudiniMCP._TOOL_DISPATCH) - direct._APP_ONLY | extra
-    assert {f["name"] for _a, f in direct.catalog("unity")} == set(names["unity"])
+    owner = {fn["name"]: app for app, fn in headless.catalog()}
+    every = {t["function"]["name"] for t in _base_tools() + app_tools.all_schemas(include_deferred=True) + list(CONNECTION_TOOLS)}
+    assert set(owner) == every - headless.UI_ONLY
+    assert set(owner.values()) == set(headless.APPS)
+    for name, app in owner.items():
+        prefix = {"ue": "unreal", "unity": "unity", "blender": "blender"}.get(name.split("_")[0])
+        assert (prefix or app) == app, name
+    assert owner["import_3d_asset"] == owner["restore_checkpoint"] == "houdini"
+    assert owner["meshy_text_to_image"] == owner["run_subagent"] == "general"
+    assert {f["name"] for _a, f in headless.catalog("unity")} == {n for n, a in owner.items() if a == "unity"}
+
+
+def test_headless_host_leaves_app_state_alone(monkeypatch, qapp):
+    """无界面环境不取走定时任务、不写会话、不会自己让模型接着干活；常驻时才自动存检查点。"""
+    from houdini_agent.cli import headless
+    from houdini_agent.core.app_tools import checkpoints, schedule_tools
+    schedule_tools.stop()
+    host = headless.Host(persistent=True)
+    schedule_tools.handle(host.ctl, "list_scheduled_tasks", {})
+    assert schedule_tools._state.get("thread") is None and not host.ctl._watch_timer.isActive()
+    host.ctl._save_all(flush=True)
+    assert not list(host.ctl._cache_dir.glob("**/*.json"))
+    host.ctl.app_enqueue_feedback("做完了", "x")
+    assert not host.ctl._running and host.ctl.take_notes() == ["做完了"] and host.ctl.take_notes() == []
+    assert host.ctl._await_confirm("ue_launch_editor", {}) is True
+    saved = []
+    monkeypatch.setattr(checkpoints, "_connected", lambda ctx: True)
+    monkeypatch.setattr(checkpoints, "save_checkpoint", lambda ctx, **kw: saved.append(kw) or {"success": True, "entry": {}})
+    checkpoints.maybe_auto_checkpoint(host.ctl, "create_node", "t-mcp")
+    checkpoints.maybe_auto_checkpoint(headless.Host().ctl, "create_node", "t-once")
+    assert len(saved) == 1
+
+
+def test_mcp_server_protocol(monkeypatch, qapp):
+    import base64
+    import json
+    import time as _t
+    from houdini_agent.cli import mcp_server
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
+    host, calls = _FakeHost.make(monkeypatch, lambda name, kw: (
+        {"success": True, "result": "好", "_viewport_image": png} if name == "capture_viewport"
+        else {"success": False, "error": "没连上"}), persistent=True)
+    sent = []
+    srv = mcp_server.Server(host, lambda line: sent.append(json.loads(line)), apps=["blender"])
+
+    def ask(method, params=None, rid=1):
+        sent.clear()
+        srv.handle({"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}})
+        end = _t.time() + 20
+        while not sent and _t.time() < end:
+            _t.sleep(0.01)
+        return sent[0]
+
+    init = ask("initialize", {"protocolVersion": "2025-06-18"})["result"]
+    assert init["protocolVersion"] == "2025-06-18" and init["capabilities"]["tools"] and "run_skill" in init["instructions"]
+    assert ask("initialize", {"protocolVersion": "1999"})["result"]["protocolVersion"] == mcp_server.VERSIONS[0]
+    tools = {t["name"]: t for t in ask("tools/list")["result"]["tools"]}
+    assert {"blender_status", "meshy_balance", "run_skill"} <= set(tools)
+    assert not {"create_node", "ue_status", "read_file", "ask_question"} & set(tools)      # --app blender；外部 Agent 自带的不列
+    assert all(t["inputSchema"]["type"] == "object" for t in tools.values())
+    assert tools["run_skill"]["annotations"]["readOnlyHint"] and not tools["execute_shell"]["annotations"]["readOnlyHint"]
+    host.ctl.app_enqueue_feedback("后台渲染完成", "")
+    res = ask("tools/call", {"name": "capture_viewport", "arguments": {}}, rid="a")
+    assert res["id"] == "a" and not res["result"]["isError"]
+    assert res["result"]["content"] == [{"type": "text", "text": "好"},
+                                        {"type": "image", "data": png, "mimeType": "image/png"},
+                                        {"type": "text", "text": "后台渲染完成"}]
+    res = ask("tools/call", {"name": "ue_status"})["result"]
+    assert res == {"content": [{"type": "text", "text": "没连上"}], "isError": True}
+    assert ask("nope")["error"]["code"] == -32601
+    sent.clear()
+    srv.handle({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    assert not sent and not srv._running
+    host.session.deferred_tools = {"mcp__x__y": {"type": "function", "function": {"name": "mcp__x__y"}}}
+    srv.check_changed()
+    assert sent == [{"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}]
 
 
 def test_direct_skills(capsys):

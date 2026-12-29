@@ -45,6 +45,7 @@ hagent <子命令> [参数]            不经过 AI，直接和 Houdini 通信
 
 | 子命令 | 作用 |
 |--------|------|
+| `mcp [--app <软件>]` | 作为 MCP 服务器运行，给 Claude Code、Codex 等 Agent 用 |
 | `instances` | 列出在线的 Houdini 实例，以及连着的 Unreal、Unity、Blender（JSON） |
 | `skills` | 列出 Skill |
 | `skill <名字> [文件]` | 输出一份 Skill，或它的一个参考文件 |

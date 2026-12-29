@@ -296,7 +296,7 @@ def maybe_auto_checkpoint(ctx, tool_name: str, turn_id: Any) -> Optional[dict]:
     """改场景的工具执行前调用：本轮首次存改动前快照，之后按间隔存进度快照。
     绝不抛异常；不需要/失败返回 None。"""
     try:
-        if tool_name not in MUTATING_TOOLS:
+        if tool_name not in MUTATING_TOOLS or not getattr(ctx, "app_auto_checkpoint", True):
             return None
         key = str(turn_id)
         with _lock:

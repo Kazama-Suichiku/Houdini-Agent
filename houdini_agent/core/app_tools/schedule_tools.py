@@ -233,7 +233,10 @@ def _loop(stop: threading.Event) -> None:
 
 
 def start(ctx: Any) -> None:
-    """启动（或更新 ctx 给）调度守护线程。幂等；启动时立即 tick 一次以补发错过的运行。"""
+    """启动（或更新 ctx 给）调度守护线程。幂等；启动时立即 tick 一次以补发错过的运行。
+    ctx.RUNS_SCHEDULES 为 False（hagent tool / mcp）：没有对话可投，不启动，免得把到点的任务取走。"""
+    if not getattr(ctx, "RUNS_SCHEDULES", True):
+        return
     with _lock:
         _state["ctx"] = ctx
         th = _state.get("thread")

@@ -108,29 +108,30 @@ hagent update                               # update to the latest version
 
 ### Use it from Claude Code, Codex and other agents
 
-Any agent that can run shell commands can use Houdini Agent's skills and tools through `hagent`, with its own model and no Houdini Agent model setup:
+`hagent mcp` gives another agent the same skills and tools Houdini Agent uses itself. The agent keeps its own model, so you don't need to set one up here. Add it once:
+
+```bash
+claude mcp add --scope user hagent -- hagent mcp     # Claude Code
+codex mcp add hagent -- hagent mcp                   # Codex
+```
+
+Then ask as usual, for example "use hagent to build a terrain in my open Houdini scene". It covers:
+
+- the 80+ skills;
+- Houdini, Unreal Engine, Unity and Blender: 150+ tools for scenes, nodes, code, materials, rendering and viewport screenshots;
+- Meshy 3D and image generation, retexturing, remeshing, rigging and the asset library;
+- scene checkpoints and rollback, background jobs, subagents, memory, and the connectors you installed in Houdini Agent.
+
+To offer fewer tools, add `--app`, for example `hagent mcp --app houdini`. In scripts, use the same tools without MCP:
 
 ```bash
 hagent instances                            # which Houdini, Unreal, Unity and Blender are connected
-hagent skills                               # list the 80+ skills
-hagent skill terrain-heightfield            # read one
-hagent tools --app unreal                   # list an app's tools (150+ in total)
-hagent tools create_node                    # one tool's parameters as JSON Schema
+hagent skill terrain-heightfield            # read a skill; `hagent skills` lists them
+hagent tools --app unreal                   # list tools; `hagent tools create_node` shows one tool's parameters
 hagent tool ue_status                       # call a tool; prints JSON, screenshots are saved to files
 ```
 
-Add this to your project's `CLAUDE.md` or `AGENTS.md` so the agent knows about it:
-
-```markdown
-Use the `hagent` CLI to work in Houdini, Unreal Engine, Unity and Blender.
-- `hagent instances` shows what is connected.
-- Before a task, find a matching skill with `hagent skills` and read it with `hagent skill <name>`.
-- `hagent tools --app <houdini|unreal|unity|blender>` lists tools; `hagent tools <tool>` shows its parameters.
-- Call a tool with `hagent tool <tool> @args.json`, where args.json holds the arguments as a JSON object.
-- Where a skill says `run_skill`, use `hagent skill <name> [file]`.
-```
-
-The apps need to be connected already: install the desktop app and open it once. Direct calls change the scene without asking first, so save your work. More in [Call tools directly without the AI](https://houdini-agent.com/help/en/cli/cli-direct/).
+The apps need to be connected already: install the desktop app and open it once. The other agent's own permission prompts apply; Houdini Agent doesn't ask again. More in [Call tools directly without the AI](https://houdini-agent.com/help/en/cli/cli-direct/).
 
 ## Documentation
 
